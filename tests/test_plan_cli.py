@@ -419,6 +419,17 @@ repo, ph = world({"premortem.md": premortem("ok"), "plan.md": good_plan(), "post
 rows(repo, ph, "premortem", "planning", "postmortem", "executing")
 s.ok("chain, a phase that is executing: passed", run(repo, "status", ph).stdout.startswith("chain: passed (stage executing)\n"), run(repo, "status", ph).stdout)
 
+# past the chain, the plan is checked again: a plan that no longer lints is not `passed` (DTC-399(b))
+#   FAIL: chain, past the chain over an invalid plan: not `passed`: 'chain: passed (stage executing)\npremortem: done, round 1\nplan: failed: errors: ...'
+repo2, ph2 = world({"premortem.md": premortem("ok"), "plan.md": "not a plan\n", "postmortem.md": postmortem("ok")})
+rows(repo2, ph2, "premortem", "planning", "postmortem", "executing")
+r = run(repo2, "status", ph2)
+s.ok("chain, past the chain over an invalid plan: not `passed`", first(r.stdout).startswith("chain: past the chain (stage executing), but the plan is failed: ") and "passed" not in first(r.stdout), r.stdout)
+s.ok("chain, past the chain over an invalid plan: `plan: failed` still listed", "\nplan: failed: " in r.stdout, r.stdout)
+for late in ("reviewing", "phase-review", "closed"):
+    rows(repo2, ph2, late)
+    s.ok("chain, past the chain over an invalid plan, stage %s: not `passed`" % late, first(run(repo2, "status", ph2).stdout).startswith("chain: past the chain (stage %s), but the plan is failed: " % late), run(repo2, "status", ph2).stdout)
+
 # a folder that is not one cannot be read
 r = run(repo, "status", os.path.join(repo, "nope"))
 s.eq("chain, not a folder: exit", r.returncode, 2)
