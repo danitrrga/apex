@@ -1029,12 +1029,13 @@ class Run:
 
     # ---- jobs ------------------------------------------------------------------------------------------------------------------
     def beside(self, unit):
-        """The files of the other tasks of the wave `unit` runs in, and the rule for a defect outside the task."""
+        """The files of the other tasks of the wave `unit` runs in, and the rule for a defect outside the task: Principle 12's test of a big one."""
         wave = next((w for w in self.args["waves"] if any(t["id"] == unit for t in w["tasks"])), None)
         mine = next((t for t in (wave or {"tasks": []})["tasks"] if t["id"] == unit), {}).get("files", [])
         files = sorted({f for t in (wave or {"tasks": []})["tasks"] if t["id"] != unit for f in t["files"]} - set(mine))
-        return (" BESIDE YOU, the files of the other tasks of this wave: %s. A defect you see outside your task is yours to fix when it is small and its file is "
-                "not one of these, in its own commit; otherwise it goes in `outside` with its fix (playbooks/principles.md rule 12)." % (", ".join(files) or "none"))
+        return (" BESIDE YOU, the files of the other tasks of this wave: %s. A defect you see outside your task is yours to fix, in its own commit, when it is small: "
+                "its fix changes one file outside your task, not one of these and not one whose floor in `.github/tags.json` is above your task's severity "
+                "(`fwx wave report` sends such a change back). Otherwise it is big: it goes in `outside` with its fix (playbooks/principles.md rule 12)." % (", ".join(files) or "none"))
 
     def executor(self, unit, model, brief, head, beside="", best_effort=None):
         """A job whose reply is an executor's report (`wave report`): `.branch` is set when it is good. With `best_effort(result)` (the fixer of a red wave CI) a report

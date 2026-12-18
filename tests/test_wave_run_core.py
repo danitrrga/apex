@@ -232,6 +232,20 @@ def case_retry_reason(root, S):
     S.ok("retry reason: the second spec names the kept report of the first attempt", os.path.isfile(kept) and kept in later, "%s in %r" % (kept, later[at:at + 2500][-400:]))
 
 
+def case_beside_rule(root, S):
+    """The BESIDE line gives an executor the test of a big defect before it acts (Principle 12, DTC-417): a fix is its own only when it changes one file outside its task,
+    not a file a task beside it lists, and not a file whose floor in `.github/tags.json` is above its task's severity (`fwx wave report` sends that change back).
+    Seen red on the text before: FAIL: beside: the executor reads the three tests of a big defect -> ' BESIDE YOU, ... when it is small and its file is not one of these ...'"""
+    w = world()
+    r = w.run(root=root)
+    S.ok("beside: the run is done", bool(line_of(r)) and line_of(r).group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
+    spec = (w.starts() or [{"spec": ""}])[0]["spec"]
+    at = spec.find("BESIDE YOU, the files")
+    S.ok("beside: the executor reads the three tests of a big defect -> %r" % spec[at - 1:at + 420],
+         "BESIDE YOU, the files of the other tasks of this wave: src/b.py." in spec and "one file outside your task" in spec
+         and "floor in `.github/tags.json` is above your task's severity" in spec and "playbooks/principles.md rule 12" in spec)
+
+
 def case_retry(root, S):
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["failed-report", "ok"]}})
     r = w.run(root=root)
@@ -514,7 +528,7 @@ def case_orca_missing(root, S):
     S.eq("orca missing: a resumed run is refused", (r.returncode, "install Orca" in r.stderr, w.calls()), (2, True, []))
 
 
-CASES = [case_loop, case_failure, case_end_row_shape, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
+CASES = [case_loop, case_failure, case_end_row_shape, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_beside_rule, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
 
 if __name__ == "__main__":
     try:
