@@ -11,9 +11,10 @@ holds it) or a job folder. Its `plan.md` and `postmortem.md` must load (`plan.lo
 `postmortem.md` is accepted only for a `small` plan that says `security_review` (_security_why: the planner's answer and a task on a
 default protected path or a `project.protected_paths` glob stand in for the post-mortem's). Refused with
 exit 2, in this order of cost: no `orca` on PATH on the session plane (`need_orca`, before anything is read); a plan that does not load; a checkout that is not a worktree of the repository the part works in (the plan's `repo`,
-else the workspace: nested repos, `project.repos`); the requested branch is a default branch, or is not the one the checkout is on; a task
-file that git ignores (the executor could not commit it; of `--fix` only the files of its findings, the fixer's; not of `--revert`, which launches
-no executor, nor of a path whose every listing task is already done, so not of `--from gate`); the checkout holds uncommitted work; the effective
+else the workspace: nested repos, `project.repos`); the requested branch is a default branch, or is not the one the checkout is on; the checkout holds uncommitted work; a `--fix`, `--revert` or
+`--control-findings` that cannot be read; a task file that git ignores (the executor could not commit it; of `--fix` only the files of its findings, the fixer's, and one
+outside the checkout is refused with its id; not of `--revert`, which launches no executor, nor of a path whose every listing task is already done, nor of `--from gate`,
+which refuses a task not done itself); the effective
 `worktree.baseRef` is not `head`; the project has no checks. Why the baseRef: without it a workflow agent's worktree is made from
 `origin/<default branch>`, not from the phase branch, and nothing says so (research/execute-measures.md, measured).
 The effective value is the last one set of: the user's settings (`$CLAUDE_CONFIG_DIR` or `~/.claude`), the main checkout's
@@ -191,6 +192,22 @@ def _ignored(top, tasks, done=()):
                     return True
         return False
     return [f for f in found if not all(t["id"] in done or edited(f, t) for t in tasks if f in map(plan._norm, t["files"]))]
+
+
+def _fix_files(top, findings):
+    """The files of the `--fix` findings as paths of the checkout `top`; a finding whose file lies outside it (absolute or `..`: no commit of `top` can carry it,
+    as `review._uncommittable` judges, and `git check-ignore` would fail on it) is WaveError naming the finding."""
+    root, found = os.path.realpath(top), []
+    for f in findings:
+        real = os.path.realpath(os.path.join(root, os.path.expanduser(f["file"].strip())))
+        try:
+            inside = os.path.commonpath([root, real]) == root
+        except ValueError:  # another drive
+            inside = False
+        if not inside:
+            raise WaveError("--fix finding %s names %s, outside the checkout %s: the fixer's commit cannot hold it (correct the finding)" % (f["id"], f["file"], top))
+        found.append(os.path.relpath(real, root).replace(os.sep, "/"))
+    return found
 
 
 def _defaults(top, cfg):
@@ -487,9 +504,13 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, security=False, fix
     revert = _revert_ids(revert)
     fixing = {"source": fix, "findings": _findings(fix, "--fix")} if fix else None
     controls = _findings(control_findings, "--control-findings") if control_findings else []
-    if revert is None:  # `--revert` launches no executor; `--fix` launches the fixer, whose files are the findings'; a run of the plan, the tasks'
-        launched = [{"id": brief.FIX, "wave": 1, "files": [f["file"] for f in fixing["findings"]]}] if fixing else tasks
+    if revert is None and start != "gate":  # `--revert` launches nothing; `--from gate` needs every task done (refused below), so no path is left to ask
+        # `--fix` launches the fixer, whose files are the findings'; a run of the plan, the tasks'
+        launched = [{"id": brief.FIX, "wave": 1, "files": _fix_files(top, fixing["findings"])}] if fixing else tasks
         ignored = _ignored(top, launched, [] if fixing else _done(top, branch, os.path.basename(part), tasks))
+        if ignored and fixing:
+            raise WaveError("a finding of --fix names a file git ignores, so the fixer's commit would not hold it: %s (drop or correct the finding, or un-ignore the file)"
+                            % ", ".join(ignored))
         if ignored:
             raise WaveError("a task writes a file git ignores, so its commit would not hold it: %s" % ", ".join(ignored))
     value = _base_ref(top, main, environ)

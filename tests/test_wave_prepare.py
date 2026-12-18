@@ -333,6 +333,10 @@ def case_ignored_not_launching(R, S):
     The `.gitignore` case (DTC-346, `tasks` kept whole) and the controls were green before and stay green.
     Red before fix round 1 (PR 9):
       FAIL: ignored, a done task's .gitignore edit is in HEAD, so config/forge.json still ignored there is refused: exit: got 0, want 2
+    Red before fix round 2 (PR 9):
+      FAIL: ignored, --fix with a finding on an ignored file: the refusal says 'a finding of --fix names a file git ignores': stderr 'fwx wave new: a task writes a file git ignores, ...'
+      FAIL: ignored, --fix with a finding on a relative path out of the checkout: the refusal says 'outside the checkout': stderr 'fwx wave new: git check-ignore failed in ...: fatal: ...: is outside repository'
+      FAIL: ignored, --from gate with a task not done gets the gate's own refusal: the refusal says 'needs every task on phase': stderr 'fwx wave new: a task writes a file git ignores, ...'
       FAIL: ignored, --fix with a finding on an ignored file: exit: got 0, want 2
     """
     listing = [task("T1", 1, ["src/a.py"]), task("T2", 1, ["config/forge.json"])]
@@ -351,7 +355,19 @@ def case_ignored_not_launching(R, S):
     bad = os.path.join(helpers.mkdtemp("fwx-find-"), "f.json")
     helpers.write(os.path.dirname(bad), "f.json", json.dumps([{"id": "F1", "file": "config/forge.json", "line": 1, "claim": "c", "evidence": "e", "severity": "low"}]))
     fixing = Scene(tasks=listing)
-    refused(S, "ignored, --fix with a finding on an ignored file", fixing, fixing.prepare(R, "--fix", bad), "config/forge.json")
+    r = fixing.prepare(R, "--fix", bad)
+    refused(S, "ignored, --fix with a finding on an ignored file", fixing, r, "a finding of --fix names a file git ignores")
+    S.ok("ignored, --fix: the refusal names the file and not the task wording", "config/forge.json" in r.stderr and "a task writes" not in r.stderr, r.stderr[:300])
+    for odd, where in (("../outside.py", "a relative path out of the checkout"), (os.path.join(helpers.mkdtemp("fwx-out-"), "x.py"), "an absolute path out of it")):
+        out_of = os.path.join(helpers.mkdtemp("fwx-find-"), "f.json")
+        helpers.write(os.path.dirname(out_of), "f.json", json.dumps([{"id": "F7", "file": odd, "line": 1, "claim": "c", "evidence": "e", "severity": "low"}]))
+        outside = Scene(tasks=listing)
+        r = outside.prepare(R, "--fix", out_of)
+        refused(S, "ignored, --fix with a finding on %s" % where, outside, r, "outside the checkout")
+        S.ok("ignored, --fix, %s: the refusal names the finding and no git fatal" % where, "F7" in r.stderr and "fatal" not in r.stderr, r.stderr[:300])
+    late = Scene(tasks=[task("T1", 1, ["src/a.py"]), task("T2", 2, ["config/forge.json"], deps=["T1"])])
+    late.commit("one.txt", "feat: one\n\nFwx-Task: %s/T1\nFwx-Run: %s-%s-1" % (PHASE, PHASE, late.head()[:7]))
+    refused(S, "ignored, --from gate with a task not done gets the gate's own refusal", late, late.prepare(R, "--from", "gate"), "needs every task on phase")
     # a normal run: only a path whose every listing task is done is dropped, and `tasks` stays whole for the `.gitignore` rule (DTC-346)
     def normal(label, tasks, done, want):
         sc = Scene(tasks=tasks)
