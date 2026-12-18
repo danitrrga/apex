@@ -116,12 +116,19 @@ def case_repair(root, S):
 
 def case_outside_kept(root, S):
     """A done report whose only problem is a malformed `outside` item is kept (heal 16, cause 1): merged at once, the item recorded as unreadable, nothing sent back to the worker.
-    Seen red with the old `_read`: FAIL: outside kept: no follow-up, one worker: got (1, ['T1', 'T1']), want (0, ['T1'])"""
+    Seen red with the old `_read`: FAIL: outside kept: no follow-up, one worker: got (1, ['T1', 'T1']), want (0, ['T1'])
+    (the fake's `bad-outside` commits its work like `ok`, so the merge and the journal's record are what is looked at)"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-outside", "ok"]}})
     r = w.run(root=root)
     m = line_of(r)
     S.ok("outside kept: the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
     S.eq("outside kept: no follow-up, one worker", (len([c for c in w.calls() if c.get("reopened")]), units(w)), (0, ["T1"]))
+    if not m:
+        return
+    S.eq("outside kept: the task's work was merged", helpers.git(w.cwd, "log", "--format=%s", "--grep", "work T1").strip(), "work T1")
+    got = [o for rec in w.steps(m.group(1), "report") if (rec.get("args") or {}).get("unit") == "T1" for o in (rec.get("result") or {}).get("outside") or []]
+    S.ok("outside kept: the journal holds the item as an unreadable record, its own text first", len(got) == 1 and got[0].get("what", "").startswith('{"where": "x"}')
+         and "unreadable" in got[0]["what"] and got[0].get("issue") is None and "T1" in got[0].get("fix", ""), "got %r" % (got,))
 
 
 def case_repair_follow_up_delivery(root, S):

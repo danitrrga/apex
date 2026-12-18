@@ -51,10 +51,12 @@ def item(where="src/z.py:7", size="small", issue="DTC-5", what="z drops the last
 class World:
     """A toy repo with the part's plan (T1, T2 in wave 1; T3, T4 in wave 2), and the executors' worktrees."""
 
-    def __init__(self, tasks=None, linear=True):
+    def __init__(self, tasks=None, linear=True, protected=None):
         project = {"checks": ["true"]}
         if linear:
             project["linear_project"] = "forge"
+        if protected:
+            project["protected_paths"] = protected
         self.S = wp.Scene(tasks=tasks if tasks is not None else TASKS, config={"project": project})
         self.dirs = {}
 
@@ -73,6 +75,18 @@ class World:
             helpers.git(wt, "add", "-A")
             helpers.git(wt, "commit", "-q", "-m", "work\n\nFwx-Task: 01-alpha/%s\nFwx-Run: %s" % (unit, RUN))
         return branch
+
+    def orphan(self, name):
+        """A branch git has that shares no history with `phase`: `HEAD...<it>` cannot be diffed (a real git failure, not a missing branch)."""
+        sha = helpers.git(self.S.repo, "commit-tree", helpers.git(self.S.repo, "rev-parse", "HEAD^{tree}").strip(), "-m", "orphan").strip()
+        helpers.git(self.S.repo, "branch", name, sha)
+        return name
+
+    def record(self, unit, branch=None, base=None, run=RUN):
+        """The run's state.json as `wave run` leaves it: the unit's worker, its worktree entry with `branch`, and `args.base`."""
+        st = {"workers": {unit + "/1": {"unit": unit, "worktree": self.dir(unit), "attempt": 1}}, "worktrees": [{"path": self.dir(unit), "branch": branch, "unit": unit}],
+              "args": {"base": base}}
+        helpers.write(os.path.join(self.S.repo, ".git", "fwx", "runs", run), "state.json", json.dumps(st))
 
     def dir(self, unit):
         return self.dirs.setdefault(unit, helpers.mkdtemp("fwx-report-"))
@@ -123,9 +137,9 @@ def case_good(R, S):
         rec = {}
     S.eq("a good report: the file keeps the step, the arguments and the result", (rec.get("step"), rec.get("exit"), (rec.get("args") or {}).get("unit"), (rec.get("result") or {}).get("next")),
          ("report", 0, "T1", "merge"))
-    # a fixer, a resolver and a task alone in its wave have no scope: no diff is read, so a branch git does not have is no obstacle
+    # a fixer and a resolver (no task of the plan) have no scope: their diff is not read, but the branch they name must be one git has
     for unit in ("fix-1", "resolve-1", "T3-alone"):
-        r, v = W.judge(R, unit, branch="no-such-branch")
+        r, v = W.judge(R, unit, branch=W.agent("x-" + unit))
         nxt(S, "a fixer or resolver report (%s) is judged with no scope" % unit, v, "merge")
     W2 = World(tasks=[wp.task("T1", 1, ["src/a.py"])])
     r, v = W2.judge(R, "T1", branch=W2.agent("T1", {"src/a.py": "a2\n"}))
@@ -145,8 +159,9 @@ def case_good(R, S):
 MISS_LABELS = ["a line that is not a report", "an empty reply", "a report that is not there", "a report in the run folder under .git, where agents no longer write",
                "the report of another unit", "a path that climbs out of a scratch folder"]
 # a report that was read and is broken is not a miss: it is rejected with the reason, so the worker that wrote it can rewrite it (`run.repair`); the word the note names
-BROKEN = {"a report that is not JSON": "not JSON", "a report that is a list": "JSON object", "a status that differs from the line": "`status`",
-          "a `done` with no branch": "`branch`", "a `question` with no question": "`question`"}
+BROKEN = {"a report that is not JSON": "not JSON", "a report that is a list": "JSON object", "a report that is JSON null": "JSON object",
+          "a status that differs from the line": "`status`", "a `done` with no branch": "`branch`", "a `done` whose branch git does not have": "`branch`",
+          "a `question` with no question": "`question`"}
 
 
 def miss_line(W, label, run):
@@ -171,6 +186,10 @@ def miss_line(W, label, run):
         helpers.write(folder, "report.json", "{not json")
     elif label == "a report that is a list":
         helpers.write(folder, "report.json", "[1]")
+    elif label == "a report that is JSON null":
+        helpers.write(folder, "report.json", "null")
+    elif label == "a `done` whose branch git does not have":
+        W.write("T1", "done", run=run, branch="no-such-branch")
     elif label == "a status that differs from the line":
         W.write("T1", "failed", run=run, reason="x")
         return W.line("T1", "done", run)
@@ -252,10 +271,14 @@ def case_outside(R, S):
         if len(got) != 1:
             continue
         o = got[0]
-        S.eq("outside shape (%s): the record has the keys `facts` and `integrate` read, with no key filed and why" % label,
-             (sorted(o), o.get("issue"), bool(report.nonblank(o.get("issue_error")))), (["fix", "issue", "issue_error", "what", "where"], None, True))
-        S.ok("outside shape (%s): the record names `%s` and the item's own value, and says it is unreadable" % (label, word),
-             "unreadable" in o["what"] and word in o["what"] and json.dumps(it)[:40] in o["what"], repr(o["what"]))
+        key = it.get("issue") if isinstance(it, dict) and isinstance(it.get("issue"), str) and report.ISSUE.match(it["issue"]) else None
+        S.eq("outside shape (%s): the record has the keys `facts` and `integrate` read; a Linear key the item already holds is kept, else `issue_error` says why none" % label,
+             (sorted(o), o.get("issue"), bool(report.nonblank(o.get("issue_error")))),
+             (["fix", "issue", "what", "where"] if key else ["fix", "issue", "issue_error", "what", "where"], key, not key))
+        own = it["what"] if isinstance(it, dict) and isinstance(it.get("what"), str) and it["what"].strip() else it if isinstance(it, str) else json.dumps(it)
+        S.ok("outside shape (%s): the record starts with the item's own text, then says it is unreadable and why (`%s`)" % (label, word),
+             o["what"].startswith(own) and "unreadable" in o["what"][len(own):] and word in o["what"][len(own):], repr(o["what"]))
+        S.ok("outside shape (%s): the fix names the task" % label, "T1" in o["fix"], repr(o["fix"]))
         S.ok("outside shape (%s): `facts` prints it as one line" % label, "unreadable" in facts._keyed(o, True) and "\n" not in facts._keyed(o, True), facts._keyed(o, True))
         kept = integrate._kept(W.S.repo, [{"step": "report", "args": {"unit": "T1"}, "result": v}], "HEAD", RUN)
         S.eq("outside shape (%s): `integrate._kept` carries the record to the part report" % label, kept["outside"], got)
@@ -268,7 +291,8 @@ def case_outside(R, S):
     r, v = W.judge(R, "T2", run="r-o-notlist", outside="nothing to report")
     nxt(S, "an `outside` that is no list is kept and merged", v, "merge")
     one = (v.get("outside") or [{}])
-    S.ok("an `outside` that is no list is one record", len(one) == 1 and "list" in one[0].get("what", "") and "nothing to report" in one[0].get("what", ""), json.dumps(v.get("outside")))
+    S.ok("an `outside` that is no list is one record, starting with its value", len(one) == 1 and one[0].get("what", "").startswith('"nothing to report"') and "list" in one[0].get("what", "")
+         and "T2" in one[0].get("fix", ""), json.dumps(v.get("outside")))
     # a broken report is still rejected whole when `outside` is not its only problem
     r, v = W.judge(R, "T1", run="r-o-both", branch="", outside=[item(size="medium")])
     nxt(S, "no branch and a bad `outside`: the report is rejected for its branch", v, "relaunch")
@@ -288,7 +312,7 @@ def case_outside(R, S):
     # a failed report with a bad item is judged as the failed report it is, quoting the record
     r, v = W.judge(R, "T2", "failed", run="r-o-failed", reason="boom", outside=[item(size="medium")])
     nxt(S, "a failed report with a malformed `outside` is a failed attempt", v, "retry")
-    S.eq("a failed attempt with a malformed `outside`: the report to quote holds the record", [o.get("issue") for o in (v.get("last") or {}).get("outside", [])], [None])
+    S.eq("a failed attempt with a malformed `outside`: the report to quote holds the record", [o.get("issue") for o in (v.get("last") or {}).get("outside", [])], ["DTC-5"])
     # the reviewer keeps the strict reading, and its rejection names the item, the bad value and the shape wanted
     why = report.outside_problem({"outside": [item(issue=None), {"where": "x"}]}, "reviewer", False)
     S.ok("a reviewer's bad item: item number, the value and the shape wanted", why is not None and why.startswith("outside item 2: ") and '{"where": "x"}' in why and "path:line" in why and "small|large" in why, repr(why))
@@ -447,9 +471,9 @@ def case_scope(R, S):
     r, v = Z.judge(R, "T1", run="r-serial", branch=Z.agent("s1", {"src/b.py": "b2\n"}))
     nxt(S, "a serial wave has no sibling breach (its tasks declare the overlap)", v, "merge")
     # a diff that cannot be read leaves the scope unproven: the run stops
-    r, v = W.judge(R, "T1", run="r-sc-bad", branch="no-such-branch")
-    nxt(S, "a branch whose diff cannot be read", v, "stop")
-    S.ok("an unproven scope names the task and the branch and says `unproven`", all(w in v.get("why", "") for w in ("T1", "no-such-branch", "unproven")), v.get("why", ""))
+    r, v = W.judge(R, "T1", run="r-sc-bad", branch=W.orphan("no-history"))
+    nxt(S, "a branch whose diff cannot be read (no merge base)", v, "stop")
+    S.ok("an unproven scope names the task and the branch and says `unproven`", all(w in v.get("why", "") for w in ("T1", "no-history", "unproven")), v.get("why", ""))
     # scope is judged only for a report that was read and is `done`
     r, v = W.judge(R, "T1", "failed", run="r-sc-failed", reason="boom", branch="no-such-branch")
     nxt(S, "a failed report reads no diff", v, "retry")
@@ -476,7 +500,7 @@ def case_tag_floor(R, S):
     A = World(tasks=[wp.task("T1", 1, ["src/a.py"])])
     r, v = A.judge(R, "T1", run="r-tf-alone", branch=A.agent("al", {"src/a.py": "a2\n", "hooks/pre.sh": "x\n"}))
     nxt(S, "tag floor: a task alone in its wave", v, "retry")
-    r, v = A.judge(R, "T1", run="r-tf-alone2", branch="no-such-branch")
+    r, v = A.judge(R, "T1", run="r-tf-alone2", branch=A.orphan("no-history"))
     nxt(S, "a diff that cannot be read stops the run, for a task alone in its wave too", v, "stop")
     Z = World(tasks=[wp.task("T1", 1, ["src/a.py"]), wp.task("T2", 1, ["src/a.py", "src/b.py"])])
     r, v = Z.judge(R, "T1", run="r-tf-serial", branch=Z.agent("sl", {"src/a.py": "a2\n", "hooks/pre.sh": "x\n"}))
@@ -510,9 +534,52 @@ def case_tag_floor(R, S):
     helpers.write(B.S.cwd, ".github/tags.json", "not json")
     helpers.git(B.S.cwd, "add", "-A")
     helpers.git(B.S.cwd, "commit", "-q", "-m", "bad catalogue")
-    r, v = B.judge(R, "T1", run="r-tf-b", branch=B.agent("b1", {"src/a.py": "a2\n"}))
-    nxt(S, "tag floor: a catalogue that cannot be read", v, "stop")
+    r, v = B.judge(R, "T1", run="r-tf-b", branch=B.agent("b1", {"src/a.py": "a2\n", "lib/y.py": "y\n"}))
+    nxt(S, "tag floor: a catalogue that cannot be read, a file outside the task's own", v, "stop")
     S.ok("tag floor: the reason says the scope is unproven", "unproven" in v.get("why", ""), v.get("why", ""))
+    # ... but it is read only when a changed file needs it: an in-scope task never stops on it, and one that repairs the catalogue is in scope
+    r, v = B.judge(R, "T2", run="r-tf-b2", branch=B.agent("b2", {"src/b.py": "b2\n"}))
+    nxt(S, "tag floor: an in-scope task is merged although the catalogue cannot be read", v, "merge")
+    BR = World(tasks=[wp.task("T1", 1, [".github/tags.json"]), wp.task("T2", 1, ["src/b.py"])])
+    helpers.write(BR.S.cwd, ".github/tags.json", "not json")
+    helpers.git(BR.S.cwd, "add", "-A")
+    helpers.git(BR.S.cwd, "commit", "-q", "-m", "bad catalogue")
+    r, v = BR.judge(R, "T1", run="r-tf-br", branch=BR.agent("br1", {".github/tags.json": json.dumps({"schema": 1, "about": "x", "unmatched": "medium", "tags": {}})}))
+    nxt(S, "tag floor: a task that repairs the broken catalogue is merged", v, "merge")
+    # a file already refused as a sibling's is refused with that text, with no catalogue read
+    r, v = B.judge(R, "T1", run="r-tf-b3", branch=B.agent("b3", {"src/a.py": "a2\n", "src/b.py": "b2\n"}))
+    S.ok("tag floor: a sibling's file is refused as before, with no catalogue read", v.get("next") == "retry" and "src/b.py is a file of task T2" in v.get("why", ""), json.dumps(v)[:250])
+    # the task's own severity counts its `ui` flag and the files it changed of its own list, not only the paths as declared
+    U = World(tasks=[dict(wp.task("T1", 1, ["docs/a.md"]), ui=True), wp.task("T2", 1, ["docs/b.md"]), wp.task("T3", 2, ["hooks"]), wp.task("T4", 2, ["src/d.py"])])
+    r, v = U.judge(R, "T1", run="r-tf-ui", branch=U.agent("u1", {"docs/a.md": "a\n", "lib/z.py": "z\n"}))
+    nxt(S, "tag floor: a ui task (medium) may change a medium file", v, "merge")
+    r, v = U.judge(R, "T2", run="r-tf-ui2", branch=U.agent("u2", {"docs/b.md": "b\n", "lib/z.py": "z\n"}))
+    nxt(S, "tag floor (negative control): the same docs task without `ui` may not", v, "retry")
+    r, v = U.judge(R, "T3", run="r-tf-own", branch=U.agent("u3", {"hooks/a.sh": "a\n", "githooks/b.sh": "b\n"}))
+    nxt(S, "tag floor: a task whose folder entry is not yet a folder is as severe as the files it changed in it", v, "merge")
+    r, v = U.judge(R, "T4", run="r-tf-own2", branch=U.agent("u4", {"src/d.py": "d\n", "githooks/b.sh": "b\n"}))
+    nxt(S, "tag floor (negative control): a task that changed none of the critical files itself may not", v, "retry")
+    # the catalogue is read at the run's base ref as well as at HEAD, the higher floor of the two: a catalogue that a merged task lowered does not free lib/
+    L = World()
+    helpers.write(L.S.cwd, ".github/tags.json", json.dumps({"schema": 1, "about": "x", "unmatched": "medium", "tags": {"area:lib": {"floor": "high", "paths": ["lib/**"], "description": "lib"}}}))
+    helpers.git(L.S.cwd, "add", "-A")
+    helpers.git(L.S.cwd, "commit", "-q", "-m", "catalogue")
+    base = helpers.git(L.S.cwd, "rev-parse", "HEAD").strip()
+    helpers.git(L.S.cwd, "rm", "-q", ".github/tags.json")
+    helpers.git(L.S.cwd, "commit", "-q", "-m", "a merged task dropped the catalogue")
+    r, v = L.judge(R, "T1", run="r-tf-base0", branch=L.agent("l0", {"src/a.py": "a2\n", "lib/y.py": "y\n"}))
+    nxt(S, "tag floor (negative control): with no base recorded only HEAD's catalogue counts", v, "merge")
+    L.record("T2", base=base)
+    r, v = L.judge(R, "T2", run=RUN, branch=L.agent("l1", {"src/b.py": "b2\n", "lib/y.py": "y\n"}))
+    nxt(S, "tag floor: the base ref's catalogue still holds lib/ at high", v, "retry")
+    # the project's own protected paths raise the floor to critical
+    P = World(protected=["lib/secret/**"])
+    r, v = P.judge(R, "T1", run="r-tf-prot", branch=P.agent("p1", {"src/a.py": "a2\n", "lib/secret/k.py": "k\n"}))
+    nxt(S, "tag floor: a project-protected path is critical", v, "retry")
+    S.ok("tag floor: the round text says critical", "lib/secret/k.py" in v.get("why", "") and "critical" in v.get("why", ""), v.get("why", ""))
+    P2 = World()
+    r, v = P2.judge(R, "T1", run="r-tf-prot2", branch=P2.agent("p2", {"src/a.py": "a2\n", "lib/secret/k.py": "k\n"}))
+    nxt(S, "tag floor (negative control): the same file in a project that protects nothing", v, "merge")
     # a fixer or a resolver (no task of the plan) has no own severity: no check
     r, v = W.judge(R, "fix-1", run="r-tf-fix", branch=W.agent("fx", {".github/workflows/x.yml": "on: push\n"}))
     nxt(S, "tag floor: a fixer is not a task of the plan", v, "merge")
@@ -560,7 +627,37 @@ def case_recorded(R, S):
     nxt(S, "the echoed path of an older attempt is not read", v, "merge")
 
 
-CASES = [case_good, case_misses, case_outside, case_branching, case_setup, case_no_cure, case_scope, case_tag_floor, case_usage, case_recorded]
+def case_branch(R, S):
+    """A `done` report whose `branch` is blank or names no branch git has is one to write again, naming the branch the run recorded for the worker (heal 16 review
+    round 1), where a run stop was the answer; only a real git failure is `unproven`. A report that is JSON `null` is the not-an-object rejection, not a miss. A path
+    that cannot be compared with its worktree (another drive on Windows) is a miss, not `not JSON`.
+    Seen red: FAIL: no such branch -> next merge: want next 'relaunch', got 'stop' ...; FAIL: a report that is JSON null ... got 'executor did not return: T1'"""
+    W = World()
+    for i, (label, br) in enumerate((("blank", ""), ("whitespace", " "), ("no such branch", "no-such-branch"), ("a name with a NUL", "a\u0000b"), ("a name that is a path", "../x"))):
+        run = "r-b%d" % i
+        W.record("T1", branch="fwx-wt/%s-T1" % run, run=run)
+        r, v = W.judge(R, "T1", run=run, branch=br)
+        nxt(S, "a done report with a branch that is %s is rejected" % label, v, "relaunch")
+        S.ok("branch %s: the note names `branch` and the branch the run made for the worker" % label,
+             "`branch`" in v.get("note", "") and "fwx-wt/%s-T1" % run in v.get("note", "") and v.get("rejected") and v.get("branch") is None, repr(v.get("note")))
+    W2 = World()
+    r, v = W2.judge(R, "T1", run="r-b-norec", branch="no-such-branch")
+    S.ok("branch: with no record of the worker the note still names `branch`", v.get("next") == "relaunch" and "`branch`" in v.get("note", "") and "no such branch" in v.get("note", ""), repr(v))
+    r, v = W2.judge(R, "T1", run="r-b-ok", branch=W2.agent("T1", {"src/a.py": "a2\n"}))
+    nxt(S, "branch: a branch git has is merged", v, "merge")
+    r, v = W2.judge(R, "T1", "failed", run="r-b-failed", reason="boom", branch="no-such-branch")
+    nxt(S, "branch: only a done report's branch is looked up", v, "retry")
+    # a path that cannot be compared with its worktree is a miss
+    from unittest import mock
+    folder = helpers.mkdtemp("fwx-rj-")
+    helpers.write(os.path.join(folder, ".fwx-agent", "r", "u"), "report.json", "{}")
+    with mock.patch.object(os.path, "relpath", side_effect=ValueError("path is on mount 'C:', start on mount 'D:'")):
+        S.eq("read_report: relpath refusing two drives is a miss, not `not JSON`", report.read_report(os.path.join(folder, ".fwx-agent", "r", "u", "report.json"), folder), (None, None))
+    S.eq("read_report: a file of JSON null says so (it was read)", report.read_report(helpers.write(os.path.join(folder, ".fwx-agent", "r", "n"), "report.json", "null"), folder),
+         (None, "the report is JSON null"))
+
+
+CASES = [case_good, case_misses, case_outside, case_branching, case_setup, case_no_cure, case_scope, case_tag_floor, case_branch, case_usage, case_recorded]
 
 if __name__ == "__main__":
     real = runner(ROOT)

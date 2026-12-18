@@ -160,10 +160,9 @@ def play(behave, wt, marker, launch, force=None):
         return "I could not finish this one", mode, spec
     if mode in ("hang", "wait", "wait-unknown", "wait-absent", "showfail", "ask"):
         return "", mode, spec
-    if role == "executor" and mode in ("failed-report", "question", "bad-outside", "bad-report"):  # no commit: the report is all there is
+    if role == "executor" and mode in ("failed-report", "question", "bad-report"):  # no commit: the report is all there is
         rep = {"failed-report": {"status": "failed", "reason": "could not do it"}, "question": {"status": "question", "question": "which one do you mean?"},
-               "bad-report": {"status": "done", "outside": []},
-               "bad-outside": {"status": "done", "branch": git(wt, "symbolic-ref", "--short", "-q", "HEAD").stdout.strip(), "outside": [{"where": "x"}]}}[mode]
+               "bad-report": {"status": "done", "outside": []}}[mode]
         with open(report, "w", encoding="utf-8") as f:
             json.dump(rep, f)
         return "%s %s commits=0" % (rep["status"], report), mode, spec
