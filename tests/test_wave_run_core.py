@@ -42,7 +42,7 @@ s = helpers.Suite()
 
 
 def case_loop(root, S):
-    w = world(behave={"units": {"T1": ["bad-outside", "ok"], "T2": "idle"}})
+    w = world(behave={"units": {"T1": ["bad-report", "ok"], "T2": "idle"}})
     r = w.run(root=root)
     S.eq("loop: exit, stderr", (r.returncode, r.stderr.strip()[-300:] if r.returncode else ""), (0, ""))
     m = line_of(r)
@@ -59,7 +59,7 @@ def case_loop(root, S):
     S.ok("loop: wave 2 starts at the head wave 1 merged into", bool(t3 and wave1) and subprocess.run(
         ["git", "-C", w.repo, "merge-base", "--is-ancestor", wave1[0], t3["head"]]).returncode == 0)
     back = [c["send"] for c in w.calls() if c.get("reopened")]
-    S.ok("loop: the rejected report goes back to T1 as a follow-up carrying the rejection note (test_wave_run_faults.py has the repair)", len(back) == 1 and "outside item 1" in back[0]["body"]
+    S.ok("loop: the rejected report goes back to T1 as a follow-up carrying the rejection note (test_wave_run_faults.py has the repair)", len(back) == 1 and "`branch`" in back[0]["body"]
          and "was rejected" not in [x for x in starts if x["unit"] == "T1"][0]["spec"])
     for x in starts:
         who = "loop: %s" % x["unit"]
