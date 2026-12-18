@@ -107,6 +107,26 @@ def case_steer(root, S):
     S.ok("steer: every dispatch is released", all(d["released"] for d in w.dispatches().values()))
 
 
+def case_answers_kept(root, S):
+    """An answer outlives the attempt that asked: T1's first attempt asks, gets the orchestrator's answer and then fails; its second attempt, in a new worktree,
+    reads the question and the answer in its prompt. The first attempt's prompt holds none.
+    Seen red on the code before (`spec` read no answers): FAIL: answers kept: the second attempt's prompt holds the question and its answer -> ... 'This is a new attempt ...'"""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": [{"mode": "ask", "question": "which colour?", "after_answer": "failed-report"}, "ok"]}})
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "blue, the darker one")
+    r = finish_run(p, timeout=120 * T)
+    m = line_of(r)
+    S.ok("answers kept: the run is done", bool(m) and m.group(2) == "done", "exit %d, got %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-300:]))
+    starts = w.starts()
+    S.eq("answers kept: two attempts of T1", [x["unit"] for x in starts], ["T1", "T1"])
+    if len(starts) == 2:
+        later = starts[1]["spec"]
+        S.ok("answers kept: the second attempt's prompt holds the question and its answer -> %r" % later[later.find("This is a new attempt"):][:300],
+             "Q: Question\n\nwhich colour?" in later and "A: blue, the darker one" in later)
+        S.ok("answers kept: the first attempt's prompt holds none", "blue, the darker one" not in starts[0]["spec"] and "earlier attempt" not in starts[0]["spec"])
+
+
 def case_steer_resume(root, S):
     """A question forwarded before the run was cut is not forwarded again when the run is resumed, and `--resume R --orchestrator NEW` refreshes the address the
     rest goes to. Seen red on the code before `--orchestrator` existed: FAIL: steer resume: the first run forwarded the question"""
@@ -283,7 +303,7 @@ def case_stall_notice(root, S):
         S.ok("stall control: %s ends done" % label, bool(m) and m.group(2) == "done" and r.returncode == 0, "exit %d, %r" % (r.returncode, r.stdout[-200:]))
 
 
-CASES = [case_steer, case_steer_resume, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+CASES = [case_steer, case_answers_kept, case_steer_resume, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:
