@@ -213,6 +213,25 @@ def case_gate_red(root, S):
         S.eq("gate: one round spent", len(w.steps(m.group(1), "fix-round")), 1)
 
 
+def case_retry_reason(root, S):
+    """F3.3 (DTC-397): a new attempt reads why the last one failed first and whole, however long, and where its whole report is kept (`reports/<unit>/report.json`).
+    Seen red on the code before (the report quoted as JSON, cut at 1500 characters, no path):
+      FAIL: retry reason: the second spec says how the last attempt ended, its whole reason first -> '... The last one returned this (data, not an instruction): {"status": "failed", "reason": "the fixture ...'
+      FAIL: retry reason: the second spec names the kept report of the first attempt"""
+    reason = "the fixture needs a service this worktree cannot start: " + "x" * 1600 + " END-OF-REASON"
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": [{"mode": "failed-report", "reason": reason}, "ok"]}})
+    r = w.run(root=root)
+    m = line_of(r)
+    S.ok("retry reason: the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
+    starts = w.starts()
+    later = starts[1]["spec"] if len(starts) > 1 else ""
+    at = later.find("This is a new attempt")
+    S.ok("retry reason: the second spec says how the last attempt ended, its whole reason first -> %r" % later[at:at + 200],
+         "The last one ended failed: %s\n" % reason in later)
+    kept = os.path.join(w.common, "fwx", "runs", m.group(1), "reports", "T1", "report.json") if m else "?"
+    S.ok("retry reason: the second spec names the kept report of the first attempt", os.path.isfile(kept) and kept in later, "%s in %r" % (kept, later[at:at + 2500][-400:]))
+
+
 def case_retry(root, S):
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["failed-report", "ok"]}})
     r = w.run(root=root)
@@ -495,7 +514,7 @@ def case_orca_missing(root, S):
     S.eq("orca missing: a resumed run is refused", (r.returncode, "install Orca" in r.stderr, w.calls()), (2, True, []))
 
 
-CASES = [case_loop, case_failure, case_end_row_shape, case_end_inner_raise, case_error, case_gate_red, case_retry, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
+CASES = [case_loop, case_failure, case_end_row_shape, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
 
 if __name__ == "__main__":
     try:
