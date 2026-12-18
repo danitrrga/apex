@@ -154,6 +154,11 @@ def gh_reset(**fields):
     helpers.write(os.path.dirname(GH_STATE), "state.json", json.dumps(st))
 
 
+def pr_routes(repo, n=7, sha=None):
+    """What GitHub says of pull request `n`: its head is `sha`, else the checkout's HEAD (`fwx verify --pr` posts only on a PR whose head is the commit it proved)."""
+    return {"routes": {"repos/{owner}/{repo}/pulls/%d" % n: {"head": {"sha": sha or head(repo)}}}}
+
+
 def gh_state():
     with open(GH_STATE, encoding="utf-8") as f:
         return json.load(f)
@@ -501,7 +506,7 @@ s.eq("the line for a report names a missing exit", core_verify.evidence_line("a"
 # ---- the comment on the PR, through a fake gh ------------------------------------------------------------------------
 
 repo, phase = make(["true"])
-gh_reset()
+gh_reset(**pr_routes(repo))
 r = run(repo, "--pr", "7", env=GH_ENV)
 st = gh_state()
 s.eq("--pr 7 on a green run: exit 0", r.returncode, 0)
@@ -509,13 +514,17 @@ s.eq("--pr 7 created one comment, on PR 7", [(c["pr"], c["body"].split("\n")[0])
      [(7, "<!-- fwx:evidence -->")])
 s.ok("the comment carries the evidence line", "evidence %s true=0" % head(repo) in st["comments"][0]["body"] if st["comments"] else False)
 s.eq("gh ran in the repository's checkout", {c["cwd"] for c in st["log"]}, {repo})
-s.eq("gh was asked for the comments first, then to create", [(c["method"], c["path"]) for c in st["log"]],
-     [("GET", "repos/{owner}/{repo}/issues/7/comments?per_page=100&page=1"),
+s.eq("gh was asked for the PR's head, then for the comments, then to create", [(c["method"], c["path"]) for c in st["log"]],
+     [("GET", "repos/{owner}/{repo}/pulls/7"),
+      ("GET", "repos/{owner}/{repo}/issues/7/comments?per_page=100&page=1"),
       ("POST", "repos/{owner}/{repo}/issues/7/comments")])
 r = run(repo, "--pr", "7", env=GH_ENV)
 s.eq("the same commit again: exit 0", r.returncode, 0)
 s.eq("the same commit again writes nothing to GitHub", len(writes(gh_state())), 1)
 helpers.git(repo, "commit", "--allow-empty", "-q", "-m", "two")
+st = gh_state()
+st["routes"] = pr_routes(repo)["routes"]  # the PR was pushed: its head is the new commit
+helpers.write(os.path.dirname(GH_STATE), "state.json", json.dumps(st))
 r = run(repo, "--pr", "7", env=GH_ENV)
 st = gh_state()
 s.eq("the second verify --pr 7 edits the comment and creates no other",
@@ -525,7 +534,7 @@ s.ok("the comment now names the new commit", head(repo) in body, body)
 s.eq("it edited the comment it had created", [c["path"] for c in writes(st)[1:2]], ["repos/{owner}/{repo}/issues/comments/1"])
 
 repo, phase = make(["exit 1"])
-gh_reset()
+gh_reset(**pr_routes(repo))
 r = run(repo, "--pr", "7", env=GH_ENV)
 s.eq("a red run with --pr: exit 1, the comment is still posted", (r.returncode, len(gh_state()["comments"])), (1, 1))
 s.ok("the comment says cmd=rc", "exit 1=1" in gh_state()["comments"][0]["body"] if gh_state()["comments"] else False)
@@ -537,7 +546,7 @@ r = run(repo, "--pr", "7", env=GH_ENV)
 s.eq("a dirty tree with --pr: exit 2 and gh is never called", (r.returncode, gh_state()["log"]), (2, []))
 
 repo, phase = make(["true"])
-gh_reset(fail="HTTP 401: Bad credentials")
+gh_reset(fail="HTTP 401: Bad credentials", **pr_routes(repo))
 r = run(repo, "--pr", "7", env=GH_ENV)
 s.eq("gh failing: exit 2", r.returncode, 2)
 s.eq("gh failing: the evidence row is written", [x["rc"] for x in rows(phase)], ["0"])

@@ -401,6 +401,7 @@ def _fixer(top, part_dir, run, fix):
     data, _, ctx = _context(top, part_dir, run)
     cfg = config.load(top)
     unit, path = brief.next_unit(ctx["folder"], "fix")
+    ctx["previous"] = integrate.previous_report(ctx["folder"], unit, "review")  # the review fixer just before this one: one that goes blind oscillates between two defects
     source = os.path.join(ctx["folder"], "briefs", "_findings-%s.json" % unit)
     os.makedirs(os.path.dirname(source), exist_ok=True)
     with open(source, "x", encoding="utf-8", newline="\n") as f:
@@ -413,6 +414,7 @@ def _fixer(top, part_dir, run, fix):
         if problems:
             raise WaveError("; ".join(problems))
         brief.put(path, brief.render(facts))
+        integrate.note_kind(path, "review")
     except BaseException:
         os.unlink(source)  # next_unit counts the brief files only: a source left alone would make the next call's exclusive open fail for good
         raise

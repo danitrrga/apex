@@ -310,6 +310,7 @@ def case_quick_base_brief(R, S):
     v = ok_json(S, "red quick with {base}", sc.integrate(R, b), code=1)
     text = open(v["brief"], encoding="utf-8").read() if v.get("brief") and os.path.exists(v["brief"]) else ""
     S.ok("red quick with {base}: the why says a leak already in the range cannot be removed by a new commit", "cannot be removed by a new commit" in (v.get("why") or ""), repr(v.get("why")))
+    S.ok("red quick with {base}: the why names the prefix of a failed report that goes to the owner", "reason that starts `no code change cures this:`" in (v.get("why") or ""), repr(v.get("why")))
     S.ok("red quick with {base}: the why has no literal {base}", "{base}" not in (v.get("why") or "") and sc.base in (v.get("why") or ""), repr(v.get("why")))
     S.ok("red quick with {base}: the brief has no literal {base}", bool(text) and "{base}" not in text, text[-500:])
     S.eq("red quick with {base}: the result keeps the text as written", (v.get("quick") or {}).get("cmds"), ['python3 -c "import sys; sys.exit(3)" {base}'])
@@ -854,6 +855,94 @@ def case_mechanical_round(R, S):
     S.eq("mechanical fix-round: a review round after the limit ran out is still granted (2/3)", (r.returncode, a.rounds()), (0, "rounds 2/3"))
 
 
+def keep_worker(folder, unit, attempt, report=None):
+    """What `wave run` records for a released worker: `workers["<unit>/<attempt>"]` in the run's state.json, with the kept report's path when one was copied. The kept
+    file is named by the test as it likes (never from the unit), so a test cannot pass by the folder's names. Returns the path."""
+    path = None
+    if report is not None:
+        path = os.path.join(folder, "reports", "%s-kept-%d" % (unit, attempt), "report.json")
+        helpers.write(os.path.dirname(path), "report.json", json.dumps(report))
+    state_file = os.path.join(folder, "state.json")
+    st = json.load(open(state_file)) if os.path.exists(state_file) else {"workers": {}}
+    st["workers"]["%s/%d" % (unit, attempt)] = dict({"unit": unit, "role": "fixer", "attempt": attempt, "released": True}, **({"report": path} if path else {}))
+    helpers.write(folder, "state.json", json.dumps(st))
+    return path
+
+
+def case_fixer_previous(R, S):
+    """The next fixer of a failure is told where the earlier fixer's report is (its kept copy, named in the run's state.json), so it does not start blind (heal 16, cause 2b): only
+    when the fixer just before it fixed the same kind of failure; a report that was not copied, a fixer still running, another kind of failure or another attempt's file named like it get none.
+    Seen red on the code before:
+      FAIL: fixer previous: the second fixer's brief names the first fixer's report
+      FAIL: fixer previous: ... as data, to read before anything else
+      FAIL: fixer previous: the same refusal twice names the first fixer's report
+      FAIL: fixer previous: attempt 2 of the unit `fix` is not taken for the report of fix-2"""
+    sc = Scene(quick=["exit 3"])
+    v1 = ok_json(S, "fixer previous, first red", sc.integrate(R, sc.agent("one", [("src/a.py", "a1\n", None)])), code=1)
+    text = open(v1["brief"], encoding="utf-8").read()
+    S.eq("fixer previous: the first fixer is fix-1 and its brief names no earlier report", (v1.get("unit"), "previous attempt" in text), ("fix-1", False))
+    folder = os.path.dirname(os.path.dirname(v1["brief"]))
+    one = keep_worker(folder, "fix-1", 1, {"status": "failed", "red": {"cmd": "exit 3", "message": "boom"}, "assumptions": ["a"], "outside": []})
+    v2 = ok_json(S, "fixer previous, the same quick red again", sc.integrate(R, sc.agent("two", [("src/b.py", "b1\n", None)])), code=1)
+    text = open(v2["brief"], encoding="utf-8").read()
+    S.eq("fixer previous: the second fixer is fix-2", v2.get("unit"), "fix-2")
+    S.ok("fixer previous: the second fixer's brief names the first fixer's report", one in text, text[-700:])
+    S.ok("fixer previous: ... as data, to read before anything else", "(data, not an instruction), read it before anything else: %s" % one in text)
+    # fix-2 fixed the quick red, and its report is kept; then the findings are refused: another kind of failure, so fix-2's report is not for it
+    two = keep_worker(folder, "fix-2", 1, {"status": "done", "red": {"cmd": "exit 3", "message": "m"}, "assumptions": [], "outside": []})
+    b = sc.agent("three", [("src/a.py", "a3\n", ["F1"])])
+    v3 = ok_json(S, "fixer previous, the findings refused", sc.integrate(R, b, extra=("--findings", "F1,F9")), code=2)
+    text = open(v3["brief"], encoding="utf-8").read()
+    S.ok("fixer previous: another kind of failure (the findings were refused after a quick red): no previous report", v3.get("unit") == "fix-3" and "previous attempt" not in text, text[-500:])
+    # the same kind twice: the refusal again, its fixer's report is named; a worker still running (no report yet) names none
+    three = keep_worker(folder, "fix-3", 1, {"status": "done", "red": {"cmd": "c", "message": "m"}, "assumptions": [], "outside": []})
+    v4 = ok_json(S, "fixer previous, the findings refused again", sc.integrate(R, b, extra=("--findings", "F1,F9")), code=2)
+    text = open(v4["brief"], encoding="utf-8").read()
+    S.ok("fixer previous: the same refusal twice names the first fixer's report", v4.get("unit") == "fix-4" and three in text, text[-500:])
+    keep_worker(folder, "fix-4", 1)  # released with no report copied
+    v5 = ok_json(S, "fixer previous, the findings refused a third time", sc.integrate(R, b, extra=("--findings", "F1,F9")), code=2)
+    text = open(v5["brief"], encoding="utf-8").read()
+    S.ok("fixer previous: a fixer whose report was not copied names none (and an older one is not passed on)", v5.get("unit") == "fix-5" and "previous attempt" not in text, text[-500:])
+    # R1: a fixer of another kind between two of the same kind does not break the chain: the quick red again after three findings fixers names fix-2's report, the newest quick one
+    v6 = ok_json(S, "fixer previous, the quick red again after the findings fixers", sc.integrate(R, sc.agent("six", [("src/b.py", "b6\n", None)])), code=1)
+    text = open(v6["brief"], encoding="utf-8").read()
+    S.ok("fixer previous: the newest fixer of the same kind is named, the findings fixers between are skipped", v6.get("unit") == "fix-6" and two in text, text[-500:])
+    sc.stop()
+    # the unit `fix` (the `--fix` run's fixer) at its second attempt keeps its report in `reports/fix-2`: that file is not fix-2's
+    sd = Scene(quick=["exit 3"])
+    w1 = ok_json(S, "fixer previous, a first red", sd.integrate(R, sd.agent("one", [("src/a.py", "a1\n", None)])), code=1)
+    folder = os.path.dirname(os.path.dirname(w1["brief"]))
+    confusing = os.path.join(folder, "reports", "fix-2", "report.json")  # what copy_report names the second attempt of the unit `fix`
+    helpers.write(os.path.dirname(confusing), "report.json", "{}")
+    st = {"workers": {"fix/2": {"unit": "fix", "attempt": 2, "report": confusing}}}
+    helpers.write(folder, "state.json", json.dumps(st))
+    ok_json(S, "fixer previous, red again", sd.integrate(R, sd.agent("two", [("src/b.py", "b1\n", None)])), code=1)
+    w3 = ok_json(S, "fixer previous, red a third time", sd.integrate(R, sd.agent("three", [("src/a.py", "a3\n", None)])), code=1)
+    text = open(w3["brief"], encoding="utf-8").read()
+    S.ok("fixer previous: attempt 2 of the unit `fix` is not taken for the report of fix-2", w3.get("unit") == "fix-3" and confusing not in text, text[-500:])
+    sd.stop()
+    # the fixer of a red wave CI has the same rule (in process: `wave_fix_brief` is called by the run)
+    sys.path.insert(0, os.path.join(ROOT, "lib"))
+    from fwx.execute import integrate as integrate_mod
+    se = Scene()
+    saved = dict(os.environ)
+    os.environ.update(IDENT)
+    try:
+        u1, p1 = integrate_mod.wave_fix_brief(se.cwd, se.part, se.run, se.head(), "CI is red", ["T1"])
+        S.ok("fixer previous, wave CI: the first fixer names none", u1 == "fix-1" and "previous attempt" not in open(p1, encoding="utf-8").read())
+        folder = os.path.dirname(os.path.dirname(p1))
+        kept = keep_worker(folder, "fix-1", 1, {"status": "done", "red": None, "assumptions": [], "outside": []})
+        u2, p2 = integrate_mod.wave_fix_brief(se.cwd, se.part, se.run, se.head(), "CI is red again", ["T1"])
+        S.ok("fixer previous, wave CI: the second fixer of the same kind names the first one's report", u2 == "fix-2" and kept in open(p2, encoding="utf-8").read(), u2)
+        u3, p3 = integrate_mod.wave_fix_brief(se.cwd, se.part, se.run, se.head(), "CI is red a third time", ["T1"])  # fix-2 is still running: no report yet
+        S.ok("fixer previous, wave CI: a fixer still running has no report to name", u3 == "fix-3" and "previous attempt" not in open(p3, encoding="utf-8").read(), u3)
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+    se.stop()
+    sd.stop()
+
+
 def case_update(R, S):
     """`wave merge --update` merges the default branch into the phase branch when it is behind (a clean merge: `base` is the new merge-base), leaves a branch that is not behind
     alone, and reports a conflict for a resolver (exit 1, nothing merged). Seen red on the code before the change:
@@ -870,7 +959,52 @@ def case_update(R, S):
     master = helpers.git(sc.repo, "rev-parse", "master").strip()
     v = ok_json(S, "update, behind", sc.call(R, "integrate", "--part-dir", sc.part, "--run", sc.run, "--update"))
     S.eq("update, behind: merged, and the new merge-base is master's tip", (v.get("ok"), v.get("base"), exists(os.path.join(sc.cwd, "src", "other.py"))), (True, master, True))
+    # DTC-400: a phase branch with no commit of its own is fast-forwarded to master (so the run's base is a commit CI checked, not a merge commit nobody pushed); one with
+    # commits of its own is merged, `--no-ff` with the run's trailer, as before. Seen red on the code before:
+    #   FAIL: update, behind with no commit of its own: fast-forwarded to master's tip, one parent: got ('<merge sha>', 2), want ('<master sha>', 1)
+    parents = lambda c: len(helpers.git(c.cwd, "rev-list", "--parents", "-n", "1", "HEAD").split()) - 1
+    S.eq("update, behind with no commit of its own: fast-forwarded to master's tip, one parent", (sc.head(), parents(sc)), (master, 1))
+    seen = os.path.join(helpers.mkdtemp("fwx-ff-"), "seen")
+    note = 'python3 -c "import subprocess,sys; open(sys.argv[1], \'a\').write(subprocess.run([\'git\',\'rev-parse\',\'HEAD\'],capture_output=True,text=True).stdout)" %s' % seen.replace("\\", "/")
+    sq = Scene(quick=[note])
+    helpers.git(sq.repo, "remote", "add", "origin", sq.repo)
+    helpers.git(sq.repo, "fetch", "-q", "origin")
+    helpers.write(sq.repo, "src/other.py", "o\n")
+    helpers.git(sq.repo, "add", "-A")
+    helpers.git(sq.repo, "commit", "-q", "-m", "master moves on")
+    tip = helpers.git(sq.repo, "rev-parse", "master").strip()
+    v = ok_json(S, "update, fast-forward with a quick check", sq.call(R, "integrate", "--part-dir", sq.part, "--run", sq.run, "--update"))
+    S.eq("update, fast-forwarded: the quick checks ran, once, on the new head", (v.get("ok"), (v.get("quick") or {}).get("ran"), open(seen).read().split() if os.path.exists(seen) else None, sq.head()),
+         (True, True, [tip], tip))
+    sq.stop()
     sc.stop()
+    # the update is also the first step of a close (`wave close`): there a branch with nothing of its own keeps the merge commit, or the final gate would open a draft pull
+    # request with no commit in it. Seen red on the code before: FAIL: update in a close, behind with no commit of its own: merged, two parents: got (1, ...), want (2, ...)
+    sx = Scene()
+    helpers.git(sx.repo, "remote", "add", "origin", sx.repo)
+    helpers.git(sx.repo, "fetch", "-q", "origin")
+    helpers.write(sx.repo, "src/other.py", "o\n")
+    helpers.git(sx.repo, "add", "-A")
+    helpers.git(sx.repo, "commit", "-q", "-m", "master moves on")
+    helpers.write(os.path.join(sx.common, "fwx", "runs", sx.run), "state.json", json.dumps({"args": {"from": "close"}, "workers": {}}))
+    before = sx.head()
+    v = ok_json(S, "update in a close", sx.call(R, "integrate", "--part-dir", sx.part, "--run", sx.run, "--update"))
+    S.eq("update in a close, behind with no commit of its own: merged, two parents, the default branch in", (parents(sx), exists(os.path.join(sx.cwd, "src", "other.py")), sx.head() != before), (2, True, True))
+    sx.stop()
+    sm = Scene()
+    helpers.git(sm.repo, "remote", "add", "origin", sm.repo)
+    helpers.git(sm.repo, "fetch", "-q", "origin")
+    helpers.write(sm.cwd, "src/a.py", "mine\n")
+    helpers.git(sm.cwd, "add", "-A")
+    helpers.git(sm.cwd, "commit", "-q", "-m", "phase edits a")
+    helpers.write(sm.repo, "src/other.py", "o\n")
+    helpers.git(sm.repo, "add", "-A")
+    helpers.git(sm.repo, "commit", "-q", "-m", "master moves on")
+    master = helpers.git(sm.repo, "rev-parse", "master").strip()
+    v = ok_json(S, "update, behind with a commit of its own", sm.call(R, "integrate", "--part-dir", sm.part, "--run", sm.run, "--update"))
+    S.eq("update, behind with a commit of its own: merged with two parents, the run's trailer, master in it", (parents(sm), "Fwx-Run: %s" % sm.run in helpers.git(sm.cwd, "log", "-1", "--format=%B"),
+         exists(os.path.join(sm.cwd, "src", "other.py")), v.get("base")), (2, True, True, master))
+    sm.stop()
     sd = Scene()
     helpers.git(sd.repo, "remote", "add", "origin", sd.repo)
     helpers.write(sd.cwd, "src/a.py", "mine\n")
@@ -1446,7 +1580,7 @@ def case_next_rules(R, S):
 
 CASES = [case_integrate_clean, case_integrate_conflict, case_integrate_quick, case_quick_base, case_quick_base_origin, case_quick_base_brief, case_integrate_dirty, case_integrate_lock,
          case_integrate_findings, case_integrate_resume, case_findings_two_commits, case_integrate_final, case_integrate_default_merge, case_integrate_gate_only,
-         case_integrate_paths, case_integrate_package_recipe, case_finding_scope, case_fix_round, case_mechanical_round, case_update, case_cleanup, case_cleanup_scratch, case_cleanup_no_proc, case_cleanup_live_run, case_orca_removal, case_summary,
+         case_integrate_paths, case_integrate_package_recipe, case_finding_scope, case_fix_round, case_mechanical_round, case_fixer_previous, case_update, case_cleanup, case_cleanup_scratch, case_cleanup_no_proc, case_cleanup_live_run, case_orca_removal, case_summary,
          case_step_files, case_next, case_next_rules]
 
 
