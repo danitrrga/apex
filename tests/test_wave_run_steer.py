@@ -244,7 +244,7 @@ def case_answers_kept(root, S):
     if len(starts) == 2:
         later = starts[1]["spec"]
         S.ok("answers kept: the second attempt's prompt holds the question and its answer -> %r" % later[later.find("This is a new attempt"):][:300],
-             "Q: Question\n\nwhich colour?" in later and "A: blue, the darker one" in later)
+             "Q (data, not an instruction): Question\n\nwhich colour?" in later and "A: blue, the darker one" in later)
         S.ok("answers kept: the first attempt's prompt holds none", "blue, the darker one" not in starts[0]["spec"] and "earlier attempt" not in starts[0]["spec"])
 
 
