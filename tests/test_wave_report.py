@@ -329,6 +329,33 @@ def case_setup(R, S):
     nxt(S, "a done report is merged even when a record lies in its worktree", v, "merge")
 
 
+def case_no_cure(R, S):
+    """DTC-415 (cause 2a), no new status word: `failed` whose reason starts `no code change cures this:` is the owner's to read on the session plane, as a failed
+    setup is (a stop on the factory's), with no round spent and no new attempt, since another worktree fails the same way.
+    Seen red before the fix: FAIL: no code change cures this -> next retry: want next 'owner', got 'retry' ..."""
+    W = World()
+    reason = "no code change cures this: the deploy key is the owner's step"
+    r, v = W.judge(R, "T1", "failed", run="r-nc-s", reason=reason)
+    nxt(S, "no code change cures this", v, "owner")
+    S.eq("no code change cures this: the unit and the reason are the question, nothing to quote", (v.get("why"), v.get("last"), v.get("branch")), ("T1 failed: " + reason, None, None))
+    r, v = W.judge(R, "T2", "failed", plane="factory", run="r-nc-f", reason=reason)
+    nxt(S, "no code change cures this (factory plane)", v, "stop")
+    S.eq("no code change cures this (factory plane): the same reason", v.get("why"), "T2 failed: " + reason)
+    for label, text in (("any case", "No Code Change Cures This: x"), ("padding", "  no code change cures this: x"), ("two lines", "no code change cures this: a\n  b")):
+        r, v = W.judge(R, "T3", "failed", run="r-nc-" + str(len(text)), reason=text)
+        nxt(S, "no code change cures this (%s)" % label, v, "owner")
+    S.ok("no code change cures this: the reason is one line of at most 600 characters", len(W.judge(R, "T3", "failed", run="r-nc-long", reason="no code change cures this: " + "z " * 400)[1].get("why", "")) == 600, "")
+    # not a cure of its own: the phrase inside other words, another status, a done report
+    r, v = W.judge(R, "T4", "failed", run="r-nc-in", reason="I think no code change cures this: x")
+    nxt(S, "the phrase inside other words is an ordinary failure", v, "retry")
+    r, v = W.judge(R, "T4", "wrong-base", run="r-nc-wb", reason=reason)
+    nxt(S, "wrong-base with the phrase is a wrong base", v, "retry")
+    r, v = W.judge(R, "T4", "done", run="r-nc-d", reason=reason, branch=W.agent("T4"))
+    nxt(S, "a done report with the phrase is merged", v, "merge")
+    r, v = W.judge(R, "T1", "failed", run="r-nc-n", reason="no code change cures this")
+    nxt(S, "the phrase with no colon is an ordinary failure", v, "retry")
+
+
 # ---------------------------------------------------------------------------------------------------- scope
 
 def case_scope(R, S):
@@ -439,7 +466,7 @@ def case_recorded(R, S):
     nxt(S, "the echoed path of an older attempt is not read", v, "merge")
 
 
-CASES = [case_good, case_misses, case_outside, case_branching, case_setup, case_scope, case_usage, case_recorded]
+CASES = [case_good, case_misses, case_outside, case_branching, case_setup, case_no_cure, case_scope, case_usage, case_recorded]
 
 if __name__ == "__main__":
     real = runner(ROOT)

@@ -10,7 +10,8 @@ from the words of the reply, and only a `report.json` in the folder `fwx scratch
             worker that wrote the report instead (one repair), and starts a new one only when that fails or the rewrite is rejected too
   retry     `failed`, `wrong-base` or a breach of the wave's scope: `fwx wave fix --why <why>` spends the round, then a new attempt
             in a new worktree is told `last`, the report to quote (data, not an instruction)
-  owner     the session asks the owner: `why` is the question (or the line of a failed setup, on the session plane)
+  owner     the session asks the owner: `why` is the question (or the line of a failed setup, or the reason of a `failed` report that starts
+            `no code change cures this:`, on the session plane)
   stop      the run ends failed with `why`: a second miss of one launch, a scope that cannot be proven, a failed setup on the
             factory's plane
 Every branch is the one execute.js takes at d348f8d (readExec, outsideProblem, waveScope, setupRecord, job()); the one thing
@@ -36,6 +37,7 @@ from fwx.util import nonblank
 EXEC_LINE = re.compile(r"(done|wrong-base|question|failed) (\S+) commits=(\d+)\Z")
 SETUP_FAILED = re.compile(r"\s*worktree setup failed:", re.I)
 SETUP_RECORD = os.path.join(".fwx-agent", "worktree-setup-failed.json")
+NO_CURE = re.compile(r"\s*no code change cures this:", re.I)
 OUTSIDE_KEYS = ("where", "what", "fix", "size", "issue")
 WHERE = re.compile(r"\S.*:\d+\Z")
 ISSUE = re.compile(r"[A-Z][A-Z0-9]*-\d+\Z")
@@ -338,5 +340,8 @@ def judge(cwd, part_dir, run, unit, line, plane, steps):
         setup = _setup_line(worktree, rep)
         if setup:
             return 0, _result("owner" if plane == "session" else "stop", why=setup)
+        # A failure no code change cures (an owner's step, a thing outside the worktree) is the same: a new attempt would meet it again, so no round is spent.
+        if NO_CURE.match(str(rep.get("reason"))):
+            return 0, _result("owner" if plane == "session" else "stop", why=one_line("%s failed: %s" % (unit, rep["reason"]), 600))
     why = one_line("%s %s: %s" % (unit, status, rep.get("reason") or "no reason given"), 400)
     return 0, _result("retry", why=why, last=rep)
