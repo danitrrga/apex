@@ -320,6 +320,49 @@ def case_ignored(R, S):
     tried("control: no .gitignore listed", [task("T1", 1, ["config/forge.json", "src/a.py"])], 2)
 
 
+def case_ignored_not_launching(R, S):
+    """DTC-407: a run that launches no executor that commits a task file (`--fix`, `--revert`, `--from gate`), and a path whose every
+    listing task is already done, are not refused for a file git ignores; a normal run still is, and still after the branch checks.
+    Red before the fix (python3 tests/test_wave_prepare.py):
+      FAIL: ignored, --fix: exit: got (2, 'fwx wave new: a task writes a file git ignores, so its commit would not hold it: config/forge.json'), want (0, '')
+      FAIL: ignored, --revert: exit: got (2, 'fwx wave new: a task writes a file git ignores, so its commit would not hold it: config/forge.json'), want (0, '')
+      FAIL: ignored, --from gate: exit: got (2, 'fwx wave new: a task writes a file git ignores, so its commit would not hold it: config/forge.json'), want (0, '')
+      FAIL: ignored, every task listing the path is done: exit: got (2, 'fwx wave new: a task writes a file git ignores, so its commit would not hold it: config/forge.json'), want (0, '')
+      FAIL: ignored, the wrong branch is refused for the branch, not the file: the refusal says 'elsewhere': stderr 'fwx wave new: a task writes a file git ignores, so its commit would not hold it: config/forge.json\n'
+    The `.gitignore` case (DTC-346, `tasks` kept whole) and the controls were green before and stay green.
+    """
+    listing = [task("T1", 1, ["src/a.py"]), task("T2", 1, ["config/forge.json"])]
+    f = os.path.join(helpers.mkdtemp("fwx-find-"), "f.json")
+    helpers.write(os.path.dirname(f), "f.json", json.dumps([{"id": "F1", "file": "src/a.py", "line": 1, "claim": "c", "evidence": "e", "severity": "low"}]))
+    for label, extra in (("--fix", ("--fix", f)), ("--revert", ("--revert", "F1"))):
+        sc = Scene(tasks=listing)
+        ok_args(S, "ignored, %s" % label, sc.prepare(R, *extra))
+    # controls: the same part on a normal run is refused, so the three runs above passed because of the flag
+    plain = Scene(tasks=listing)
+    refused(S, "ignored, control: the same part without a flag", plain, plain.prepare(R), "config/forge.json")
+    gate = Scene(tasks=listing)
+    for t in ("T1", "T2"):
+        gate.commit(t + ".txt", "feat: %s\n\nFwx-Task: %s/%s\nFwx-Run: %s-%s-1" % (t, PHASE, t, PHASE, gate.head()[:7]))
+    ok_args(S, "ignored, --from gate", gate.prepare(R, "--from", "gate"))
+    # a normal run: only a path whose every listing task is done is dropped, and `tasks` stays whole for the `.gitignore` rule (DTC-346)
+    def normal(label, tasks, done, want):
+        sc = Scene(tasks=tasks)
+        for t in done:
+            sc.commit(t + ".txt", "feat: %s\n\nFwx-Task: %s/%s" % (t, PHASE, t))
+        r = sc.prepare(R)
+        if want == 0:
+            ok_args(S, "ignored, %s" % label, r)
+        else:
+            refused(S, "ignored, %s" % label, sc, r, "config/forge.json")
+    normal("every task listing the path is done", listing, ["T2"], 0)
+    normal("control: the task listing the path is not done", listing, ["T1"], 2)
+    normal("control: one of two tasks listing the path is done", [task("T1", 1, ["config/forge.json"]), task("T2", 2, ["config/forge.json"], deps=["T1"])], ["T1"], 2)
+    normal("a task of an earlier wave edits the .gitignore, the later one lists the path, only the first is done",
+           [task("T1", 1, [".gitignore"]), task("T2", 2, ["config/forge.json"], deps=["T1"])], ["T1"], 0)
+    wrong = Scene(tasks=listing)
+    refused(S, "ignored, the wrong branch is refused for the branch, not the file", wrong, wrong.prepare(R, branch="elsewhere"), "elsewhere")
+
+
 def case_default_branch(R, S):
     sc = Scene(wt=False)
     helpers.git(sc.repo, "checkout", "-q", "master")
@@ -1190,7 +1233,7 @@ def case_run_id_claimed(R, S):
     S.eq("run id: a red base is refused and leaves no empty run folder", (r.returncode, left), (1, []))
 
 
-CASES = [case_base, case_models, case_clash, case_red_base, case_ignored, case_default_branch, case_plan, case_base_ref,
+CASES = [case_base, case_models, case_clash, case_red_base, case_ignored, case_ignored_not_launching, case_default_branch, case_plan, case_base_ref,
          case_unattended, case_cap, case_security, case_small_plan, case_done, case_worktree_checks, case_subphase, case_fix_options, case_from_gate, case_check_base,
          case_check_base_moves_fresh, case_scratch, case_dispatch, case_base_reuse, case_base_reuse_sibling, case_base_reuse_sibling_edges, case_base_moved, case_base_ci, case_base_ci_retry, case_base_ci_stops, case_quick_base, case_nested, case_run_id_claimed, case_orca_missing]
 

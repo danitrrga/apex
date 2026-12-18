@@ -11,8 +11,9 @@ holds it) or a job folder. Its `plan.md` and `postmortem.md` must load (`plan.lo
 `postmortem.md` is accepted only for a `small` plan that says `security_review` (_security_why: the planner's answer and a task on a
 default protected path or a `project.protected_paths` glob stand in for the post-mortem's). Refused with
 exit 2, in this order of cost: no `orca` on PATH on the session plane (`need_orca`, before anything is read); a plan that does not load; a checkout that is not a worktree of the repository the part works in (the plan's `repo`,
-else the workspace: nested repos, `project.repos`); a task file that git ignores (the executor could not commit it); the
-requested branch is a default branch, or is not the one the checkout is on; the checkout holds uncommitted work; the effective
+else the workspace: nested repos, `project.repos`); the requested branch is a default branch, or is not the one the checkout is on; a task
+file that git ignores (the executor could not commit it; not asked of `--fix`, `--revert` and `--from gate`, which launch no executor, nor of
+a path whose every listing task is already done); the checkout holds uncommitted work; the effective
 `worktree.baseRef` is not `head`; the project has no checks. Why the baseRef: without it a workflow agent's worktree is made from
 `origin/<default branch>`, not from the phase branch, and nothing says so (research/execute-measures.md, measured).
 The effective value is the last one set of: the user's settings (`$CLAUDE_CONFIG_DIR` or `~/.claude`), the main checkout's
@@ -169,9 +170,10 @@ def _repo_checked(top, main, part, cfg):
                         % ("repo " + named if named else "the workspace", want, top, have, "repo " + named if named else "the workspace"))
 
 
-def _ignored(top, tasks):
+def _ignored(top, tasks, done=()):
     """The task files git ignores in `top` (a tracked file is not ignored: it can be committed), except a path that every task listing it
-    covers: that task, or a task of an earlier wave, lists a `.gitignore` in its folder or a parent, so the task edits the rule itself."""
+    covers: that task, or a task of an earlier wave, lists a `.gitignore` in its folder or a parent, so the task edits the rule itself
+    (`tasks` stays whole for that), or a path whose every listing task is in `done`: nothing is left to commit there."""
     files = sorted({plan._norm(f) for t in tasks for f in t["files"]})
     r = git(top, "check-ignore", "-z", "--stdin", input="\0".join(files))
     if r.returncode not in (0, 1):
@@ -187,7 +189,7 @@ def _ignored(top, tasks):
                 if posixpath.basename(f) == ".gitignore" and (posixpath.dirname(f) == "" or path.startswith(posixpath.dirname(f) + "/")):
                     return True
         return False
-    return [f for f in found if not all(edited(f, t) for t in tasks if f in map(plan._norm, t["files"]))]
+    return [f for f in found if not all(t["id"] in done or edited(f, t) for t in tasks if f in map(plan._norm, t["files"]))]
 
 
 def _defaults(top, cfg):
@@ -470,14 +472,15 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, security=False, fix
     owner = state.phase_paths(phase)  # context and the critique are the phase's; a subphase has its own plan and audit only
     tasks = data["tasks"]
     why = _security_why(data, owner["postmortem"], cfg)
-    ignored = _ignored(top, tasks)
-    if ignored:
-        raise WaveError("a task writes a file git ignores, so its commit would not hold it: %s" % ", ".join(ignored))
     if branch in _defaults(top, cfg):
         raise WaveError("%s is the default branch: execute works on a phase branch, never on it" % branch)
     on = out(top, "symbolic-ref", "--short", "-q", "HEAD")
     if on != branch:
         raise WaveError("the checkout %s is on %s, not on %s" % (top, on or "no branch (detached HEAD)", branch))
+    if not (fix or revert is not None or start):  # a run that launches no executor commits no task file: `--fix`, `--revert`, `--from gate`
+        ignored = _ignored(top, tasks, _done(top, branch, os.path.basename(part), tasks))
+        if ignored:
+            raise WaveError("a task writes a file git ignores, so its commit would not hold it: %s" % ", ".join(ignored))
     try:
         dirty = verify.is_dirty(top)
     except state.StateError as e:
