@@ -26,17 +26,17 @@ of one task have no sibling to breach, but their diff is read for the tag floor.
 
 A task of the plan is also held to the tag floor (Principle 12): a file it changed that is not on its own list, not a sibling's and not claimed, whose floor is above the
 task's own severity (the highest floor of its declared and changed own files, planner tags, `ui`) is a breach too, whatever the wave: alone, serial or parallel. The
-catalogue is read only when such a file exists, at the run's base ref and at HEAD of the integration checkout, the higher floor of the two (a branch cannot lower it).
+catalogue is read only when such a file exists, at the run's base ref and at HEAD of the integration checkout, the higher floor of the two (a branch cannot lower it), the files the project's checks run counted as the gate counts them (trusted edits).
 A `done` report must name a branch git has: one that is blank or not a branch is a report to write again, not a run stop.
 
-Imports the standard library, fwx.config, fwx.plan, fwx.plan_step, fwx.state, fwx.core.tags and execute.base.
+Imports the standard library, fwx.config, fwx.plan, fwx.plan_step, fwx.state, fwx.core.tags, fwx.core.trusted and execute.base.
 """
 import json
 import os
 import re
 
 from fwx import config, plan, plan_step, state
-from fwx.core import tags
+from fwx.core import tags, trusted
 from fwx.execute.base import WaveError, git, require_top
 from fwx.util import nonblank
 
@@ -362,9 +362,12 @@ def _catalogues(top, base):
     return found
 
 
-def _severity(catalogues, paths, **kw):
-    """The highest severity of `paths` in any of `catalogues`."""
-    found = [tags.classify(paths, c, **kw)["severity"] for c in catalogues]
+def _severity(catalogues, paths, project, edited=True, **kw):
+    """The highest severity of `paths` in any of `catalogues`, as `review.parcel` classifies a change: the project's protected paths count, and with `edited` the files
+    the project's checks or worktree setup run (what the gate trusts: area:gate, critical)."""
+    recipe = trusted.raw_commands(project.get("checks") or []) or None
+    edits = trusted.trusted_edits(paths, recipe, setup=project.get("worktree_setup") or ()) if edited else []
+    found = [tags.classify(paths, c, protected=project.get("protected_paths") or [], trusted=edits, **kw)["severity"] for c in catalogues]
     return max(found, key=tags.rank)
 
 
@@ -377,17 +380,25 @@ def _run_base(top, run):
     return base if isinstance(base, str) and base else None
 
 
-def _own_paths(top, task, changed, mine):
-    """The paths the task's own severity is read from: its declared files (a folder entry standing for the files under it) and the changed files its list covers."""
-    paths = []
+def _own_severity(top, catalogues, task, changed, mine, project):
+    """The severity of the task's own files: its declared files (a folder entry standing for the files under it) and the changed files its list covers, with its planner
+    tags and `ui`; a trusted file it changed counts too. It is the higher of the base's and HEAD's catalogues, as the floors of the files it is compared with are: a task
+    is held to the stricter of the two for what it may not touch, and credited the higher of the two for what it was given, so a catalogue a merged task changed cannot
+    make a task that was fine yesterday a breach today."""
+    declared = []
     for e in task["files"]:
         n = norm_path(e)
         if n:
-            paths.append(n + "/x" if str(e).strip().endswith(("/", "\\")) or os.path.isdir(os.path.join(top, n)) else n)
-    return paths + [f for f in changed if any(covers(e, f) for e in mine)] or ["x"]
+            declared.append(n + "/x" if str(e).strip().endswith(("/", "\\")) or os.path.isdir(os.path.join(top, n)) else n)
+    own = [f for f in changed if any(covers(e, f) for e in mine)]
+    kw = dict(tags=task.get("tags") or [], ui=bool(task.get("ui")))
+    found = [_severity(catalogues, declared + own or ["x"], project, edited=False, **kw)]
+    if own:
+        found.append(_severity(catalogues, own, project, **kw))
+    return max(found, key=tags.rank)
 
 
-def _scope(top, run, part_dir, unit, branch, steps, protected=()):
+def _scope(top, run, part_dir, unit, branch, steps, project):
     """(breach text or None, claimed files): the files the branch changed against the scope of the task `unit`: the files of a task beside it in a parallel wave, a file
     that wave already claimed, and a file outside the task's own list whose tag floor is above the task's own severity (the catalogue at the run's base and at HEAD, so a
     branch cannot lower it; read only when such a file exists). Raises Unproven when the diff or the catalogue cannot be read, which stops the run: an unproven scope is
@@ -426,13 +437,13 @@ def _scope(top, run, part_dir, unit, branch, steps, protected=()):
     if unchecked:
         try:
             catalogues = _catalogues(top, _run_base(top, run))
-        except tags.TagsError as e:
+            own = _own_severity(top, catalogues, task, changed, mine, project)
+            floors = {f: _severity(catalogues, [f], project) for f in unchecked}
+        except tags.TagsError as e:  # a catalogue that cannot be read, or a planner tag one of them lacks (renamed at HEAD by a merged task)
             raise Unproven("the tag catalogue could not be read, so the scope of %s is unproven: %s" % (unit, e))
-        own = _severity(catalogues, _own_paths(top, task, changed, mine), tags=task.get("tags") or [], protected=protected, ui=bool(task.get("ui")))
         for f in unchecked:
-            floor = _severity(catalogues, [f], protected=protected)
-            if tags.rank(floor) > tags.rank(own):
-                problems.append("tag floor: %s is %s, above your task's own %s: drop your change to it and report that defect in `outside` with its fix, unfixed" % (f, floor, own))
+            if tags.rank(floors[f]) > tags.rank(own):
+                problems.append("tag floor: %s is %s, above your task's own %s: drop your change to it and report that defect in `outside` with its fix, unfixed" % (f, floors[f], own))
     if problems:
         return "; ".join(problems), []
     return None, [f for f in changed if not any(covers(e, f) for e in mine)] if parallel else []
@@ -454,7 +465,7 @@ def judge(cwd, part_dir, run, unit, line, plane, steps):
     if status == "done":
         # What the branch changed is read from git, not from the report: a breach of the wave's scope is a failed attempt.
         try:
-            breach, claimed = _scope(top, run, part_dir, unit, rep["branch"], steps, project.get("protected_paths") or [])
+            breach, claimed = _scope(top, run, part_dir, unit, rep["branch"], steps, project)
         except Unproven as e:
             return 0, _result("stop", why=str(e))
         if breach:

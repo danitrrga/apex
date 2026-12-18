@@ -51,8 +51,8 @@ def item(where="src/z.py:7", size="small", issue="DTC-5", what="z drops the last
 class World:
     """A toy repo with the part's plan (T1, T2 in wave 1; T3, T4 in wave 2), and the executors' worktrees."""
 
-    def __init__(self, tasks=None, linear=True, protected=None):
-        project = {"checks": ["true"]}
+    def __init__(self, tasks=None, linear=True, protected=None, checks=("true",)):
+        project = {"checks": list(checks)}
         if linear:
             project["linear_project"] = "forge"
         if protected:
@@ -580,6 +580,31 @@ def case_tag_floor(R, S):
     P2 = World()
     r, v = P2.judge(R, "T1", run="r-tf-prot2", branch=P2.agent("p2", {"src/a.py": "a2\n", "lib/secret/k.py": "k\n"}))
     nxt(S, "tag floor (negative control): the same file in a project that protects nothing", v, "merge")
+    # a script the project's checks run is what the gate guards (area:gate, critical): a file that is one is not a medium file
+    X = World(checks=["python3 scripts/check.py"], tasks=[wp.task("T1", 1, ["src/a.py"]), wp.task("T2", 1, ["src/b.py"])])
+    r, v = X.judge(R, "T1", run="r-tf-trusted", branch=X.agent("x1", {"src/a.py": "a2\n", "scripts/check.py": "print(1)\n"}))
+    nxt(S, "tag floor: a medium task that changes a script the checks run", v, "retry")
+    S.ok("tag floor: the round text names the script and critical", "scripts/check.py" in v.get("why", "") and "critical" in v.get("why", ""), v.get("why", ""))
+    XL = World(checks=["python3 scripts/check.py"], tasks=[wp.task("T1", 1, ["scripts/check.py"])])
+    r, v = XL.judge(R, "T1", run="r-tf-trusted2", branch=XL.agent("x2", {"scripts/check.py": "print(2)\n"}))
+    nxt(S, "tag floor: the task that lists the script changes it freely", v, "merge")
+    X2 = World(tasks=[wp.task("T1", 1, ["src/a.py"]), wp.task("T2", 1, ["src/b.py"])])
+    r, v = X2.judge(R, "T1", run="r-tf-trusted3", branch=X2.agent("x3", {"src/a.py": "a2\n", "scripts/check.py": "print(1)\n"}))
+    nxt(S, "tag floor (negative control): the same script in a project whose checks do not run it", v, "merge")
+    # a planner tag that the catalogue at HEAD no longer has (a merged task renamed it) leaves the scope unproven, with the answer, not a traceback
+    T = World(tasks=[dict(wp.task("T1", 1, ["src/a.py"]), tags=["area:lib"]), wp.task("T2", 1, ["src/b.py"])])
+    helpers.write(T.S.cwd, ".github/tags.json", json.dumps({"schema": 1, "about": "x", "unmatched": "medium", "tags": {"area:lib": {"floor": "medium", "paths": ["lib/**"], "description": "lib"}}}))
+    helpers.git(T.S.cwd, "add", "-A")
+    helpers.git(T.S.cwd, "commit", "-q", "-m", "catalogue")
+    tbase = helpers.git(T.S.cwd, "rev-parse", "HEAD").strip()
+    helpers.git(T.S.cwd, "rm", "-q", ".github/tags.json")
+    helpers.git(T.S.cwd, "commit", "-q", "-m", "a merged task renamed the tag away")
+    T.record("T1", base=tbase, run="r-tf-gone")
+    r, v = T.judge(R, "T1", run="r-tf-gone", branch=T.agent("t1", {"src/a.py": "a2\n", "lib/y.py": "y\n"}))
+    S.ok("tag floor: a planner tag missing at HEAD stops the run with an answer, no traceback", r.returncode == 0 and v.get("next") == "stop" and "unproven" in v.get("why", ""),
+         "exit %s %r %r" % (r.returncode, r.stdout[:120], r.stderr[-160:]))
+    r, v = T.judge(R, "T1", run="r-tf-gone2", branch=T.agent("t2", {"src/a.py": "a3\n"}))
+    nxt(S, "tag floor: the same task with only its own files never reads the catalogue", v, "merge")
     # a fixer or a resolver (no task of the plan) has no own severity: no check
     r, v = W.judge(R, "fix-1", run="r-tf-fix", branch=W.agent("fx", {".github/workflows/x.yml": "on: push\n"}))
     nxt(S, "tag floor: a fixer is not a task of the plan", v, "merge")
