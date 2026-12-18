@@ -13,6 +13,6 @@ A command here is the name of a skill: in Claude Code the owner types it as `/fw
 
 **The chain is finished** (the checks ran and the phase waits at the stop for `execute`): read it with `fwx plan status <phase folder>` and no step. Its first line is `chain: finished (stage postmortem)`, or `chain: finished (stage planning)` for a small plan whose post-mortem is skipped; the lines after it give each step's word (`not run`, `done`, `objections`, `failed: <reason>`), the size and each part's tag, tasks, `ui` and `review blocking`.
 
-Anything else (`chain: not finished: <why>`) is not finished: `premortem` continues it. `chain: passed (stage <stage>)` means the checks are behind the phase.
+Anything else (`chain: not finished: <why>`) is not finished: `premortem` continues it. `chain: passed (stage <stage>)` means the checks are behind the phase and the plan still lints; `chain: past the chain (stage <stage>), but the plan is <word>` means the phase is past them but `plan.md` no longer passes its lint (the `plan:` line says why).
 
 **Back to the discuss from the stop.** `discuss` refuses a phase past its stage, so in a fresh session ask for `premortem`: at a finished chain it shows the stop again, and answering it with "back to the discuss" writes the stage row and reads `skills/discuss/references/reentry.md` (Back to the discuss of `playbooks/orchestrating.md`). A stage that is not listed here is a stage the table gained: say so rather than guess.

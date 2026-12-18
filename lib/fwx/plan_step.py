@@ -407,7 +407,7 @@ def chain(dir):
     tags = [(p or {}).get("size", {}).get("tag") if isinstance((p or {}).get("size"), dict) else None for _, p in parts]
     plan_done = words["plan"][2] == "done"
     if stage in PAST:
-        head = "passed (stage %s)" % stage
+        head = "passed (stage %s)" % stage if plan_done else "past the chain (stage %s), but the plan is %s" % (stage, words["plan"][0])
     elif stage == "postmortem" and words["postmortem"][2] == "done" and plan_done:
         head = "finished (stage postmortem)"
     elif stage == "planning" and plan_done and parts and all(t == "small" for t in tags):
