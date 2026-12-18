@@ -13,7 +13,8 @@ read again at the end: a HEAD that moved proves neither commit, so the row says 
 With `ci=True` (the final merge of `wave merge`, not `fwx verify` by hand and not a revert) the gate is first GitHub CI on the pushed
 branch (`core.ci_gate`): its answer is the evidence, `source: ci`, and no local check runs. The local gate runs only when the project has no CI (no GitHub
 origin, no workflow file at the sha, no branch or a protected one); with CI, a CI that cannot answer is exit 2 (a line says why) and a pull request
-that conflicts with its base is `CONFLICT`, which `execute.integrate` answers by merging the default branch in.
+that conflicts with its base is `CONFLICT`, which `execute.integrate` answers by merging the default branch in. `fwx verify --pr N` on a project with CI only reads CI's verdict
+on HEAD (`read_ci`, `ci_gate.read`: it pushes nothing, opens nothing and waits for nothing; a head with no finished run is exit 2 and nothing is posted); plain `fwx verify` and a revert keep the local gate.
 
 The row is written through `state.append_audit`: the sha, `rc` 0 or 1, and as its detail the JSON of the evidence,
 `{sha, clean, source, commands: [{cmd, rc}], rc}`, which is the shape of `facts.evidence`. `rc` is null for a check
@@ -255,11 +256,12 @@ def _destination(root, dir):
 CONFLICT = 3  # `verify(ci=True)`'s code when the pull request conflicts with its base: nothing ran, `execute.integrate` merges the default branch in
 
 
-def verify(cwd, dir=None, say=lambda line: None, timeout=None, environ=None, ci=False):
+def verify(cwd, dir=None, say=lambda line: None, timeout=None, environ=None, ci=False, read_ci=False):
     """Run the gate. Returns `(code, ev)`: code 0 green, 1 a red check, 2 it could not prove the commit, `CONFLICT` (with `ci`) a pull request that conflicts with its base; `ev` the evidence
     dict (None when nothing ran). `say` receives each progress line. State and config problems raise
     state.StateError or config.ConfigError before anything runs. `timeout` is each check's limit in seconds, the
-    project's `check_timeout_s` when None. `ci` takes GitHub CI as the gate when it can (module docstring)."""
+    project's `check_timeout_s` when None. `ci` takes GitHub CI as the gate when it can (module docstring); `read_ci` (`fwx verify --pr N`) only reads CI's verdict on this commit
+    (`ci_gate.read`: no push, no wait; no finished run is exit 2), where the project has CI, and runs the local checks where it has none."""
     root = toplevel(cwd)
     sha = head(root)
     where = _destination(root, dir)
@@ -275,7 +277,7 @@ def verify(cwd, dir=None, say=lambda line: None, timeout=None, environ=None, ci=
         return 2, None
     protected = default_names(root, cfg) | set((cfg["project"].get("production") or {}).get("branches") or [])
     try:
-        ev = ci_gate.run(root, sha, cfg, say, timeout, protected) if ci else None
+        ev = ci_gate.run(root, sha, cfg, say, timeout, protected) if ci else ci_gate.read(root, sha, say) if read_ci else None
     except ci_gate.CiStop:  # the project has CI and it cannot answer: it was said, and the checks are not run here in its place
         return 2, None
     except ci_gate.Conflict as e:

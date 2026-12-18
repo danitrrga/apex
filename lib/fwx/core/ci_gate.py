@@ -241,14 +241,16 @@ def _evidence(sha, commands, rc):
     return {"sha": sha, "clean": True, "source": evidence.CI_SOURCE, "commands": commands, "rc": rc}
 
 
-def _verdict(root, owner, repo, sha, runs, say):
-    """(evidence, None) for finished runs that decide the gate, (None, why) when they do not (`run` then stops: the project has CI, so the checks are not run here)."""
+def _verdict(root, owner, repo, sha, runs, say, with_tails=True):
+    """(evidence, None) for finished runs that decide the gate, (None, why) when they do not (`run` then stops: the project has CI, so the checks are not run here). `with_tails` False
+    (`read`) downloads no job log: a red verdict then carries no `tails`, which only a fixer's brief uses."""
     failed = [r for r in runs if r.get("conclusion") == "failure"]
     if failed:
         commands, urls, tails = [], [], {}
         for r in failed:
             jobs = _failed_jobs(root, (owner, repo), r.get("id")) if isinstance(r.get("id"), int) else []  # the names are for the fixer; the run is red either way
-            tails.update(_log_tails(root, (owner, repo), r.get("id"), jobs))
+            if with_tails:
+                tails.update(_log_tails(root, (owner, repo), r.get("id"), jobs))
             url = r.get("html_url") if isinstance(r.get("html_url"), str) and r.get("html_url") else ""
             if url and url not in urls:
                 urls.append(url)
@@ -332,6 +334,32 @@ def run(root, sha, cfg, say, timeout, protected):
             time.sleep(poll)
     except gh.GhError as e:
         return stop(_first_line(str(e)))
+
+
+def read(root, sha, say):
+    """CI's verdict on `sha`, read and nothing else (`fwx verify --pr N`, DTC-408): the evidence dict, green or red as `run` returns it, or None, after one `say` line, when the
+    project has no CI at `sha` (the caller runs the local checks). It composes `has_ci`, `_repo`, `_runs` and `_verdict` and never `run`: it pushes nothing, opens no pull request
+    and waits for nothing. CiStop, after a `say` line, when CI has no answer to give: `gh` does not answer, no run of `CI_WORKFLOW` is finished at `sha` (none, or one still going: push the commit
+    and wait, or run `fwx verify` again later), or the finished runs ended any way but success or failure. Never the local checks in its place, as in `run`."""
+    if not has_ci(root, sha):
+        say("CI not read (the origin is no GitHub repository, or %s is not at %s); running the checks here" % (CI_WORKFLOW, sha[:7]))
+        return None
+
+    def stop(why):
+        say("CI not read (%s); the checks are not run here, the project has CI" % why)
+        raise CiStop(why)
+
+    owner, repo = _repo(root)[0]
+    try:
+        runs = _runs(root, owner, repo, sha)
+        if not runs:
+            return stop("no finished run of %s for %s: push the commit and wait for CI" % (CI_WORKFLOW, sha[:7]))
+        if not all(r.get("status") == "completed" for r in runs):
+            return stop("a run of %s for %s is still going: run this again when it is finished" % (CI_WORKFLOW, sha[:7]))
+        ev, why = _verdict(root, owner, repo, sha, runs, say, with_tails=False)
+    except gh.GhError as e:
+        return stop(_first_line(str(e)))
+    return ev if ev else stop(why)
 
 
 def start(root, sha, cfg, say, protected):

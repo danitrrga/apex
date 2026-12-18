@@ -94,12 +94,14 @@ if route == P + "/pulls" and method == "POST":
     state["prs"].append(pr)
     state["created"].append(body)
     done(pr)
-if route == P + "/pulls/7":
+if route in (P + "/pulls/7", "repos/{owner}/{repo}/pulls/7"):
     mergeable = SC.get("mergeable", True)
     state["reads"] = state.get("reads", 0) + 1
     if SC.get("merge_fixes") and state["reads"] > 1:  # the first read finds the conflict; the merge that answers it makes the pull request mergeable
         mergeable = True
     tip = subprocess.run(["git", "--git-dir", SC["bare"], "rev-parse", "refs/heads/phase"], capture_output=True, text=True).stdout.strip()
+    if SC.get("pr_head"):  # `fwx verify --pr 7` reads the head the pull request has on GitHub
+        tip = SC["pr_head"]
     if state["reads"] <= SC.get("stale_reads", 0):  # right after a push GitHub still answers for the old head, which conflicts
         tip, mergeable = "0" * 40, False
     done({"number": 7, "mergeable": mergeable, "head": {"ref": "phase", "sha": tip}})
@@ -110,6 +112,11 @@ if route == P + "/actions/runs":
     state["polls"] += 1
     polls = SC["polls"] if ok else [[]]
     done({"workflow_runs": polls[min(state["polls"], len(polls)) - 1]})
+if route in (P + "/issues/7/comments", "repos/{owner}/{repo}/issues/7/comments"):  # `fwx verify --pr 7`'s comment (gh fills in `{owner}/{repo}`): kept in the state, for the test to read
+    if method == "POST":
+        state.setdefault("posted", []).append(body["body"])
+        done({"id": 1, "body": body["body"]})
+    done([])
 if route.startswith(P + "/actions/runs/") and route.endswith("/jobs"):
     done({"jobs": SC.get("jobs", {}).get(route.split("/")[-2], [])})
 fail("unexpected: %s" % " ".join(args))
@@ -128,7 +135,7 @@ class World:
     that pushes into a bare repository, and a PATH of git, bash, sh and a fake `gh` that answers from `scenario`."""
 
     def __init__(self, polls=GREEN, quick=False, gh=True, origin=URL, ci_file=True, project=None, check_timeout_s=None, mergeable=True,
-                 jobs=None, sha="head", down=False, env=None, stale_reads=0, logs=None, logs_fail=False):
+                 jobs=None, sha="head", down=False, env=None, stale_reads=0, logs=None, logs_fail=False, pr_head=None):
         d = helpers.mkdtemp("fwx-ci-")
         self.runs, self.qruns = os.path.join(d, "runs"), os.path.join(d, "qruns")
         self.sc = Scene(quick=[counting(self.qruns, "q")] if quick else (), checks=[counting(self.runs)], check_timeout_s=check_timeout_s)
@@ -156,7 +163,7 @@ class World:
         if gh:
             helpers.stub(self.tools, "gh", FAKE_GH.split("\n", 1)[1])
         self.scenario = {"sha": sc.head() if sha == "head" else sha, "polls": polls, "mergeable": mergeable, "jobs": jobs or {}, "down": down, "bare": self.bare, "stale_reads": stale_reads,
-                         "logs": logs or {}, "logs_fail": logs_fail}
+                         "logs": logs or {}, "logs_fail": logs_fail, "pr_head": sc.head() if pr_head == "head" else pr_head}
         helpers.write(self.tools, "scenario.json", json.dumps(self.scenario))
         self.extra_env = env or {}
 
@@ -170,6 +177,12 @@ class World:
 
     def by_hand(self, R):
         return R(self.sc.cwd, "verify", "--dir", self.sc.part, env=self.env())
+
+    def pr(self, R, *extra):
+        return R(self.sc.cwd, "verify", "--dir", self.sc.part, "--pr", "7", *extra, env=self.env())
+
+    def posted(self):
+        return self.gh_state().get("posted", [])
 
     def calls(self):
         p = os.path.join(self.tools, "calls")
@@ -443,6 +456,65 @@ def case_by_hand(R, S):
     stop_scenes()
 
 
+def case_verify_pr(R, S):
+    """DTC-408: `fwx verify --pr N` on a CI project reads CI's verdict at HEAD and posts it, and never pushes, opens a pull request or runs a local check (read-only: no `ci_gate.run`).
+    A head with no finished run is exit 2 with nothing posted. A project with no CI, and `fwx verify` without `--pr`, keep the local gate. Seen red on the code before:
+      FAIL: verify --pr, green CI at HEAD: exit 0, no local check, nothing pushed, one comment: got (0, 1, '', 1), want (0, 0, '', 1)
+      FAIL: verify --pr, no run at HEAD: exit 2, nothing posted, no local check: got (0, 1, 1), want (2, 0, 0)"""
+    w = World(polls=[[run_of(101, "completed", "success")]], pr_head="head")
+    r = w.pr(R)
+    S.eq("verify --pr, green CI at HEAD: exit 0, no local check, nothing pushed, one comment", (r.returncode, w.ran(), w.pushed(), len(w.posted())), (0, 0, "", 1))
+    S.eq("verify --pr, green CI at HEAD: the row is CI's", [x["source"] for x in w.rows()], ["ci"])
+    S.ok("verify --pr, green CI at HEAD: the comment is CI's evidence line", "ci:%s:run-101=0" % CI in "".join(w.posted()), repr(w.posted()))
+    S.ok("verify --pr, green CI at HEAD: the PR's head is asked of the origin's repository (R4), not gh's default", "api --method GET repos/example/toy/pulls/7" in w.calls(), "\n".join(w.calls()))
+    S.eq("verify --pr, green CI at HEAD: no pull request opened, no write to GitHub but the comment",
+         (w.gh_state().get("created"), [c for c in w.calls() if "--method POST" in c or "--method PATCH" in c]), ([], ["api --method POST repos/{owner}/{repo}/issues/7/comments --input -"]))
+    stop_scenes()
+    w = World(polls=[[run_of(101, "completed", "failure")]], jobs={"101": [{"name": "unit", "conclusion": "failure"}]}, logs={"101": "unit\ttest\t%04d-%02d-%02dT%02d:00:00Z boom" % (2000, 1, 1, 0)}, pr_head="head")
+    r = w.pr(R)
+    S.eq("verify --pr, red CI at HEAD: exit 1, no local check, nothing pushed, the comment says so", (r.returncode, w.ran(), w.pushed(), "ci:%s:run-101:unit=1" % CI in "".join(w.posted())), (1, 0, "", True))
+    S.ok("verify --pr, red CI at HEAD: the jobs' logs are not downloaded for a read", not any(c.startswith("run view") for c in w.calls()), "\n".join(w.calls()))
+    r = w.pr(R, "--json")
+    ev = J(r) or {}
+    S.eq("verify --pr --json: the documented shape, no urls or log tails", (r.returncode, sorted(ev)), (1, ["clean", "commands", "rc", "sha", "source"]))
+    stop_scenes()
+    w = World(polls=[[]], pr_head="head")
+    r = w.pr(R)
+    S.eq("verify --pr, no run at HEAD: exit 2, nothing posted, no local check", (r.returncode, len(w.posted()), w.ran()), (2, 0, 0))
+    S.eq("verify --pr, no run at HEAD: nothing pushed, no row", (w.pushed(), w.rows()), ("", []))
+    S.ok("verify --pr, no run at HEAD: a line says there is no finished run", "no finished run" in r.stderr, r.stderr)
+    stop_scenes()
+    w = World(polls=[[run_of(101, "in_progress")]], pr_head="head")
+    r = w.pr(R)
+    S.eq("verify --pr, a run still going: exit 2, nothing posted, no local check, nothing pushed", (r.returncode, len(w.posted()), w.ran(), w.pushed()), (2, 0, 0, ""))
+    stop_scenes()
+    w = World(polls=[[run_of(101, "completed", "cancelled")]], pr_head="head")
+    r = w.pr(R)
+    S.eq("verify --pr, a cancelled run: exit 2, nothing posted", (r.returncode, len(w.posted()), w.ran()), (2, 0, 0))
+    stop_scenes()
+    w = World(ci_file=False, pr_head="head")
+    r = w.pr(R)
+    S.eq("verify --pr, a project with no CI: the local checks run and the comment is posted", (r.returncode, w.ran(), len(w.posted()), [x["source"] for x in w.rows()]), (0, 1, 1, ["profile"]))
+    stop_scenes()
+    # the evidence is for the local HEAD: a pull request on GitHub whose head is another commit gets nothing posted (the row of this run stays), and a HEAD that moved while the checks ran
+    # (exit 2, `clean` false) is not posted either. Seen red on the code before:
+    #   FAIL: verify --pr, the pull request's head is not HEAD: exit 2, nothing posted: got (0, 1), want (2, 0)
+    #   FAIL: verify --pr, HEAD moved while the checks ran: exit 2, nothing posted: got (2, 1), want (2, 0)
+    w = World(polls=[[run_of(101, "completed", "success")]], pr_head="0" * 40)
+    r = w.pr(R)
+    S.eq("verify --pr, the pull request's head is not HEAD: exit 2, nothing posted", (r.returncode, len(w.posted())), (2, 0))
+    S.ok("verify --pr, the pull request's head is not HEAD: the line names both", "0" * 40 in r.stderr and w.sc.head() in r.stderr and "nothing posted" in r.stderr, r.stderr)
+    stop_scenes()
+    w = World(ci_file=False, pr_head="head", project={"checks": ["git commit --allow-empty -q -m moved"]})
+    r = w.pr(R)
+    S.eq("verify --pr, HEAD moved while the checks ran: exit 2, nothing posted", (r.returncode, len(w.posted())), (2, 0))
+    stop_scenes()
+    w = World(polls=[[run_of(101, "completed", "success")]], pr_head="head")
+    r = w.by_hand(R)
+    S.eq("verify without --pr, CI project: the local gate, asks GitHub nothing", (r.returncode, w.ran(), w.calls()), (0, 1, []))
+    stop_scenes()
+
+
 def case_final_after_merge(R, S):
     w = World(polls=GREEN, sha="*")
     b = w.sc.agent("one", [("src/a.py", "a1\n", None)])
@@ -490,7 +562,7 @@ def case_base_reuse(R, S):
     S.eq("a green row of other checks that is not CI's still stands in for nothing", (r.returncode, ran(runs)), (0, n + 1))
 
 
-CASES = [case_green, case_red, case_tails, case_runs, case_quick_red, case_fallback, case_conflict, case_by_hand, case_final_after_merge, case_base_reuse]
+CASES = [case_green, case_red, case_tails, case_runs, case_quick_red, case_fallback, case_conflict, case_by_hand, case_verify_pr, case_final_after_merge, case_base_reuse]
 
 
 if __name__ == "__main__":

@@ -241,7 +241,7 @@ def next_step(result, final):
         why = "checks_quick failed with exit %s on %s: %s" % (q["rc"], result["head"], " ; ".join(c.replace("{base}", q["base"]) if q.get("base") else c for c in q["cmds"]))
         if q.get("base"):
             why += (" (the range base is %s, the start of the range the next push sends: a leak already in that range cannot be removed by a new commit, so if the check "
-                    "is red on one, say so in your report instead of trying)" % q["base"][:12])
+                    "is red on one, end your report `failed` with a reason that starts `no code change cures this:` instead of trying)" % q["base"][:12])
         if q.get("timed_out"):
             why += " (stopped after %s s: %s; raise project.check_timeout_s if the check needs longer)" % (q["limit"], " ; ".join(q["timed_out"]))
         return "fix", why
@@ -284,6 +284,41 @@ def _findings_brief(folder, findings):
     return None
 
 
+def note_kind(brief_path, kind):
+    """Say beside a fixer's brief what kind of failure it was written for (`_fix-<n>.kind`): `findings` (commits not one per finding), `quick`, `gate`, `review` (findings of a
+    review pass) or `wave_ci`. `previous_report` compares it."""
+    with open(brief_path[:-len(".md")] + ".kind", "w", encoding="utf-8", newline="\n") as f:
+        f.write(kind + "\n")
+
+
+def previous_report(folder, unit, kind):
+    """The path of the kept report of the newest fixer before `unit` (`fix-<n>`) that was written for the same `kind` of failure, when its report was copied, else None
+    (never an error). Fixers of another kind in between are passed over (review, gate, review: the third has the first's report, the oscillation case), but a newer fixer of the
+    same kind with no copied report yields none, and no older one is passed on in its place. A fixer's kind is the one `note_kind` left beside its brief; the `--fix` run's fixer
+    (`_fix.md`) and a base fixer (`prepare`) have none, so they pass no report on. The report is the path `wave run` named in `workers` of the run's state.json for that unit's newest attempt,
+    never a file found by its name (the second attempt of the unit `fix` is kept as `reports/fix-2/`); a fixer still running, or whose report was not copied (over `run.REPORT_MAX`), has none.
+    The brief of `unit` names it, so a second attempt at a failure starts from what the first saw (`red`, `assumptions`, `outside`)."""
+    n = int(unit.rsplit("-", 1)[1])
+    briefs = os.path.join(folder, "briefs")
+    ran = [int(m.group(1)) for m in (re.fullmatch(r"_fix-(\d+)\.md", f) for f in (os.listdir(briefs) if os.path.isdir(briefs) else [])) if m]
+    for k in sorted((k for k in ran if k < n), reverse=True):
+        try:
+            with open(os.path.join(briefs, "_fix-%d.kind" % k), encoding="utf-8") as f:
+                same = f.read().strip() == kind
+        except OSError:
+            continue  # no kind: a base fixer's brief
+        if not same:
+            continue
+        try:
+            with open(os.path.join(folder, "state.json"), encoding="utf-8") as f:
+                workers = [w for w in json.load(f)["workers"].values() if isinstance(w, dict) and w.get("unit") == "fix-%d" % k]
+        except (OSError, ValueError, KeyError, AttributeError):
+            return None
+        report = max(workers, key=lambda w: w.get("attempt") or 1).get("report") if workers else None
+        return report if isinstance(report, str) and os.path.isfile(report) else None
+    return None
+
+
 def _brief_context(top, part_dir, run, cfg, head=None):
     """(tasks, ctx) of the briefs of a resolver or a fixer: the plan's tasks (and those of its subphases) and what the brief names around them."""
     part = _resolve_part(part_dir)
@@ -315,6 +350,7 @@ def _write_brief(top, part_dir, run, cfg, result, why, branches, findings):
     tasks, ctx = _brief_context(top, part_dir, run, cfg, result["head"])  # a brief shows `{base}` as the commit it stood for
     folder = ctx["folder"]
     kind = "resolve" if result["next"] == "resolve" else "fix"
+    failure = None  # what kind of failure a fixer is for (`note_kind`)
     unit, path = brief.next_unit(folder, kind)
     if kind == "resolve":
         c = result["conflict"]
@@ -323,12 +359,17 @@ def _write_brief(top, part_dir, run, cfg, result, why, branches, findings):
     else:
         findings_failed = result["findings_check"]["ok"] is False
         earlier = _findings_brief(folder, findings) if findings_failed else None
+        q = result.get("quick") or {}
+        failure = "findings" if findings_failed else "quick" if q.get("ran") and q.get("rc") != 0 else "gate"
+        ctx["previous"] = previous_report(folder, unit, failure)
         facts = brief.fixer_facts(why, result["head"], tasks, unit, ctx, findings=list(findings) if findings_failed else (),
                                   refused=list(branches) if findings_failed else (), fix_brief=earlier, tails=(result.get("verify") or {}).get("tails"))
     missing = brief.agent_missing(facts)
     if missing:
         raise WaveError("; ".join(missing))
     brief.put(path, brief.render_agent(facts))
+    if failure:
+        note_kind(path, failure)
     return unit, path
 
 
@@ -338,11 +379,13 @@ def wave_fix_brief(cwd, part_dir, run, head, why, task_ids, tails=None, beside=N
     top = _top(cwd)
     tasks, ctx = _brief_context(top, part_dir, run, config.load(top), head)
     unit, path = brief.next_unit(ctx["folder"], "fix")
+    ctx["previous"] = previous_report(ctx["folder"], unit, "wave_ci")
     facts = brief.fixer_facts(why, head, [t for t in tasks if t["id"] in task_ids], unit, ctx, tails=tails, beside=None if beside is None else list(beside))
     missing = brief.agent_missing(facts)
     if missing:
         raise WaveError("; ".join(missing))
     brief.put(path, brief.render_agent(facts))
+    note_kind(path, "wave_ci")
     return unit, path
 
 
@@ -386,6 +429,17 @@ def update_base(top, cfg):
     return out(top, "merge-base", "HEAD", "refs/remotes/origin/" + name) if name else None
 
 
+def _closing(top, run):
+    """Whether `run` is a close (`fwx wave close`: its state.json says `from: close`). A close does not fast-forward: a branch identical to the default branch would send the final
+    gate to open a draft pull request with no commit in it (GitHub refuses that), where the merge commit it gets from `--no-ff` is one. A `wave merge --update` of a close run by hand
+    needs that run's state.json (the one `wave run` keeps); without it the update fast-forwards."""
+    try:
+        with open(os.path.join(brief.folder_of(config.fwx_dir(top), run), "state.json"), encoding="utf-8") as f:
+            return ((json.load(f).get("args") or {}).get("from")) == "close"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def _update_from_default(top, cfg, run, result, say, soft=False):
     """Merge `origin/<default branch>` into the phase branch, `--no-ff` with the run's `Fwx-Run:` trailer (DTC-324: a pull request that conflicts
     gets no CI, and the answer is this merge, not the checks here). None when it merged clean (the quick checks and the setup ran again on the new head;
@@ -394,7 +448,8 @@ def _update_from_default(top, cfg, run, result, say, soft=False):
     `origin/<default>`, files}: `next_step` calls for a resolver, whose branch is merged next as for any conflict. A fetch that fails is said
     and the `origin/<default>` the checkout already has is merged: a stale one leaves the pull request conflicting, which stops the next round.
     `soft` (the merge before the work, `wave merge --update`): a branch that is not behind, or a default branch that is not known, is `(0, result)` with
-    `result["ok"]` true, not a stop."""
+    `result["ok"]` true, not a stop; and a branch with no commit of its own is fast-forwarded to `origin/<default>` (DTC-400), not given a merge commit that no CI has seen:
+    the run's base is then a commit CI checked. A branch with commits of its own is merged as above, and so is any branch in a close run (`_closing`)."""
     lead = "" if soft else "the pull request conflicts with its base, "
 
     def stop(why, nothing_to_do=False):
@@ -416,7 +471,8 @@ def _update_from_default(top, cfg, run, result, say, soft=False):
         return stop(lead + "there is no origin/%s here to merge" % name, True)
     if git(top, "merge-base", "--is-ancestor", ref, "HEAD").returncode == 0:
         return stop(("origin/%s is already in the phase branch" % name) if soft else "the pull request conflicts with its base, but origin/%s is already in the phase branch: the owner decides" % name, True)
-    r = git(top, "merge", "--no-ff", "--no-edit", "-m", "Merge branch '%s' into %s" % (name, _branch(top)), "-m", "Fwx-Run: %s" % run, ref)
+    ff = soft and not _closing(top, run) and git(top, "merge-base", "--is-ancestor", "HEAD", ref).returncode == 0  # no commit of its own: the branch takes the default branch's tip, a commit CI checked
+    r = git(top, "merge", "--ff-only", ref) if ff else git(top, "merge", "--no-ff", "--no-edit", "-m", "Merge branch '%s' into %s" % (name, _branch(top)), "-m", "Fwx-Run: %s" % run, ref)
     if r.returncode:
         files = _unmerged(top)
         git(top, "merge", "--abort")
@@ -425,7 +481,7 @@ def _update_from_default(top, cfg, run, result, say, soft=False):
         say("origin/%s conflicts with the phase branch in %s" % (name, ", ".join(files)))
         result["ok"], result["conflict"], result["remaining"] = False, {"branch": "origin/" + name, "files": files}, []
         return 1, result
-    say("merged origin/%s into the phase branch" % name)
+    say(("fast-forwarded the phase branch to origin/%s" if ff else "merged origin/%s into the phase branch") % name)
     before, result["head"] = result["head"], verify.head(top)
     if _setup_again(top, cfg["project"]["worktree_setup"], result, say):
         return 1, result

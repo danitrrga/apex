@@ -419,6 +419,9 @@ def case_agents(R, S):
         S.ok("%s: OUTSIDE has the Linear command and the shape of an item" % name,
              "fwx linear new --template general" in fields["OUTSIDE"] and "{where: path:line, what, fix, size: small|large, issue: <key>|null}" in fields["OUTSIDE"]
              and "playbooks/principles.md rule 12" in fields["OUTSIDE"], fields["OUTSIDE"])
+        if name == "fix":  # Principle 12 (DTC-417): a file above the task's own severity in the tag catalogue is `outside`, not fixed
+            S.ok("fix: OUTSIDE sends a file whose tag floor is above the task's severity to `outside` unfixed",
+                 "`.github/tags.json`" in fields["OUTSIDE"] and "above the highest floor of the files in your scope" in fields["OUTSIDE"] and "unfixed" in fields["OUTSIDE"], fields["OUTSIDE"])
         unit = "resolve-1" if name == "resolve" else "fix-1"
         S.ok("%s: REPORT is the scratch order: `fwx scratch new <run> <unit>`, report.json, TMPDIR, one line" % name,
              "fwx scratch new %s %s" % (run, unit) in fields["REPORT"] and "report.json" in fields["REPORT"] and "TMPDIR" in fields["REPORT"] and "one line" in fields["REPORT"],

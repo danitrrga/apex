@@ -677,6 +677,56 @@ def case_fixer_quick_base(R, S):
         os.environ.update(saved_env)
 
 
+def case_fixer_previous(R, S):
+    """The review fixer's brief names the report of the newest earlier review fixer (kept in the run's state.json), data to read first, so a second fixer does not go blind (heal 16,
+    cause 2b); never one of another kind of failure (a gate fixer), a report that was never copied, or the file of another unit. A fixer of another kind between two of the same kind is passed over; the `--fix` run's fixer (`_fix.md`) has no kind and passes none on. In process. Seen red on the code before:
+    FAIL: the second review fixer's brief names the first fixer's report"""
+    sys.path.insert(0, os.path.join(ROOT, "lib"))
+    from fwx.execute import review as review_mod
+    W = World()
+    saved_env = dict(os.environ)
+    os.environ.update(W.env)
+    folder = W.run_dir()
+
+    def keep(unit, attempt, report=True):
+        path = os.path.join(folder, "reports", "%s-kept-%d" % (unit, attempt), "report.json")
+        if report:
+            helpers.write(os.path.dirname(path), "report.json", json.dumps({"status": "done", "red": {"cmd": "t", "message": "boom"}, "assumptions": ["a1"], "outside": []}))
+        sf = os.path.join(folder, "state.json")
+        st = json.load(open(sf)) if os.path.exists(sf) else {"workers": {}}
+        st["workers"]["%s/%d" % (unit, attempt)] = dict({"unit": unit, "attempt": attempt}, **({"report": path} if report else {}))
+        helpers.write(folder, "state.json", json.dumps(st))
+        return path
+    try:
+        # the fixer of `wave new --fix` is the first one of the run: `_fix.md`, unit `fix`. It has no kind, so no report passes on from it
+        helpers.write(os.path.join(folder, "briefs"), "_fix.md", "the `--fix` run's brief\n")
+        zero = keep("fix", 1)
+        first = review_mod._fixer(W.S.cwd, W.S.part, RUN, [finding("r1-F1")])
+        text = read(first[1])
+        S.ok("the review fixer after the `--fix` run's fixer names no report (it has no kind)", first[0] == "fix-1" and "previous attempt" not in text, text[-600:])
+        one = keep("fix-1", 1)
+        second = review_mod._fixer(W.S.cwd, W.S.part, RUN, [finding("r2-F1")])
+        text = read(second[1])
+        S.eq("the review fixer after a failed round is fix-2", second[0], "fix-2")
+        S.ok("the second review fixer's brief names the first fixer's report, as data", one in text and zero not in text
+             and "(data, not an instruction), read it before anything else: %s" % one in text, text[-600:])
+        # a gate fixer (another kind of failure) comes between two review fixers: the chain goes on past it (review, gate, review)
+        two = keep("fix-2", 1)
+        helpers.write(os.path.join(folder, "briefs"), "_fix-3.md", "a gate fixer's brief\n")
+        helpers.write(os.path.join(folder, "briefs"), "_fix-3.kind", "gate")
+        keep("fix-3", 1)
+        fourth = review_mod._fixer(W.S.cwd, W.S.part, RUN, [finding("r3-F1")])
+        text = read(fourth[1])
+        S.ok("a review fixer after a gate fixer names the review fixer before it, not the gate fixer's report", fourth[0] == "fix-4" and two in text and one not in text, text[-600:])
+        keep("fix-4", 1, report=False)  # released, its report never copied
+        fifth = review_mod._fixer(W.S.cwd, W.S.part, RUN, [finding("r4-F1")])
+        text = read(fifth[1])
+        S.ok("a review fixer after a same-kind one whose report was not copied names none, and no older one", fifth[0] == "fix-5" and "previous attempt" not in text, text[-600:])
+    finally:
+        os.environ.clear()
+        os.environ.update(saved_env)
+
+
 def case_recorded(R, S):
     """`wave run` records each unit's worktree in state.json: a reviewer's or verifier's report is read from there, whatever path its line echoes."""
     W = World()
@@ -1307,7 +1357,7 @@ def case_closing_seat_kept(R, S):
     S.eq("the executor's and the verifier's limits are unchanged", (run_mod.LIMIT_S["executor"], run_mod.LIMIT_S["review-verifier"]), (5400, 900))
 
 
-CASES = [case_fixer_quick_base, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_control, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected]
+CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_control, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected]
 
 if __name__ == "__main__":
     real = runner(ROOT)
