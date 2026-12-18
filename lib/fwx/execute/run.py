@@ -18,7 +18,9 @@ branch through core/ci_gate.py (`start`, never forced) and keeps the pending ver
 `run_jobs` hands each turn to `wave_ci_tick`, which looks at the verdict (`ci_gate.look`, by the head's sha, so a resume asks again). Wave N+1's merge, the final one included, first
 calls `wave_ci_settle`, which waits for it (no push cancels a run in flight). Green: go on. Red on a job no wave fixer has had: the fixer of wave N's files starts beside the executors
 (inside the cap), with the log tails; its branch is merged before wave N+1's own; each running executor gets one `orca orchestration send --to dispatch:<id>` message naming the red jobs
-("a fixer owns them: do not fix them"). A job still red after a wave fixer is not given another (`state.json["wave_ci_fixed"]`): it is carried to the final gate, which is unchanged. A
+("a fixer owns them: do not fix them"). The fixer is best effort: one that ends with no fix (failed, a question, a stop) spends no round, is not started again and stops
+nothing; its jobs are carried to the final gate (`wave_ci_settle` marks the record `carried`) and the orchestrator gets one status with the fixer's reason in its own words
+(`wave_ci_uncured`). A job still red after a wave fixer is not given another (`state.json["wave_ci_fixed"]`): it is carried to the final gate, which is unchanged. A
 verdict that cannot be had (gh, no run, a conflict, the timeout) is "lost", never a stop: the final gate decides.
 
 Every agent is an Orca worker (execute/orca.py: the one module that talks to Orca) of one Orca run per part, never more at once than the cap.
@@ -332,6 +334,7 @@ class Job:
         self.unit, self.role, self.model, self.brief, self.head, self.on_line = unit, role, model, brief, head, on_line
         self.branch, self.beside, self.seat = branch, beside, seat  # `seat`: the council seat is a reviewer (its agent file) that has its own agent and model
         self.note, self.prev, self.result = "", None, None
+        self.gave_up = False  # a best-effort job (the fixer of a red wave CI) that ended with no fix: done, with no result
         self.replaying = False  # `replay_repairs` is feeding the lines a repair replaced through `on_line`: no follow-up is sent for them
         self.rec, self.reopened = None, False  # the worker record being judged (set by `Run.judge`); True when `on_line` sent the report back to that same worker
 
@@ -1033,8 +1036,9 @@ class Run:
         return (" BESIDE YOU, the files of the other tasks of this wave: %s. A defect you see outside your task is yours to fix when it is small and its file is "
                 "not one of these, in its own commit; otherwise it goes in `outside` with its fix (playbooks/principles.md rule 12)." % (", ".join(files) or "none"))
 
-    def executor(self, unit, model, brief, head, beside=""):
-        """A job whose reply is an executor's report (`wave report`): `.branch` is set when it is good."""
+    def executor(self, unit, model, brief, head, beside="", best_effort=None):
+        """A job whose reply is an executor's report (`wave report`): `.branch` is set when it is good. With `best_effort(result)` (the fixer of a red wave CI) a report
+        that is not a fix (a retry, a question, a stop) ends the job with no result: `best_effort` is told, no round is spent and the run goes on."""
         job = Job(unit, "executor", model, brief, head, None, branch=True, beside=beside)
 
         def on_line(line):
@@ -1042,6 +1046,10 @@ class Run:
             nxt = r.get("next")
             if nxt == "merge":
                 job.result = r["branch"]
+                return True
+            if best_effort and nxt in ("retry", "owner", "stop"):
+                job.gave_up = True
+                best_effort(r)
                 return True
             if nxt == "stop" and r.get("rejected") and (job.rec or {}).get("repaired_lines"):
                 # the repaired report is rejected too: the relaunch the run made before the repair existed, once (the relaunch's own rejection has no repaired line, so it ends the run)
@@ -1129,10 +1137,21 @@ class Run:
         self.save()
 
     def wave_ci_fixer(self, cur):
-        """The job of the fixer of a red wave CI (a resumed run builds it again: its worker is in the state)."""
+        """The job of the fixer of a red wave CI (a resumed run builds it again: its worker is in the state). Best effort: see `wave_ci_uncured`."""
         if self.ci_job is None:
-            self.ci_job = self.executor(cur["fixer"]["unit"], self.args["models"]["fixer"], cur["fixer"]["brief"], cur["sha"])
+            self.ci_job = self.executor(cur["fixer"]["unit"], self.args["models"]["fixer"], cur["fixer"]["brief"], cur["sha"], best_effort=lambda r: self.wave_ci_uncured(cur, r))
         return self.ci_job
+
+    def wave_ci_uncured(self, cur, r):
+        """The fixer of a red wave CI ended with no fix (`r`, what `wave report` said): no round is spent and nothing stops, its jobs are carried to the final gate
+        (`wave_ci_settle`), and the orchestrator is told once, in the fixer's own words."""
+        last = r.get("last") if isinstance(r.get("last"), dict) else {}
+        unit = cur["fixer"]["unit"]
+        self.note("wave %s CI fixer %s ended with no fix: the final gate decides" % (cur["wave"], unit))
+        self.announce("wave-ci-uncured:%s" % cur["wave"], "[%s %s] wave %s CI not cured" % (os.path.basename(self.part), unit, cur["wave"]),
+                      "The fixer of wave %s's red CI (%s) ended %s with no fix. No round was spent and the run goes on; the final gate decides. In its words:\n\n%s\n"
+                      % (cur["wave"], ", ".join(cur.get("jobs") or []) or "?", last.get("status") or r.get("next"), last.get("reason") or r.get("why") or "no reason given"),
+                      best_effort=True)
 
     def wave_ci_tick(self, active):
         """From `run_jobs`, while the next wave's executors run: look at the pending verdict now and then, and on red hand back the fixer's job (queued inside the
@@ -1145,9 +1164,9 @@ class Run:
                 return []
             self.ci_seen = time.monotonic()
             self.wave_ci_judge(cur)
-        if cur["verdict"] != "red" or self.ci_job is not None:
+        if not cur.get("fixer") or self.ci_job is not None:  # a fixer that gave up (`carried`) is handed back too: a resume replays its report from the journal
             return []
-        for _job, rec in active:
+        for _job, rec in active if cur["verdict"] == "red" else ():
             if rec.get("asking") or rec.get("state") in orca.SETTLED:  # a note to a settled worker reopens it untracked, one to a worker with an open question reads as its answer
                 continue
             if rec.get("dispatch") and rec["dispatch"] not in cur["noted"]:
@@ -1166,7 +1185,7 @@ class Run:
         cur = self.wave_ci_prev()
         if not cur:
             return []
-        if cur.get("settled") and cur["verdict"] != "red":
+        if cur.get("settled") and not cur.get("fixer"):
             return []
         limit = config.load(self.top)["project"]["check_timeout_s"]
         started = time.monotonic()  # a settled red record (a replayed wave) has its verdict: the loop below is skipped, and the fixer's report is replayed from the journal
@@ -1179,14 +1198,16 @@ class Run:
                     self.save()
                     break
                 time.sleep(env_seconds("FWX_CI_POLL_S", ci_gate.POLL_S))
-        if cur["verdict"] == "red":
+        if cur.get("fixer"):  # red, or a fixer that gave up: its report is replayed from the journal on a resume
             job = self.wave_ci_fixer(cur)
-            if not job.result:
+            if not job.result and not job.gave_up:
                 self.run_jobs([job])
             cur["fixer"]["branch"] = job.result
+            if not job.result:
+                cur["verdict"] = "carried"
             self.ci_job = None  # taken: the next wave's replay or tick builds its own record's fixer, never this one
             self.save()
-            return [job.result]
+            return [job.result] if job.result else []
         return []
 
     def wave_ci_close(self):
