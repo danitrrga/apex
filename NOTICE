@@ -21,17 +21,19 @@ used with the author's permission.
   Cases ported without a header: tests/test_evidence.py, tests/test_trusted.py and tests/test_verify.py port cases of its
   evidence and trusted-edit regression scripts.
 
-forge, the engine that installs this plugin, commits 2c95776, 59597b2 and 582258b (MIT when copied; forge and this folder are one
+forge, the engine that installs this plugin, commits 2c95776, 59597b2, 582258b and a10bd73b (MIT when copied; forge and this folder are one
 repository under Apache-2.0 since the import).
   tests/helpers.py                                              from tests/sandbox.py @2c95776
   lib/fwx/config.py (main_checkout)                             from forge/publish.py @59597b2
-  .github/workflows/ci.yml and .github/zizmor.yml                from repo-kit/files/common/.github/ @a10bd73b (ci.yml with the default branch filled in)
+  .github/workflows/ci.yml and .github/zizmor.yml                from repo-kit/files/common/.github/ @a10bd73b; ci.yml with the default branch
+                                                                filled in, forge's own ci.yml's current action pins, `--ignore-gitleaks-allow`
+                                                                on the new-commits scan, and `All checks` failing on a skipped job
   The rest of the repository's own .github/ (dependabot.yml, PULL_REQUEST_TEMPLATE.md, ISSUE_TEMPLATE/ticket.yml, from repo-kit/files/ @582258b)
   did not come with the import: forge's .github/ is that same kit and runs fwx's tests as the `fwx` job of checks.yml.
 
 trigger.dev, https://github.com/triggerdotdev/trigger.dev (Apache-2.0), Copyright 2023 Trigger.dev.
   Read for .github/workflows/ci.yml: .github/workflows/pr_checks.yml (the shape) and workflow-checks.yml (workflow security), in words of
-  its own. No text is copied.
+  its own. No text is copied. (Kaneo's zizmor.yml, below, is the referent of .github/zizmor.yml only.)
 
 Kaneo, https://github.com/usekaneo/kaneo (MIT), Copyright (c) 2024 Andrej Acevski.
   Read for .github/zizmor.yml: its .github/zizmor.yml, in words of its own. No text is copied.
