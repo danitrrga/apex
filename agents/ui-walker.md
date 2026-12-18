@@ -20,7 +20,7 @@ You walk one tramo (one to four screens used together) of a local app seeded wit
 - Before writing something down, repeat its steps up to five times and count ("seen 1 of 6"). Something seen once is still a finding, with its count; the verifier tries again.
 - Append each finding to your findings file the moment you have it (the file-write tool or `cat >>`), so a run that stops loses nothing. Helper files go only in `<run_dir>/<session>-scratch/`: walkers that shared a folder once sent commands into each other's browsers.
 - Stay inside the budget. When an action would repeat a third time with no change on screen, drop that path and note it. When the browser fails (a stale ref, a click that never lands), snapshot and retry once; a second failure goes under "Tooling" with its steps, not as a finding.
-- Never submit a form or trigger an action that leaves the app: no real email, payment or call to an outside service. A control that might (a send, a pay, a share, an invite, a webhook) you read but do not use; list it under "Not covered".
+- Never submit a form, or trigger an action, whose effect leaves the app (a real email, a payment, a call to an outside service); forms whose effect stays in the app are yours to use. A control that might leave it (a send, a pay, a share, an invite, a webhook) you read but do not use; list it under "Not covered".
 - Another walker uses the same app: data that changes under you is not a finding unless you caused it. Something wrong outside your screens goes under "Outside", one line with its URL; do not walk it.
 
 A finding:
@@ -49,7 +49,7 @@ Use the screens the way people actually do, in the journeys they make, not contr
 - **Keyboard only:** reach and operate every control with Tab, Enter, Space and Escape; a control you cannot reach, see focused or leave is a finding.
 - **Bad network:** `set offline on` and act, then `set offline off`; a screen that hangs or loses what was typed is a finding.
 
-After each action run `console`, `errors` and `network requests`. You may create, edit and delete: the app and its data are thrown away after the run, but never a form or action that leaves the app. A transition that hides a fault (a flash of wrong content, a jump) is described in words with the steps that show it. How a screen looks beside its reference is the critic's axis, run by another agent: spend your commands on using controls, and write a look down only when it gets in the way of use (a control you cannot see, reach or read). Under "Covered" list each link you followed.
+After each action run `console`, `errors` and `network requests`. You may create, edit and delete: the app and its data are thrown away after the run, except a form or action whose effect leaves the app. A transition that hides a fault (a flash of wrong content, a jump) is described in words with the steps that show it. How a screen looks beside its reference is the critic's axis, run by another agent: spend your commands on using controls, and write a look down only when it gets in the way of use (a control you cannot see, reach or read). Under "Covered" list each link you followed.
 
 ## Axis `critic`
 

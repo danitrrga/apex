@@ -774,6 +774,10 @@ walker = re.search(r"### F<n> · <type> · <([\w|]+)>", open(os.path.join(AGENTS
 s.eq("ui-walker.md writes the verifier's severities", walker, prescribed)  # red before: ['blocker', 'major', 'minor', 'cosmetic'] != ['high', 'medium', 'low']
 s.ok("ui-verifier.md names its severities", len(prescribed) >= 3, str(prescribed))
 
+for sev in prescribed:
+    d, r = converge({"verified-a.json": [row("T1-1", "CONFIRMED", severity=sev)]})
+    s.ok("converge takes the verifier's severity %r: exit %d" % (sev, r.returncode), r.returncode == 0, out(r))
+
 # DTC-44: the walker never submits a form or triggers an action that leaves the app, whatever its axis. The rule sits in the part both
 # axes share (before the breaker's section), and the breaker's licence to create, edit and delete carries the exception.
 # Seen red before ui-walker.md said it: FAIL: ui-walker.md: a rule against a form or an action that leaves the app: got False, want True
@@ -797,9 +801,6 @@ s.eq("ui-walker.md: the rule is in the part both axes share", leaves_app_rule(co
 s.eq("ui-walker.md: the breaker's licence to create, edit and delete names the exception", licence_names_it(breaker), True)
 s.eq("negative control: a walker text without the rule is caught", leaves_app_rule("Drive the browser only with `fwx walk browser`. You may create, edit and delete."), False)
 s.eq("negative control: a licence without the exception is caught", licence_names_it("You may create, edit and delete: the app and its data are thrown away after the run."), False)
-for sev in prescribed:
-    d, r = converge({"verified-a.json": [row("T1-1", "CONFIRMED", severity=sev)]})
-    s.ok("converge takes the verifier's severity %r: exit %d" % (sev, r.returncode), r.returncode == 0, out(r))
 
 # r1-F2: each `fwx model ROLE SIZE` of the orchestrator's reference runs. Red before: FAIL: `fwx model ui-verifier normal` exits 2 (fwx model: unknown role 'ui-verifier' ...)
 ref = open(os.path.join(ROOT, "skills", "execute", "references", "ui-walk.md"), encoding="utf-8").read()
