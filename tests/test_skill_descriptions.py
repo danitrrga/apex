@@ -170,18 +170,37 @@ s.ok("wayfinder: from a heal offers only the options that leave the heal", heal_
 # heal 13 D8: a heal fixes problems, small fixing features included, so no text says it never adds a feature. Red before:
 #   FAIL: wayfinder: no heal text says a heal never adds a feature: 'never adds a feature' found in skills/wayfinder/SKILL.md
 #   FAIL: routes: heal new is no longer 'maintenance and optimization only'
-s.ok("wayfinder: no heal text says a heal never adds a feature", not re.search(r"never adds a feature|It is maintenance only", skill("wayfinder")),
+def says_never_adds(text):
+    return re.search(r"never adds a feature|It is maintenance only", text) is not None
+
+
+def says_maintenance_only(text):
+    return "maintenance and optimization only" in text
+
+
+s.ok("wayfinder: no heal text says a heal never adds a feature", not says_never_adds(skill("wayfinder")),
      "'never adds a feature' found in skills/wayfinder/SKILL.md")
-s.ok("negative control: the old wording is caught", re.search(r"never adds a feature", "a heal never adds a feature"))
+s.ok("negative control: the old wording is caught", says_never_adds("a heal never adds a feature"))
+s.ok("negative control: the old second wording is caught", says_never_adds("It is maintenance only."))
+s.ok("negative control: the new wording is not flagged", not says_never_adds("a heal fixes problems, small fixing features included"))
 with open(os.path.join(helpers.ROOT, "lib", "fwx", "routes.py"), encoding="utf-8") as f_:
-    s.ok("routes: heal new is no longer 'maintenance and optimization only'", "maintenance and optimization only" not in f_.read())
+    routes_text = f_.read()
+s.ok("routes: heal new is no longer 'maintenance and optimization only'", not says_maintenance_only(routes_text))
+# The routes check above passes on an empty or wrong file too; this one says it read the table with the heal entry in it.
+s.ok("routes: the file read holds the 'heal new' entry", '("heal new"' in routes_text, "no ('heal new' entry in lib/fwx/routes.py")
+s.ok("negative control: the old routes wording is caught", says_maintenance_only("heal new: maintenance and optimization only"))
 # heal 14 L1 (heal 13's leftover): the project.md template's pointer line said the same; red before the template changed:
 #   FAIL: template project.md: a heal session is not described as 'maintenance and optimization only'
 with open(os.path.join(helpers.ROOT, "templates", "project.md"), encoding="utf-8") as f_:
     template = f_.read()
-s.ok("template project.md: a heal session is not described as 'maintenance and optimization only'", "maintenance and optimization only" not in template)
+# The control used to be `"maintenance and optimization only" in "<the old wording>"`, a literal in a literal: it stayed green
+# whatever the real check looked for. Now the check and its control call one predicate, so a predicate that looks for the wrong
+# phrase fails the control; seen failing with the predicate's phrase changed to "ZZZ":
+#   FAIL: negative control: the old template wording is caught
+s.ok("template project.md: a heal session is not described as 'maintenance and optimization only'", not says_maintenance_only(template))
 s.ok("template project.md: a heal session is described as fixing problems", "fixes problems" in template)
-s.ok("negative control: the old template wording is caught", "maintenance and optimization only" in "a heal session (maintenance and optimization only) in")
+s.ok("negative control: the old template wording is caught", says_maintenance_only("a heal session (maintenance and optimization only) in"))
+s.ok("negative control: the new template wording is not flagged", not says_maintenance_only("a heal session (fixes problems) in"))
 # Wayfinder offers one phase cut into parts, naming the real command (the planner's `fwx subphase new`), and recommends
 # (the owner decides). Seen red against the text before the change (git show HEAD~:skills/wayfinder/SKILL.md):
 #   FAIL: wayfinder: offers a phase with parts: no 'with parts' option naming `fwx subphase new` in skills/wayfinder/SKILL.md
