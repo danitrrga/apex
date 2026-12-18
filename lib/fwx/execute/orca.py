@@ -14,13 +14,16 @@ This is the one module that starts a worker, the seam 01-factory adds `claude -p
     from one fwx made for the run (`terminal_create`, closed when the run ends), named with `--from`,
     because with those variables gone Orca has no sender for them (`no_active_sender_terminal`; `orchestration send` takes `--from` too, fwx sends none,
     the workers do from their own terminals; worker-show, -read, -stop and -release take none); the workers' `worker_done` go to the run's inbox, not to any chat;
-  - the calls the poll loop makes (`show`, `last_text`, `peek_questions`, `send_status`, `stop`, `release`) are asked again when Orca answers a transient
+  - the calls the poll loop makes (`show`, `last_text`, `peek_questions`, `peek_answers`, `send_status`, `stop`, `release`) are asked again when Orca answers a transient
     fault (`runtime_unavailable`, a refused or reset connection, a CLI time-out), with a growing pause, for RETRY_S in all (FWX_ORCA_RETRY_S; the pause starts at
     FWX_ORCA_RETRY_POLL_S); past it `OrcaDown` (an OrcaError) is raised, and the run is fenced, not failed (execute/run.py). A call that starts something
     (`worker-start`, `run-create`, `worktree create`) is never repeated: the answer that was lost may have been a success;
   - `repo` is added once, and not at all when `orca repo list` already shows the checkout.
   - with an orchestrator (`--orchestrator`), a worker's question is read with `check --peek --types question,escalation` and what the run tells the orchestrator is one
-    `status` message from the run's terminal (`peek_questions`, `send_status`); the orchestrator answers a worker with `send --to dispatch:<id>`, which wakes it.
+    `status` message from the run's terminal (`peek_questions`, `send_status`, which returns the message's id); the orchestrator replies to that message, and its reply lands in
+    the run's inbox as a `status` whose `thread_id` is that id and whose subject is `Re: <subject>` (`peek_answers`, live probe D); the run gives it to the worker with
+    `reply --id <question> --from <run terminal>` (`reply`), which wakes it (live probe C: a chat cannot reply in the run's name, `consumer_fenced`; this process, with the session
+    variables gone, can).
 
 `prepare_worker` is the part of a start that is fwx's: the worktree holds a copy of the main checkout's `.claude/settings.local.json` with
 `env.FORCE_PROMPT_CACHING_5M` `1` merged in (a worker is a top-level session and writes its cache at one hour without it; `worker-start`
@@ -288,10 +291,22 @@ def peek_questions(term, run):
     return _messages(retrying(lambda: result("orchestration", "check", "--terminal", term, "--run", run, "--peek", "--types", "question,escalation")))
 
 
+def peek_answers(term, run):
+    """The unread `status` mail of the run's inbox, whole (`--full`: the concise view cuts a body and drops `thread_id`): the orchestrator's replies are among them."""
+    return _messages(retrying(lambda: result("orchestration", "check", "--terminal", term, "--run", run, "--peek", "--types", "status", "--full")))
+
+
 def send_status(term, to, subject, body_file, retry=True):
     """One `status` message from the run's terminal to `to` (an `orca_session_id:<uuid>` chat): it wakes that chat. An `escalation` from the run's
-    terminal is refused (`sender_not_assignee`), a status is not."""
-    retrying(lambda: result("orchestration", "send", "--from", term, "--to", to, "--type", "status", "--subject", subject, "--body-file", body_file), retry)
+    terminal is refused (`sender_not_assignee`), a status is not. The message's id, or None when Orca named none."""
+    got = retrying(lambda: result("orchestration", "send", "--from", term, "--to", to, "--type", "status", "--subject", subject, "--body-file", body_file), retry)
+    return _first(got, ("messageId", "id"), "msg_")
+
+
+def reply(term, msg_id, body_file):
+    """The run's reply, from its terminal, to the message `msg_id` (a worker's question): Orca delivers it to that worker, which wakes. Not repeated: a lost answer may
+    have been a delivery."""
+    result("orchestration", "reply", "--from", term, "--id", msg_id, "--body-file", body_file)
 
 
 def note(term, dispatch, subject, body):

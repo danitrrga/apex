@@ -40,12 +40,27 @@ from fwx.execute import orca as orca_mod  # noqa: E402
 s = helpers.Suite()
 
 
+def status_id(w, words):
+    """The id Orca gave the run's status message to the orchestrator whose subject holds `words`, or None."""
+    return next((c.get("message") for c in w.calls() if c.get("send") and c["send"]["to"] == ORCH and words in (c["send"]["subject"] or "") and not c.get("refused")), None)
+
+
+def run_replies(w):
+    """The run's replies to its workers' questions: [{id, from, body}] in order (the orchestrator's own reply has no `--from`)."""
+    return [c["reply"] for c in w.calls() if c.get("reply") and c["reply"]["from"] and not c.get("refused")]
+
+
 def case_steer(root, S):
-    """A worker's question reaches the orchestrator once, the orchestrator's answer to the worker's dispatch wakes it, and while the question is open the worker is
-    neither stopped as idle nor past its limit (the case's limit is STEER_LIMIT, 5 s, so the question is stopped only after 15 s; its idle window is 0.4 s and the question stays open 5.7 s). Orca 1.4.273, live probe.
+    """A worker's question reaches the orchestrator once; the orchestrator replies to that message (Orca puts the reply in the run's inbox, live probe D), the run gives it
+    to the worker as its reply to the question, from its own terminal (live probe C), which wakes it; while the question is open the worker is neither stopped as idle nor past
+    its limit (the case's limit is STEER_LIMIT, 5 s, so the question is stopped only after 15 s; its idle window is 0.4 s and the question stays open 5.7 s). Orca 1.4.273, live probe.
     Seen red on the code before `--orchestrator` existed (`wave run` took no such flag):
       FAIL: steer: the run started and sent the question -> no send to orca_session_id:..., exit 2
-      FAIL: a question reaches the orchestrator once -> 0 sends over many ticks"""
+      FAIL: a question reaches the orchestrator once -> 0 sends over many ticks
+    Seen red on the code before the relay (the body named `send --to dispatch:<D>`, which a chat cannot use, and nothing read the reply):
+      FAIL: steer: the run's status has an id the orchestrator replies to: got None
+      FAIL: steer: the body has the whole question and the command that answers: a reply to it, the answer on stdin: body '... orca orchestration send --to dispatch:ctx_1 ...'
+      FAIL: relay: the run gave the answer once, as its reply to the worker's question, from its terminal -> []"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": {"mode": "ask", "question": "which colour?\nblue or red"}}})
     limit = STEER_LIMIT
     p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(limit))
@@ -54,8 +69,10 @@ def case_steer(root, S):
     time.sleep(limit + 0.7)
     S.ok("an open question pauses the idle stop and the limit: the run still waits after %.1f s -> exit %r" % (limit + 0.7, p.poll()), p.poll() is None)
     answered = time.time()
-    r = orchestra(w, "orchestration", "send", "--to", "dispatch:ctx_1", "--subject", "Answer", "--body", "blue")
-    S.eq("steer: the orchestrator's send to the dispatch is accepted", r.returncode, 0)
+    sid = status_id(w, "which colour?")
+    S.ok("steer: the run's status has an id the orchestrator replies to: got %r" % sid, bool(sid))
+    r = orchestra(w, "orchestration", "reply", "--id", str(sid), "--body", "blue")
+    S.eq("steer: the orchestrator's reply to the run's message is accepted", r.returncode, 0)
     r = finish_run(p)
     m = line_of(r)
     S.ok("steer: the run is done after the answer", bool(m) and m.group(2) == "done" and r.returncode == 0, "exit %d, got %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-300:]))
@@ -65,14 +82,28 @@ def case_steer(root, S):
         f = forwards[0]
         S.eq("steer: the subject names the part, the unit and the dispatch, then the question on one line", f["subject"], "[%s T1 dispatch:ctx_1] which colour? blue or red" % os.path.basename(w.part))
         S.eq("steer: sent as a status message from the run's terminal", (f["type"], f["sender"]), ("status", "term_1"))
-        S.ok("steer: the body has the whole question and the exact command to answer", "which colour?\nblue or red" in f["body"]
-             and 'orca orchestration send --to dispatch:ctx_1 --subject "Answer" --body "' in f["body"], "body %r" % f["body"])
+        S.ok("steer: the body has the whole question and the command that answers: a reply to it, the answer on stdin", "which colour?\nblue or red" in f["body"]
+             and "orca orchestration reply --id <the id of this message> --body-file -" in f["body"] and "send --to dispatch" not in f["body"], "body %r" % f["body"])
     stops = [c for c in w.calls() if c.get("dispatch") == "ctx_1" and c["argv"][1] == "worker-stop" and c["t"] < answered]
     S.eq("an open question pauses the idle stop -> worker-stop calls before the answer", len(stops), 0)
-    S.eq("steer: the worker was woken with the answer and not started again", ((w.dispatches().get("ctx_1") or {}).get("answered"), units(w)), ("blue", ["T1"]))
+    question = next((x["id"] for x in w.state_json().get("inbox", []) if x["type"] == "question"), None)
+    given = run_replies(w)
+    S.eq("relay: the run gave the answer once, as its reply to the worker's question, from its terminal -> %s" % given, [(x["id"], x["from"], x["body"]) for x in given],
+         [(question, "term_1", "blue\n")])
+    S.ok("relay: the run's reply carried none of the session variables (a chat's would be consumer_fenced)",
+         all(not any(c["env"].values()) for c in w.calls() if c.get("reply") and c["reply"]["from"]))
+    S.eq("steer: the worker was woken with the answer and not started again", ((w.dispatches().get("ctx_1") or {}).get("answered"), units(w)), ("blue\n", ["T1"]))
     S.eq("steer: its work was merged", helpers.git(w.cwd, "log", "--format=%s", "--grep", "work T1").strip(), "work T1")
     if m:
-        S.eq("steer: the state holds the one forwarded message", len(w.state(m.group(1)).get("forwarded") or []), 1)
+        st = w.state(m.group(1))
+        S.eq("steer: the state holds the one forwarded message", len(st.get("forwarded") or []), 1)
+        S.eq("relay: the state holds the relay, answered by the reply's id", [(k, v["question"], v["dispatch"], bool(v["answer"])) for k, v in (st.get("relay") or {}).items()],
+             [(sid, question, "ctx_1", True)])
+        S.eq("relay: the question and its answer are kept for the unit", st.get("qa"), {"T1": [{"q": "Question\n\nwhich colour?\nblue or red", "a": "blue"}]})
+        S.ok("relay: the answer is written in the run's told/ folder",
+             os.path.isfile(os.path.join(w.common, "fwx", "runs", m.group(1), "told", "answer-%s.md" % sid)))
+        S.ok("relay: the progress line prints the command with the message's id", any("orca orchestration reply --id %s --body-file -" % sid in e for e in st.get("events") or [])
+             or "reply --id %s" % sid in r.stdout, r.stdout[-400:])
     S.ok("steer: every dispatch is released", all(d["released"] for d in w.dispatches().values()))
 
 

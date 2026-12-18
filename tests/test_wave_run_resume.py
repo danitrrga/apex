@@ -33,7 +33,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 from test_wave_prepare import task  # noqa: E402
-from wave_run_world import (ROOT, T, WORLDS, WORLDS_LOCK, journal_units, kill_group, line_of, recorded, start_run, units, wait_for, world)  # noqa: E402
+from wave_run_world import (ORCH, ROOT, T, WORLDS, WORLDS_LOCK, finish_run, journal_units, kill_group, line_of, orchestra, recorded, start_run, units, wait_for, world)  # noqa: E402
 from fwx import sysutil  # noqa: E402
 
 s = helpers.Suite()
@@ -469,7 +469,43 @@ def case_discover(root, S):
     S.eq("discover: no worker started and the worktree is removed", (units(w), [p for p in w.worktrees() if "-T1" in os.path.basename(p)]), ([], []))
 
 
-CASES = [case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover]
+def case_relay_resume(root, S):
+    """The run gives the orchestrator's answer to its worker once, and saves that at once: a run cut after it and resumed does not give it again, and goes on to done.
+    A state written before the relay (`forwarded` only, no `relay`) resumes too (case_steer_resume).
+    Seen red on the code before the relay: FAIL: relay resume: the first run gave the answer to the worker and recorded it -> replies [], relay {}"""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": {"mode": "ask", "question": "which colour?", "after_answer": "later"}}})
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+
+    def status():
+        return next((c.get("message") for c in w.calls() if c.get("send") and c["send"]["to"] == ORCH and "which colour?" in c["send"]["subject"]), None)
+
+    def relayed():
+        st = w.state(w.runs()[0]) if w.runs() else None
+        return {k: v.get("answer") for k, v in ((st or {}).get("relay") or {}).items()}
+
+    def given():
+        return [c["reply"] for c in w.calls() if c.get("reply") and c["reply"]["from"]]
+
+    wait_for(lambda: status() or p.poll() is not None)
+    orchestra(w, "orchestration", "reply", "--id", str(status()), "--body", "blue")
+    wait_for(lambda: any(relayed().values()) or p.poll() is not None)
+    S.ok("relay resume: the first run gave the answer to the worker and recorded it -> replies %s, relay %s" % (given(), relayed()),
+         p.poll() is None and len(given()) == 1 and any(relayed().values()))
+    kill_group(p)
+    run = w.runs()[0] if w.runs() else ""
+    r = sysutil.spawn_group(w.argv(root, "--resume", run, "--orchestrator", ORCH), cwd=w.cwd, env=w.env(FWX_RUN_LIMIT_S=str(60 * T)), stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True)
+    w.procs.append(r)
+    time.sleep(1.0 * T)  # ticks of the resumed run: the reply is still unread in the run's inbox
+    helpers.write(w.dir, "go-T1", "")
+    res = finish_run(r, timeout=120 * T)
+    m = line_of(res)
+    S.ok("relay resume: the resumed run is done", bool(m) and m.group(2) == "done", "exit %r, got %r %r" % (res.returncode, res.stdout[-300:], res.stderr[-300:]))
+    S.eq("relay resume: the answer was given once across the cut -> %s" % given(), len(given()), 1)
+    S.eq("relay resume: the worker was not started again", units(w), ["T1"])
+
+
+CASES = [case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
 
 if __name__ == "__main__":
     try:

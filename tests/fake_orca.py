@@ -18,8 +18,12 @@ is made, after it writes the file `hung-<unit>` (holding the worktree's path) in
 Orchestrator steering (Orca 1.4.273, live probe): a worker's `worker_done` and a worker's `question` land in the run's inbox (`state.json["inbox"]`); `orchestration check
 --terminal T --run R --peek [--types a,b]` lists the unread ones of that run (only those types when `--types` is given) and never marks them read, `--peek` with `--all` is refused, a
 check with neither consumes; `send --type escalation` from a run's terminal is refused (`sender_not_assignee`), `--type status` to `orca_session_id:<uuid>` lands in `state.json["chat"]`
-(`behave["status_fail"]` refuses it); mode `ask` (`{mode: ask, question}`) posts a `question` and parks the worker (ready, idle, not waiting on a person), and a `send` to its `dispatch:<id>`
-wakes it: it works (running, activity working, for one `worker-show`), commits, posts its `worker_done` and settles. `merge: <unit>` makes a resolver merge that unit's branch. `reply_delay: S` keeps a `succeeded` worker's reply line out of `worker-read` for `S` seconds after its first `succeeded` `worker-show` (and drops it if `worker-release` runs early). A unit's spec may carry `tamper: [act, ...]` (see `tamper`): the worker changes the shared git setup, or leaves a file in its worktree, as it starts. The worker reads its role, run and unit from the marker `fwx-worker.json` in its git dir, as the real one does.
+(`behave["status_fail"]` refuses it); every `send` that is not a follow-up answers with its message's id (`{"message": {"id": "msg_<n>"}}`), and `check --full` gives the rows as Orca keeps
+them (`from_handle`, `to_handle`, `thread_id`). `orchestration reply --id M` (live probes C and D): `--from` with the session variables in the environment is refused
+(`consumer_fenced`: a chat cannot reply in another caller's name); a reply to a worker's question wakes that worker as a `send` to its dispatch does; a reply to a status the run
+sent lands in that run's inbox (the run bound to the sender terminal) as a `status` titled `Re: <its subject>` with `thread_id` M. Mode `ask` (`{mode: ask, question}`) posts a
+`question` and parks the worker (ready, idle, not waiting on a person), and a `send` to its `dispatch:<id>` (or a reply to its question) wakes it: it works (running, activity
+working, for one `worker-show`), commits, posts its `worker_done` and settles; its `after_answer` may be `hang`, `later` or `failed-report` instead (`wake`). `merge: <unit>` makes a resolver merge that unit's branch. `reply_delay: S` keeps a `succeeded` worker's reply line out of `worker-read` for `S` seconds after its first `succeeded` `worker-show` (and drops it if `worker-release` runs early). A unit's spec may carry `tamper: [act, ...]` (see `tamper`): the worker changes the shared git setup, or leaves a file in its worktree, as it starts. The worker reads its role, run and unit from the marker `fwx-worker.json` in its git dir, as the real one does.
 """
 import json
 import os
@@ -233,8 +237,25 @@ def post(state, **m):
     state.setdefault("inbox", []).append(dict({"id": "msg_%d" % state["msgs"], "handled": False, "body": "", "subject": "", "from": "", "to": "", "payload": {}}, **m))
 
 
-def shown(m):
+def shown(m, full=False):
+    """A row of `check`: the concise view, or with `--full` the record as Orca keeps it (live: `from_handle`, `to_handle`, `thread_id`, the id of the message replied to)."""
+    if full:
+        return {"id": m["id"], "type": m["type"], "from_handle": m["from"], "to_handle": m["to"], "subject": m["subject"], "body": m["body"], "payload": m["payload"],
+                "thread_id": m.get("thread_id"), "read": int(m["handled"])}
     return {k: m[k] for k in ("id", "type", "from", "to", "subject", "handled", "body", "payload")}
+
+
+def wake(behave, state, d, did, body):
+    """A worker parked on `ask` gets its answer (mail to its dispatch, or a reply to its question): it carries on and finishes as `after_answer` says: hangs (`hang`),
+    finishes when the test creates `go-<unit>` (`later`), ends with a failed report (`failed-report`), or does its work (unset)."""
+    after = d.get("after_answer")
+    if after == "hang":
+        d.update(mode="woken-hang", answered=body, shows=0)
+        return
+    marker = load_abs(os.path.join(git(d["worktree"], "rev-parse", "--absolute-git-dir").stdout.strip(), "fwx-worker.json"))
+    reply, _, _ = play(behave, d["worktree"], marker, d["launch"], after if after == "failed-report" else "ok")
+    d.update(reply=reply, mode="later" if after == "later" else "woken", answered=body, shows=0)
+    post(state, run=d["orca_run"], type="worker_done", subject="done " + d["unit"], to="run:" + str(d["orca_run"]), payload={"dispatchId": did})
 
 
 def main(argv):
@@ -424,16 +445,38 @@ def _dispatch(argv):
             post(state, run=d["orca_run"], type="worker_done", subject="done " + d["unit"], to="run:" + str(d["orca_run"]), payload={"dispatchId": did})
             done_log(sender=sender, send=sent, reopened=did)
             say({"sent": True, "delivery": behave.get("delivery", "reopened"), "followUpOf": to[len("dispatch:"):], "dispatchId": did})
-        if d and d["mode"] == "ask":  # a worker parked on `ask` is woken by mail to its dispatch: it carries on and finishes (or hangs when after_answer is "hang")
-            if d.get("after_answer") == "hang":
-                d.update(mode="woken-hang", answered=body, shows=0)
-            else:
-                marker = load_abs(os.path.join(git(d["worktree"], "rev-parse", "--absolute-git-dir").stdout.strip(), "fwx-worker.json"))
-                reply, _, _ = play(behave, d["worktree"], marker, d["launch"], "ok")
-                d.update(reply=reply, mode="woken", answered=body, shows=0)
-                post(state, run=d["orca_run"], type="worker_done", subject="done " + d["unit"], to="run:" + str(d["orca_run"]), payload={"dispatchId": to[len("dispatch:"):]})
-        done_log(sender=sender, send=sent)
-        say({"sent": True})
+        if d and d["mode"] == "ask":  # a worker parked on `ask` is woken by mail to its dispatch
+            wake(behave, state, d, to[len("dispatch:"):], body)
+        state["msgs"] = state.get("msgs", 0) + 1
+        mid = "msg_%d" % state["msgs"]
+        state.setdefault("sent", {})[mid] = dict(sent, **{"from": sender})
+        done_log(sender=sender, send=sent, message=mid)
+        say({"message": {"id": mid, "type": typ, "subject": subject}})
+    if argv[:2] == ["orchestration", "reply"]:
+        sender, mid = flag(argv, "--from"), flag(argv, "--id")
+        body = flag(argv, "--body")
+        if body is None and flag(argv, "--body-file"):
+            with open(flag(argv, "--body-file"), encoding="utf-8") as f:
+                body = f.read()
+        if sender is not None and any(os.environ.get(k) for k in SESSION_VARS):  # live probe: a chat cannot reply in another caller's name
+            done_log(reply={"id": mid, "from": sender, "body": body}, refused="consumer_fenced")
+            say(rc=1, error={"code": "consumer_fenced", "message": "the caller is bound to this chat's session, not to %s" % sender})
+        question = next((m for m in state.get("inbox", []) if m["id"] == mid), None)
+        status = state.get("sent", {}).get(mid)
+        if question is not None:  # the run answers its worker's question (probe C): the worker wakes
+            did = (question.get("payload") or {}).get("dispatchId")
+            d = state["dispatches"].get(did)
+            if d and d["mode"] == "ask":
+                wake(behave, state, d, did, body)
+        elif status is not None:  # the chat answers the run's status (probe D): a `status` in the run's inbox, `Re: <subject>`, threaded on it
+            run = next((r for r, t in state.get("bound", {}).items() if t == status["from"]), None)
+            post(state, run=run, type="status", subject="Re: " + (status["subject"] or ""), body=body, to="run:%s" % run, payload=None, thread_id=mid,
+                 **{"from": sender or "chat"})
+        else:
+            done_log(reply={"id": mid, "from": sender, "body": body}, refused="message_not_found")
+            say(rc=1, error={"code": "message_not_found", "message": "no message %s" % mid})
+        done_log(reply={"id": mid, "from": sender, "body": body})
+        say({"message": {"id": "msg_reply_%s" % mid, "type": "status"}})
     if argv[:2] == ["orchestration", "check"]:
         term = flag(argv, "--terminal")
         if "--peek" in argv and "--all" in argv:
@@ -448,7 +491,7 @@ def _dispatch(argv):
             for m in rows:
                 m["handled"] = True
         done_log(check={"peek": "--peek" in argv, "types": types, "ids": [m["id"] for m in rows]})
-        say({"messages": [shown(m) for m in rows]})
+        say({"messages": [shown(m, "--full" in argv) for m in rows]})
     if argv[:2] == ["orchestration", "run-create"]:
         sender = need_sender()
         state["runs"] += 1

@@ -49,9 +49,12 @@ seats' relaunch (`wave findings` says `relaunch`) does not use it: a seat reads 
 With an orchestrator (`--orchestrator orca_session_id:<uuid>`, the Claude session that started the run; the session plane only) the run also steers
 through it. Every poll tick it peeks the run's inbox for `question` and `escalation` mail (execute/orca.py `peek_questions`: routine `worker_done` is never
 read) and sends each new one, once (`state.json["forwarded"]` holds the ids, recorded after the send exited 0), to the orchestrator as one `status` message
-whose subject is `[<part> <unit> dispatch:<D>] <the question on one line>` and whose body has the whole text and the command that answers: `orca orchestration
-send --to dispatch:<D> --subject "Answer" --body "..."` wakes the worker, which carries on in its worktree. While a worker has such a question open it is not
-counted idle and its limit does not run, until Orca shows it working again (or it settles). One more `status` line ends
+whose subject is `[<part> <unit> dispatch:<D>] <the question on one line>` and whose body has the whole text and the command that answers, a reply to that message
+(`orca orchestration reply --id <its id> --body-file -`; the progress line prints it with the id). `relay` gives the reply to the worker: the run keeps
+`{<status id>: question id, dispatch, unit, subject, question, answer}` in `state.json["relay"]`, peeks the inbox for `status` mail threaded on a status id it waits on (or titled
+`Re: <its subject>`), writes the answer to `told/`, replies with it to the worker's question from the run's terminal (`orca.reply`), which wakes the worker in its
+worktree, and saves at once. Each question and its answer is kept per unit in `state.json["qa"]`.
+While a worker has such a question open it is not counted idle and its limit does not run, until Orca shows it working again (or it settles). One more `status` line ends
 the run, before its terminal is closed; a wave's merge sends none (the panel notes it). A send that fails ends the run needs-owner naming the orchestrator. Without the flag none of this happens.
 A worker Orca shows as `working` whose `lastActivity` (Orca's text, "20m ago") is STALL_S (15 minutes) old or older is reported to the orchestrator once, as one `status` message: the run does not stop it, its limit goes on, and a send that fails is dropped (the run is not ended for it).
 
@@ -489,13 +492,13 @@ class Run:
 
     # ---- the orchestrator ------------------------------------------------------------------------------------------------------
     def tell(self, subject, body):
-        """One status message to the orchestrator, from the run's terminal; OrcaError when it is refused."""
+        """One status message to the orchestrator, from the run's terminal: its message id (None when Orca named none); OrcaError when it is refused."""
         n = self.st["told"] = self.st.get("told", 0) + 1
         path = os.path.join(self.folder, "told", "%d.md" % n)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(body.rstrip("\n") + "\n")
-        orca.send_status(self.st["terminal"], self.orchestrator, subject, path, retry=not self.ending)
+        return orca.send_status(self.st["terminal"], self.orchestrator, subject, path, retry=not self.ending)
 
     def unreachable(self, e, what):
         return Stop("needs-owner", "cannot reach the orchestrator %s (%s), so %s" % (self.orchestrator, e, what))
@@ -533,6 +536,7 @@ class Run:
         except orca.OrcaError:
             self._check_sender()
             raise
+        relay = self.st.setdefault("relay", {})
         for m in msgs:
             if m["id"] in done:
                 continue
@@ -542,21 +546,64 @@ class Run:
             text = [x for x in (m.get("subject"), m.get("body")) if isinstance(x, str) and x.strip()]
             who = "%s %s dispatch:%s" % (os.path.basename(self.part), rec["unit"] if rec else "?", dispatch)
             subject = "[%s] %s" % (who, " ".join((text[-1] if text else "(no text)").split())[:160])
-            body = ("The %s of a worker of run %s (%s):\n\n%s\n\nAnswer it with the command below. It wakes the worker, which carries on in its worktree:\n\n"
-                    "    orca orchestration send --to dispatch:%s --subject \"Answer\" --body \"...\"\n"
-                    % (m["type"], self.run, who, "\n\n".join(dict.fromkeys(text)), dispatch))
+            question = "\n\n".join(dict.fromkeys(text))
+            body = ("The %s of a worker of run %s (%s):\n\n%s\n\nAnswer it with a reply to this message, your answer on stdin. The run gives it to the worker, "
+                    "which carries on in its worktree:\n\n    orca orchestration reply --id <the id of this message> --body-file -\n" % (m["type"], self.run, who, question))
             try:
-                self.tell(subject, body)
+                sid = self.tell(subject, body)
             except orca.OrcaDown:
                 raise
             except orca.OrcaError as e:
                 self._check_sender()
                 raise self.unreachable(e, "the %s of %s is unanswered: %s" % (m["type"], who, subject[len(who) + 3:][:100]))
             done[m["id"]] = dispatch
+            if sid:
+                relay[sid] = {"question": m["id"], "dispatch": dispatch, "unit": rec["unit"] if rec else None, "subject": subject, "text": question, "answer": None}
+                self.note("%s of %s sent to the orchestrator; its answer: orca orchestration reply --id %s --body-file -" % (m["type"], who, sid))
             if rec:
                 now = time.time()
                 rec["asking"] = rec["ask_since"] = now
                 rec["asked_idle"] = False
+            self.save()
+        self.relay()
+
+    def relay(self):
+        """The orchestrator's reply to a forwarded question (a `status` in the run's inbox threaded on the message the run sent, or titled `Re: <its subject>`) is written
+        to `told/`, given to the worker as the run's reply to its question (`orca.reply`), and kept with the question in `st["qa"][<unit>]` for the unit's later attempts;
+        saved at once, so a resumed run never gives it twice. A worker that is no longer running is not reopened for it: the answer is only kept."""
+        waiting = {sid: r for sid, r in (self.st.get("relay") or {}).items() if not r.get("answer")}
+        if not waiting:
+            return
+        try:
+            msgs = orca.peek_answers(self.st["terminal"], self.orca_run)
+        except orca.OrcaDown:
+            raise
+        except orca.OrcaError:
+            self._check_sender()
+            raise
+        for m in msgs:
+            sid = m.get("thread_id") if m.get("thread_id") in waiting else next((k for k, r in waiting.items() if m.get("subject") == "Re: " + r["subject"]), None)
+            if sid is None:
+                continue
+            r = waiting.pop(sid)
+            answer = m.get("body") if isinstance(m.get("body"), str) else ""
+            path = os.path.join(self.folder, "told", "answer-%s.md" % re.sub(r"[^\w.-]", "_", sid))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(answer.rstrip("\n") + "\n")
+            rec = next((w for w in self.st["workers"].values() if w.get("dispatch") == r["dispatch"] and not w["released"] and w.get("state") not in orca.SETTLED), None)
+            who = "%s dispatch:%s" % (r["unit"] or "?", r["dispatch"])
+            if rec is None:
+                self.note("the orchestrator's answer to %s came after its worker ended: kept for its next attempt" % who)
+            else:
+                try:
+                    orca.reply(self.st["terminal"], r["question"], path)
+                    self.note("the orchestrator's answer given to %s" % who)
+                except orca.OrcaError as e:
+                    self._check_sender()
+                    self.note("the orchestrator's answer could not be given to %s (%s): kept for its next attempt" % (who, " ".join(str(e).split())[:150]))
+            r["answer"] = m["id"]
+            self.st.setdefault("qa", {}).setdefault(r["unit"] or "?", []).append({"q": r["text"], "a": answer})
             self.save()
 
     # ---- workers ----------------------------------------------------------------------------------------------------------------
