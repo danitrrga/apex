@@ -6,7 +6,7 @@ makes in the JSON envelope Orca prints (`{"ok": true, "result": {...}}`), refuse
 State is in $FAKE_ORCA_DIR: `behave.json` (what the test wants), `state.json` (repos, runs, dispatches; serialized by `state.lock`), `calls.jsonl` (one row per call).
 `behave.json`: {"units": {unit: mode | [mode per launch] | {mode, files, findings}}, "files": {unit: {path: text}}, "criteria": [ids],
 "registered": [paths]}. A mode is `ok` (the worker commits, writes its report and `worker_done`), `garbled` (a reply that names no report),
-`bad-outside` (a report whose `outside` item is malformed), `idle` (done, but it never settles: state ready, activity idle), `wait` (an
+`bad-outside` (a done report whose `outside` item is malformed: the run keeps it, as an unreadable item), `bad-report` (a done report with no `branch`: rejected, and sent back to the same worker), `idle` (done, but it never settles: state ready, activity idle), `wait` (an
 agent waiting on a prompt), `hang` (never ends), `later` (running until the test creates `go-<unit>`), `fail` (Orca says failed),
 `failed-report` and `question` (the executor's report says so) and `showfail` (worker-show fails). `last_activity: "20m ago"` makes every `running` `worker-show` of that unit carry that `lastActivity` text and `activity` working (or the unit's `activity`). `behave["status_fail"]` as a string refuses only the status sends whose subject holds it. `release_fail: [unit]` makes `worker-release` of
 that unit's dispatches fail with an error object whose `message` is null. `orchestration run-create`, `worker-start` and `send` with no `--from` (and none of the session variables
@@ -160,9 +160,9 @@ def play(behave, wt, marker, launch, force=None):
         return "I could not finish this one", mode, spec
     if mode in ("hang", "wait", "wait-unknown", "wait-absent", "showfail", "ask"):
         return "", mode, spec
-    if role == "executor" and mode in ("failed-report", "question", "bad-outside"):  # no commit: the report is all there is
+    if role == "executor" and mode in ("failed-report", "question", "bad-report"):  # no commit: the report is all there is
         rep = {"failed-report": {"status": "failed", "reason": "could not do it"}, "question": {"status": "question", "question": "which one do you mean?"},
-               "bad-outside": {"status": "done", "branch": git(wt, "symbolic-ref", "--short", "-q", "HEAD").stdout.strip(), "outside": [{"where": "x"}]}}[mode]
+               "bad-report": {"status": "done", "outside": []}}[mode]
         with open(report, "w", encoding="utf-8") as f:
             json.dump(rep, f)
         return "%s %s commits=0" % (rep["status"], report), mode, spec
@@ -201,7 +201,7 @@ def shape(d):
     mode, state = d["mode"], d["state"]
     if state in ("stopped",):
         return {"state": "stopped", "stage": "process_stopped"}
-    if mode in ("ok", "bad-outside", "garbled", "failed-report", "question"):
+    if mode in ("ok", "bad-outside", "bad-report", "garbled", "failed-report", "question"):
         return {"state": "succeeded", "stage": "settled"}
     if mode == "fail":
         return {"state": "failed", "stage": "settled"}
@@ -513,7 +513,7 @@ def _dispatch(argv):
         if mode == "ask":
             post(state, run=flag(argv, "--run"), type="question", subject="Question", body=pspec.get("question", "which one?"), to="run:" + str(flag(argv, "--run")),
                  payload={"dispatchId": did})
-        elif mode in ("ok", "bad-outside", "failed-report", "question"):
+        elif mode in ("ok", "bad-outside", "bad-report", "failed-report", "question"):
             post(state, run=flag(argv, "--run"), type="worker_done", subject="done " + unit, to="run:" + str(flag(argv, "--run")), payload={"dispatchId": did})
         if behave.get("close_sender_after") == state["n"] and sender in state.get("terminals", {}):  # the owner closes the run's terminal after the N-th start
             state["terminals"][sender]["open"] = False
