@@ -1052,8 +1052,8 @@ class Run:
             for job, rec in list(active):
                 try:
                     line = self.poll(rec)
-                except Stop as e:  # past its limit or its question limit (released by `poll`): a best-effort job gives up instead (`judge`)
-                    if not job.best_effort or e.status != "failed":
+                except Stop as e:  # past its limit or its question limit and released by `poll`: a best-effort job gives up instead (`judge`)
+                    if not job.best_effort or e.status != "failed" or not rec["released"]:  # one Orca would not release may still run: the cap holds, the run ends
                         raise
                     line = rec["line"] = "failed: " + e.reason
                     rec["gave_up"] = e.reason

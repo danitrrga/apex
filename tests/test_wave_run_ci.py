@@ -552,7 +552,18 @@ def case_fixer_gives_up(root, S):
                  "you are best effort" in spec and "This run has an orchestrator. A blocking question" not in spec, spec[-700:])
 
 
-CASES = [case_off, case_on, case_red, case_lost, case_resume_pending, case_resume_fixer, case_resume_three, case_resume_two_red, case_old_record_shape, case_settle_fixer, case_note_skips_asking, case_fixer_uncured, case_resume_uncured, case_fixer_gives_up]
+def case_fixer_unreleased(root, S):
+    """A wave fixer past its limit that Orca will not release may still be running: it does not give up quietly (its slot would be used again), the run ends failed as
+    for any worker (the cap). Seen red on the first best-effort catch: FAIL: unreleased: the run ends failed naming the release -> done"""
+    red = {"conclusion": "failure", "jobs": ["suite"], "log": ["AssertionError: expected 3"]}
+    c = CiWorld(TWO, [red, GREEN], behave={"units": {"T2": "ok", "fix-1": "hang"}, "release_fail": ["fix-1"]})
+    p = start_run(c.w, root, FWX_RUN_LIMIT_S=str(8 * T), FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
+    r, m = finish(p)
+    S.ok("unreleased: the run ends failed naming the release -> %s" % (m.group(2) if m else r.stdout[-200:]),
+         bool(m) and m.group(2) == "failed" and "fix-1" in m.group(3), "got %r" % r.stdout[-300:])
+
+
+CASES = [case_off, case_on, case_red, case_lost, case_resume_pending, case_resume_fixer, case_resume_three, case_resume_two_red, case_old_record_shape, case_settle_fixer, case_note_skips_asking, case_fixer_uncured, case_resume_uncured, case_fixer_gives_up, case_fixer_unreleased]
 
 
 if __name__ == "__main__":
