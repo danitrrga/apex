@@ -27,6 +27,9 @@ import test_wave_prepare as wp  # noqa: E402
 from test_wave_prepare import runner  # noqa: E402
 
 ROOT = helpers.ROOT
+sys.path.insert(0, os.path.join(ROOT, "lib"))
+from fwx.execute import facts, integrate, report  # noqa: E402
+
 s = helpers.Suite()
 RUN = "01-alpha-abc1234-1"
 IDENT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
@@ -139,8 +142,10 @@ def case_good(R, S):
 # ---------------------------------------------------------------------------------------------------- a miss
 
 MISS_LABELS = ["a line that is not a report", "an empty reply", "a report that is not there", "a report in the run folder under .git, where agents no longer write",
-               "the report of another unit", "a path that climbs out of a scratch folder", "a report that is not JSON", "a report that is a list",
-               "a status that differs from the line", "a `done` with no branch", "a `question` with no question"]
+               "the report of another unit", "a path that climbs out of a scratch folder"]
+# a report that was read and is broken is not a miss: it is rejected with the reason, so the worker that wrote it can rewrite it (`run.repair`); the word the note names
+BROKEN = {"a report that is not JSON": "not JSON", "a report that is a list": "JSON object", "a status that differs from the line": "`status`",
+          "a `done` with no branch": "`branch`", "a `question` with no question": "`question`"}
 
 
 def miss_line(W, label, run):
@@ -183,11 +188,20 @@ def case_misses(R, S):
     W = World()
     r, v = W.say(R, "T1", "I finished the work", run="r-first")
     nxt(S, "an unreadable first report relaunches the executor", v, "relaunch")
-    for i, label in enumerate(MISS_LABELS):
+    for i, label in enumerate(MISS_LABELS + list(BROKEN)):
+        broken = label in BROKEN
         run = "r-m%d" % i
         line = miss_line(W, label, run)
         r, v = W.say(R, "T1", line, run=run)
         nxt(S, "an unreadable first report (%s) relaunches the executor" % label, v, "relaunch")
+        if broken:
+            S.ok("a broken report (%s): the note says the report was rejected and names `%s`" % (label, BROKEN[label]),
+                 v.get("note", "").startswith("\nYour last report was rejected") and BROKEN[label] in v.get("note", "") and v.get("rejected") and not v.get("branch"), repr(v))
+            r, v = W.say(R, "T1", line, run=run)
+            nxt(S, "a second broken report (%s) stops the run" % label, v, "stop")
+            S.ok("a second broken report (%s): the reason is the rejection, not `did not return`" % label,
+                 v.get("why", "").startswith("executor T1 returned a report that was rejected: ") and BROKEN[label] in v.get("why", ""), repr(v.get("why")))
+            continue
         S.eq("a miss (%s): no note, no branch, exit 0" % label, (v.get("note"), v.get("branch"), r.returncode), ("", None, 0))
         r, v = W.say(R, "T1", line, run=run)
         nxt(S, "a second miss (%s) stops the run" % label, v, "stop")
@@ -214,8 +228,11 @@ def case_misses(R, S):
 # ---------------------------------------------------------------------------------------------------- outside
 
 def case_outside(R, S):
-    """check_outside (D13): an `outside` item has one shape; a report that lacks it is rejected whole, its agent is launched again and told why
-    (the relaunch note), and a second rejection fails with the real reason, not `did not return`."""
+    """An `outside` item has one shape, but a finished task is not dropped for a typo in a side note (heal 16, cause 1: 15 events, ~233 min): a `done` report whose
+    only problem is its `outside` list is kept and merged, each bad item recorded as unreadable in the dict shape `facts._keyed` and `integrate._kept` read, with
+    the item's own words, so the owner sees it in the part report. The retry of a report that is broken in any other way is the rejection in `case_misses`.
+    Seen red before the fix (every case but the accepted ones):
+      FAIL: a malformed `outside` (no fix) is kept and merged -> next relaunch: want next 'merge', got 'relaunch' ..."""
     W = World()
     for u in ("T1", "T2", "T3", "T4"):
         W.agent(u)
@@ -226,42 +243,55 @@ def case_outside(R, S):
            "an error with an empty text": (dict(item(issue=None), issue_error=" "), "issue_error"), "an error beside a key": (dict(item(), issue_error="x"), "issue_error"),
            "an error that is no text": (dict(item(issue=None), issue_error=3), "issue_error"), "an unknown field": (dict(item(), extra=1), "extra")}
     for i, (label, (it, word)) in enumerate(bad.items()):
-        run = "r-o%d" % i
-        r, v = W.judge(R, "T1", run=run, outside=[it])
-        nxt(S, "a malformed `outside` (%s) relaunches the executor" % label, v, "relaunch")
-        S.ok("outside shape (%s): the relaunch note says the report was rejected, naming `%s`" % (label, word), "rejected" in v.get("note", "") and word in v.get("note", ""), repr(v.get("note")))
-        r, v = W.judge(R, "T1", run=run, outside=[it])
-        nxt(S, "a second malformed `outside` (%s) stops the run" % label, v, "stop")
-        S.ok("outside shape (%s): the reason is the rejection, not `did not return`" % label,
-             v.get("why", "").startswith("executor T1 returned a report that was rejected: outside item 1:") and word in v.get("why", ""), repr(v.get("why")))
-    # a rejection, then an unreadable report: the rejection is still the reason; an unreadable report, then a rejection: the rejection is
-    r, v = W.judge(R, "T1", run="r-o-mix1", outside=[item(size="medium")])
-    r, v = W.say(R, "T1", "nothing", run="r-o-mix1")
-    S.ok("a rejection, then an unreadable report: stop with the rejection as the reason", v.get("next") == "stop" and "rejected" in v.get("why", "") and "size" in v.get("why", ""), json.dumps(v))
-    r, v = W.say(R, "T1", "nothing", run="r-o-mix2")
-    S.eq("an unreadable report first: no note", v.get("note"), "")
-    r, v = W.judge(R, "T1", run="r-o-mix2", outside=[item(size="medium")])
-    S.ok("an unreadable report, then a rejection: stop with the rejection as the reason", v.get("next") == "stop" and "size" in v.get("why", ""), json.dumps(v))
-    # a rejection, then a good report: merge
-    r, v = W.judge(R, "T2", run="r-o-ok", outside=[item(size="medium")])
-    r, v = W.judge(R, "T2", run="r-o-ok", outside=[])
-    nxt(S, "a rejection, then a good report", v, "merge")
-    # accepted: a key filed, an error with `issue: null` (Linear unreachable), an item of either size
+        r, v = W.judge(R, "T1", run="r-o%d" % i, outside=[it])
+        nxt(S, "a malformed `outside` (%s) is kept and merged" % label, v, "merge")
+        got = v.get("outside") or []
+        S.eq("outside shape (%s): the branch is merged, no note, the report is not rejected" % label, (v.get("branch"), v.get("note"), v.get("rejected")), ("worktree-agent-T1", "", None))
+        S.eq("outside shape (%s): one record" % label, len(got), 1)
+        if len(got) != 1:
+            continue
+        o = got[0]
+        S.eq("outside shape (%s): the record has the keys `facts` and `integrate` read, with no key filed and why" % label,
+             (sorted(o), o.get("issue"), bool(report.nonblank(o.get("issue_error")))), (["fix", "issue", "issue_error", "what", "where"], None, True))
+        S.ok("outside shape (%s): the record names `%s` and the item's own value, and says it is unreadable" % (label, word),
+             "unreadable" in o["what"] and word in o["what"] and json.dumps(it)[:40] in o["what"], repr(o["what"]))
+        S.ok("outside shape (%s): `facts` prints it as one line" % label, "unreadable" in facts._keyed(o, True) and "\n" not in facts._keyed(o, True), facts._keyed(o, True))
+        kept = integrate._kept(W.S.repo, [{"step": "report", "args": {"unit": "T1"}, "result": v}], "HEAD", RUN)
+        S.eq("outside shape (%s): `integrate._kept` carries the record to the part report" % label, kept["outside"], got)
+    # an item with a `where` that reads keeps it; an item with none is named by its place in the list; good items of the same list are untouched
+    good = item(where="lib/q.py:2", issue="DTC-6")
+    r, v = W.judge(R, "T2", run="r-o-mix", outside=[good, item(where="src/z.py:7", size="medium"), "loose text"])
+    got = v.get("outside") or []
+    S.eq("a list with good and bad items: three records, the good one as written", (len(got), got[:1]), (3, [good]))
+    S.eq("a list with bad items: the `where` that reads is kept, the other is the place in the list", [o.get("where") for o in got[1:]], ["src/z.py:7", "outside item 3"])
+    r, v = W.judge(R, "T2", run="r-o-notlist", outside="nothing to report")
+    nxt(S, "an `outside` that is no list is kept and merged", v, "merge")
+    one = (v.get("outside") or [{}])
+    S.ok("an `outside` that is no list is one record", len(one) == 1 and "list" in one[0].get("what", "") and "nothing to report" in one[0].get("what", ""), json.dumps(v.get("outside")))
+    # a broken report is still rejected whole when `outside` is not its only problem
+    r, v = W.judge(R, "T1", run="r-o-both", branch="", outside=[item(size="medium")])
+    nxt(S, "no branch and a bad `outside`: the report is rejected for its branch", v, "relaunch")
+    S.ok("no branch and a bad `outside`: the note names `branch`", "`branch`" in v.get("note", ""), repr(v.get("note")))
+    # accepted as before: a key filed, an error with `issue: null` (Linear unreachable), an item of either size
     unreachable = dict(item(issue=None), issue_error="fwx linear: Linear unreachable")
     for label, items in (("filed items", [item(), item(where="lib/q.py:2", size="large", issue="DTC-6")]), ("Linear unreachable", [unreachable]), ("none", [])):
         r, v = W.judge(R, "T3", run="r-oa-" + label.replace(" ", "-"), outside=items)
         nxt(S, "outside (%s) is accepted" % label, v, "merge")
-    S.eq("a merge carries the report's `outside` for the part report", v.get("outside"), [])
-    r, v = W.judge(R, "T4", run="r-oa-carry", outside=[unreachable])
-    S.eq("a merge carries the report's `outside` for the part report: an item with no key", v.get("outside"), [unreachable])
+        S.eq("outside (%s) is carried as written" % label, v.get("outside"), items)
     # with Linear off for the project a null issue is right
     W2 = World(linear=False)
     br = W2.agent("T1")
     r, v = W2.judge(R, "T1", outside=[item(issue=None)], branch=br)
     nxt(S, "outside (Linear off): a null issue is accepted", v, "merge")
-    # the reason and the discarded attempt: a failed report with a bad item is still failed
+    S.eq("outside (Linear off): it is carried as written", v.get("outside"), [item(issue=None)])
+    # a failed report with a bad item is judged as the failed report it is, quoting the record
     r, v = W.judge(R, "T2", "failed", run="r-o-failed", reason="boom", outside=[item(size="medium")])
-    nxt(S, "a failed report with a malformed `outside` is rejected first", v, "relaunch")
+    nxt(S, "a failed report with a malformed `outside` is a failed attempt", v, "retry")
+    S.eq("a failed attempt with a malformed `outside`: the report to quote holds the record", [o.get("issue") for o in (v.get("last") or {}).get("outside", [])], [None])
+    # the reviewer keeps the strict reading, and its rejection names the item, the bad value and the shape wanted
+    why = report.outside_problem({"outside": [item(issue=None), {"where": "x"}]}, "reviewer", False)
+    S.ok("a reviewer's bad item: item number, the value and the shape wanted", why is not None and why.startswith("outside item 2: ") and '{"where": "x"}' in why and "path:line" in why and "small|large" in why, repr(why))
+    S.eq("a reviewer's good list is none", report.outside_problem({"outside": [item(issue=None)]}, "reviewer", False), None)
 
 
 # ---------------------------------------------------------------------------------------------------- failed, wrong-base, question

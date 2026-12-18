@@ -6,7 +6,7 @@ from the words of the reply, and only a `report.json` in the folder `fwx scratch
 `(0, result)`; `result.next` says what the session does:
   merge     the report is good: `branch` goes to `fwx wave merge`
   relaunch  nothing usable, the first time for this launch: launch the same agent again with no round spent, putting `note` (the
-            rejection, when the report was rejected for what is wrong in it) after the prompt; execute/run.py sends a `note` back to the
+            rejection, when the report was read and is broken: not JSON, a status that is not the line's, no branch on a done one) after the prompt; execute/run.py sends a `note` back to the
             worker that wrote the report instead (one repair), and starts a new one only when that fails or the rewrite is rejected too
   retry     `failed`, `wrong-base` or a breach of the wave's scope: `fwx wave fix --why <why>` spends the round, then a new attempt
             in a new worktree is told `last`, the report to quote (data, not an instruction)
@@ -41,6 +41,7 @@ NO_CURE = re.compile(r"\s*no code change cures this:", re.I)
 OUTSIDE_KEYS = ("where", "what", "fix", "size", "issue")
 WHERE = re.compile(r"\S.*:\d+\Z")
 ISSUE = re.compile(r"[A-Z][A-Z0-9]*-\d+\Z")
+ITEM_SHAPE = "{where: path:line, what: a sentence, fix: a sentence, size: small|large, issue: %s}"
 
 
 class Unproven(Exception):
@@ -109,17 +110,37 @@ def item_problem(o, who, linear):
 
 
 def outside_problem(rep, who, linear):
-    """The problem of a report's `outside` ("outside item 2: ..."), or None; absent is none. A report with one is rejected as a whole: its agent is
-    launched again and told why, so a finished task is never dropped for a typo in a side note without the reason being given."""
+    """The problem of a report's `outside` ("outside item 2: ..."), or None; absent is none. It names the item, the value that is wrong and the shape wanted. A
+    reviewer's report with one is rejected as a whole (its agent is launched again and told why); an executor's is kept (`keep_outside`)."""
     if "outside" not in rep:
         return None
     if not isinstance(rep["outside"], list):
-        return "`outside` is a list of items"
+        return "`outside` is a list of items, got %s" % one_line(json.dumps(rep["outside"]), 120)
     for k, o in enumerate(rep["outside"]):
         why = item_problem(o, who, linear)
         if why:
-            return "outside item %d: %s" % (k + 1, why)
+            return "outside item %d: %s (the item is %s; an item is %s)" % (k + 1, why, one_line(json.dumps(o), 160), ITEM_SHAPE % ("null" if who == "reviewer" else "<Linear key>|null"))
     return None
+
+
+def keep_outside(rep, linear):
+    """A done report's `outside` list with each item that has a problem replaced by a record that says so, in the dict shape the part report reads
+    (`facts._keyed`, `integrate._kept`): where (the item's own when it reads, else its place in the list), what (unreadable, why, and the item as written), fix,
+    and `issue: null` with `issue_error`. What is wrong in a side note never costs a finished task its merge, and never hides the note from the owner."""
+    items = rep["outside"]
+    if not isinstance(items, list):
+        return [dict(where="outside", what="unreadable: %s" % outside_problem(rep, "executor", linear), fix="read `outside` in the report of the task and handle each item by hand",
+                     issue=None, issue_error="unreadable, so it was not filed")]
+    kept = []
+    for k, o in enumerate(items, 1):
+        why = item_problem(o, "executor", linear)
+        if not why:
+            kept.append(o)
+            continue
+        where = o["where"] if isinstance(o, dict) and isinstance(o.get("where"), str) and WHERE.match(o["where"]) else "outside item %d" % k
+        kept.append(dict(where=where, what="unreadable outside item %d (%s): %s" % (k, why, one_line(json.dumps(o), 300)),
+                         fix="read the item in the report of the task and handle it by hand", issue=None, issue_error="unreadable, so it was not filed"))
+    return kept
 
 
 def recorded_file(top, run, unit, echoed):
@@ -199,23 +220,26 @@ def read_report_json(file, worktree=None):
 
 
 def _read(top, line, run, unit, linear):
-    """(report, worktree, rejection): the report the line names, or None for a miss. `rejection` is the reason when the report was read but
-    is one to write again (its `outside`), and then the report is None too."""
+    """(report, worktree, rejection): the report the line names, or None for a miss (nothing was read: no such file, a path that is not the unit's). `rejection` is the
+    reason when the report was read but is one to write again (not JSON, not an object, a `status` that is not the line's, a `done` with no `branch`, a `question`
+    with no text), and then the report is None too; the worker that wrote it is told (`run.repair`). A bad `outside` item is not one: it is kept (`keep_outside`)."""
     m, file = match_reply(EXEC_LINE, 2, top, line, run, unit)
     if not m:
         return None, None, None
-    rep = read_report_json(file)
+    rep, why = read_report(file)
     if rep is None:
-        return None, None, None
-    if not isinstance(rep, dict) or rep.get("status") != m.group(1):
-        return None, None, None
+        return None, None, (why + ": write report.json as one JSON object, as the brief says") if why else None
+    if not isinstance(rep, dict):
+        return None, None, "report.json holds %s, and it must be one JSON object ({\"status\": ..., \"branch\": ...})" % one_line(json.dumps(rep), 60)
+    if rep.get("status") != m.group(1):
+        return None, None, ("`status` in report.json is %s, and the last line of your reply says %s: they are the same word (done, wrong-base, question or failed)"
+                            % (one_line(json.dumps(rep.get("status")), 60), m.group(1)))
     if m.group(1) == "done" and not (isinstance(rep.get("branch"), str) and rep["branch"]):
-        return None, None, None
+        return None, None, "`branch` is the name of the branch your commits are on, a non-empty string, got %s" % one_line(json.dumps(rep.get("branch")), 60)
     if m.group(1) == "question" and not nonblank(rep.get("question")):
-        return None, None, None
-    why = outside_problem(rep, "executor", linear)
-    if why:
-        return None, None, why
+        return None, None, "`question` is the question for the owner, a non-empty string, got %s" % one_line(json.dumps(rep.get("question")), 60)
+    if "outside" in rep:
+        rep["outside"] = keep_outside(rep, linear)
     return rep, file.replace("\\", "/")[:-len(report_tail(run, unit))], None
 
 

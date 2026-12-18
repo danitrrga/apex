@@ -6,7 +6,8 @@ lib/fwx/execute/orca.py `retrying`, execute/run.py `repair`). The toy world and 
 D1 (a transient Orca error never ends a run `failed`), seen red on the code before it:
   FAIL: down: the run goes on to done: got "run <id> failed: orca: orca orchestration worker-show failed (exit 1): runtime_unavailable: Orca is restarting", want done
   FAIL: down past the bound: the run is fenced, needs-owner, exit 3: got 'failed', want 'needs-owner'
-D2 (a report rejected for its `outside` list is rewritten by the same worker), seen red on the code before it:
+D2 (a report rejected for being broken is rewritten by the same worker; heal 16 moved it from a bad `outside` list, which is kept now, to a `done` with no `branch`), seen red on the code before it:
+  (heal 16, the first ones on a report with no `branch`, read as a miss with no note, so nothing was sent back)
   FAIL: repair: one worker, started once: got ['T1', 'T1'], want ['T1']
   FAIL: repair: no worktree of attempt 2: got ['T1', 'T1-a2'] ...
 """
@@ -94,9 +95,9 @@ def case_down_fenced(root, S):
 
 
 def case_repair(root, S):
-    """T1's first report has a malformed `outside` item (rejected): the rejection note goes to the same worker as a follow-up (the fake reopens it with a new dispatch id),
+    """T1's first report is broken (a `done` with no `branch`: rejected, not a miss): the rejection note goes to the same worker as a follow-up (the fake reopens it with a new dispatch id),
     which rewrites the report: no second worker, no worktree of attempt 2, the new dispatch is released at the end."""
-    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-outside", "ok"]}})
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "ok"]}})
     r = w.run(root=root)
     m = line_of(r)
     S.ok("repair: the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
@@ -106,18 +107,28 @@ def case_repair(root, S):
     st = w.state(m.group(1))
     S.eq("repair: one worker record, one worktree", (sorted(st["workers"]), len(st["worktrees"])), (["T1/1"], 1))
     sends = [c for c in w.calls() if c.get("reopened")]
-    S.eq("repair: one follow-up, to the first dispatch, carrying the rejection note", (len(sends), "outside item 1" in (sends[0]["send"]["body"] if sends else "")), (1, True))
+    S.eq("repair: one follow-up, to the first dispatch, carrying the rejection note", (len(sends), "`branch`" in (sends[0]["send"]["body"] if sends else "")), (1, True))
     rec = st["workers"]["T1/1"]
     S.ok("repair: the record holds the new dispatch, released", len(sends) == 1 and rec["dispatch"] == sends[0]["reopened"] and rec["released"] is True, "rec %r" % rec)
     S.ok("repair: every dispatch is released", all(d["released"] for d in w.dispatches().values()))
     S.eq("repair: the repaired report was judged and merged", helpers.git(w.cwd, "log", "--format=%s", "--grep", "work T1").strip(), "work T1")
 
 
+def case_outside_kept(root, S):
+    """A done report whose only problem is a malformed `outside` item is kept (heal 16, cause 1): merged at once, the item recorded as unreadable, nothing sent back to the worker.
+    Seen red with the old `_read`: FAIL: outside kept: no follow-up, one worker: got (1, ['T1', 'T1']), want (0, ['T1'])"""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-outside", "ok"]}})
+    r = w.run(root=root)
+    m = line_of(r)
+    S.ok("outside kept: the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
+    S.eq("outside kept: no follow-up, one worker", (len([c for c in w.calls() if c.get("reopened")]), units(w)), (0, ["T1"]))
+
+
 def case_repair_follow_up_delivery(root, S):
     """Orca answers `delivery: follow_up` (a settled worker not yet released) with a new dispatch id: the repair takes it like `reopened`. Unit: follow_up accepts
     both deliveries and raises for another delivery or an unchanged dispatch id (the run then relaunches).
     Seen red on the code before it: FAIL: follow_up delivery: the repair, no second worker: got ['T1', 'T1'], want ['T1']"""
-    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-outside", "ok"]}, "delivery": "follow_up"})
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "ok"]}, "delivery": "follow_up"})
     r = w.run(root=root)
     m = line_of(r)
     S.ok("follow_up delivery: the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
@@ -138,18 +149,18 @@ def case_repair_follow_up_delivery(root, S):
 
 def case_repair_send_fails(root, S):
     """The follow-up is refused (the worker is gone): the run falls back to today's relaunch, a new worker in a new worktree."""
-    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-outside", "ok"]}, "send_fail": ["T1"]})
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "ok"]}, "send_fail": ["T1"]})
     r = w.run(root=root)
     m = line_of(r)
     S.ok("send fails: the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
     S.eq("send fails: the relaunch started a second T1", units(w), ["T1", "T1"])
     starts = w.starts()
-    S.ok("send fails: the relaunch carries the rejection note", len(starts) == 2 and "outside item 1" in starts[1]["spec"])
+    S.ok("send fails: the relaunch carries the rejection note", len(starts) == 2 and "`branch`" in starts[1]["spec"])
 
 
 def case_repair_rejected_again(root, S):
     """The repair's report is rejected again: one repair per unit, then today's relaunch (a new worker), whose good report is merged."""
-    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-outside", "bad-outside", "ok"]}})
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "bad-report", "ok"]}})
     r = w.run(root=root)
     m = line_of(r)
     S.ok("rejected twice: the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
@@ -175,15 +186,15 @@ def case_resume_repair(root, S):
       equal lines:  FAIL: resume repair (equal lines): no worker the state held is started again: got ['T1', 'T2', 'T1'], want ['T1', 'T2']
       other lines:  FAIL: resume repair (other lines): the resumed run goes on to done: got '... failed: the journal of run ... it cannot be resumed'
       rejected again: FAIL: resume repair (rejected again): the resumed run goes on to done: got '... failed: executor T1 returned a report that was rejected ...'"""
-    _resume_after_repair(root, S, "resume repair (equal lines)", ["bad-outside", "ok"], ["T1", "T2"])
-    _resume_after_repair(root, S, "resume repair (other lines)", ["bad-outside", {"mode": "ok", "commits": 2}], ["T1", "T2"])
-    _resume_after_repair(root, S, "resume repair (rejected again)", ["bad-outside", "bad-outside", "ok"], ["T1", "T1", "T2"])
+    _resume_after_repair(root, S, "resume repair (equal lines)", ["bad-report", "ok"], ["T1", "T2"])
+    _resume_after_repair(root, S, "resume repair (other lines)", ["bad-report", {"mode": "ok", "commits": 2}], ["T1", "T2"])
+    _resume_after_repair(root, S, "resume repair (rejected again)", ["bad-report", "bad-report", "ok"], ["T1", "T1", "T2"])
 
 
 def case_repair_refused_not_marked(root, S):
     """A follow-up Orca answered and refused (the worker is gone) leaves the unit unrepaired (review G-F4): the relaunch's own rejection then ends the run, with no third worker.
     Seen red: FAIL: repair refused: only T1 and its relaunch: got ['T1', 'T1', 'T1'], want ['T1', 'T1']"""
-    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-outside", "bad-outside", "ok"]}, "send_fail": ["T1"]})
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "bad-report", "ok"]}, "send_fail": ["T1"]})
     r = w.run(root=root)
     m = line_of(r)
     S.eq("repair refused: only T1 and its relaunch", units(w), ["T1", "T1"])
@@ -262,7 +273,7 @@ def case_resume_unknown_dispatch(root, S):
     S.ok("unknown dispatch: needs-owner, naming the dispatch: got %r" % (m2.group(2) if m2 else r2.stdout[-200:]), bool(m2) and m2.group(2) == "needs-owner" and "dispatch" in m2.group(3), "got %r" % r2.stdout[-300:])
 
 
-CASES = [case_retrying, case_down_retried, case_down_fenced, case_repair, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:
