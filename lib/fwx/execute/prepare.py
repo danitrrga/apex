@@ -11,8 +11,10 @@ holds it) or a job folder. Its `plan.md` and `postmortem.md` must load (`plan.lo
 `postmortem.md` is accepted only for a `small` plan that says `security_review` (_security_why: the planner's answer and a task on a
 default protected path or a `project.protected_paths` glob stand in for the post-mortem's). Refused with
 exit 2, in this order of cost: no `orca` on PATH on the session plane (`need_orca`, before anything is read); a plan that does not load; a checkout that is not a worktree of the repository the part works in (the plan's `repo`,
-else the workspace: nested repos, `project.repos`); a task file that git ignores (the executor could not commit it); the
-requested branch is a default branch, or is not the one the checkout is on; the checkout holds uncommitted work; the effective
+else the workspace: nested repos, `project.repos`); the requested branch is a default branch, or is not the one the checkout is on; the checkout holds uncommitted work; a `--fix`, `--revert` or
+`--control-findings` that cannot be read; a task file that git ignores (the executor could not commit it; of `--fix` only the files of its findings, the fixer's, and one
+outside the checkout is refused with its id; not of `--revert`, which launches no executor, nor of a path whose every listing task is already done, nor of `--from gate`,
+which refuses a task not done itself); the effective
 `worktree.baseRef` is not `head`; the project has no checks. Why the baseRef: without it a workflow agent's worktree is made from
 `origin/<default branch>`, not from the phase branch, and nothing says so (research/execute-measures.md, measured).
 The effective value is the last one set of: the user's settings (`$CLAUDE_CONFIG_DIR` or `~/.claude`), the main checkout's
@@ -39,7 +41,7 @@ or green: it is NotRun, a machine condition with its own exit and no row, unless
 A red base is RedBase unless the part made it: red here (a check) or in CI (a run that completed red; `ci_gate.CiStop.red`, never a missing, unanswered or running one) and a commit of the
 phase branch that is not on the default branch carries this part's `Fwx-Task: <part>/` trailer. Then nothing stops: the args hold `base_fix` ({unit, brief, why, head}), the brief of a fixer for the red
 checks or CI jobs (`brief.fixer_facts`, as for a red gate, in the run's `briefs/_fix-<n>.md`), and `wave run` makes that fixer its first step, as a mechanical round, before the first wave. A run that launches
-no executor (`--fix`, `--revert`, `--from gate`) never gets `base_fix`: its red base stops as before.
+no task executor (`--fix` launches the fixer, `--revert` and `--from gate` nothing) never gets `base_fix`: its red base stops as before.
 
 What else it works out: the run id `<part>-<sha7>-<n>` (n is the first number of that base whose folder is free in the git common
 dir: the folder is made at once, so two runs never share one, and a refused run removes it); the tasks already done (a commit reachable from the phase branch whose trailer says `Fwx-Task: <part>/<task>`); each
@@ -169,9 +171,11 @@ def _repo_checked(top, main, part, cfg):
                         % ("repo " + named if named else "the workspace", want, top, have, "repo " + named if named else "the workspace"))
 
 
-def _ignored(top, tasks):
+def _ignored(top, tasks, done=()):
     """The task files git ignores in `top` (a tracked file is not ignored: it can be committed), except a path that every task listing it
-    covers: that task, or a task of an earlier wave, lists a `.gitignore` in its folder or a parent, so the task edits the rule itself."""
+    covers: that task, or a task of an earlier wave, lists a `.gitignore` in its folder or a parent, so the task edits the rule itself
+    (`tasks` stays whole for that; a task in `done` does not count: its edit is already in HEAD, which `git check-ignore` has judged), or a path
+    whose every listing task is in `done`: nothing is left to commit there."""
     files = sorted({plan._norm(f) for t in tasks for f in t["files"]})
     r = git(top, "check-ignore", "-z", "--stdin", input="\0".join(files))
     if r.returncode not in (0, 1):
@@ -181,13 +185,29 @@ def _ignored(top, tasks):
     def edited(path, task):
         """Whether `task`, or an earlier one, lists a `.gitignore` of `path`'s folder or a parent."""
         for other in tasks:
-            if other is not task and not (other["wave"] < task["wave"]):
+            if other["id"] in done or other is not task and not (other["wave"] < task["wave"]):
                 continue
             for f in map(plan._norm, other["files"]):
                 if posixpath.basename(f) == ".gitignore" and (posixpath.dirname(f) == "" or path.startswith(posixpath.dirname(f) + "/")):
                     return True
         return False
-    return [f for f in found if not all(edited(f, t) for t in tasks if f in map(plan._norm, t["files"]))]
+    return [f for f in found if not all(t["id"] in done or edited(f, t) for t in tasks if f in map(plan._norm, t["files"]))]
+
+
+def _fix_files(top, findings):
+    """The files of the `--fix` findings as paths of the checkout `top`; a finding whose file lies outside it (absolute or `..`: no commit of `top` can carry it,
+    as `review._uncommittable` judges, and `git check-ignore` would fail on it) is WaveError naming the finding."""
+    root, found = os.path.realpath(top), []
+    for f in findings:
+        real = os.path.realpath(os.path.join(root, os.path.expanduser(f["file"].strip())))
+        try:
+            inside = os.path.commonpath([root, real]) == root
+        except ValueError:  # another drive
+            inside = False
+        if not inside:
+            raise WaveError("--fix finding %s names %s, outside the checkout %s: the fixer's commit cannot hold it (correct the finding)" % (f["id"], f["file"], top))
+        found.append(os.path.relpath(real, root).replace(os.sep, "/"))
+    return found
 
 
 def _defaults(top, cfg):
@@ -470,9 +490,6 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, security=False, fix
     owner = state.phase_paths(phase)  # context and the critique are the phase's; a subphase has its own plan and audit only
     tasks = data["tasks"]
     why = _security_why(data, owner["postmortem"], cfg)
-    ignored = _ignored(top, tasks)
-    if ignored:
-        raise WaveError("a task writes a file git ignores, so its commit would not hold it: %s" % ", ".join(ignored))
     if branch in _defaults(top, cfg):
         raise WaveError("%s is the default branch: execute works on a phase branch, never on it" % branch)
     on = out(top, "symbolic-ref", "--short", "-q", "HEAD")
@@ -487,6 +504,15 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, security=False, fix
     revert = _revert_ids(revert)
     fixing = {"source": fix, "findings": _findings(fix, "--fix")} if fix else None
     controls = _findings(control_findings, "--control-findings") if control_findings else []
+    if revert is None and start != "gate":  # `--revert` launches nothing; `--from gate` needs every task done (refused below), so no path is left to ask
+        # `--fix` launches the fixer, whose files are the findings'; a run of the plan, the tasks'
+        launched = [{"id": brief.FIX, "wave": 1, "files": _fix_files(top, fixing["findings"])}] if fixing else tasks
+        ignored = _ignored(top, launched, [] if fixing else _done(top, branch, os.path.basename(part), tasks))
+        if ignored and fixing:
+            raise WaveError("a finding of --fix names a file git ignores, so the fixer's commit would not hold it: %s (drop or correct the finding, or un-ignore the file)"
+                            % ", ".join(ignored))
+        if ignored:
+            raise WaveError("a task writes a file git ignores, so its commit would not hold it: %s" % ", ".join(ignored))
     value = _base_ref(top, main, environ)
     if value != "head":
         raise WaveError("worktree.baseRef is %s, not head: without it an agent's worktree starts from origin/<default branch>, "
