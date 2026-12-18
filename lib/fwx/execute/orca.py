@@ -14,7 +14,7 @@ This is the one module that starts a worker, the seam 01-factory adds `claude -p
     from one fwx made for the run (`terminal_create`, closed when the run ends), named with `--from`,
     because with those variables gone Orca has no sender for them (`no_active_sender_terminal`; `orchestration send` takes `--from` too, fwx sends none,
     the workers do from their own terminals; worker-show, -read, -stop and -release take none); the workers' `worker_done` go to the run's inbox, not to any chat;
-  - the calls the poll loop makes (`show`, `last_text`, `peek_questions`, `peek_answers`, `send_status`, `stop`, `release`) are asked again when Orca answers a transient
+  - the calls the poll loop makes (`show`, `last_text`, `peek_questions`, `peek_answers`, `send_status`, `reply`, `stop`, `release`) are asked again when Orca answers a transient
     fault (`runtime_unavailable`, a refused or reset connection, a CLI time-out), with a growing pause, for RETRY_S in all (FWX_ORCA_RETRY_S; the pause starts at
     FWX_ORCA_RETRY_POLL_S); past it `OrcaDown` (an OrcaError) is raised, and the run is fenced, not failed (execute/run.py). A call that starts something
     (`worker-start`, `run-create`, `worktree create`) is never repeated: the answer that was lost may have been a success;
@@ -303,10 +303,10 @@ def send_status(term, to, subject, body_file, retry=True):
     return _first(got, ("messageId", "id"), "msg_")
 
 
-def reply(term, msg_id, body_file):
-    """The run's reply, from its terminal, to the message `msg_id` (a worker's question): Orca delivers it to that worker, which wakes. Not repeated: a lost answer may
-    have been a delivery."""
-    result("orchestration", "reply", "--from", term, "--id", msg_id, "--body-file", body_file)
+def reply(term, msg_id, body_file, request):
+    """The run's reply, from its terminal, to the message `msg_id` (a worker's question): Orca delivers it to that worker, which wakes. `request` is a stable id
+    (`--retry-request`): a call asked again, after a transient fault or a cut run, replays the first one's result instead of delivering twice, so it is retried as a poll call is."""
+    retrying(lambda: result("orchestration", "reply", "--from", term, "--id", msg_id, "--body-file", body_file, "--retry-request", request))
 
 
 def note(term, dispatch, subject, body):

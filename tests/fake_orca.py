@@ -21,7 +21,10 @@ check with neither consumes; `send --type escalation` from a run's terminal is r
 (`behave["status_fail"]` refuses it); every `send` that is not a follow-up answers with its message's id (`{"message": {"id": "msg_<n>"}}`), and `check --full` gives the rows as Orca keeps
 them (`from_handle`, `to_handle`, `thread_id`). `orchestration reply --id M` (live probes C and D): `--from` with the session variables in the environment is refused
 (`consumer_fenced`: a chat cannot reply in another caller's name); a reply to a worker's question wakes that worker as a `send` to its dispatch does; a reply to a status the run
-sent lands in that run's inbox (the run bound to the sender terminal) as a `status` titled `Re: <its subject>` with `thread_id` M. Mode `ask` (`{mode: ask, question}`) posts a
+sent lands in that run's inbox (the run bound to the sender terminal) as a `status` titled `Re: <its subject>` with `thread_id` M; `--retry-request R` seen before replays
+its first answer and delivers nothing; `reply_fail` refuses the run's reply for good, `reply_down: N` answers the first N `runtime_unavailable` (nothing delivered), `reply_lost: N`
+delivers the first N and answers `timed out`. A `send` to `run:<id>` lands in that Run's inbox, unthreaded; `no_ids` makes a send to a chat name no message id; `start_fail:
+[unit]` refuses that unit's `worker-start`. Mode `ask` (`{mode: ask, question}`) posts a
 `question` and parks the worker (ready, idle, not waiting on a person), and a `send` to its `dispatch:<id>` (or a reply to its question) wakes it: it works (running, activity
 working, for one `worker-show`), commits, posts its `worker_done` and settles; its `after_answer` may be `hang`, `later` or `failed-report` instead (`wake`). `merge: <unit>` makes a resolver merge that unit's branch. `reply_delay: S` keeps a `succeeded` worker's reply line out of `worker-read` for `S` seconds after its first `succeeded` `worker-show` (and drops it if `worker-release` runs early). A unit's spec may carry `tamper: [act, ...]` (see `tamper`): the worker changes the shared git setup, or leaves a file in its worktree, as it starts. The worker reads its role, run and unit from the marker `fwx-worker.json` in its git dir, as the real one does.
 """
@@ -211,7 +214,7 @@ def shape(d):
         return {"state": "failed", "stage": "settled"}
     if mode == "ask":  # the worker asked and ended its turn: ready and idle, not waiting on a person (optional pre-park shapes first)
         pre = d.get("before_park") or []
-        if d.get("shows", 0) <= len(pre):
+        if pre and d.get("shows", 0) <= len(pre):
             return pre[max(0, d.get("shows", 1) - 1)]
         return {"state": "ready", "stage": "input_accepted", "activity": "idle", "waitingOnHuman": False}
     if mode == "woken":  # answered: working for one show, then done
@@ -447,6 +450,11 @@ def _dispatch(argv):
             say({"sent": True, "delivery": behave.get("delivery", "reopened"), "followUpOf": to[len("dispatch:"):], "dispatchId": did})
         if d and d["mode"] == "ask":  # a worker parked on `ask` is woken by mail to its dispatch
             wake(behave, state, d, to[len("dispatch:"):], body)
+        if (to or "").startswith("run:") and not behave.get("no_ids"):  # mail to a Run lands in its inbox, unthreaded
+            post(state, run=to[len("run:"):], type=typ or "status", subject=subject or "", body=body or "", to=to, payload=None, **{"from": sender or "chat"})
+        if behave.get("no_ids") and (to or "").startswith("orca_session_id:"):  # an Orca that names no id for a sent message
+            done_log(sender=sender, send=sent)
+            say({"sent": True})
         state["msgs"] = state.get("msgs", 0) + 1
         mid = "msg_%d" % state["msgs"]
         state.setdefault("sent", {})[mid] = dict(sent, **{"from": sender})
@@ -463,8 +471,19 @@ def _dispatch(argv):
             say(rc=1, error={"code": "consumer_fenced", "message": "the caller is bound to this chat's session, not to %s" % sender})
         question = next((m for m in state.get("inbox", []) if m["id"] == mid), None)
         status = state.get("sent", {}).get(mid)
+        rid = flag(argv, "--retry-request")
+        if rid and rid in state.setdefault("retried", {}):  # a reissued request replays its first result: nothing is delivered twice
+            done_log(reply={"id": mid, "from": sender, "body": body, "retry": rid}, replayed=True)
+            say(state["retried"][rid])
+        if question is not None and behave.get("reply_fail"):  # Orca refuses the run's reply for good
+            done_log(reply={"id": mid, "from": sender, "body": body, "retry": rid}, refused="reply_fail")
+            say(rc=1, error={"code": "message_not_found", "message": behave["reply_fail"]})
+        if question is not None and state.get("reply_down", 0) < behave.get("reply_down", 0):  # Orca restarting: no delivery, a transient fault
+            state["reply_down"] = state.get("reply_down", 0) + 1
+            done_log(reply={"id": mid, "from": sender, "body": body, "retry": rid}, refused="runtime_unavailable")
+            say(rc=1, error={"code": "runtime_unavailable", "message": "Orca is restarting"})
         if question is not None:  # the run answers its worker's question (probe C): the worker wakes
-            did = (question.get("payload") or {}).get("dispatchId")
+            did = (question.get("payload") or {}).get("dispatchId") or question.get("owner")
             d = state["dispatches"].get(did)
             if d and d["mode"] == "ask":
                 wake(behave, state, d, did, body)
@@ -475,8 +494,15 @@ def _dispatch(argv):
         else:
             done_log(reply={"id": mid, "from": sender, "body": body}, refused="message_not_found")
             say(rc=1, error={"code": "message_not_found", "message": "no message %s" % mid})
-        done_log(reply={"id": mid, "from": sender, "body": body})
-        say({"message": {"id": "msg_reply_%s" % mid, "type": "status"}})
+        answer = {"message": {"id": "msg_reply_%s" % mid, "type": "status"}}
+        if rid:
+            state["retried"][rid] = answer
+        if question is not None and state.get("reply_lost", 0) < behave.get("reply_lost", 0):  # delivered, but the answer is lost on the way back (a CLI time-out)
+            state["reply_lost"] = state.get("reply_lost", 0) + 1
+            done_log(reply={"id": mid, "from": sender, "body": body, "retry": rid}, delivered=True, refused="timed out")
+            say(rc=1, error={"code": "internal", "message": "timed out"})
+        done_log(reply={"id": mid, "from": sender, "body": body, "retry": rid}, delivered=question is not None)
+        say(answer)
     if argv[:2] == ["orchestration", "check"]:
         term = flag(argv, "--terminal")
         if "--peek" in argv and "--all" in argv:
@@ -525,6 +551,9 @@ def _dispatch(argv):
             save_state()
             sysutil.unlock(LOCK)  # a start that never answers must not hold state.lock: the test reads the fake's files while it hangs
             time.sleep(3600)
+        if (marker or {}).get("unit") in behave.get("start_fail", []):  # Orca refuses to start this worker
+            done_log(refused="start_fail", start_try=wt)
+            say(rc=1, error={"code": "invalid_argument", "message": "cannot start %s" % marker["unit"]})
         spec_file = flag(argv, "--spec-file")
         try:
             with open(spec_file, encoding="utf-8") as f:
@@ -553,9 +582,9 @@ def _dispatch(argv):
                                     "settled_at": None, "launch": launch, "orca_run": flag(argv, "--run"),
                                     "before_park": pspec.get("before_park"), "after_answer": pspec.get("after_answer"),
                                     "last_activity": pspec.get("last_activity"), "activity": pspec.get("activity")}
-        if mode == "ask":
+        if mode == "ask":  # `no_payload`: a question that names no dispatch (Orca keeps the asker as `owner`, which no row shows)
             post(state, run=flag(argv, "--run"), type="question", subject="Question", body=pspec.get("question", "which one?"), to="run:" + str(flag(argv, "--run")),
-                 payload={"dispatchId": did})
+                 payload={} if pspec.get("no_payload") else {"dispatchId": did}, owner=did)
         elif mode in ("ok", "bad-outside", "bad-report", "failed-report", "question"):
             post(state, run=flag(argv, "--run"), type="worker_done", subject="done " + unit, to="run:" + str(flag(argv, "--run")), payload={"dispatchId": did})
         if behave.get("close_sender_after") == state["n"] and sender in state.get("terminals", {}):  # the owner closes the run's terminal after the N-th start

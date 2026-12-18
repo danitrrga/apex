@@ -54,9 +54,9 @@ through it. Every poll tick it peeks the run's inbox for `question` and `escalat
 read) and sends each new one, once (`state.json["forwarded"]` holds the ids, recorded after the send exited 0), to the orchestrator as one `status` message
 whose subject is `[<part> <unit> dispatch:<D>] <the question on one line>` and whose body has the whole text and the command that answers, a reply to that message
 (`orca orchestration reply --id <its id> --body-file -`; the progress line prints it with the id). `relay` gives the reply to the worker: the run keeps
-`{<status id>: question id, dispatch, unit, subject, question, answer}` in `state.json["relay"]`, peeks the inbox for `status` mail threaded on a status id it waits on (or titled
-`Re: <its subject>`), writes the answer to `told/`, replies with it to the worker's question from the run's terminal (`orca.reply`), which wakes the worker in its
-worktree, and saves at once. Each question and its answer is kept per unit in `state.json["qa"]`, and every later attempt of the unit reads them in its prompt (`spec`).
+`{<status id>: question id, dispatch, unit, subject, question, answer}` in `state.json["relay"]`, peeks the inbox for `status` mail threaded on a status id it waits on (with no `thread_id`, one
+titled `Re: <its subject>` while it is the only question waiting), writes the answer to `told/`, replies with it to the worker's question from the run's terminal (`orca.reply`), which wakes the worker in its
+worktree (a stable `--retry-request` id, saved first, so a repeat replays rather than delivers twice; a reply Orca refuses for good is told to the orchestrator). Each question and its answer is kept per unit in `state.json["qa"]`, and every later attempt of the unit reads them in its prompt (`spec`).
 While a worker has such a question open it is not counted idle and its limit does not run, until Orca shows it working again (or it settles). One more `status` line ends
 the run, before its terminal is closed; a wave's merge sends none (the panel notes it). A send that fails ends the run needs-owner naming the orchestrator. Without the flag none of this happens.
 A worker Orca shows as `working` whose `lastActivity` (Orca's text, "20m ago") is STALL_S (15 minutes) old or older is reported to the orchestrator once, as one `status` message: the run does not stop it, its limit goes on, and a send that fails is dropped (the run is not ended for it).
@@ -567,6 +567,11 @@ class Run:
             if sid:
                 relay[sid] = {"question": m["id"], "dispatch": dispatch, "unit": rec["unit"] if rec else None, "subject": subject, "text": question, "answer": None}
                 self.note("%s of %s sent to the orchestrator; its answer: orca orchestration reply --id %s --body-file -" % (m["type"], who, sid))
+            else:  # Orca named no id for the message: a reply to it cannot be matched, so the run cannot give it to the worker
+                self.note("%s of %s sent to the orchestrator, but Orca named no id for the message: its answer cannot be relayed" % (m["type"], who))
+                self.announce("norelay:%s" % m["id"], "[%s] answer cannot be relayed" % who,
+                              "Orca named no id for the message that forwarded this %s, so the run cannot match a reply to it and the worker of %s will not get one through "
+                              "the run. It waits until its question limit." % (m["type"], who), best_effort=True)
             if rec:
                 now = time.time()
                 rec["asking"] = rec["ask_since"] = now
@@ -575,10 +580,14 @@ class Run:
         self.relay()
 
     def relay(self):
-        """The orchestrator's reply to a forwarded question (a `status` in the run's inbox threaded on the message the run sent, or titled `Re: <its subject>`) is written
-        to `told/`, given to the worker as the run's reply to its question (`orca.reply`), and kept with the question in `st["qa"][<unit>]` for the unit's later attempts;
-        saved at once, so a resumed run never gives it twice. A worker that is no longer running is not reopened for it: the answer is only kept."""
-        waiting = {sid: r for sid, r in (self.st.get("relay") or {}).items() if not r.get("answer")}
+        """The orchestrator's reply to a forwarded question (a `status` in the run's inbox threaded on the message the run sent; with no `thread_id`, one titled
+        `Re: <its subject>` while that is the only question waiting) is written to `told/`, given to the worker as the run's reply to its question (`orca.reply`) and kept with
+        the question in `st["qa"][<unit>]` for the unit's later attempts. The reply carries a stable `--retry-request` id, saved as `giving` before it is sent: a repeat
+        (a transient fault, a cut run) replays the first delivery instead of a second one. A worker that has ended (released, or settled when Orca is asked just before) is not
+        reopened: the answer is only kept. A reply Orca refuses for good leaves the question unanswered and is told to the orchestrator; a second reply to an answered
+        question is noted once and not given."""
+        relay = self.st.get("relay") or {}
+        waiting = {sid: r for sid, r in relay.items() if not r.get("answer") and not r.get("refused")}
         if not waiting:
             return
         try:
@@ -588,30 +597,76 @@ class Run:
         except orca.OrcaError:
             self._check_sender()
             raise
+        used = {x for r in relay.values() for x in [r.get("answer")] + list(r.get("extra") or []) if x}
         for m in msgs:
-            sid = m.get("thread_id") if m.get("thread_id") in waiting else next((k for k, r in waiting.items() if m.get("subject") == "Re: " + r["subject"]), None)
+            if m["id"] in used:
+                continue
+            thread = m.get("thread_id")
+            if thread in relay and thread not in waiting:  # a second reply to a question already answered (or refused)
+                relay[thread].setdefault("extra", []).append(m["id"])
+                used.add(m["id"])
+                self.note("a second answer to %s %s was not given: the worker already had one" % (relay[thread]["unit"] or "?", relay[thread]["dispatch"]))
+                self.save()
+                continue
+            if thread:
+                sid = thread if thread in waiting else None
+            else:
+                sid = next((k for k, r in waiting.items() if m.get("subject") == "Re: " + r["subject"]), None)
+                if sid is not None and len(waiting) > 1:  # with no thread, the subject is trusted only while one question waits: set aside for good, and said
+                    waiting[sid].setdefault("extra", []).append(m["id"])
+                    used.add(m["id"])
+                    self.note("an answer with no thread for %s %s was not given: %d questions wait, so only a reply to the run's message is" % (
+                        waiting[sid]["unit"] or "?", waiting[sid]["dispatch"], len(waiting)))
+                    self.save()
+                    continue
             if sid is None:
                 continue
             r = waiting.pop(sid)
+            used.add(m["id"])
             answer = m.get("body") if isinstance(m.get("body"), str) else ""
             path = os.path.join(self.folder, "told", "answer-%s.md" % re.sub(r"[^\w.-]", "_", sid))
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(answer.rstrip("\n") + "\n")
-            rec = next((w for w in self.st["workers"].values() if w.get("dispatch") == r["dispatch"] and not w["released"] and w.get("state") not in orca.SETTLED), None)
             who = "%s dispatch:%s" % (r["unit"] or "?", r["dispatch"])
-            if rec is None:
+            if self.worker_ended(r["dispatch"]):
                 self.note("the orchestrator's answer to %s came after its worker ended: kept for its next attempt" % who)
             else:
+                r["giving"] = "%s-%s" % (self.run, re.sub(r"[^\w.-]", "_", sid))
+                self.save()
                 try:
-                    orca.reply(self.st["terminal"], r["question"], path)
-                    self.note("the orchestrator's answer given to %s" % who)
+                    orca.reply(self.st["terminal"], r["question"], path, r["giving"])
+                except orca.OrcaDown:
+                    raise
                 except orca.OrcaError as e:
                     self._check_sender()
-                    self.note("the orchestrator's answer could not be given to %s (%s): kept for its next attempt" % (who, " ".join(str(e).split())[:150]))
-            r["answer"] = m["id"]
-            self.st.setdefault("qa", {}).setdefault(r["unit"] or "?", []).append({"q": r["text"], "a": answer})
+                    r["refused"] = " ".join(str(e).split())[:200]
+                    self.note("the orchestrator's answer could not be given to %s (%s)" % (who, r["refused"]))
+                    self.announce("refused:%s" % sid, "[%s] answer not given" % who,
+                                  "Orca refused the run's reply that carries your answer to the worker of %s (%s). The worker still waits on its question until its limit; "
+                                  "the answer is kept for its next attempt." % (who, r["refused"]), best_effort=True)
+                else:
+                    self.note("the orchestrator's answer given to %s" % who)
+            if not r.get("refused"):
+                r["answer"] = m["id"]
+            if r["unit"]:
+                self.st.setdefault("qa", {}).setdefault(r["unit"], []).append({"q": r["text"], "a": answer})
             self.save()
+
+    def worker_ended(self, dispatch):
+        """Whether the worker of `dispatch` has ended: released by the run, or settled when Orca is asked now. A dispatch the run does not know, or Orca cannot say, is
+        taken as running (the reply goes to the question, which names it)."""
+        rec = next((w for w in self.st["workers"].values() if w.get("dispatch") == dispatch), None)
+        if rec is not None and rec["released"]:
+            return True
+        if dispatch == "unknown":
+            return False
+        try:
+            return orca.show(dispatch).get("state") in orca.SETTLED
+        except orca.OrcaDown:
+            raise
+        except orca.OrcaError:
+            return False
 
     # ---- workers ----------------------------------------------------------------------------------------------------------------
     def limit(self, role):
