@@ -773,6 +773,30 @@ prescribed = re.findall(r"`(\w+)`", re.search(r"Score the severity[^(]*\(([^)]*)
 walker = re.search(r"### F<n> · <type> · <([\w|]+)>", open(os.path.join(AGENTS, "ui-walker.md"), encoding="utf-8").read()).group(1).split("|")
 s.eq("ui-walker.md writes the verifier's severities", walker, prescribed)  # red before: ['blocker', 'major', 'minor', 'cosmetic'] != ['high', 'medium', 'low']
 s.ok("ui-verifier.md names its severities", len(prescribed) >= 3, str(prescribed))
+
+# DTC-44: the walker never submits a form or triggers an action that leaves the app, whatever its axis. The rule sits in the part both
+# axes share (before the breaker's section), and the breaker's licence to create, edit and delete carries the exception.
+# Seen red before ui-walker.md said it: FAIL: ui-walker.md: a rule against a form or an action that leaves the app: got False, want True
+#   FAIL: ui-walker.md: the rule is in the part both axes share: got False, want True
+#   FAIL: ui-walker.md: the breaker's licence to create, edit and delete names the exception: got False, want True
+walker_md = open(os.path.join(AGENTS, "ui-walker.md"), encoding="utf-8").read()
+
+
+def leaves_app_rule(text):
+    return re.search(r"never submit a form[^.\n]*leaves the app", text, re.I) is not None
+
+
+def licence_names_it(text):
+    m = re.search(r"You may create, edit and delete[^\n]*", text)
+    return m is not None and "leaves the app" in m.group(0)
+
+
+common, _, breaker = walker_md.partition("## Axis `breaker`")
+s.eq("ui-walker.md: a rule against a form or an action that leaves the app", leaves_app_rule(walker_md), True)
+s.eq("ui-walker.md: the rule is in the part both axes share", leaves_app_rule(common), True)
+s.eq("ui-walker.md: the breaker's licence to create, edit and delete names the exception", licence_names_it(breaker), True)
+s.eq("negative control: a walker text without the rule is caught", leaves_app_rule("Drive the browser only with `fwx walk browser`. You may create, edit and delete."), False)
+s.eq("negative control: a licence without the exception is caught", licence_names_it("You may create, edit and delete: the app and its data are thrown away after the run."), False)
 for sev in prescribed:
     d, r = converge({"verified-a.json": [row("T1-1", "CONFIRMED", severity=sev)]})
     s.ok("converge takes the verifier's severity %r: exit %d" % (sev, r.returncode), r.returncode == 0, out(r))

@@ -55,6 +55,8 @@ Prefer no new test over a bad test. A bad test is one that mostly tests mocks, e
 
 UI tasks reproduce the settled pages of `## Approved UI` in `context.md`. Mark them `ui: true`, name the page each reproduces in its title or description, and give each page one criterion: "each state of `<page>` matches at each width of its manifest, pixel-level", with `measure` the owner's review of each state beside the page. A `ui: true` task whose screen has no settled page in `## Approved UI` and no waiver line (`none: <screen>: <his words>`) there is a gap in the discuss: write no plan and reply `back-to-discuss` naming the screen. Set `review: blocking` only where a later part builds on the task: the owner must see it first.
 
+An owner step is something only he can do or settle: a login, a key, a purchase, an approval outside the repository. It sits only on a part boundary, never between the waves of one part: waves run without stopping, and a task cannot wait for him there. Mark the part before the step `review: blocking` (the run stops for him), and put the work that needs the step in the next part. Say in `## Approach` which part boundary each step is on.
+
 A task's optional `tags` names tags of the repository's catalogue (`fwx tags list`) that its paths cannot show, such as `area:secrets` for a task that handles a token in a file the catalogue does not name. Its paths already give their own tags, so write only what they miss; `fwx plan lint` refuses a name the catalogue lacks, and a tag can only raise the parcel's severity.
 
 ## Not built and later
