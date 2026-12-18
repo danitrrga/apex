@@ -187,6 +187,10 @@ def case_steer_lines(root, S):
     starts = w.starts()
     S.eq("lines: every executor is told to ask", [(x["unit"], "This run has an orchestrator" in x["spec"]) for x in starts], [("T1", True), ("T2", True), ("T3", True)])
     S.ok("lines: the executor's spec names the `ask` command", bool(starts) and "`ask` command from your Orca preamble" in starts[0]["spec"])
+    # Seen red before the text (DTC-416, the study's cause 2a): FAIL: lines: the executor asks instead of failing when the cause is outside its code ...
+    S.ok("lines: the executor asks instead of failing when the cause is outside its code, and ends `no code change cures this:` only alone or when the part must stop",
+         bool(starts) and "instead of ending `failed`" in starts[0]["spec"] and "no task runs beside you or stopping the whole part is right" in starts[0]["spec"]
+         and "`no code change cures this:`" in starts[0]["spec"], (starts or [{"spec": ""}])[0]["spec"][-900:])
     w = world()
     w.put_done(tasks=("T1",), findings=("X1",))
     r = w.run("--revert", "X1", "--orchestrator", ORCH, root=root)

@@ -110,7 +110,10 @@ STALL_S = 15 * 60  # a worker Orca shows as working whose `lastActivity` is this
 _AGO = re.compile(r"(\d+)(m|h|d|mo|y) ago$")
 EVENTS = 8  # the last progress lines kept in state.json["events"], for `wave list --json` (the Orca panel)
 ASK = ("\nThis run has an orchestrator. A blocking question or a blocker is asked mid-task with the `ask` command from your Orca preamble (the whole question, each "
-       "option with what it implies), not reported as `question`: after it, end your turn and wait. The answer comes as mail and you carry on in this same worktree.")
+       "option with what it implies), not reported as `question`: after it, end your turn and wait. The answer comes as mail and you carry on in this same worktree. "
+       "When what stops you lies outside your code (outside your worktree or your task, a step only the owner can take, a cause no code change cures), ask the same way "
+       "instead of ending `failed`. End `failed` with a `reason` that starts `no code change cures this:` only when no task runs beside you or stopping the whole part is right: "
+       "it ends the run and every worker in it.")
 
 
 def progress(line):
