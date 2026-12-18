@@ -134,7 +134,7 @@ def asks_recommendation(text):
 
 s.ok("negative control: the old README line is caught",
      asks_recommendation("the options, what each one implies and a recommendation with its reason, and you decide"))
-with open(os.path.join(os.path.dirname(os.path.dirname(helpers.ROOT)), "README.md"), encoding="utf-8") as f:
+with open(os.path.join(helpers.ROOT, "README.md"), encoding="utf-8") as f:
     readme = f.read()
 s.ok("the README asks for no recommendation with its reason", not asks_recommendation(readme),
      "README.md still says 'a recommendation with its reason'")
