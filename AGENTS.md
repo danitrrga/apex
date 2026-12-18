@@ -30,6 +30,8 @@ tests/             plain scripts: `python3 tests/test_<name>.py` prints its FAIL
 6. **Say where text came from.** `copied-from:` only over text or code taken word for word; `referent:` over what was reimplemented;
    [NOTICE](NOTICE) lists the sources.
 7. **A test reads neither the real home nor the real configuration.** Build a toy world with `tests/helpers.py`.
+8. **Act only inside your phase.** A problem outside it becomes an issue in the tracker; start no heal, fix or worker for it without the
+   owner's yes ([playbooks/orchestrating.md](playbooks/orchestrating.md) rule 5).
 
 ## Branches and the gate
 
