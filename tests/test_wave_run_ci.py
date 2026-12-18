@@ -508,7 +508,51 @@ def case_resume_uncured(root, S):
         S.eq("resume uncured: no round spent", len(w.steps(run, "fix-round")), 0)
 
 
-CASES = [case_off, case_on, case_red, case_lost, case_resume_pending, case_resume_fixer, case_resume_three, case_resume_two_red, case_old_record_shape, case_settle_fixer, case_note_skips_asking, case_fixer_uncured, case_resume_uncured]
+def case_fixer_gives_up(root, S):
+    """The wave fixer is best effort however it ends (O4, S2, S10, O12: review round 1 of PR 15): a question, no usable report (twice garbled), its limit, a start Orca
+    refuses, and a fixer started at the settle (its verdict came after wave 2's executor ended). Each run is done with no round spent, wave 1's CI carried, and the
+    orchestrator told in words that say how it ended; the fixer's prompt says a `failed` costs nothing.
+    Seen red on the code before (dede97a):
+      FAIL: gives up (limit): the run is done: got '... run <id> failed: fix-1 ran past its limit of 24 s and was stopped'
+      FAIL: gives up (start refused): the run is done: got '... run <id> failed: orca: orca orchestration worker-start failed (exit 1): invalid_argument: cannot start fix-1'
+      FAIL: gives up (question): the orchestrator is told how it ended -> ['... ended owner with no fix ...']
+      FAIL: gives up (question): the fixer's prompt says a failed costs nothing and stops nothing
+      FAIL: gives up (settle): the orchestrator is told how it ended -> ["... ended failed with no fix ..."]
+    Control, red on a mutant (`wave_ci_settle` running again a fixer that gave up beside the executors): FAIL: gives up (question): one fixer, started once: got ['fix-1', 'fix-1'], want ['fix-1']"""
+    red = {"conclusion": "failure", "jobs": ["suite"], "log": ["AssertionError: expected 3"]}
+    held = dict(red, hold=True)
+    kinds = (("question", red, {"fix-1": "question"}, None, "it asked a question"),
+             ("no usable report", red, {"fix-1": "garbled"}, None, "no usable report"),
+             ("limit", red, {"fix-1": "hang"}, None, "ran past its limit"),
+             ("start refused", red, {}, ["fix-1"], "could not be started"),
+             ("settle", held, {"fix-1": "failed-report"}, None, "it failed"))
+    for label, entry, units_, start_fail, words in kinds:
+        behave = {"units": dict({"T2": "ok"}, **units_)}
+        if start_fail:
+            behave["start_fail"] = start_fail
+        c = CiWorld(TWO, [entry, GREEN], behave=behave)
+        w = c.w
+        p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(8 * T) if label == "limit" else "120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
+        if label == "settle":  # the verdict comes once wave 2's executor ended: the fixer starts at the settle
+            wait_for(lambda: "T2" in journal_units(w) or p.poll() is not None, secs=60 * T)
+            c.go(0)
+        r, m = finish(p)
+        S.ok("gives up (%s): the run is done" % label, bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
+        from wave_run_world import units
+        fixers = [u for u in units(w) if u.startswith("fix")]
+        S.eq("gives up (%s): one fixer, started once" % label, fixers, ["fix-1", "fix-1"] if label == "no usable report" else ([] if start_fail else ["fix-1"]))
+        if m:
+            st = w.state(m.group(1))
+            S.eq("gives up (%s): no round spent, wave 1's CI carried" % label, (len(w.steps(m.group(1), "fix-round")), st["wave_ci"]["1"]["verdict"]), (0, "carried"))
+        told = [x for x in sent(w, ORCH) if "CI not cured" in x["subject"]]
+        S.ok("gives up (%s): the orchestrator is told how it ended -> %s" % (label, [x["body"][:160] for x in told]), len(told) == 1 and words in told[0]["body"])
+        if label == "question":
+            spec = next((x["spec"] for x in w.starts() if x["unit"] == "fix-1"), "")
+            S.ok("gives up (question): the fixer's prompt says a failed costs nothing and stops nothing",
+                 "you are best effort" in spec and "This run has an orchestrator. A blocking question" not in spec, spec[-700:])
+
+
+CASES = [case_off, case_on, case_red, case_lost, case_resume_pending, case_resume_fixer, case_resume_three, case_resume_two_red, case_old_record_shape, case_settle_fixer, case_note_skips_asking, case_fixer_uncured, case_resume_uncured, case_fixer_gives_up]
 
 
 if __name__ == "__main__":

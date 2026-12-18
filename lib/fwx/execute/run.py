@@ -18,8 +18,8 @@ branch through core/ci_gate.py (`start`, never forced) and keeps the pending ver
 `run_jobs` hands each turn to `wave_ci_tick`, which looks at the verdict (`ci_gate.look`, by the head's sha, so a resume asks again). Wave N+1's merge, the final one included, first
 calls `wave_ci_settle`, which waits for it (no push cancels a run in flight). Green: go on. Red on a job no wave fixer has had: the fixer of wave N's files starts beside the executors
 (inside the cap), with the log tails; its branch is merged before wave N+1's own; each running executor gets one `orca orchestration send --to dispatch:<id>` message naming the red jobs
-("a fixer owns them: do not fix them"). The fixer is best effort: one that ends with no fix (failed, a question, a stop) spends no round, is not started again and stops
-nothing; its jobs are carried to the final gate (`wave_ci_settle` marks the record `carried`) and the orchestrator gets one status with the fixer's reason in its own words
+("a fixer owns them: do not fix them"). The fixer is best effort: one that ends with no fix (failed, a question, no usable report, past its limit or its question limit, a start Orca
+refused) spends no round, is not started again and stops nothing, and its prompt says so (ASK_BEST_EFFORT); its jobs are carried to the final gate (`wave_ci_settle` marks the record `carried`) and the orchestrator gets one status with the fixer's reason in its own words
 (`wave_ci_uncured`). A job still red after a wave fixer is not given another (`state.json["wave_ci_fixed"]`): it is carried to the final gate, which is unchanged. A
 verdict that cannot be had (gh, no run, a conflict, the timeout) is "lost", never a stop: the final gate decides.
 
@@ -117,6 +117,9 @@ ASK = ("\nThis run has an orchestrator. A blocking question or a blocker is aske
        "When what stops you lies outside your code (outside your worktree or your task, a step only the owner can take, a cause no code change cures), ask the same way "
        "instead of ending `failed`. End `failed` with a `reason` that starts `no code change cures this:` only when no task runs beside you or stopping the whole part is right: "
        "it ends the run and every worker in it.")
+ASK_BEST_EFFORT = ("\nThis run has an orchestrator, and you are best effort: ending `failed` with your reason costs no round and stops nothing, so end so when you cannot cure "
+                   "it; ask with the `ask` command from your Orca preamble only when you need the orchestrator's decision, then end your turn and wait for the answer.")
+UNCURED = {"retry": "it failed", "failed": "it failed", "owner": "it asked a question", "stop": "no usable report"}  # how a best-effort fixer ended, in words
 
 
 def progress(line):
@@ -335,7 +338,8 @@ class Job:
         self.unit, self.role, self.model, self.brief, self.head, self.on_line = unit, role, model, brief, head, on_line
         self.branch, self.beside, self.seat = branch, beside, seat  # `seat`: the council seat is a reviewer (its agent file) that has its own agent and model
         self.note, self.prev, self.result = "", None, None
-        self.gave_up = False  # a best-effort job (the fixer of a red wave CI) that ended with no fix: done, with no result
+        self.best_effort = None  # `best_effort(result)`: the job ends with no result instead of a round or a stop (the fixer of a red wave CI; `Run.executor`)
+        self.gave_up = False  # a best-effort job that ended with no fix: done, with no result
         self.replaying = False  # `replay_repairs` is feeding the lines a repair replaced through `on_line`: no follow-up is sent for them
         self.rec, self.reopened = None, False  # the worker record being judged (set by `Run.judge`); True when `on_line` sent the report back to that same worker
 
@@ -677,7 +681,7 @@ class Run:
         head = ("Your brief is %s. Read it first and follow it. BASE: %s, the tip of the phase branch now, which your worktree starts from; "
                 "your first step is `fwx base %s`." % (job.brief, job.head, job.head)) + job.beside
         if self.orchestrator and job.role == "executor":
-            head += ASK
+            head += ASK_BEST_EFFORT if job.best_effort else ASK
         if job.prev:  # F3.3: why it failed first and whole, then the rest of its report, cut, and where the whole report is kept
             last = job.prev if isinstance(job.prev, dict) else {"reason": str(job.prev)}
             kept = (self.st["workers"].get("%s/%d" % (job.unit, k - 1)) or {}).get("report")
@@ -746,6 +750,12 @@ class Run:
             rec["dispatch"] = orca.start(self.orca_run, spec, model, worktree, self.st["terminal"], title=title, agent=agent)
         except orca.OrcaError as e:
             self._check_sender()
+            if job.best_effort and orca.answered_no(e):  # Orca refused to start it: the best-effort job gives up (`judge`); a resume finds this record
+                why = "could not be started (%s)" % " ".join(str(e).split())[:200]
+                rec.update(line="failed: " + why, gave_up=why, released=True)
+                self.st["workers"][key] = rec
+                self.save()
+                return rec
             if job.seat != "council" or agent == "claude":
                 raise
             self.fall_back(e)
@@ -1025,7 +1035,13 @@ class Run:
             if tick:
                 queue.extend(tick(active))
             for job, rec in list(active):
-                line = self.poll(rec)
+                try:
+                    line = self.poll(rec)
+                except Stop as e:  # past its limit or its question limit (released by `poll`): a best-effort job gives up instead (`judge`)
+                    if not job.best_effort or e.status != "failed":
+                        raise
+                    line = rec["line"] = "failed: " + e.reason
+                    rec["gave_up"] = e.reason
                 if line is None:
                     continue
                 moved = True
@@ -1045,6 +1061,10 @@ class Run:
         """`job.on_line(line)`; False starts the job again: with the same worker when `on_line` sent its report back to it (`repair`: `rec` is polled again, under its new
         dispatch), else as a new worker."""
         job.rec, job.reopened = rec, False
+        if job.best_effort and rec.get("gave_up"):  # it ended before any report (`launch`, `run_jobs`): no `wave report` is made, so a resume replays the same way
+            job.gave_up = True
+            job.best_effort({"next": "failed", "why": rec["gave_up"], "last": {"status": "failed", "reason": rec["gave_up"]}})
+            return
         if job.on_line(line):
             return
         if job.reopened:
@@ -1097,6 +1117,7 @@ class Run:
         """A job whose reply is an executor's report (`wave report`): `.branch` is set when it is good. With `best_effort(result)` (the fixer of a red wave CI) a report
         that is not a fix (a retry, a question, a stop) ends the job with no result: `best_effort` is told, no round is spent and the run goes on."""
         job = Job(unit, "executor", model, brief, head, None, branch=True, beside=beside)
+        job.best_effort = best_effort
 
         def on_line(line):
             rc, r = self.step("wave", "report", "--part-dir", self.part, "--run", self.run, "--unit", unit, "--line", line, "--plane", self.plane)
@@ -1206,8 +1227,8 @@ class Run:
         unit = cur["fixer"]["unit"]
         self.note("wave %s CI fixer %s ended with no fix: the final gate decides" % (cur["wave"], unit))
         self.announce("wave-ci-uncured:%s" % cur["wave"], "[%s %s] wave %s CI not cured" % (os.path.basename(self.part), unit, cur["wave"]),
-                      "The fixer of wave %s's red CI (%s) ended %s with no fix. No round was spent and the run goes on; the final gate decides. In its words:\n\n%s\n"
-                      % (cur["wave"], ", ".join(cur.get("jobs") or []) or "?", last.get("status") or r.get("next"), last.get("reason") or r.get("why") or "no reason given"),
+                      "The fixer of wave %s's red CI (%s) ended with no fix (%s). No round was spent and the run goes on; the final gate decides. In its words:\n\n%s\n"
+                      % (cur["wave"], ", ".join(cur.get("jobs") or []) or "?", UNCURED.get(r.get("next"), "it ended"), last.get("reason") or r.get("why") or "no reason given"),
                       best_effort=True)
 
     def wave_ci_tick(self, active):
