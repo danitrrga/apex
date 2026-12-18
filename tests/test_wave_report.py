@@ -128,8 +128,9 @@ def case_good(R, S):
         r, v = W.judge(R, unit, branch="no-such-branch")
         nxt(S, "a fixer or resolver report (%s) is judged with no scope" % unit, v, "merge")
     W2 = World(tasks=[wp.task("T1", 1, ["src/a.py"])])
-    r, v = W2.judge(R, "T1", branch="no-such-branch")
-    nxt(S, "a wave of one task reads no diff", v, "merge")
+    r, v = W2.judge(R, "T1", branch=W2.agent("T1", {"src/a.py": "a2\n"}))
+    nxt(S, "a wave of one task is merged", v, "merge")
+    S.eq("a wave of one task claims nothing (no sibling to keep a file from)", v.get("claimed"), [])
     # a report with no `outside` is read as none
     path = W.write("T2", run="r-absent", branch=W.agent("T2"))
     rep = json.load(open(path, encoding="utf-8"))
@@ -441,10 +442,10 @@ def case_scope(R, S):
     nxt(S, "a breach (setup of the next check)", v, "retry")
     r, v = W.judge(R, "T2", run=run, branch=W.agent("nb2", {"src/b.py": "b2\n", "lib/y.py": "2\n"}))
     nxt(S, "a branch that was a breach claimed none of its files", v, "merge")
-    # a serial wave declares its overlap: no diff is read
+    # a serial wave declares its overlap: no sibling's file is a breach
     Z = World(tasks=[wp.task("T1", 1, ["src/a.py"]), wp.task("T2", 1, ["src/a.py", "src/b.py"])])
     r, v = Z.judge(R, "T1", run="r-serial", branch=Z.agent("s1", {"src/b.py": "b2\n"}))
-    nxt(S, "a serial wave reads no diff (its tasks declare the overlap)", v, "merge")
+    nxt(S, "a serial wave has no sibling breach (its tasks declare the overlap)", v, "merge")
     # a diff that cannot be read leaves the scope unproven: the run stops
     r, v = W.judge(R, "T1", run="r-sc-bad", branch="no-such-branch")
     nxt(S, "a branch whose diff cannot be read", v, "stop")
@@ -452,6 +453,69 @@ def case_scope(R, S):
     # scope is judged only for a report that was read and is `done`
     r, v = W.judge(R, "T1", "failed", run="r-sc-failed", reason="boom", branch="no-such-branch")
     nxt(S, "a failed report reads no diff", v, "retry")
+
+
+# ---------------------------------------------------------------------------------------------------- tag floor
+
+def case_tag_floor(R, S):
+    """Principle 12, enforced (DTC-417): an agent fixes a small defect beside its task, but a file whose tag floor in the catalogue at HEAD is above the task's own
+    severity (the highest floor of its own files and planner tags) is not its to change: that is a failed attempt, told to report the defect in `outside` unfixed. It is
+    judged for every `done` report of a task of the plan, alone in its wave and in a serial wave too (those had no scope before), with no new flag or journal word.
+    Seen red before the fix:
+      FAIL: tag floor: a gate file beside a medium task -> next merge: want next 'retry', got 'merge' ..."""
+    W = World()
+    r, v = W.judge(R, "T1", run="r-tf1", branch=W.agent("tf1", {"src/a.py": "a2\n", ".github/workflows/x.yml": "on: push\n"}))
+    nxt(S, "tag floor: a gate file beside a medium task", v, "retry")
+    S.ok("tag floor: the round text names the file, its severity, the task's severity and `outside`",
+         all(w in v.get("why", "") for w in (".github/workflows/x.yml", "critical", "medium", "`outside`")) and v.get("branch") is None, v.get("why", ""))
+    S.ok("tag floor: the report to quote says failed with the breach", (v.get("last") or {}).get("status") == "failed" and "tag floor" in (v.get("last") or {}).get("reason", ""), json.dumps(v)[:300])
+    r, v = W.judge(R, "T1", run="r-tf2", branch=W.agent("tf2", {"src/a.py": "a2\n", "docs/x.md": "x\n", "lib/y.py": "y\n"}))
+    nxt(S, "tag floor: a doc and a medium file beside a medium task are fine", v, "merge")
+    S.eq("tag floor: they are claimed as before", v.get("claimed"), ["docs/x.md", "lib/y.py"])
+    # alone in its wave, and in a serial wave: the cases the early returns skipped
+    A = World(tasks=[wp.task("T1", 1, ["src/a.py"])])
+    r, v = A.judge(R, "T1", run="r-tf-alone", branch=A.agent("al", {"src/a.py": "a2\n", "hooks/pre.sh": "x\n"}))
+    nxt(S, "tag floor: a task alone in its wave", v, "retry")
+    r, v = A.judge(R, "T1", run="r-tf-alone2", branch="no-such-branch")
+    nxt(S, "a diff that cannot be read stops the run, for a task alone in its wave too", v, "stop")
+    Z = World(tasks=[wp.task("T1", 1, ["src/a.py"]), wp.task("T2", 1, ["src/a.py", "src/b.py"])])
+    r, v = Z.judge(R, "T1", run="r-tf-serial", branch=Z.agent("sl", {"src/a.py": "a2\n", "hooks/pre.sh": "x\n"}))
+    nxt(S, "tag floor: a task of a serial wave", v, "retry")
+    # a task that is critical itself may touch what is critical; a docs task may not touch a medium file; planner tags count
+    C = World(tasks=[wp.task("T1", 1, [".github/workflows/ci.yml"]), wp.task("T2", 1, ["docs/a.md"]), dict(wp.task("T3", 2, ["docs/b.md"]), tags=["area:gate"]), wp.task("T4", 2, ["docs/c.md"])])
+    r, v = C.judge(R, "T1", run="r-tf-c", branch=C.agent("c1", {".github/workflows/ci.yml": "on: push\n", "hooks/pre.sh": "x\n"}))
+    nxt(S, "tag floor: a critical task may change a critical file", v, "merge")
+    r, v = C.judge(R, "T2", run="r-tf-d", branch=C.agent("c2", {"docs/a.md": "a\n", "lib/z.py": "z\n"}))
+    nxt(S, "tag floor: a docs task (low) may not change a medium file", v, "retry")
+    r, v = C.judge(R, "T3", run="r-tf-p", branch=C.agent("c3", {"docs/b.md": "b\n", "hooks/pre.sh": "x\n"}))
+    nxt(S, "tag floor: a planner tag raises the task's own severity", v, "merge")
+    r, v = C.judge(R, "T4", run="r-tf-q", branch=C.agent("c4", {"docs/c.md": "c\n", "lib/q.md": "q\n"}))
+    nxt(S, "tag floor: a docs task may change another doc", v, "merge")
+    # folder entries: a task on a folder is as severe as the folder's files
+    F = World(tasks=[wp.task("T1", 1, ["hooks/"]), wp.task("T2", 1, ["src/b.py"])])
+    r, v = F.judge(R, "T1", run="r-tf-f", branch=F.agent("f1", {"hooks/a.sh": "a\n", "githooks/b.sh": "b\n"}))
+    nxt(S, "tag floor: a task on a critical folder may change another critical file", v, "merge")
+    # the catalogue is the one at HEAD of the integration checkout, not the branch's: a branch that rewrites it breaks the gate path anyway
+    K = World()
+    helpers.write(K.S.cwd, ".github/tags.json", json.dumps({"schema": 1, "about": "x", "unmatched": "medium", "tags": {"area:lib": {"floor": "high", "paths": ["lib/**"], "description": "lib"}}}))
+    helpers.git(K.S.cwd, "add", "-A")
+    helpers.git(K.S.cwd, "commit", "-q", "-m", "catalogue")
+    r, v = K.judge(R, "T1", run="r-tf-k", branch=K.agent("k1", {"src/a.py": "a2\n", "lib/y.py": "y\n"}))
+    nxt(S, "tag floor: the catalogue of the checkout's HEAD raises lib/ to high", v, "retry")
+    S.ok("tag floor: the round text says high", "lib/y.py" in v.get("why", "") and "high" in v.get("why", ""), v.get("why", ""))
+    r, v = K.judge(R, "T2", run="r-tf-k2", branch=K.agent("k2", {"src/b.py": "b2\n", ".github/tags.json": json.dumps({"schema": 1, "about": "x", "unmatched": "low", "tags": {}}), "lib/y.py": "y\n"}))
+    nxt(S, "tag floor: a branch that rewrites the catalogue is still held to the old one", v, "retry")
+    # a catalogue that cannot be read leaves the scope unproven
+    B = World()
+    helpers.write(B.S.cwd, ".github/tags.json", "not json")
+    helpers.git(B.S.cwd, "add", "-A")
+    helpers.git(B.S.cwd, "commit", "-q", "-m", "bad catalogue")
+    r, v = B.judge(R, "T1", run="r-tf-b", branch=B.agent("b1", {"src/a.py": "a2\n"}))
+    nxt(S, "tag floor: a catalogue that cannot be read", v, "stop")
+    S.ok("tag floor: the reason says the scope is unproven", "unproven" in v.get("why", ""), v.get("why", ""))
+    # a fixer or a resolver (no task of the plan) has no own severity: no check
+    r, v = W.judge(R, "fix-1", run="r-tf-fix", branch=W.agent("fx", {".github/workflows/x.yml": "on: push\n"}))
+    nxt(S, "tag floor: a fixer is not a task of the plan", v, "merge")
 
 
 # ---------------------------------------------------------------------------------------------------- usage
@@ -496,7 +560,7 @@ def case_recorded(R, S):
     nxt(S, "the echoed path of an older attempt is not read", v, "merge")
 
 
-CASES = [case_good, case_misses, case_outside, case_branching, case_setup, case_no_cure, case_scope, case_usage, case_recorded]
+CASES = [case_good, case_misses, case_outside, case_branching, case_setup, case_no_cure, case_scope, case_tag_floor, case_usage, case_recorded]
 
 if __name__ == "__main__":
     real = runner(ROOT)

@@ -24,13 +24,17 @@ a folder entry, is a breach; so is a file nobody lists that another task of the 
 (the first to return keeps it). A fixer or a resolver (no task of the plan), a serial wave (it declares its overlap) and a wave of
 one task have no scope: no diff is read.
 
-Imports the standard library, fwx.config, fwx.plan, fwx.plan_step, fwx.state and execute.base.
+A task of the plan is also held to the tag floor (Principle 12): a file it changed that is not on its own list and whose floor in the catalogue at the integration
+checkout's HEAD is above the task's own severity (the highest floor of its files and planner tags) is a breach too, whatever the wave: alone, serial or parallel.
+
+Imports the standard library, fwx.config, fwx.plan, fwx.plan_step, fwx.state, fwx.core.tags and execute.base.
 """
 import json
 import os
 import re
 
 from fwx import config, plan, plan_step, state
+from fwx.core import tags
 from fwx.execute.base import WaveError, git, require_top
 from fwx.util import nonblank
 
@@ -301,24 +305,39 @@ def _plan(part_dir):
         raise WaveError("the plan of %s cannot be read, so the scope of a task is unproven: %s" % (part_dir, e))
 
 
-def _scope(top, part_dir, unit, branch, steps):
-    """(breach text or None, claimed files): the files the branch changed against the scope of the task `unit`. Raises Unproven when the diff
-    cannot be read, which stops the run: an unproven scope is not a pass."""
+def _own_severity(top, catalogue, task, protected):
+    """The severity of the task's own files and planner tags in `catalogue`: the least a change to its list is. A folder entry stands for the files under it."""
+    paths = []
+    for e in task["files"]:
+        n = norm_path(e)
+        if n:
+            paths.append(n + "/x" if str(e).strip().endswith(("/", "\\")) or os.path.isdir(os.path.join(top, n)) else n)
+    return tags.classify(paths or ["x"], catalogue, tags=task.get("tags") or [], protected=protected)["severity"]
+
+
+def _scope(top, part_dir, unit, branch, steps, protected=()):
+    """(breach text or None, claimed files): the files the branch changed against the scope of the task `unit`: the files of a task beside it in a parallel wave, a file
+    that wave already claimed, and a file outside the task's own list whose tag floor is above the task's own severity (the catalogue at HEAD, so a branch cannot lower it).
+    Raises Unproven when the diff or the catalogue cannot be read, which stops the run: an unproven scope is not a pass."""
     data = _plan(part_dir)
     tasks = data["tasks"]
     task = next((t for t in tasks if t["id"] == unit), None)
     if task is None:
         return None, []
     wave = [t for t in tasks if t["wave"] == task["wave"]]
-    if any(c["wave"] == task["wave"] for c in plan._clashes("plan.md", data)) or len(wave) < 2:
-        return None, []
+    parallel = not any(c["wave"] == task["wave"] for c in plan._clashes("plan.md", data)) and len(wave) >= 2
+    try:
+        catalogue, _ = tags.load(top, "HEAD")
+        own = _own_severity(top, catalogue, task, protected)
+    except tags.TagsError as e:
+        raise Unproven("the tag catalogue could not be read, so the scope of %s is unproven: %s" % (unit, e))
     r = git(top, "diff", "--name-only", "--no-renames", "-z", "HEAD..." + branch, "--")
     if r.returncode != 0:
         raise Unproven("the files that %s changed could not be read from its branch %s: its scope is unproven" % (unit, branch))
     changed = sorted({norm_path(p) for p in r.stdout.split("\0") if norm_path(p)})
     ids = {t["id"] for t in wave}
     claimed = {}
-    for rec in steps:
+    for rec in steps if parallel else ():
         res = rec.get("result") or {}
         other = (rec.get("args") or {}).get("unit")
         if rec.get("step") == "report" and res.get("next") == "merge" and other in ids:
@@ -327,14 +346,19 @@ def _scope(top, part_dir, unit, branch, steps):
     mine = [norm_path(f) for f in task["files"]]
     problems = []
     for f in changed:
-        owner = next((o for o in wave if o["id"] != unit and any(covers(e, f) for e in o["files"])), None)
+        owner = next((o for o in wave if o["id"] != unit and any(covers(e, f) for e in o["files"])), None) if parallel else None
         if owner:
             problems.append("%s is a file of task %s, which runs beside you: keep to your own files and report that defect in `outside` with its fix, unfixed" % (f, owner["id"]))
         elif not any(covers(e, f) for e in mine) and f in claimed and claimed[f] != unit:
             problems.append("%s was already changed by task %s in this wave, which is kept: drop your change to it and report that defect in `outside` with its fix, unfixed" % (f, claimed[f]))
+        elif not any(covers(e, f) for e in mine):
+            floor = tags.classify([f], catalogue, protected=protected)["severity"]
+            if tags.rank(floor) > tags.rank(own):
+                problems.append("tag floor: %s is %s, above your task's own %s: drop your change to it and report that defect in `outside` with its fix, unfixed"
+                                % (f, floor, own))
     if problems:
         return "; ".join(problems), []
-    return None, [f for f in changed if not any(covers(e, f) for e in mine)]
+    return None, [f for f in changed if not any(covers(e, f) for e in mine)] if parallel else []
 
 
 def judge(cwd, part_dir, run, unit, line, plane, steps):
@@ -349,7 +373,7 @@ def judge(cwd, part_dir, run, unit, line, plane, steps):
     if status == "done":
         # What the branch changed is read from git, not from the report: a breach of the wave's scope is a failed attempt.
         try:
-            breach, claimed = _scope(top, part_dir, unit, rep["branch"], steps)
+            breach, claimed = _scope(top, part_dir, unit, rep["branch"], steps, config.load(top)["project"].get("protected_paths") or [])
         except Unproven as e:
             return 0, _result("stop", why=str(e))
         if breach:
