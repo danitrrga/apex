@@ -42,7 +42,8 @@ Orca faults: the poll loop's calls (`show`, `last_text`, `peek_questions`, `send
 `active`, workers kept, `--resume` re-polls the recorded workers by dispatch (`worker-show` by dispatch); a recorded dispatch that Orca no longer knows ends the resumed run needs-owner naming it; the fence is never `failed`. A run that is ending (`finish`) asks once.
 Starting calls (`worker-start`, `run-create`) are never repeated. Any other OrcaError still ends the run failed.
 
-A rejected executor report (`wave report` says `relaunch` with a note, the report's `outside` list is what was wrong in all 8 cases of the data) is sent back to the same worker (`repair`):
+A rejected executor report (`wave report` says `relaunch` with a note naming what is broken: no JSON, no branch on `done`, a status that is not its line's; a done report whose
+only problem is its `outside` list is kept, each bad item recorded as unreadable) is sent back to the same worker (`repair`):
 the note goes as a follow-up to its dispatch, which Orca reopens in the same session, worktree and branch under a new dispatch id (`orca.follow_up`), written on the worker's record; the run
 polls it as before and `wave report` judges its next `done` line. One repair per unit (`state["repaired"]`, un-marked when Orca answered and refused; the lines it replaced stay on the record as `repaired_lines`, and a resume feeds them through `wave report` first, `replay_repairs`). When Orca refuses the follow-up (the worker is gone) or the repaired report is rejected
 too, the unit starts again as a new worker in a new worktree (attempt 2) with the note, as before this existed, and a third rejection ends the run (report._chain counts the stop). The review

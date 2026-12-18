@@ -244,6 +244,10 @@ def case_beside_rule(root, S):
     S.ok("beside: the executor reads the three tests of a big defect -> %r" % spec[at - 1:at + 420],
          "BESIDE YOU, the files of the other tasks of this wave: src/b.py." in spec and "one file outside your task" in spec
          and "floor in `.github/tags.json` is above your task's severity" in spec and "playbooks/principles.md rule 12" in spec)
+    # Lane L2 (DTC-414) keeps a done report whose `outside` items are malformed: the executor is no longer told such a report is rejected.
+    # Seen red on the text before: FAIL: beside: the standing orders no longer say a malformed `outside` is rejected, and give the floor in "Beyond your task" too
+    S.ok("beside: the standing orders no longer say a malformed `outside` is rejected, and give the floor in \"Beyond your task\" too",
+         "rejects a report whose items lack that shape" not in spec and "its floor in `.github/tags.json` is not above your task's severity" in spec)
 
 
 def case_retry(root, S):
