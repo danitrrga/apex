@@ -399,9 +399,10 @@ based on the default branch, the repository allows auto-merge and the default br
 `owner_merges` with no `review` label, and a `Review gate` already on its head names that severity; otherwise it says why not. It
 never uses `--admin`. `wave close` runs label, record and arm in that order.
 
-**Reading a pending gate.** `fwx pr status N` prints the state, the checks that count (section 7), the gate's text and the head (`fwx pr wait` also keeps the PR's status comment, section 7). `pending` after a push means
-the record is for an older head; `owner merges` means critical or an `owner_merges` severity; a gate that never posts means the
-workflow did not run (check the repository's Actions policy and that the caller's pin exists).
+**Reading a pending gate.** `fwx pr status N` prints the state, the checks that count (section 7), the gate's text and the head (`fwx
+pr wait` also keeps the PR's status comment, section 7). `pending` after a push means the record is for an older head; `owner merges`
+means critical or an `owner_merges` severity; a gate that never posts means the workflow did not run (check the repository's Actions
+policy and that the caller's pin exists).
 
 ## 6. Agents, briefs and execution
 
@@ -424,15 +425,15 @@ Every agent's brief is a file the launch gives by path. The roles:
 | `ui-verifier` | `execute`, the UI walk | the mode (`tramos` or `verify`) and its inputs |
 | `skill-proposer` | `execute` | `context.md`, `plan.md`, the phase branch and the base commit |
 
-**What the roles hold to.** The planner puts an owner step (a login, a key, a purchase, an approval outside the repository) only on
-a part boundary, with `review: blocking` on a task of the part before it, never between the waves of one part, which run without
+**What the roles hold to.** The planner puts an owner step (a login, a key, a purchase, an approval outside the repository) only on a
+part boundary, with `review: blocking` on a task of the part before it, never between the waves of one part, which run without
 stopping. The post-mortem has five lenses: intent and decisions, criteria, proportion, security, and what the plan names (it runs a
-`grep` for who reads each list of files the plan changes, an `ls` of each file the plan names, and checks that every owner step sits
-on a part boundary). A `ui-walker` never submits a form or triggers an action whose effect leaves the app (a real email, a payment, a
-call to an outside service); a control that might is read, not used, and listed under "Not covered". A reviewer, a security reviewer
-and a review-verifier prove a finding with a failing run of the project's own tests, the call path at `file:line` or a read-only
-command, and run only the commands its criteria name (a reviewer, a security reviewer) or a finding quotes (a review-verifier); none
-writes and runs a script of its own.
+`grep` for who reads each list of files the plan changes, an `ls` of each file the plan names, and checks that every owner step sits on
+a part boundary). A `ui-walker` never submits a form or triggers an action whose effect leaves the app (a real email, a payment, a call
+to an outside service); a control that might is read, not used, and listed under "Not covered". A reviewer, a security reviewer and a
+review-verifier prove a finding with a failing run of the project's own tests or the call path at `file:line`; they run only the
+project's own tests, read-only commands and the commands their criteria name (a reviewer, a security reviewer) or a finding quotes (a
+review-verifier); none writes and runs a script of its own.
 
 **Launching.** In Claude Code the orchestrator uses the `Agent` tool with `subagent_type` `fwx:<role>` and the model `fwx model <role>
 <size>` prints. A session that is not Claude Code starts the role as an Orca worker: write the brief to a file, `fwx agent start <role>
@@ -455,10 +456,10 @@ An executor whose report is read but broken (not JSON, a `status` that is not it
 `question` with no text) gets a repair note back as a follow-up to its own dispatch; one repair per task. A done report whose only
 fault is an `outside` item is kept: each bad item is recorded as unreadable, with the item and the shape wanted, so it reaches the
 owner. A `failed` report whose reason starts `no code change cures this:` goes to the owner without spending a round (the run stops
-needs-owner, on the factory's plane it ends) and stops every task beside it, so a worker uses it only when stopping the part is
-right; the report of a wave-CI fixer, which is best effort, stops nothing. A task whose branch changed a file above its own tag
-floor (Principle 12) has failed its attempt as a scope breach: a round is spent, and the new attempt is told to drop the change and
-report the defect in `outside`.
+needs-owner, on the factory's plane it ends) and stops every task beside it, so a worker uses it only when stopping the part is right;
+the report of a wave-CI fixer, which is best effort, stops nothing. A task whose branch changed a file outside its own list whose floor
+in `.github/tags.json` is above the task's own severity (Principle 12) has failed its attempt as a scope breach: a round is spent, and
+the new attempt is told to drop the change and report the defect in `outside`.
 
 A needs-owner stop is a pause (state `active`, workers kept, `--resume` carries on) when Orca faulted past `FWX_ORCA_RETRY_S`
 (300 s), when the shared git setup changed while a batch ran, and when a read-only seat left changes in its worktree twice; open
@@ -507,11 +508,11 @@ it, writing one row of `audit.tsv`. A refusal is exit 1 and a row never written.
 ### fwx verify
 
 `fwx verify [--json] [--pr N] [--dir PATH]` runs the project's checks on a clean tree at the exact commit and records the evidence row.
-Exit 0 green, 1 red, 2 cannot prove the commit. Each check runs within `project.check_timeout_s`. With `--pr N`, on a project with
-CI (section 3), it reads CI's verdict at HEAD instead of running the checks: it reads CI, pushes and waits for nothing and runs no local check, and
-writes the evidence row and the PR's evidence comment (`<!-- fwx:evidence -->`). Exit 2 and nothing posted when CI has no finished
-run at HEAD (none, or one still going: push and wait, then run it again), when HEAD is not the head of the PR on GitHub (it names
-both shas), and when HEAD moved while it ran. With no CI the checks run here, and plain `fwx verify` runs them always.
+Exit 0 green, 1 red, 2 cannot prove the commit. Each check runs within `project.check_timeout_s`. With `--pr N`, on a project with CI
+(section 3), it reads CI's verdict at HEAD instead of running the checks: it reads CI, pushes and waits for nothing and runs no local
+check, and writes the evidence row and the PR's evidence comment (`<!-- fwx:evidence -->`). Exit 2 and nothing posted when CI has no
+finished run at HEAD (none, or one still going: push and wait, then run it again), when HEAD is not the head of the PR on GitHub (it
+names both shas), and when HEAD moved while it ran. With no CI the checks run here, and plain `fwx verify` runs them always.
 
 ### fwx discuss
 
@@ -602,17 +603,17 @@ R` turns the verifiers' `verified-*.json` into `fix.json` (for `fwx wave run --f
 ### fwx pr
 
 `fwx pr status N` prints one line and writes nothing to GitHub: the PR's state, checks passed of those that count, `Review gate` and
-its text, auto-merge on or off, and the head. A check counts when the base branch requires it: fwx reads the required names from
-GitHub (the base branch's rulesets and its classic protection, and `isRequired` on each check), a required name that has not
-reported yet is pending and never green, and a red check that is not required does not stop a PR reading green. Where no check is
-required, or the required names cannot be read, every check counts, and a read with nothing but `Review gate` to count is never
-green: `wait` keeps waiting and ends at the timeout (exit 124). A name is read once per workflow (or app) and event, from its newest run, so a rerun replaces only its own older run. The
-read is retried on a transient failure and goes page by page; a page that cannot be read, or a push while it was read, decides
-nothing. `fwx pr wait N [--timeout S]` polls every 30 s and, at the first read that decides (or at the timeout), writes the PR's
-status comment and prints that line with its outcome: exit 0 merged, 1 a failed required check or gate, a conflict or closed
-unmerged, 3 the owner's move (the gate says owner merges, a `review` label, or all green and not armed), 124 still waiting at the
-timeout (default 1500 s, so it ends before Claude Code's 30-minute background limit; run it again), 2 a usage error or no such PR, 77
-without `gh` or its login.
+its text, auto-merge on or off, and the head. A check counts when the base branch requires it: fwx reads the required names from GitHub
+(the base branch's rulesets and its classic protection, and `isRequired` on each check), a required name that has not reported yet is
+pending and never green, and a red check that is not required does not stop a PR reading green. Where no check is required, or the
+required names cannot be read, every check counts, and a read with nothing but `Review gate` to count is never green: unless something
+else decides (a failure, the owner's move), `wait` ends at the timeout (exit 124). A name is read once per workflow (or app) and event,
+from its newest run, so a rerun replaces only its own older run. The read is retried on a transient failure and goes page by page; a
+page that cannot be read, or a push while it was read, decides nothing. `fwx pr wait N [--timeout S]` polls every 30 s and, at the
+first read that decides (or at the timeout), writes the PR's status comment and prints that line with its outcome: exit 0 merged, 1 a
+failed required check or gate, a conflict or closed unmerged, 3 the owner's move (the gate says owner merges, a `review` label, or all
+green and not armed), 124 still waiting at the timeout (default 1500 s, so it ends before Claude Code's 30-minute background limit; run
+it again), 2 a usage error or no such PR, 77 without `gh` or its login.
 
 The status comment is the one comment of the PR that starts with `<!-- fwx:pr-status -->`, created or edited in place and not
 written again when unchanged. It says what to do (the owner merges, auto-merge is armed, a required check is failing, or waiting),
@@ -631,7 +632,7 @@ orchestrator's chat and subagents, the workers, the Gemini seats counted and nev
 `cost:` lines, which `wave close` also ends with, saved in the phase's `research/cost.json`; exit 2 with no run of the phase, 77 when no
 Claude token could be read. `wave list` shows one line per run (`--json`: also the planned waves, the workers and the last events).
 The steps `wave run` makes are commands too, each recorded in the run's files: `wave merge --part-dir D --run R (--branches B... |
---final)` joins the branches and runs the gate; `wave report` judges an executor's report (a task whose branch changed a file that is not on its own list, and whose floor in `.github/tags.json` is above the task's own severity, is sent back: Principle 12; the catalogue is read at the run's base and at HEAD, the higher floor, trusted edits counted as the gate counts them, and one that cannot be read stops the run as unproven); `wave review` writes a review pass's briefs
+--final)` joins the branches and runs the gate; `wave report` judges an executor's report (a task whose branch changed a file outside its own list whose floor in `.github/tags.json` is above the task's own severity has failed its attempt (a scope breach, a round spent; section 6): Principle 12; the catalogue is read at the run's base and at HEAD, the higher floor, trusted edits counted as the gate counts them, and one that cannot be read stops the run as unproven); `wave review` writes a review pass's briefs
 and `wave findings` reads it; `wave fix` decides whether a failure may be fixed, spending a round; `wave revert --findings IDS` undoes
 the commits of findings; `wave remove --run R` removes what a run's waves left; `wave setup [--force]` runs the project's
 `worktree_setup` in the current linked worktree (exit 1: it failed). `wave merge --update` brings `origin/<default branch>` into the
