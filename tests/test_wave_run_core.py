@@ -241,6 +241,21 @@ def case_retry_reason(root, S):
     S.ok("retry reason: the third spec names the report of the attempt that failed", len(starts) == 3 and "kept at %s" % kept in third, third[third.find("This is a new"):][:600])
 
 
+def case_no_cure(root, S):
+    """A `failed` report whose reason starts `no code change cures this:` goes through `wave report` to the owner (lane L2, DTC-415): the run ends needs-owner
+    with that reason, spends no round and starts no second attempt, the behaviour the executor's texts describe (O5, S3: review round 1 of PR 15).
+    Seen red on the code before lane L2 (dede97a): FAIL: no cure: the run ends needs-owner with the reason, exit 3 -> exit 1, '... failed: rounds exhausted ...'"""
+    why = "no code change cures this: the test service of the toy is down"
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": {"mode": "failed-report", "reason": why}}})
+    r = w.run(root=root)
+    m = line_of(r)
+    S.ok("no cure: the run ends needs-owner with the reason, exit 3 -> exit %d, %r" % (r.returncode, r.stdout[-300:]),
+         bool(m) and m.group(2) == "needs-owner" and why in m.group(3) and r.returncode == 3)
+    S.eq("no cure: one attempt", units(w), ["T1"])
+    if m:
+        S.eq("no cure: no round spent", len(w.steps(m.group(1), "fix-round")), 0)
+
+
 def case_spec_caps(root, S):
     """What a new attempt's prompt carries from earlier attempts is data and bounded (O6, S4, O9, S9: review round 1 of PR 15): a reason over REASON_MAX is cut and names
     the kept report, a reason that is not text is JSON, and the kept questions and answers are framed as data, newest first, cut at QA_MAX naming where the rest is.
@@ -566,7 +581,7 @@ def case_orca_missing(root, S):
     S.eq("orca missing: a resumed run is refused", (r.returncode, "install Orca" in r.stderr, w.calls()), (2, True, []))
 
 
-CASES = [case_loop, case_failure, case_end_row_shape, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_spec_caps, case_beside_rule, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
+CASES = [case_loop, case_failure, case_end_row_shape, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_cure, case_spec_caps, case_beside_rule, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
 
 if __name__ == "__main__":
     try:
