@@ -40,12 +40,273 @@ from fwx.execute import orca as orca_mod  # noqa: E402
 s = helpers.Suite()
 
 
+def status_id(w, words):
+    """The id Orca gave the run's status message to the orchestrator whose subject holds `words`, or None."""
+    return next((c.get("message") for c in w.calls() if c.get("send") and c["send"]["to"] == ORCH and words in (c["send"]["subject"] or "") and not c.get("refused")), None)
+
+
+def run_replies(w):
+    """The replies Orca delivered to a worker's question: [{id, from, body, retry}] in order (a replayed `--retry-request` delivers nothing; the orchestrator's own reply goes
+    to the run's message, not a question)."""
+    return [c["reply"] for c in w.calls() if c.get("reply") and c.get("delivered")]
+
+
+def ask_world(units_, **behave):
+    return world(tasks=[task(u, 1, ["src/%s.py" % u.lower()]) for u in units_], cap=len(units_), behave=dict({"units": units_}, **behave))
+
+
+def events(w):
+    try:
+        return w.state(w.runs()[0]).get("events") or [] if w.runs() else []
+    except (OSError, ValueError):
+        return []
+
+
+def case_reply_retried(root, S):
+    """The run's reply is asked again through a transient fault with one `--retry-request` id, so a reply whose answer was lost replays instead of reaching the worker twice
+    (S1, O2: review round 1 of PR 15). Orca answers the first reply `runtime_unavailable` (nothing delivered) and loses the answer of the second (delivered).
+    Seen red on the code before (one attempt, no retry id): FAIL: retried: the worker got the answer once -> []"""
+    w = ask_world({"T1": {"mode": "ask", "question": "which colour?"}}, reply_down=1, reply_lost=1)
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "blue")
+    r = finish_run(p, timeout=120 * T)
+    m = line_of(r)
+    S.ok("retried: the run is done", bool(m) and m.group(2) == "done", "exit %d, %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-300:]))
+    given = run_replies(w)
+    S.ok("retried: the worker got the answer once -> %s" % given, len(given) == 1 and given[0]["body"] == "blue\n")
+    tries = [c["reply"].get("retry") for c in w.calls() if c.get("reply") and c["reply"]["from"]]
+    S.ok("retried: three calls, one retry id -> %s" % tries, len(tries) == 3 and len(set(tries)) == 1 and bool(tries[0]))
+    if m:
+        S.ok("retried: the retry id was saved before the reply", all(v.get("giving") == tries[0] for v in w.state(m.group(1))["relay"].values()))
+
+
+def case_reply_refused(root, S):
+    """A reply Orca refuses for good leaves the question unanswered in the state and is told to the orchestrator, never a silent park (S7, O7).
+    Seen red on the code before: FAIL: refused: the orchestrator is told the answer was not given -> []"""
+    w = ask_world({"T1": {"mode": "ask", "question": "which colour?"}}, reply_fail="the question is gone")
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "blue")
+    told = wait_for(lambda: [x for x in sent(w, ORCH) if "answer not given" in x["subject"]] or p.poll() is not None)
+    told = [x for x in sent(w, ORCH) if "answer not given" in x["subject"]]
+    S.ok("refused: the orchestrator is told the answer was not given -> %s" % [x["subject"] for x in told], len(told) == 1 and "the question is gone" in told[0]["body"])
+    run = w.runs()[0] if w.runs() else ""
+    rel = (w.state(run).get("relay") or {}) if run else {}
+    S.ok("refused: the question stays unanswered, the refusal kept -> %s" % rel, bool(rel) and all(v.get("answer") is None and v.get("refused") for v in rel.values()))
+    S.eq("refused: nothing was delivered", run_replies(w), [])
+    kill_group(p)
+
+
+def case_answer_matching(root, S):
+    """Two workers ask; an unthreaded `Re:` of T1's subject arrives while both wait (no `thread_id`, two questions waiting: set aside for good, and said), then the
+    orchestrator answers T2 first and T1 after. Each worker gets its own answer once (O1, S9, O3: review round 1 of PR 15).
+    Seen red on the code before (the subject alone matched): FAIL: matching: each worker got its own answer -> {'T1': 'stray\n', 'T2': 'green\n'}"""
+    w = ask_world({"T1": {"mode": "ask", "question": "which colour for one?"}, "T2": {"mode": "ask", "question": "which colour for two?"}})
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    wait_for(lambda: (status_id(w, "for one?") and status_id(w, "for two?")) or p.poll() is not None)
+    one = next((c["send"]["subject"] for c in w.calls() if c.get("send") and "for one?" in (c["send"]["subject"] or "")), "")
+    run = w.runs()[0] if w.runs() else ""
+    orca_run = (w.state(run) or {}).get("orca_run") if run else None
+    orchestra(w, "orchestration", "send", "--to", "run:%s" % orca_run, "--type", "status", "--subject", "Re: " + one, "--body", "stray")
+    wait_for(lambda: any("with no thread" in e for e in events(w)) or run_replies(w) or p.poll() is not None)
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "for two?")), "--body", "green")
+    wait_for(lambda: len(run_replies(w)) >= 1 or p.poll() is not None)
+    time.sleep(0.5 * T)
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "for one?")), "--body", "red")
+    r = finish_run(p, timeout=120 * T)
+    m = line_of(r)
+    S.ok("matching: the run is done", bool(m) and m.group(2) == "done", "exit %d, %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-300:]))
+    got = {d["unit"]: d.get("answered") for d in w.dispatches().values()}
+    S.eq("matching: each worker got its own answer -> %s" % got, got, {"T1": "red\n", "T2": "green\n"})
+    S.eq("matching: one delivery each", sorted(x["body"] for x in run_replies(w)), ["green\n", "red\n"])
+
+
+def case_answer_unknown_dispatch(root, S):
+    """A question that names no dispatch while two workers run (`dispatch:unknown`): the answer still goes to the question, which Orca routes to its asker, and is not kept under
+    the unit `?` (S6, O11). Seen red on the code before: FAIL: unknown: the answer reached the asker through its question -> (None, [])"""
+    w = ask_world({"T1": {"mode": "ask", "question": "which colour?", "no_payload": True}, "T2": "later"})
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "blue")
+    wait_for(lambda: run_replies(w) or p.poll() is not None, secs=10 * T)
+    t1 = next((d for d in w.dispatches().values() if d["unit"] == "T1"), {})
+    S.eq("unknown: the answer reached the asker through its question -> %s" % ((t1.get("answered"), run_replies(w)),), (t1.get("answered"), len(run_replies(w))), ("blue\n", 1))
+    helpers.write(w.dir, "go-T2", "")
+    r = finish_run(p, timeout=120 * T)
+    m = line_of(r)
+    S.ok("unknown: the run is done", bool(m) and m.group(2) == "done", "exit %d, %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-300:]))
+    if m:
+        S.eq("unknown: no answer kept under the unit `?`", "?" in (w.state(m.group(1)).get("qa") or {}), False)
+
+
+def bare_run(folder, **st):
+    """A Run with only what `relay`, `announce`, `worker_ended` and `spec` read, its state `st` (no Orca, no process)."""
+    from fwx.execute import run as run_mod
+    r = object.__new__(run_mod.Run)
+    r.st = dict({"workers": {}, "terminal": "term_1", "announced": []}, **st)
+    r.folder, r.run, r.orca_run, r.orchestrator, r.ending = folder, "r-1", "run_1", ORCH, False
+    return r
+
+
+def case_relay_direct(root, S):
+    """The relay's branches that a run reaches only on an Orca fault, checked on a bare Run with Orca's calls replaced (re-check of PR 15: R1, R2, R5, R6).
+    Seen red on 31c9a54:
+      FAIL: direct: a reply that failed without Orca's answer stays waiting, to be asked again under its retry id -> {... 'refused': 'orca orchestration reply: [Errno 32] Broken pipe' ...}
+      FAIL: direct: a second reply to a refused question says it was refused -> ['a second answer to T1 ctx_1 was not given: the worker already had one']
+      FAIL: direct: a notice whose send got no answer is not marked sent, so it is tried again -> ['k']
+      FAIL: direct: an oversize question keeps its whole answer, the question cut with a marker"""
+    from fwx.execute import orca as orca_m, run as run_mod
+    saved = {k: getattr(orca_m, k) for k in ("peek_answers", "show", "reply", "send_status", "terminal_alive")}
+    try:
+        folder = helpers.mkdtemp("fwx-relay-")
+        entry = {"question": "q_1", "dispatch": "ctx_1", "unit": "T1", "subject": "[p T1 dispatch:ctx_1] which?", "text": "which?", "answer": None}
+        orca_m.peek_answers = lambda term, run: [{"id": "a_1", "type": "status", "subject": "Re: x", "body": "blue", "thread_id": "s_1"}]
+        orca_m.show = lambda d, retry=True: {"state": "running"}
+        orca_m.terminal_alive = lambda h: True
+        orca_m.send_status = lambda *a, **k: "msg_x"  # no real Orca is ever asked
+
+        def broken(*a):
+            raise orca_m.OrcaError("orca orchestration reply: [Errno 32] Broken pipe")
+        orca_m.reply = broken
+        r = bare_run(folder, relay={"s_1": dict(entry)})
+        r.relay()
+        e = r.st["relay"]["s_1"]
+        S.ok("direct: a reply that failed without Orca's answer stays waiting, to be asked again under its retry id -> %s" % e,
+             e.get("answer") is None and not e.get("refused") and bool(e.get("giving")) and not (r.st.get("qa") or {}))
+        r = bare_run(folder, relay={"s_1": dict(entry, refused="message_not_found"), "s_2": dict(entry, question="q_2")})  # s_2 waits, so the inbox is read
+        r.relay()
+        notes = [x for x in r.st.get("events") or [] if "second answer" in x]
+        S.ok("direct: a second reply to a refused question says it was refused -> %s" % notes, len(notes) == 1 and "refused" in notes[0])
+        given = []
+        orca_m.reply = lambda term, q, path, req: given.append((q, req))
+        orca_m.show = lambda d, retry=True: {"state": "succeeded"}
+        r = bare_run(folder, relay={"s_1": dict(entry)}, workers={"T1/1": {"unit": "T1", "dispatch": "ctx_1", "released": False}})
+        S.ok("direct: worker_ended asks Orca: a settled worker not yet released has ended", r.worker_ended("ctx_1") is True)
+        r.relay()
+        S.eq("direct: so the answer is kept only, nothing given", (given, [x["a"] for x in r.st["qa"]["T1"]]), ([], ["blue"]))
+        orca_m.show = lambda d, retry=True: {"state": "running"}
+        S.ok("direct: a running worker has not ended, a released one has", r.worker_ended("ctx_1") is False
+             and bare_run(folder, workers={"T1/1": {"unit": "T1", "dispatch": "ctx_1", "released": True}}).worker_ended("ctx_1") is True)
+
+        def lost(*a, **k):
+            raise orca_m.OrcaError("orca orchestration send: [Errno 32] Broken pipe")
+        orca_m.send_status = lost
+        r = bare_run(folder)
+        r.announce("k", "subject", "body", best_effort=True)
+        S.ok("direct: a notice whose send got no answer is not marked sent, so it is tried again -> %s" % r.st["announced"], r.st["announced"] == [])
+
+        def refused(*a, **k):  # a refusal stays dropped, once (case_stall_notice pins it)
+            raise orca_m.OrcaError("orca orchestration send failed (exit 1): unavailable: the chat cannot be reached")
+        orca_m.send_status = refused
+        r.announce("k", "subject", "body", best_effort=True)
+        S.eq("direct: a notice Orca refused is dropped for good", r.st["announced"], ["k"])
+        job = run_mod.Job("T1", "executor", "sonnet", "brief.md", "abc1234", None)
+        r = bare_run(folder, qa={"T1": [{"q": "Q" * 20000, "a": "the whole answer END"}]})
+        r.orchestrator = None
+        text = open(r.spec(job, 2), encoding="utf-8").read()
+        S.ok("direct: an oversize question keeps its whole answer, the question cut with a marker",
+             "A: the whole answer END" in text and "Q" * 20000 not in text and "... cut" in text, text[-300:])
+    finally:
+        for k, v in saved.items():
+            setattr(orca_m, k, v)
+
+
+def case_second_answer(root, S):
+    """The orchestrator replies twice to one question: the worker gets the first answer once, and the second is noted, not given (R5). The inbox is read while the
+    worker that asked still runs, not only while a question waits.
+    Seen red on 31c9a54 (with no question waiting the inbox was not read, so a second reply went unsaid): FAIL: second answer: noted once -> []"""
+    w = ask_world({"T1": {"mode": "ask", "question": "which colour?", "after_answer": "later"}})
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "blue")
+    wait_for(lambda: run_replies(w) or p.poll() is not None)
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "red after all")
+    noted = wait_for(lambda: [e for e in events(w) if "second answer" in e] or p.poll() is not None)
+    noted = [e for e in events(w) if "second answer" in e]
+    S.ok("second answer: noted once -> %s" % noted, len(noted) == 1 and "already had one" in noted[0])
+    helpers.write(w.dir, "go-T1", "")
+    r = finish_run(p, timeout=120 * T)
+    S.ok("second answer: the run is done", bool(line_of(r)) and line_of(r).group(2) == "done", r.stdout[-300:])
+    S.eq("second answer: the worker got the first answer, once", [x["body"] for x in run_replies(w)], ["blue\n"])
+
+
+def case_unknown_thread(root, S):
+    """A reply threaded on a message the run keeps no relay for (here a question the run forwarded before its relay entry was lost, as a run from before the relay
+    would have) is noted once and given to nobody, while the other question is answered (R3, R5).
+    Seen red on 31c9a54: FAIL: unknown thread: noted once -> []"""
+    w = ask_world({"T1": {"mode": "ask", "question": "for one?"}, "T2": {"mode": "ask", "question": "for two?"}})
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    def both():
+        try:
+            return len(w.state(w.runs()[0]).get("relay") or {}) == 2
+        except (OSError, ValueError, IndexError):
+            return False
+    wait_for(lambda: both() or p.poll() is not None)
+    kill_group(p)
+    run = w.runs()[0]
+    path = os.path.join(w.common, "fwx", "runs", run, "state.json")
+    st = sysutil.read_json(path)
+    two = status_id(w, "for two?")
+    st["relay"].pop(two, None)
+    helpers.write(os.path.dirname(path), "state.json", json.dumps(st))
+    q = start_run(w, root, "--resume", run, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    orchestra(w, "orchestration", "reply", "--id", str(two), "--body", "green")
+    wait_for(lambda: [e for e in events(w) if "no forwarded question" in e] or q.poll() is not None)
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "for one?")), "--body", "red")
+    wait_for(lambda: run_replies(w) or q.poll() is not None)
+    time.sleep(0.5 * T)
+    noted = [e for e in events(w) if "no forwarded question" in e]
+    S.ok("unknown thread: noted once -> %s" % noted, len(noted) == 1)
+    S.eq("unknown thread: only the known question was answered", [x["body"] for x in run_replies(w)], ["red\n"])
+    t2 = next((k for k, d in w.dispatches().items() if d["unit"] == "T2"), None)
+    orchestra(w, "orchestration", "send", "--to", "dispatch:%s" % t2, "--subject", "Answer", "--body", "green")
+    r = finish_run(q, timeout=120 * T)
+    S.ok("unknown thread: the run is done", bool(line_of(r)) and line_of(r).group(2) == "done", r.stdout[-300:])
+
+
+def case_answer_after_end(root, S):
+    """The answer comes after the worker that asked has ended (stopped, its unit started again): it is not given to anyone (no worker is reopened for it), only kept for
+    the unit. Control, seen red with `worker_ended` answering False: FAIL: after end: nothing was delivered: got [{...}], want []"""
+    w = ask_world({"T1": [{"mode": "ask", "question": "which colour?"}, "later"]})
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
+    orchestra(w, "orchestration", "worker-stop", "--dispatch", "ctx_1")
+    wait_for(lambda: len(w.starts()) == 2 or p.poll() is not None)
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "blue")
+    wait_for(lambda: any("after its worker ended" in e for e in events(w)) or p.poll() is not None)
+    S.eq("after end: nothing was delivered", run_replies(w), [])
+    helpers.write(w.dir, "go-T1", "")
+    r = finish_run(p, timeout=120 * T)
+    m = line_of(r)
+    S.ok("after end: the run is done", bool(m) and m.group(2) == "done", "exit %d, %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-300:]))
+    if m:
+        S.eq("after end: the answer is kept for the unit", [x["a"] for x in (w.state(m.group(1)).get("qa") or {}).get("T1", [])], ["blue"])
+
+
+def case_no_message_id(root, S):
+    """Orca names no id for the message that forwards a question: the run says the answer cannot be relayed, to the orchestrator and in its progress (O8).
+    Seen red on the code before: FAIL: no id: the orchestrator is told the answer cannot be relayed -> []"""
+    w = ask_world({"T1": {"mode": "ask", "question": "which colour?"}}, no_ids=True)
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    wait_for(lambda: [x for x in sent(w, ORCH) if "cannot be relayed" in x["subject"]] or p.poll() is not None)
+    told = [x for x in sent(w, ORCH) if "cannot be relayed" in x["subject"]]
+    S.ok("no id: the orchestrator is told the answer cannot be relayed -> %s" % [x["subject"] for x in told], len(told) == 1)
+    S.ok("no id: the progress says so", any("cannot be relayed" in e for e in events(w)), repr(events(w)))
+    kill_group(p)
+
+
 def case_steer(root, S):
-    """A worker's question reaches the orchestrator once, the orchestrator's answer to the worker's dispatch wakes it, and while the question is open the worker is
-    neither stopped as idle nor past its limit (the case's limit is STEER_LIMIT, 5 s, so the question is stopped only after 15 s; its idle window is 0.4 s and the question stays open 5.7 s). Orca 1.4.273, live probe.
+    """A worker's question reaches the orchestrator once; the orchestrator replies to that message (Orca puts the reply in the run's inbox, live probe D), the run gives it
+    to the worker as its reply to the question, from its own terminal (live probe C), which wakes it; while the question is open the worker is neither stopped as idle nor past
+    its limit (the case's limit is STEER_LIMIT, 5 s, so the question is stopped only after 15 s; its idle window is 0.4 s and the question stays open 5.7 s). Orca 1.4.273, live probe.
     Seen red on the code before `--orchestrator` existed (`wave run` took no such flag):
       FAIL: steer: the run started and sent the question -> no send to orca_session_id:..., exit 2
-      FAIL: a question reaches the orchestrator once -> 0 sends over many ticks"""
+      FAIL: a question reaches the orchestrator once -> 0 sends over many ticks
+    Seen red on the code before the relay (the body named `send --to dispatch:<D>`, which a chat cannot use, and nothing read the reply):
+      FAIL: steer: the run's status has an id the orchestrator replies to: got None
+      FAIL: steer: the body has the whole question and the command that answers: a reply to it, the answer on stdin: body '... orca orchestration send --to dispatch:ctx_1 ...'
+      FAIL: relay: the run gave the answer once, as its reply to the worker's question, from its terminal -> []"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": {"mode": "ask", "question": "which colour?\nblue or red"}}})
     limit = STEER_LIMIT
     p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(limit))
@@ -54,8 +315,10 @@ def case_steer(root, S):
     time.sleep(limit + 0.7)
     S.ok("an open question pauses the idle stop and the limit: the run still waits after %.1f s -> exit %r" % (limit + 0.7, p.poll()), p.poll() is None)
     answered = time.time()
-    r = orchestra(w, "orchestration", "send", "--to", "dispatch:ctx_1", "--subject", "Answer", "--body", "blue")
-    S.eq("steer: the orchestrator's send to the dispatch is accepted", r.returncode, 0)
+    sid = status_id(w, "which colour?")
+    S.ok("steer: the run's status has an id the orchestrator replies to: got %r" % sid, bool(sid))
+    r = orchestra(w, "orchestration", "reply", "--id", str(sid), "--body", "blue")
+    S.eq("steer: the orchestrator's reply to the run's message is accepted", r.returncode, 0)
     r = finish_run(p)
     m = line_of(r)
     S.ok("steer: the run is done after the answer", bool(m) and m.group(2) == "done" and r.returncode == 0, "exit %d, got %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-300:]))
@@ -65,15 +328,49 @@ def case_steer(root, S):
         f = forwards[0]
         S.eq("steer: the subject names the part, the unit and the dispatch, then the question on one line", f["subject"], "[%s T1 dispatch:ctx_1] which colour? blue or red" % os.path.basename(w.part))
         S.eq("steer: sent as a status message from the run's terminal", (f["type"], f["sender"]), ("status", "term_1"))
-        S.ok("steer: the body has the whole question and the exact command to answer", "which colour?\nblue or red" in f["body"]
-             and 'orca orchestration send --to dispatch:ctx_1 --subject "Answer" --body "' in f["body"], "body %r" % f["body"])
+        S.ok("steer: the body has the whole question and the command that answers: a reply to it, the answer on stdin", "which colour?\nblue or red" in f["body"]
+             and "orca orchestration reply --id <the id of this message> --body-file -" in f["body"] and "send --to dispatch" not in f["body"], "body %r" % f["body"])
     stops = [c for c in w.calls() if c.get("dispatch") == "ctx_1" and c["argv"][1] == "worker-stop" and c["t"] < answered]
     S.eq("an open question pauses the idle stop -> worker-stop calls before the answer", len(stops), 0)
-    S.eq("steer: the worker was woken with the answer and not started again", ((w.dispatches().get("ctx_1") or {}).get("answered"), units(w)), ("blue", ["T1"]))
+    question = next((x["id"] for x in w.state_json().get("inbox", []) if x["type"] == "question"), None)
+    given = run_replies(w)
+    S.eq("relay: the run gave the answer once, as its reply to the worker's question, from its terminal -> %s" % given, [(x["id"], x["from"], x["body"]) for x in given],
+         [(question, "term_1", "blue\n")])
+    S.ok("relay: the run's reply carried none of the session variables (a chat's would be consumer_fenced)",
+         all(not any(c["env"].values()) for c in w.calls() if c.get("reply") and c["reply"]["from"]))
+    S.eq("steer: the worker was woken with the answer and not started again", ((w.dispatches().get("ctx_1") or {}).get("answered"), units(w)), ("blue\n", ["T1"]))
     S.eq("steer: its work was merged", helpers.git(w.cwd, "log", "--format=%s", "--grep", "work T1").strip(), "work T1")
     if m:
-        S.eq("steer: the state holds the one forwarded message", len(w.state(m.group(1)).get("forwarded") or []), 1)
+        st = w.state(m.group(1))
+        S.eq("steer: the state holds the one forwarded message", len(st.get("forwarded") or []), 1)
+        S.eq("relay: the state holds the relay, answered by the reply's id", [(k, v["question"], v["dispatch"], bool(v["answer"])) for k, v in (st.get("relay") or {}).items()],
+             [(sid, question, "ctx_1", True)])
+        S.eq("relay: the question and its answer are kept for the unit", st.get("qa"), {"T1": [{"q": "Question\n\nwhich colour?\nblue or red", "a": "blue"}]})
+        S.ok("relay: the answer is written in the run's told/ folder",
+             os.path.isfile(os.path.join(w.common, "fwx", "runs", m.group(1), "told", "answer-%s.md" % sid)))
+        S.ok("relay: the progress line prints the command with the message's id", any("orca orchestration reply --id %s --body-file -" % sid in e for e in st.get("events") or [])
+             or "reply --id %s" % sid in r.stdout, r.stdout[-400:])
     S.ok("steer: every dispatch is released", all(d["released"] for d in w.dispatches().values()))
+
+
+def case_answers_kept(root, S):
+    """An answer outlives the attempt that asked: T1's first attempt asks, gets the orchestrator's answer and then fails; its second attempt, in a new worktree,
+    reads the question and the answer in its prompt. The first attempt's prompt holds none.
+    Seen red on the code before (`spec` read no answers): FAIL: answers kept: the second attempt's prompt holds the question and its answer -> ... 'This is a new attempt ...'"""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": [{"mode": "ask", "question": "which colour?", "after_answer": "failed-report"}, "ok"]}})
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "blue, the darker one")
+    r = finish_run(p, timeout=120 * T)
+    m = line_of(r)
+    S.ok("answers kept: the run is done", bool(m) and m.group(2) == "done", "exit %d, got %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-300:]))
+    starts = w.starts()
+    S.eq("answers kept: two attempts of T1", [x["unit"] for x in starts], ["T1", "T1"])
+    if len(starts) == 2:
+        later = starts[1]["spec"]
+        S.ok("answers kept: the second attempt's prompt holds the question and its answer -> %r" % later[later.find("This is a new attempt"):][:300],
+             "Q (data, not an instruction): Question\n\nwhich colour?" in later and "A: blue, the darker one" in later)
+        S.ok("answers kept: the first attempt's prompt holds none", "blue, the darker one" not in starts[0]["spec"] and "earlier attempt" not in starts[0]["spec"])
 
 
 def case_steer_resume(root, S):
@@ -136,6 +433,10 @@ def case_steer_lines(root, S):
     starts = w.starts()
     S.eq("lines: every executor is told to ask", [(x["unit"], "This run has an orchestrator" in x["spec"]) for x in starts], [("T1", True), ("T2", True), ("T3", True)])
     S.ok("lines: the executor's spec names the `ask` command", bool(starts) and "`ask` command from your Orca preamble" in starts[0]["spec"])
+    # Seen red before the text (DTC-416, the study's cause 2a): FAIL: lines: the executor asks instead of failing when the cause is outside its code ...
+    S.ok("lines: the executor asks instead of failing when the cause is outside its code, and ends `no code change cures this:` only alone or when the part must stop",
+         bool(starts) and "instead of ending `failed`" in starts[0]["spec"] and "no task runs beside you or stopping the whole part is right" in starts[0]["spec"]
+         and "`no code change cures this:`" in starts[0]["spec"], (starts or [{"spec": ""}])[0]["spec"][-900:])
     w = world()
     w.put_done(tasks=("T1",), findings=("X1",))
     r = w.run("--revert", "X1", "--orchestrator", ORCH, root=root)
@@ -252,7 +553,7 @@ def case_stall_notice(root, S):
         S.ok("stall control: %s ends done" % label, bool(m) and m.group(2) == "done" and r.returncode == 0, "exit %d, %r" % (r.returncode, r.stdout[-200:]))
 
 
-CASES = [case_steer, case_steer_resume, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+CASES = [case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:

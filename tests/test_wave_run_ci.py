@@ -438,7 +438,132 @@ def case_resume_two_red(root, S):
     S.eq("resume two red: the resume asked gh once for the repository (the final gate's), not for waves 1 and 2 again", infos() - before, 1)
 
 
-CASES = [case_off, case_on, case_red, case_lost, case_resume_pending, case_resume_fixer, case_resume_three, case_resume_two_red, case_old_record_shape, case_settle_fixer, case_note_skips_asking]
+UNCURED = "no code change cures this: the job needs a secret this repository does not have"
+
+
+def case_fixer_uncured(root, S):
+    """A wave fixer is best effort (DTC-418): one that ends `failed` spends no round, starts no second attempt and stops nothing; its jobs are carried to the final
+    gate, wave 2 merges without it, and the orchestrator gets one status with the fixer's reason in its own words.
+    Seen red on the code before (the fixer was an executor like any other: its `failed` spent a round and started it again):
+      FAIL: uncured: one fixer, started once: got ['T1', 'T2', 'fix-1', 'fix-1'], want ['T1', 'T2', 'fix-1']
+      FAIL: uncured: no round spent: got 1, want 0
+      FAIL: uncured: the orchestrator got one status naming the wave, with the fixer's own words -> []"""
+    red = {"conclusion": "failure", "jobs": ["suite"], "log": ["AssertionError: expected 3"]}
+    c = CiWorld(TWO, [red, GREEN], behave={"units": {"T2": "later", "fix-1": {"mode": "failed-report", "reason": UNCURED}}})
+    w = c.w
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S="120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
+    wait_for(lambda: "fix-1" in journal_units(w) or p.poll() is not None, secs=90 * T)
+    helpers.write(w.dir, "go-T2", "")
+    r, m = finish(p)
+    S.ok("uncured: the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
+    from wave_run_world import units
+    S.eq("uncured: one fixer, started once", sorted(units(w)), ["T1", "T2", "fix-1"])
+    if m:
+        S.eq("uncured: no round spent", len(w.steps(m.group(1), "fix-round")), 0)
+        S.eq("uncured: wave 1's CI is carried to the final gate", (w.state(m.group(1))["wave_ci"]["1"]["verdict"], w.state(m.group(1))["wave_ci"]["1"]["fixer"].get("branch")), ("carried", None))
+    told = [x for x in sent(w, ORCH) if "CI not cured" in x["subject"]]
+    S.ok("uncured: the orchestrator got one status naming the wave, with the fixer's own words -> %s" % [x["subject"] for x in told],
+         len(told) == 1 and "wave 1" in told[0]["subject"] and UNCURED in told[0]["body"], repr(told)[:400])
+    merges = helpers.git(w.cwd, "log", "--merges", "--first-parent", "--reverse", "--format=%s").splitlines()
+    S.eq("uncured: wave 2 merged without the fixer", [re.search(r"-(T\d+|fix-\d+)'", x).group(1) for x in merges if x.startswith("Merge branch 'fwx-wt/")], ["T1", "T2"])
+
+
+def case_resume_uncured(root, S):
+    """A run cut after its wave fixer gave up, before wave 2 merged: the resumed run replays the fixer's report (it does not start it again, and the journal still
+    matches), spends no round and is done.
+    Seen red on the code before: FAIL: resume uncured: the first run's fixer gave up with no round spent -> ... fix-round"""
+    red = {"conclusion": "failure", "jobs": ["suite"], "log": ["AssertionError: expected 3"]}
+    c = CiWorld(TWO, [red, GREEN], behave={"units": {"T2": "later", "fix-1": {"mode": "failed-report", "reason": UNCURED}}})
+    w = c.w
+    p = c.start(root)
+    wait_for(lambda: "fix-1" in journal_units(w) or p.poll() is not None, secs=90 * T)
+    time.sleep(0.5 * T)
+    run = w.runs()[0] if w.runs() else ""
+
+    def steps_now():  # None while state.json is being replaced (Windows refuses the read)
+        try:
+            return [x["words"][:2] for x in w.state(run)["steps"]]
+        except (OSError, ValueError, KeyError):
+            return None
+    steps = wait_for(steps_now) or []
+    S.ok("resume uncured: the first run's fixer gave up with no round spent -> %s" % steps, p.poll() is None and ["wave", "fix"] not in steps and "fix-1" in journal_units(w))
+    kill_group(p)
+
+    def replayed():  # the resumed run printed the fixer's end again: its report was replayed from the journal
+        try:
+            ev = w.state(run).get("events") or []
+            last = max([i for i, x in enumerate(ev) if " resumed: " in x] or [len(ev)])
+            return any("fix-1 ended with no fix" in x for x in ev[last:])
+        except (OSError, ValueError):
+            return False
+    q = start_run(w, root, "--resume", run, FWX_RUN_LIMIT_S="120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
+    # T2 ends only once the fixer's report was replayed: a fresh report that comes before a pending replay is refused by the journal, whatever the fixer did
+    wait_for(lambda: replayed() or q.poll() is not None, secs=90 * T)
+    helpers.write(w.dir, "go-T2", "")
+    r, m = finish(q)
+    S.ok("resume uncured: the run goes on to done", bool(m) and m.group(2) == "done" and m.group(1) == run, "got %r %r" % (r.stdout[-400:], r.stderr[-300:]))
+    from wave_run_world import units
+    S.eq("resume uncured: no worker started again", sorted(units(w)), ["T1", "T2", "fix-1"])
+    if m:
+        S.eq("resume uncured: no round spent", len(w.steps(run, "fix-round")), 0)
+
+
+def case_fixer_gives_up(root, S):
+    """The wave fixer is best effort however it ends (O4, S2, S10, O12: review round 1 of PR 15): a question, no usable report (twice garbled), its limit, a start Orca
+    refuses, and a fixer started at the settle (its verdict came after wave 2's executor ended). Each run is done with no round spent, wave 1's CI carried, and the
+    orchestrator told in words that say how it ended; the fixer's prompt says a `failed` costs nothing.
+    Seen red on the code before (dede97a):
+      FAIL: gives up (limit): the run is done: got '... run <id> failed: fix-1 ran past its limit of 24 s and was stopped'
+      FAIL: gives up (start refused): the run is done: got '... run <id> failed: orca: orca orchestration worker-start failed (exit 1): invalid_argument: cannot start fix-1'
+      FAIL: gives up (question): the orchestrator is told how it ended -> ['... ended owner with no fix ...']
+      FAIL: gives up (question): the fixer's prompt says a failed costs nothing and stops nothing
+      FAIL: gives up (settle): the orchestrator is told how it ended -> ["... ended failed with no fix ..."]
+    Control, red on a mutant (`wave_ci_settle` running again a fixer that gave up beside the executors): FAIL: gives up (question): one fixer, started once: got ['fix-1', 'fix-1'], want ['fix-1']"""
+    red = {"conclusion": "failure", "jobs": ["suite"], "log": ["AssertionError: expected 3"]}
+    held = dict(red, hold=True)
+    kinds = (("question", red, {"fix-1": "question"}, None, "it asked a question"),
+             ("no usable report", red, {"fix-1": "garbled"}, None, "no usable report"),
+             ("limit", red, {"fix-1": "hang"}, None, "ran past its limit"),
+             ("start refused", red, {}, ["fix-1"], "could not be started"),
+             ("settle", held, {"fix-1": "failed-report"}, None, "it failed"))
+    for label, entry, units_, start_fail, words in kinds:
+        behave = {"units": dict({"T2": "ok"}, **units_)}
+        if start_fail:
+            behave["start_fail"] = start_fail
+        c = CiWorld(TWO, [entry, GREEN], behave=behave)
+        w = c.w
+        p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(8 * T) if label == "limit" else "120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
+        if label == "settle":  # the verdict comes once wave 2's executor ended: the fixer starts at the settle
+            wait_for(lambda: "T2" in journal_units(w) or p.poll() is not None, secs=60 * T)
+            c.go(0)
+        r, m = finish(p)
+        S.ok("gives up (%s): the run is done" % label, bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
+        from wave_run_world import units
+        fixers = [u for u in units(w) if u.startswith("fix")]
+        S.eq("gives up (%s): one fixer, started once" % label, fixers, ["fix-1", "fix-1"] if label == "no usable report" else ([] if start_fail else ["fix-1"]))
+        if m:
+            st = w.state(m.group(1))
+            S.eq("gives up (%s): no round spent, wave 1's CI carried" % label, (len(w.steps(m.group(1), "fix-round")), st["wave_ci"]["1"]["verdict"]), (0, "carried"))
+        told = [x for x in sent(w, ORCH) if "CI not cured" in x["subject"]]
+        S.ok("gives up (%s): the orchestrator is told how it ended -> %s" % (label, [x["body"][:160] for x in told]), len(told) == 1 and words in told[0]["body"])
+        if label == "question":
+            spec = next((x["spec"] for x in w.starts() if x["unit"] == "fix-1"), "")
+            S.ok("gives up (question): the fixer's prompt says a failed costs nothing and stops nothing",
+                 "you are best effort" in spec and "This run has an orchestrator. A blocking question" not in spec, spec[-700:])
+
+
+def case_fixer_unreleased(root, S):
+    """A wave fixer past its limit that Orca will not release may still be running: it does not give up quietly (its slot would be used again), the run ends failed as
+    for any worker (the cap). Seen red on the first best-effort catch: FAIL: unreleased: the run ends failed naming the release -> done"""
+    red = {"conclusion": "failure", "jobs": ["suite"], "log": ["AssertionError: expected 3"]}
+    c = CiWorld(TWO, [red, GREEN], behave={"units": {"T2": "ok", "fix-1": "hang"}, "release_fail": ["fix-1"]})
+    p = start_run(c.w, root, FWX_RUN_LIMIT_S=str(8 * T), FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
+    r, m = finish(p)
+    S.ok("unreleased: the run ends failed naming the release -> %s" % (m.group(2) if m else r.stdout[-200:]),
+         bool(m) and m.group(2) == "failed" and "fix-1" in m.group(3), "got %r" % r.stdout[-300:])
+
+
+CASES = [case_off, case_on, case_red, case_lost, case_resume_pending, case_resume_fixer, case_resume_three, case_resume_two_red, case_old_record_shape, case_settle_fixer, case_note_skips_asking, case_fixer_uncured, case_resume_uncured, case_fixer_gives_up, case_fixer_unreleased]
 
 
 if __name__ == "__main__":
