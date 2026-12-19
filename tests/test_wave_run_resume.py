@@ -33,7 +33,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 from test_wave_prepare import task  # noqa: E402
-from wave_run_world import (ORCH, ROOT, T, WORLDS, WORLDS_LOCK, finish_run, journal_units, kill_group, line_of, orchestra, recorded, start_run, units, wait_for, world)  # noqa: E402
+from wave_run_world import (ORCH, ROOT, T, WORLDS, WORLDS_LOCK, finish_run, journal_units, kill_group, line_of, orchestra, recorded, sent, start_run, units, wait_for, world)  # noqa: E402
 from fwx import sysutil  # noqa: E402
 
 s = helpers.Suite()
@@ -533,6 +533,9 @@ def case_resume_old_steer_state(root, S):
     S.ok("old state: the resumed run is done", bool(m) and m.group(2) == "done", "exit %r, got %r %r" % (res.returncode, res.stdout[-300:], res.stderr[-400:]))
     asked = [c for c in w.calls() if c.get("send") and c["send"]["to"] == ORCH and "which colour?" in (c["send"]["subject"] or "")]
     S.eq("old state: the question was forwarded once across the resume", len(asked), 1)
+    # R3, re-check of PR 15. Seen red on 31c9a54: FAIL: old state: the orchestrator is told those questions need the old way -> []
+    told = [x for x in sent(w, ORCH) if "the old way" in x["body"]]
+    S.ok("old state: the orchestrator is told those questions need the old way -> %s" % [x["subject"] for x in told], len(told) == 1 and "dispatch:ctx_1" in told[0]["body"])
 
 
 CASES = [case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume, case_resume_old_steer_state]

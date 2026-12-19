@@ -300,7 +300,7 @@ def send_status(term, to, subject, body_file, retry=True):
     """One `status` message from the run's terminal to `to` (an `orca_session_id:<uuid>` chat): it wakes that chat. An `escalation` from the run's
     terminal is refused (`sender_not_assignee`), a status is not. The message's id, or None when Orca named none."""
     got = retrying(lambda: result("orchestration", "send", "--from", term, "--to", to, "--type", "status", "--subject", subject, "--body-file", body_file), retry)
-    return _first(got, ("messageId", "id"), "msg_")
+    return _first(got, ("messageId", "id"), "msg_")  # message ids start `msg_`, as seen in the live probes recorded in DTC-416
 
 
 def reply(term, msg_id, body_file, request):
