@@ -8,7 +8,7 @@ description: "Triage a thread of work: is it, and each part it added, still need
 
 **Decide whether a thread of work is still worth doing and whether each part of it still has a purpose, then clear it out or bring it up to date.** This is not `recap`: a recap tells the owner what has been going on; a catch-up judges whether it should go on.
 
-A thread is one unit of work: a branch with its worktree and PR, an issue, a phase or a heal. Take the one the owner names. With none named, take the branch of the current worktree. On the default branch with none named, list the open threads (his open PRs, `gh pr list --author @me`; the worktrees whose branch is not merged, `orca worktree list` or `git worktree list`) and ask which; "all" triages each in one line and goes deep only on the ones he picks.
+A thread is one unit of work: a branch with its worktree and PR, an issue, a phase or a heal. Take the one the owner names. With none named, take the branch of the current worktree. On the default branch with none named, list the open threads (his open PRs, `gh pr list --author @me`; the worktrees whose branch is not merged, `orca worktree list` or `git worktree list`) and ask which.
 
 ## 1. Is the thread still needed?
 
@@ -27,21 +27,21 @@ List every part the thread added: each file, function, flag, setting, test and d
 - **drop**: nothing needs it any more: nothing calls it, the default branch already does it, or the reason it was added is gone.
 - **fold**: it repeats, or belongs inside, something that already exists, named.
 
-Every verdict carries its evidence: the search that found no caller, the commit on the default branch that does the same, the check that fails without it. A part whose purpose nobody can state is flagged, never kept by default. A test is kept for the failure it guards, named; a test that guards nothing anyone could break is a drop.
+Every verdict carries its evidence: the search that found no caller, the commit on the default branch that does the same, the check that fails without it. A part whose purpose nobody can state is flagged, never kept by default. A test is kept for the failure it guards, named; a test that guards nothing anyone could break is a drop. Parts that share one purpose and are all kept may share one line; every part flagged, dropped or folded has a line of its own.
 
 ## 3. Decide
 
 **DROP** the thread only when step 1's evidence is clear. A borderline thread **CONTINUEs**, and its drop and fold parts go into what is left.
 
-Nothing is closed, removed or pushed before the owner has read the report and said yes. The tracker is the one exception: what the project's own rules let the agent do there unasked (closing its own issue, marking a duplicate) it does.
+Nothing is closed, removed or pushed before the owner has read the report and said yes, issues included.
 
 ## 4A. DROP
 
 After his yes:
 
-1. **Close** the thread's open PR and the issues it opened, each with a one-line reason. Closed in favour of another open PR: leave the shared issue open for that PR to close, and comment on that PR with a link to the one closed.
+1. **Close** the thread's open PR and the issues it opened, each with a one-line reason. Only a PR the owner or his agents opened; anyone else's PR is reported, never closed. Closed in favour of another open PR: leave the shared issue open for that PR to close, and comment on that PR with a link to the one closed.
 2. **Clean up** what the thread started, each by its recorded handle and nothing else: its worktree (`orca worktree rm --worktree path:<p> --delete-branch`, or `git worktree remove` for a plain one) once it holds no uncommitted work, its workers (`orca orchestration worker-release --dispatch <id>`), a process by a PID whose command line was checked first. Never by port, name or pattern. Uncommitted work that is not the thread's own stays, and the report names it.
-3. **Report** what was closed and removed. A step that failed is named and the thread stays open.
+3. **Report** what was closed and removed, and what stays: a branch not proved merged is kept (`--delete-branch` deletes only a merged one), and a phase or heal is closed only by the owner's own command. A step that failed is named and the thread stays open.
 
 ## 4B. CONTINUE
 
