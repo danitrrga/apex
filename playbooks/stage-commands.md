@@ -1,4 +1,4 @@
-<!-- referent: none, own text: the stage -> command table that `discuss`, `catch-up`, `premortem` and `execute` share -->
+<!-- referent: none, own text: the stage -> command table that `discuss`, `recap`, `premortem` and `execute` share -->
 # Stage to command
 
 A command here is the name of a skill: in Claude Code the owner types it as `/fwx:<skill>`; Codex and agy have no plugin commands, so he asks for the skill by name. The command that continues a phase, from the last `stage` row of its `audit.tsv` (`stage` of `fwx session --json`). It has one row per stage of the `session` machine of `data/stages.json`.

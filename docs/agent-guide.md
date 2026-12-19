@@ -32,7 +32,7 @@ tests/             plain scripts, one file each, run in parallel by the setup to
 
 The pieces and who uses them:
 
-- **Skills** (`catch-up`, `discuss`, `execute`, `factory-issue`, `gather-context`, `heal`, `premortem`, `wayfinder`) are the
+- **Skills** (`catch-up`, `discuss`, `execute`, `factory-issue`, `gather-context`, `heal`, `premortem`, `recap`, `wayfinder`) are the
   owner's commands. A skill is a runbook for the orchestrating session; it calls `fwx` commands and launches agents. In Claude
   Code the owner types `/fwx:<skill>`; Codex and Antigravity have no plugin commands, so the owner asks for the skill by name.
   `factory-issue` stays typed-only, because the factory it feeds is paused. `premortem` and `execute` start only on the owner's
