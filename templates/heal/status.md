@@ -1,4 +1,4 @@
-<!-- referent: none, own text: the live state of one heal, read by catch-up -->
+<!-- referent: none, own text: the live state of one heal, read by recap -->
 # Status: <heal folder name>
 
 ## Now

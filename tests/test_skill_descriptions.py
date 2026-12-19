@@ -16,6 +16,11 @@ The owner's commands, model-invocable on his words, seen red before the flags ca
   (and catch-up, execute, heal, premortem)
   FAIL: premortem: started on the owner's words: description does not say 'when the owner says'
   (and catch-up, discuss, execute, heal)
+recap (the old catch-up, renamed) and the new catch-up (the triage), both started only on the owner's words, seen red
+with the table rows and before the rename:
+  FAIL: catch-up: started on the owner's words: description does not say 'only when the owner says'
+  FAIL: recap: started on the owner's words: no skills/recap/SKILL.md
+  FAIL: recap: in the invocation table, has a skill folder: no skills/recap/SKILL.md
 Negative controls, in this file: a 201-character description in a fixture fails, a 200-character one passes, an empty
 skills folder fails with `0 skills read`, a missing description fails.
 """
@@ -32,6 +37,7 @@ MAX = 200
 # skill -> True when only a typed command starts it (`disable-model-invocation: true`); a new skill folder must be added here
 OWNER_ONLY = {
     "catch-up": False,
+    "recap": False,
     "discuss": False,
     "execute": False,
     "heal": False,
@@ -42,9 +48,10 @@ OWNER_ONLY = {
 }
 # the owner's commands: the model starts one when his own message asks for it in words, as well as when he types it, never
 # on its own judgement (premortem is his sign-off, execute starts the code), so each description says so
-ON_HIS_WORDS = ("catch-up", "discuss", "execute", "heal", "premortem")
-# the gates (premortem his sign-off, execute the code, heal the session) say "only": a plain "Use when" reads as a hint
-ONLY_ON_HIS_WORDS = ("execute", "heal", "premortem")
+ON_HIS_WORDS = ("catch-up", "recap", "discuss", "execute", "heal", "premortem")
+# the gates (premortem his sign-off, execute the code, heal the session) say "only": a plain "Use when" reads as a hint;
+# recap and catch-up too: he starts them with one word, never the model on its own reading
+ONLY_ON_HIS_WORDS = ("execute", "heal", "premortem", "recap", "catch-up")
 
 
 def on_his_words(desc, only=False):
@@ -266,6 +273,9 @@ s.ok("negative control: a premortem description without 'only' is caught",
      not on_his_words("Closes the discussion. Use when the owner says 'premortem' or types /fwx:premortem.", only=True))
 for name in ON_HIS_WORDS:
     only = name in ONLY_ON_HIS_WORDS
+    if not os.path.isfile(os.path.join(helpers.ROOT, "skills", name, "SKILL.md")):
+        s.ok("%s: started on the owner's words" % name, False, "no skills/%s/SKILL.md" % name)
+        continue
     s.ok("%s: started on the owner's words" % name, on_his_words(description(skill(name)), only),
          "description does not say '%swhen the owner says'" % ("only " if only else ""))
 
