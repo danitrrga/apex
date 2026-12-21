@@ -19,13 +19,12 @@ inside `fwx wave run`, where no session step can come between the final merge an
 
 `start(root, sha, cfg, say, protected)` and `look(root, pend, say)` are the same gate cut in two, for CI after every wave (`project.wave_ci`, execute/run.py): `start`
 pushes (the same push, never forced) and returns the pending verdict at once; `look` is one look at it, by the head sha, so a resumed run asks again. The wave's
-CI is never a stop: whatever cannot be asked or answered is "lost" and the final gate, unchanged, decides. A red verdict carries `tails` (`_log_tails`: per failed
-job the end of its failed steps' log, redacted) for the fixer.
+CI is never a stop: whatever cannot be asked or answered is "lost" and the final gate, unchanged, decides.
 
 `base_green(top, base, say, cfg)` is D22's check of a base that came from the default branch: a green push run of `CI_WORKFLOW` on `base`. A
 project with CI (`has_ci`) never falls back to the local checks: it waits for a run in progress and raises `CiStop` for any other answer but green.
 
-Imports the standard library, fwx.sysutil, core.evidence and core.gh (and core.verify inside `_log_tails`, for its redaction: verify imports this module).
+Imports the standard library, fwx.sysutil, core.evidence and core.gh.
 """
 import os
 import re
@@ -76,9 +75,9 @@ class CiStop(Exception):
     """The project has CI (`has_ci`) and CI cannot give the answer: the caller stops and the owner decides; the checks are never run here in its
     place. `detail` is the text for whoever reads the stop (the failed jobs of a red run)."""
 
-    def __init__(self, why, detail="", red=False, tails=None):
+    def __init__(self, why, detail="", red=False):
         super().__init__(why)
-        self.detail, self.red, self.tails = detail, red, tails or {}  # `tails`: a red run's failed jobs' log tails (`_log_tails`), for the fixer of the base  # `red`: CI ran the commit and it failed (a verdict), not an answer that is missing or undecided
+        self.detail, self.red = detail, red  # `red`: CI ran the commit and it failed (a verdict), not an answer that is missing or undecided
 
 
 class Conflict(Exception):
@@ -101,34 +100,6 @@ def _failed_jobs(top, found, run_id):
         return [j.get("name") for j in got.get("jobs") or [] if isinstance(j, dict) and j.get("conclusion") == "failure" and j.get("name")]
     except gh.GhError:
         return []
-
-
-_STAMP = re.compile(r"\A\d{4}-\d\d-\d\dT[\d:.]+Z ?")
-LOG_TIMEOUT_S = 60  # `gh run view --log-failed` downloads the logs of the run
-
-
-def _log_tails(top, found, run_id, jobs):
-    """{job: the end of its failed steps' log} for the failed `jobs` of a run, redacted and cut to `verify.tail`'s lines and characters (the fixer reads
-    it, so it need not ask for the log). Best effort: a gh that is missing, slow or failing, or a log in another shape, gives {} and the fixer has the
-    names, as before; this never changes a verdict."""
-    from fwx.core import verify  # not at the top: core.verify imports this module
-    if not jobs:
-        return {}
-    try:
-        cmd = [sysutil.program("gh"), "run", "view", str(run_id), "-R", "%s/%s" % found, "--log-failed"]
-        r = gh.retry(lambda: subprocess.run(cmd, cwd=top, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                            stdin=subprocess.DEVNULL, timeout=LOG_TIMEOUT_S))
-    except (subprocess.TimeoutExpired, OSError):
-        return {}
-    if r.returncode != 0:
-        return {}
-    lines = {}
-    for row in r.stdout.splitlines():  # `<job>\t<step>\t<timestamp> <line>`
-        job, _, rest = row.partition("\t")
-        if job in jobs and rest:
-            step, _, text = rest.partition("\t")
-            lines.setdefault(job, []).append("%s: %s" % (step, _STAMP.sub("", text)))
-    return {job: verify.tail("\n".join(got)) for job, got in lines.items() if got}
 
 
 def base_green(top, base, say, cfg):
@@ -200,12 +171,11 @@ def base_green(top, base, say, cfg):
         if bad:
             if not has_ci(top, base):
                 return no("%s on %s is %s" % (CI_WORKFLOW, branch, ", ".join(sorted({" ".join(x[1:3]).strip() for x in bad}))))
-            lines, tails = [], {}
+            lines = []
             for x in bad:
                 jobs = _failed_jobs(top, found, x[3])
-                tails.update(_log_tails(top, found, x[3], jobs))
                 lines.append("run %s %s: %s, failed jobs: %s" % (x[3], x[2] or "with no conclusion", x[4] or "no URL", ", ".join(jobs) or "none named"))
-            raise CiStop("base %s is red in CI: %s" % (base[:8], "; ".join(lines)), "\n".join(lines), red=any(x[2] == "failure" for x in bad), tails=tails)  # a cancelled, skipped or unfinished run proves nothing: only `failure` is a red verdict
+            raise CiStop("base %s is red in CI: %s" % (base[:8], "; ".join(lines)), "\n".join(lines), red=any(x[2] == "failure" for x in bad))  # a cancelled, skipped or unfinished run proves nothing: only `failure` is a red verdict
         say("base checks: CI passed %s (%s on %s, success)" % (base[:7], CI_WORKFLOW, branch))
         return True
 
@@ -241,16 +211,13 @@ def _evidence(sha, commands, rc):
     return {"sha": sha, "clean": True, "source": evidence.CI_SOURCE, "commands": commands, "rc": rc}
 
 
-def _verdict(root, owner, repo, sha, runs, say, with_tails=True):
-    """(evidence, None) for finished runs that decide the gate, (None, why) when they do not (`run` then stops: the project has CI, so the checks are not run here). `with_tails` False
-    (`read`) downloads no job log: a red verdict then carries no `tails`, which only a fixer's brief uses."""
+def _verdict(root, owner, repo, sha, runs, say):
+    """(evidence, None) for finished runs that decide the gate, (None, why) when they do not (`run` then stops: the project has CI, so the checks are not run here)."""
     failed = [r for r in runs if r.get("conclusion") == "failure"]
     if failed:
-        commands, urls, tails = [], [], {}
+        commands, urls = [], []
         for r in failed:
             jobs = _failed_jobs(root, (owner, repo), r.get("id")) if isinstance(r.get("id"), int) else []  # the names are for the fixer; the run is red either way
-            if with_tails:
-                tails.update(_log_tails(root, (owner, repo), r.get("id"), jobs))
             url = r.get("html_url") if isinstance(r.get("html_url"), str) and r.get("html_url") else ""
             if url and url not in urls:
                 urls.append(url)
@@ -259,8 +226,6 @@ def _verdict(root, owner, repo, sha, runs, say, with_tails=True):
         ev = _evidence(sha, commands, 1)
         if urls:
             ev["urls"] = urls
-        if tails:
-            ev["tails"] = tails
         return ev, None
     odd = sorted({"run %s ended %s" % (r.get("id"), r.get("conclusion") or "with no conclusion") for r in runs if r.get("conclusion") != "success"})
     if odd:
@@ -356,7 +321,7 @@ def read(root, sha, say):
             return stop("no finished run of %s for %s: push the commit and wait for CI" % (CI_WORKFLOW, sha[:7]))
         if not all(r.get("status") == "completed" for r in runs):
             return stop("a run of %s for %s is still going: run this again when it is finished" % (CI_WORKFLOW, sha[:7]))
-        ev, why = _verdict(root, owner, repo, sha, runs, say, with_tails=False)
+        ev, why = _verdict(root, owner, repo, sha, runs, say)
     except gh.GhError as e:
         return stop(_first_line(str(e)))
     return ev if ev else stop(why)

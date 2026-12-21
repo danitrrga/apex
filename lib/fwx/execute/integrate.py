@@ -20,8 +20,7 @@ owner, `why` the text for `fwx wave fix --why`, and `brief` for resolve and fix 
 (execute/brief.py `resolver_facts`, `fixer_facts`), whose BASE is the head the merge left. A brief that cannot be written (no plan, a missing
 context file) makes the next step `owner` and says why. The session spends the round with `fix_round` before it launches either agent.
 
-`project.checks_quick` commands get `{base}` replaced by the commit origin holds of the phase branch, else the merge-base with the default branch, else the head before this merge (`scan_base`, `_quick`: a plain substitution in the command text, the same in every shell). A red CI gate's log
-tails (`verify.tails`, from core/ci_gate.py) go in the fixer's brief, and `wave_fix_brief(...)` writes the brief of the fixer of a red wave CI (`project.wave_ci`, execute/run.py), scoped to the files of that wave's tasks.
+`project.checks_quick` commands get `{base}` replaced by the commit origin holds of the phase branch, else the merge-base with the default branch, else the head before this merge (`scan_base`, `_quick`: a plain substitution in the command text, the same in every shell). `wave_fix_brief(...)` writes the brief of the fixer of a red wave CI (`project.wave_ci`, execute/run.py), scoped to the files of that wave's tasks.
 
 `fix_round(cwd, part_dir, why)` decides whether a failure may be fixed and spends the round for it. If the last audit row that is not a `stage` row is
 the red evidence of the checkout's HEAD, `verify` already made that failure a round and nothing more is spent. A failure is
@@ -363,7 +362,7 @@ def _write_brief(top, part_dir, run, cfg, result, why, branches, findings):
         failure = "findings" if findings_failed else "quick" if q.get("ran") and q.get("rc") != 0 else "gate"
         ctx["previous"] = previous_report(folder, unit, failure)
         facts = brief.fixer_facts(why, result["head"], tasks, unit, ctx, findings=list(findings) if findings_failed else (),
-                                  refused=list(branches) if findings_failed else (), fix_brief=earlier, tails=(result.get("verify") or {}).get("tails"))
+                                  refused=list(branches) if findings_failed else (), fix_brief=earlier)
     missing = brief.agent_missing(facts)
     if missing:
         raise WaveError("; ".join(missing))
@@ -373,14 +372,14 @@ def _write_brief(top, part_dir, run, cfg, result, why, branches, findings):
     return unit, path
 
 
-def wave_fix_brief(cwd, part_dir, run, head, why, task_ids, tails=None, beside=None):
+def wave_fix_brief(cwd, part_dir, run, head, why, task_ids, beside=None):
     """(unit, path) of the brief of the fixer of a red wave CI (`project.wave_ci`, execute/run.py): scoped to the files of the tasks `task_ids` (the wave's),
-    with the log `tails` of the red jobs and the `beside` files of the next wave's executors, which run while the fixer does; its BASE is `head`, the wave's merged head. Raises WaveError when the plan or a context file is missing."""
+    with the `beside` files of the next wave's executors, which run while the fixer does; its BASE is `head`, the wave's merged head. Raises WaveError when the plan or a context file is missing."""
     top = _top(cwd)
     tasks, ctx = _brief_context(top, part_dir, run, config.load(top), head)
     unit, path = brief.next_unit(ctx["folder"], "fix")
     ctx["previous"] = previous_report(ctx["folder"], unit, "wave_ci")
-    facts = brief.fixer_facts(why, head, [t for t in tasks if t["id"] in task_ids], unit, ctx, tails=tails, beside=None if beside is None else list(beside))
+    facts = brief.fixer_facts(why, head, tasks, unit, ctx, beside=None if beside is None else list(beside), wave=task_ids)
     missing = brief.agent_missing(facts)
     if missing:
         raise WaveError("; ".join(missing))
@@ -589,8 +588,6 @@ def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda li
         line = verify.evidence_line(ev["sha"], ev["commands"]) if ev else (told[-1] if code == 2 and told else "")
         urls = [u for u in (ev or {}).get("urls") or [] if isinstance(u, str) and u]
         result["verify"] = {"ran": True, "rc": code, "line": line + (" (%s)" % ", ".join(urls) if urls else "")}
-        if (ev or {}).get("tails"):  # a red CI run's failed steps' log tails, for the fixer's brief (never audited)
-            result["verify"]["tails"] = ev["tails"]
         result["ok"] = code == 0
         if result["ok"]:
             changed = _changed(top, base, cfg)

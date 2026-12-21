@@ -17,7 +17,7 @@ With `project.wave_ci` (and a project with CI) the loop also runs CI after every
 branch through core/ci_gate.py (`start`, never forced) and keeps the pending verdict in `state.json["wave_ci"][<wave>]` (one record per wave, so a resume replaying a wave finds its own); wave N+1's executors start at once, from that head. While they run,
 `run_jobs` hands each turn to `wave_ci_tick`, which looks at the verdict (`ci_gate.look`, by the head's sha, so a resume asks again). Wave N+1's merge, the final one included, first
 calls `wave_ci_settle`, which waits for it (no push cancels a run in flight). Green: go on. Red on a job no wave fixer has had: the fixer of wave N's files starts beside the executors
-(inside the cap), with the log tails; its branch is merged before wave N+1's own; each running executor gets one `orca orchestration send --to dispatch:<id>` message naming the red jobs
+(inside the cap); its branch is merged before wave N+1's own; each running executor gets one `orca orchestration send --to dispatch:<id>` message naming the red jobs
 ("a fixer owns them: do not fix them"). The fixer is best effort: one that ends with no fix (failed, a question, no usable report, past its limit or its question limit, a start Orca
 refused) spends no round, is not started again and stops nothing, and its prompt says so (ASK_BEST_EFFORT); its jobs are carried to the final gate (`wave_ci_settle` marks the record `carried`) and the orchestrator gets one status with the fixer's reason in its own words
 (`wave_ci_uncured`). A job still red after a wave fixer is not given another (`state.json["wave_ci_fixed"]`): it is carried to the final gate, which is unchanged. A
@@ -1245,7 +1245,7 @@ class Run:
             else:
                 why = "wave %s's CI is red at %s on %s (%s)" % (n, cur["sha"][:8], ", ".join(new), ", ".join(ev.get("urls") or ["no URL"]))
                 try:
-                    unit, path = integrate.wave_fix_brief(self.top, self.part, self.run, cur["sha"], why, cur["tasks"], {j: t for j, t in (ev.get("tails") or {}).items() if j in new}, self.next_files() if beside else None)
+                    unit, path = integrate.wave_fix_brief(self.top, self.part, self.run, cur["sha"], why, cur["tasks"], self.next_files() if beside else None)
                 except (WaveError, config.ConfigError, audit.StateError, OSError) as e:
                     cur["verdict"] = "carried"
                     self.note("wave %s CI is red on %s and no fixer brief could be written (%s): the final gate decides" % (n, ", ".join(new), e))
