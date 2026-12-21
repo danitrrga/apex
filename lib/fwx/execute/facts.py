@@ -16,17 +16,18 @@ The lines, always all of them (`none` when empty):
   outside: the items the executors reported outside their task, each with its Linear key (the `issue` of the item), `none filed` when it
       has none, `no Linear` when the project has no Linear project
   to file: the reviewers' large items, each with the key of the `filed: <where> - <KEY>` entry of the part's `stage` rows
-  not run: what the runs say they could not do (their `gaps`)
+  not run: what the runs say they could not do (their `gaps`), and what each merged executor or fixer lists in `could_not_run` of its kept report,
+      as `<unit>: <item>`
   tried: one entry per fix round the runs spent (`<used>/<cap>: <why>`), `none` when no round ran
   protected: the protected paths the part's final merge changed, `none` when it changed none
 The facts of a run are `integrate._kept`'s: the same ones `fwx wave --run R --json` has. Imports the standard library, fwx.config,
-fwx.state, fwx.plan_step and execute.integrate.
+fwx.state, fwx.plan_step, execute.integrate and execute.report.
 """
 import os
 import re
 
 from fwx import config, plan_step, state
-from fwx.execute import integrate
+from fwx.execute import integrate, report
 from fwx.execute.base import WaveError
 
 FILED = re.compile(r"filed: (\S.*?) - ([A-Z][A-Z0-9]*-\d+)")
@@ -59,6 +60,13 @@ def _keyed(o, linear, filed=None):
     return "%s - %s - %s [%s]" % (_line(o.get("where")), _line(o.get("what")), _line(o.get("fix")), key)
 
 
+def _not_run(top, run, unit):
+    """`<unit>: <item>` of each check the kept report of `unit` says it could not run."""
+    rep = report.read_report_json(report.recorded_file(top, run, unit, ""))
+    items = rep.get("could_not_run") if isinstance(rep, dict) else "its report was not kept"
+    return ["%s: %s" % (unit, x) for x in (items if isinstance(items, list) else [items] if items else [])]
+
+
 def build(top, part_dir, states, steps_of):
     """(exit code, text) of the part `part_dir`. `states` are the runs' state files, oldest first; `steps_of(run)` the calls a run recorded."""
     mine = [st for st in states if _same(st.get("part_dir"), part_dir)]
@@ -83,7 +91,9 @@ def build(top, part_dir, states, steps_of):
         out[0] += ": " + _line(result["why"])
     out.append("gate: %s%s: %s" % (gate["gate"], ": " + _line(gate["why"]) if gate["why"] else "", gate["evidence_line"] or "no evidence row"))
     reviewed = [st for st in counted if any(r.get("step") == "findings" and (r.get("result") or {}).get("next") in REVIEWED for r in steps[st["run"]])]
-    reported = [st for st in counted if any(r.get("step") == "report" and (r.get("result") or {}).get("next") == "merge" for r in steps[st["run"]])]
+    merged = {run: list(dict.fromkeys((r.get("args") or {}).get("unit") for r in calls if r.get("step") == "report" and (r.get("result") or {}).get("next") == "merge"))
+              for run, calls in steps.items()}
+    reported = [st for st in counted if merged[st["run"]]]
     runs = ["%s (%s)" % (st["run"], ", ".join("%s %d" % (g, _count(kept[st["run"]]["findings"], g)) for g in GROUPS) if st in reviewed else "review: not run")
             for st in counted]
     skipped = [st["run"] for st in mine if st not in counted]
@@ -95,7 +105,7 @@ def build(top, part_dir, states, steps_of):
         consider += k["findings"]["consider"]
         outside += k["outside"]
         to_file += k["findings"]["outside"]
-        gaps += [g for g in k["gaps"] if g not in gaps]
+        gaps += [g for g in k["gaps"] + [x for unit in merged[st["run"]] for x in _not_run(top, st["run"], unit)] if g not in gaps]
         tried += k["tried"]
         protected += [p for p in k["protected"] if p not in protected]
     if reviewed:
