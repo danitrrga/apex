@@ -200,7 +200,7 @@ def case_ui(R, S):
 
 
 def case_ui_reference(R, S):
-    """02 lane 6: a `ui: true` task's ACCEPTANCE names the settled page of `## Approved UI` by absolute path and the pixel-level rule; with no page
+    """02 lane 6: a `ui: true` task's ACCEPTANCE names the settled page of `## Approved UI` by absolute path and points to `A UI task` of the standing orders; with no page
     and no `none:` waiver it says to return `status: question`; with a waiver it quotes it. It refuses nothing (exit 0 in all three).
     Seen red on the code before lane 6 (ACCEPTANCE was NO_TEST for a UI task):
       FAIL: ui reference: ACCEPTANCE gives the settled page's absolute path: ACCEPTANCE 'none: a UI task carries no test; the owner walks it\n\n'
@@ -216,6 +216,9 @@ def case_ui_reference(R, S):
     a, sc = acceptance("ui reference", "- demo/settled/home.html (the home screen)")
     S.ok("ui reference: ACCEPTANCE gives the settled page's absolute path", os.path.join(sc.phase, "demo", "settled", "home.html") in a, "ACCEPTANCE %r" % a)
     S.ok("ui reference: ACCEPTANCE points to the standing orders' UI section", "`A UI task`" in a, "ACCEPTANCE %r" % a)
+    # The pixel-level rule stands in `A UI task` of agents/executor.md only. Seen red with the deleted sentence put back in brief.py:
+    #   FAIL: ui reference: ACCEPTANCE does not repeat the pixel-level rule
+    S.ok("ui reference: ACCEPTANCE does not repeat the pixel-level rule", "pixel-level" not in a, "ACCEPTANCE %r" % a)
     S.ok("ui reference: a page asks for no unconditional question", "names no settled page and no waived screen: stop" not in a, "ACCEPTANCE %r" % a)
     a, _ = acceptance("ui with no page", "<Paths to the settled pages.>")
     S.ok("ui with no page: ACCEPTANCE says to return status question", "names no settled page and no waived screen: stop" in a, "ACCEPTANCE %r" % a)
@@ -463,9 +466,10 @@ def case_rules_once(R, S):
     briefs = {"task": task, "resolve": texts["resolve"], "fix": texts["fix"]}
     orders = read(os.path.join(ROOT, "agents", "executor.md"))
     for rule in ("rebase", "do not push", "retarget", "`.fwx/`", "`.git`", "`report.json`", "size: small|large", "no code change cures this:", "commits=<n>", "TMPDIR", "--trailer",
-                 "fwx linear new", "`fwx verify`", "pixel-level", "Your branch is the one your worktree starts on"):
+                 "fwx linear new", "`fwx verify`", "Your branch is the one your worktree starts on"):
         S.ok("rules once: the standing orders hold the rule on `%s`" % rule, rule in orders)
         S.eq("rules once: no brief repeats the rule on `%s`" % rule, [k for k, x in briefs.items() if rule in x], [])
+    S.ok("rules once: the standing orders hold the rule on `pixel-level`", "pixel-level" in orders)  # no UI brief here: case_ui_reference holds the other half
     # The resolver's brief only names this section and gives its two commands, so the rules must stand here.
     # Seen red with the section taken out of agents/executor.md: FAIL: rules once: the standing orders hold the section `Resolving a conflict`, with `git merge --abort`
     resolving = orders.partition("\n## Resolving a conflict\n")[2].partition("\n## ")[0]
