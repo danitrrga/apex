@@ -339,16 +339,18 @@ def review_path(folder, name):
     return os.path.join(folder, "briefs", "_%s.md" % name)
 
 
-def review_facts(kind, tag, unit, frm, to, ctx, criteria=(), protected=(), items=(), only=None, goal=None, prototypes=None, whole=None, owes_record=False, files=(), evidence=None, fixed=()):
+def review_facts(kind, tag, unit, frm, to, ctx, criteria=(), protected=(), items=(), only=None, goal=None, prototypes=None, whole=None, owes_record=False, files=(), evidence=None, fixed=(), left=(), left_why=None):
     """The facts of one agent of the review pass `tag` (`r1`, `r2` ...) over the diff `frm..to`: its unit names its scratch folder and report. `whole` says the diff is the whole of
     the run (a seat's first pass); None: only pass r1 is whole. `only` is the part's own files when the diff also holds what the
     default branch brought in (None: the whole diff is the part's). The reviewer's `goal` is the Intent of context.md; its `prototypes` are the text under
     `Approved UI`, for a part with a UI task (None: no section). `files` are the changed files of `frm..to`, each to be read and named in `looked_at`.
-    `evidence` is the evidence line of the gate that passed at `to` (None: none recorded there). `fixed` are the findings the fix of `frm..to` answered (a recheck's)."""
+    `evidence` is the evidence line of the gate that passed at `to` (None: none recorded there). `fixed` are the findings the fix of `frm..to` answered (a recheck's), `left` those its fixer
+    changed nothing for, and `left_why` its reason."""
     if kind not in REVIEW_KINDS:
         raise ValueError("no review brief of kind %r" % kind)
     paths = ctx["paths"]
     return {"kind": kind, "tag": tag, "unit": unit, "run": ctx["run"], "part": ctx["part"], "from": frm, "to": to, "whole": tag == "r1" if whole is None else whole, "owes_record": owes_record, "only": None if only is None else list(only), "files": list(files), "evidence": evidence, "fixed": [dict(f) for f in fixed],
+            "left": [dict(f) for f in left], "left_why": left_why,
             "context": shared_context(paths), "context_files": _context_files(paths),
             "criteria": [dict(c) for c in criteria], "protected": list(protected), "items": [dict(i) for i in items], "goal": goal,
             "prototypes": prototypes, "phase_dir": os.path.dirname(paths["context"])}
@@ -366,6 +368,9 @@ def render_review(facts):
     if facts.get("fixed"):
         diff += "\nThis is a recheck: the findings below were fixed in these commits. Judge whether each is gone and whether the fix broke anything (data):\n" + "\n".join(
             "- %s (%s) %s" % (f["id"], f["file"], _line(f["claim"])) for f in facts["fixed"])
+    if facts.get("left"):
+        diff += ("\nThe fixer changed nothing for the findings below. Its reason (data): %s\nJudge each in the code against that reason: one that still holds is a finding of your "
+                 "report, with its `id` as written here.\n" % _line(facts["left_why"])) + "\n".join("- %s (%s) %s" % (f["id"], f["file"], _line(f["claim"])) for f in facts["left"])
     if (facts["whole"] or facts.get("fixed")) and facts.get("files"):
         diff += ("\nRead each file it changes and name it in `looked_at`: the closing record of the phase refuses a seat that did not read every one. "
                  "The files:\n" + "\n".join("- " + f for f in facts["files"]))

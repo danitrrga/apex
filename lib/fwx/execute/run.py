@@ -5,7 +5,7 @@ base check out of time have already ended the command before any worker) and dri
 `fwx wave ...` commands so that each call is recorded in the run's files as it is when the session runs them:
   `--revert IDS`  `wave revert`, then the local gate (`fwx verify`); no worker, no review
   `--from gate`   `wave merge --final` with no branch; ends at the gate
-  `--fix F`       one fixer worker on the fix brief, `wave merge --final --findings`; ends at the gate
+  `--fix F`       one fixer worker on the fix brief, `wave merge --final --findings`; ends at the gate (needs-owner when the fixer left a finding with no commit)
   `--from close`  `close_review()` (started by `fwx wave close`): the review, fixer, gate and recheck loop
   otherwise       per wave up to `cap` executors, `wave merge` (`--final` for the last); ends at the gate. When the base is red and this part made it (`args["base_fix"]`,
                   execute/prepare.py: a red check or CI run, and a commit of the phase branch with the part's `Fwx-Task` trailer), `fix_base` runs first: a mechanical round
@@ -364,6 +364,7 @@ class Run:
         self.ci_seen = 0.0  # when the wave CI was last asked (monotonic)
         self.taken = set()  # journal entries past `seq` already replayed (a wave's reports, matched by unit)
         self.owed = []  # blockers the review left as `consider`: no fix can close them, the record cannot pass without the owner
+        self.left = {}  # the findings check of the last fix that merged: its `open` ids got no commit, for the fixer's `why`
         self.council_owed = False  # the parcel of the pass in hand is high or critical
         self.poll_s, self.idle_s = env_seconds("FWX_RUN_POLL_S", 5.0), env_seconds("FWX_RUN_IDLE_S", 60.0)
         self.limit_override = env_seconds("FWX_RUN_LIMIT_S", 0.0)
@@ -1154,9 +1155,10 @@ class Run:
                 "its fix changes one file outside your task, not one of these and not one whose floor in `.github/tags.json` is above your task's severity "
                 "(`fwx wave report` sends such a change back). Otherwise it is big: it goes in `outside` with its fix (playbooks/principles.md rule 12)." % (", ".join(files) or "none"))
 
-    def executor(self, unit, model, brief, head, beside="", best_effort=None):
+    def executor(self, unit, model, brief, head, beside="", best_effort=None, ids=()):
         """A job whose reply is an executor's report (`wave report`): `.branch` is set when it is good. With `best_effort(result)` (the fixer of a red wave CI) a report
-        that is not a fix (a retry, a question, a stop) ends the job with no result: `best_effort` is told, no round is spent and the run goes on."""
+        that is not a fix (a retry, a question, a stop) ends the job with no result: `best_effort` is told, no round is spent and the run goes on.
+        `ids` are the findings still open while it works: a stop for the owner names them."""
         job = Job(unit, "executor", model, brief, head, None, branch=True, beside=beside)
         job.best_effort = best_effort
 
@@ -1184,7 +1186,7 @@ class Run:
                 job.prev, job.prev_kept, job.note = r.get("last"), (job.rec or {}).get("report"), ""
                 return False
             if nxt == "owner":
-                raise Stop("needs-owner" if self.plane == "session" else "failed", r.get("why") or "the executor asked a question")
+                raise Stop(self.owner_status(), ("open: %s; " % ", ".join(ids) if ids else "") + (r.get("why") or "the executor asked a question"))
             raise Stop("failed", r.get("why") or "%s returned nothing usable" % unit)
         job.on_line = on_line
         return job
@@ -1371,6 +1373,8 @@ class Run:
                 self.note(("gate %s: %s" % ("passed" if r.get("ok") is True else "failed", ran.get("line") or "no evidence line")) if ran.get("ran")
                          else "final merge failed before the gate: %s" % " ".join(str(r.get("why") or "no reason given").split())[:200])
             nxt = r.get("next")
+            if keep and (r.get("findings_check") or {}).get("ok") is True:
+                self.left = r["findings_check"]
             if r.get("ok") is True:
                 return r
             if nxt == "owner":
@@ -1379,7 +1383,7 @@ class Run:
                 raise Stop("failed", "wave merge was not ok and said so in no field: %s" % r.get("why"))
             # A conflict or a red check or gate is mechanical, after a finding's fix too: only commits the findings check refused spend a review round.
             self.spend(r.get("why"), findings or (), mechanical=(r.get("findings_check") or {}).get("ok") is not False)
-            job = self.executor(r["unit"], self.args["models"]["fixer"], r["brief"], self.head)
+            job = self.executor(r["unit"], self.args["models"]["fixer"], r["brief"], self.head, ids=findings or ())
             self.run_jobs([job])
             if nxt == "resolve":
                 pending = [job.result] + list(r.get("remaining") or [])
@@ -1470,7 +1474,7 @@ class Run:
             self.spend(fix["why"], fix["ids"])
             before = self.head
             self.at("fix")
-            job = self.executor(fix["unit"], self.args["models"]["fixer"], fix["brief"], fix["head"])
+            job = self.executor(fix["unit"], self.args["models"]["fixer"], fix["brief"], fix["head"], ids=fix["ids"])
             self.run_jobs([job])
             self.merge([job.result], final=True, findings=fix["ids"])
             merged = True
@@ -1554,9 +1558,11 @@ class Run:
         elif args["fix"]:
             self.at("fix")
             ids = [f["id"] for f in args["fix"]["findings"]]
-            job = self.executor("fix", args["models"]["fixer"], args["fix"]["brief"], self.head)
+            job = self.executor("fix", args["models"]["fixer"], args["fix"]["brief"], self.head, ids=ids)
             self.run_jobs([job])
             self.merge([job.result], final=True, findings=ids)
+            if self.left.get("open"):  # a part has no re-check to judge the fixer's reason
+                raise Stop(self.owner_status(), "the gate passed on %s, and the fixer left findings unchanged, %s: %s" % (str(self.head)[:8], ", ".join(self.left["open"]), self.left["why"]))
         else:
             todo = [w for w in args["waves"] if any(t["id"] not in done for t in w["tasks"])]
             if not todo:

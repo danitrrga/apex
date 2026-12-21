@@ -7,7 +7,7 @@ round.
 `integrate(cwd, ...)` merges the branches of a wave into the branch the checkout `cwd` is on, with `--no-ff`, in the order
 given. It refuses (exit 2, nothing merged) a checkout with uncommitted changes, a branch whose worktree holds a live agent
 (`cleanup.lock_state`: the pid lives and its start time is the lock's; a dead agent's lock does not stop it), and, with
-`findings`, a set of branches in which a finding has no commit or a commit carries two findings. A branch already merged for this run and deleted (a resume) counts as merged and is not merged again. At the first conflict
+`findings`, a set of branches in which no finding has a commit, or a commit carries two findings (a finding with no commit beside others that have one stays open: `_findings_check`). A branch already merged for this run and deleted (a resume) counts as merged and is not merged again. At the first conflict
 it aborts that merge and stops (the earlier ones stay). Then it runs the project's `worktree_setup` again in the checkout (a no-op unless a merge changed a dependency file; a failure
 stops here with `setup` in the result and exit 1) and then `project.checks_quick`, removes the
 worktrees of the branches it merged (only unlocked, clean ones: a stale lock is `cleanup`'s), and, with `final` and everything
@@ -79,8 +79,8 @@ def _commits(top, *rev):
 
 
 def _findings_check(top, phase, branches, wanted, merged=None):
-    """{ok, problems}: each finding in at least one commit of the branches, and no commit for two findings. A finding fixed in two commits
-    is sound; `revert` takes them all. `merged` ({branch: merge commit}) names the branches a resumed merge found already merged
+    """{ok, problems, open}: no commit for two findings, and at least one finding with a commit. `open` are the findings no commit carries: they do not hold
+    the others back, the re-check of a close judges them and a part's `--fix` run ends naming them. A finding fixed in two commits is sound; `revert` takes them all. `merged` ({branch: merge commit}) names the branches a resumed merge found already merged
     and deleted: their commits are the ones that merge brought, `M^2 --not M^1`."""
     merged = merged or {}
     seen = {}
@@ -95,10 +95,8 @@ def _findings_check(top, phase, branches, wanted, merged=None):
             problems.append("commit %s carries %s: one commit per finding" % (sha[:8], " and ".join(ids)))
         if ids and not runs:  # `revert` and the part report find a finding's commit by its run
             problems.append("commit %s carries Fwx-Finding: %s and no Fwx-Run" % (sha[:8], ids[0]))
-    for i in wanted:
-        if not any(i in found for found, _runs in seen.values()):
-            problems.append("%s: no commit carries Fwx-Finding: %s" % (i, i))
-    return {"ok": not problems, "problems": problems}
+    left = [i for i in wanted if not any(i in found for found, _runs in seen.values())]
+    return {"ok": not problems and len(left) < len(wanted), "problems": problems, "open": left}
 
 
 def _merged_before(top, run, branch):
@@ -212,8 +210,8 @@ def _oneline(text, limit=600):
 def next_step(result, final):
     """(next, why) for a merge result. `next` is `wave` (merged: launch the next wave, or
     merge the last with --final), `review` (the gate is green: review the diff), `resolve` (a conflict: a resolver), `fix` (a red check, a red
-    gate, commits that are not one per finding: a fixer) or `owner` (nothing an agent can fix: a verify that could not run, a
-    failed setup, a live lock, or a result that names no cause). For `resolve` and `fix`, `why` is the text for `fwx wave fix --why`."""
+    gate, commits that are not one per finding: a fixer) or `owner` (nothing an agent can fix: a verify that could not run, a fixer that
+    committed for no finding, a failed setup, a live lock, or a result that names no cause). For `resolve` and `fix`, `why` is the text for `fwx wave fix --why`."""
     if result["ok"]:
         if not final:
             return "wave", "merged %s on %s: launch the next wave, or merge the last one with --final" % (", ".join(result["merged"]) or "nothing", result["head"])
@@ -223,6 +221,8 @@ def next_step(result, final):
     if isinstance(result.get("setup"), str) and result["setup"].strip():
         return "owner", _oneline(result["setup"])
     if result["findings_check"]["ok"] is False:
+        if not result["findings_check"]["problems"]:
+            return "owner", "no finding got a commit (%s): %s" % (", ".join(result["findings_check"]["open"]), result["findings_check"]["why"])
         return "fix", "the commits were not one per finding: %s" % "; ".join(result["findings_check"]["problems"])
     if result["conflict"]:
         return "resolve", "the branch %s conflicts in %s" % (result["conflict"]["branch"], ", ".join(result["conflict"]["files"]))
@@ -386,12 +386,12 @@ def _resolve_part(part_dir):
         raise WaveError(str(e))
 
 
-def integrate(cwd, part_dir, run, branches, findings=(), final=False, say=lambda line: None, update=False):
+def integrate(cwd, part_dir, run, branches, findings=(), final=False, say=lambda line: None, update=False, steps=()):
     """(exit code, result): `_merge`'s result, with `next` and `why` (`next_step`) and `brief` and `unit`: for `resolve` and `fix`, the path
     of the brief written for that agent (execute/brief.py), whose BASE is the head the merge left, and the agent's unit (`resolve-1`, `fix-2`: the folder
     `fwx scratch new <run> <unit>` makes, so what `wave report --unit` takes); else None. When the brief cannot be written
     (the plan or a context file is missing) `next` is `owner` and `why` says so, followed by the failure."""
-    code, result = _merge(cwd, part_dir, run, branches, findings, final, say, update)
+    code, result = _merge(cwd, part_dir, run, branches, findings, final, say, update, steps)
     result["next"], result["why"] = next_step(result, final)
     result["brief"] = result["unit"] = None
     if result["next"] in ("resolve", "fix"):
@@ -480,10 +480,11 @@ def _update_from_default(top, cfg, run, result, say, soft=False):
     return None
 
 
-def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda line: None, update=False):
+def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda line: None, update=False, steps=()):
     """(exit code, result). The result is C.2's: {ok, head, merged, conflict, remaining (the branches after the one that conflicted,
     not merged yet: the caller merges them after the resolver), locked, findings_check, quick, verify,
     protected}, and `setup` (the line `worktree setup failed: ...`) only when the setup after the merges failed. Raises WaveError for what stops it before it merges anything.
+    `steps` are the run's recorded calls: the reason of the fixer whose branch leaves a finding open is read there (`findings_check.why`).
     `update` merges only the default branch, when the phase branch is behind it (before the work, so a conflict shows up first): `base` is then the new merge-base."""
     top = _top(cwd)
     phase = _branch(top)
@@ -524,8 +525,9 @@ def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda li
         return 2, result
     if findings:
         result["findings_check"] = _findings_check(top, phase, branches, findings, gone)
+        result["findings_check"]["why"] = next((r["result"].get("reason") for r in reversed(steps) if r.get("step") == "report" and (r.get("result") or {}).get("branch") in branches), None) or "no reason given"
         if not result["findings_check"]["ok"]:
-            say("the commits are not one per finding: nothing merged")
+            say("%s: nothing merged" % ("the commits are not one per finding" if result["findings_check"]["problems"] else "no finding got a commit"))
             return 2, result
     for b in branches:
         if b in gone:  # merged before the last run died: counted, so `remaining` stays aligned, and not merged again
@@ -715,7 +717,7 @@ def _kept(top, steps, head="HEAD", run=None):
         elif step == "review":
             carried.clear()
         elif step == "integrate":
-            ids = list(args.get("findings") or [])
+            ids = [i for i in args.get("findings") or [] if i not in ((res.get("findings_check") or {}).get("open") or [])]
             bad = (res.get("findings_check") or {}).get("ok") is False or bool(res.get("locked"))
             if res.get("ok") is True:
                 merged += [i for i in carried + ids if i not in merged]

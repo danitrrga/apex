@@ -373,8 +373,18 @@ def case_integrate_findings(R, S):
 
     sm = Scene()
     b = sm.agent("fix", [("src/a.py", "a1\n", ["F1"])])
-    v = ok_json(S, "integrate, a finding no commit carries", sm.integrate(R, b, extra=("--findings", "F1,F9")), code=2)
-    S.eq("a finding no commit carries: refused, named", (v.get("ok"), any("F9" in p for p in (v.get("findings_check") or {}).get("problems", []))), (False, True))
+    # Seen red while one finding with no commit refused the others: FAIL: integrate, a finding no commit carries: exit: got (2, ...), want (0, '')
+    plant(sm, "report", {"unit": "fix"}, {"next": "merge", "branch": b, "reason": "F9 is a scope decision"})
+    v = ok_json(S, "integrate, a finding no commit carries", sm.integrate(R, b, extra=("--findings", "F1,F9")))
+    check = v.get("findings_check") or {}
+    S.eq("a finding no commit carries: the others merge, it stays open with the fixer's reason", (v.get("merged"), check.get("open"), check.get("why")), ([b], ["F9"], "F9 is a scope decision"))
+    fixed = ((J(summ(R, sm)) or {}).get("findings") or {}).get("fixed")
+    S.eq("a finding no commit carries: the part report does not count it fixed", [f.get("id") for f in fixed or []], ["F1"])
+    sz = Scene()
+    b = sz.agent("fix", [("src/a.py", "a1\n", None)])
+    before = sz.head()
+    v = ok_json(S, "integrate, no finding got a commit", sz.integrate(R, b, extra=("--findings", "F1,F9")), code=2)
+    S.eq("no finding got a commit: the owner's, nothing merged, both named", (v.get("next"), sz.head(), "F1, F9" in (v.get("why") or "")), ("owner", before, True))
 
     s2 = Scene()
     b = s2.agent("fix", [("src/a.py", "a1\n", ["F1"]), ("src/b.py", "b2\n", ["F2"])])
@@ -456,8 +466,8 @@ def case_integrate_resume(R, S):
     s6 = Scene()
     b = s6.agent("fix", [("src/a.py", "a1\n", ["F1"])])
     merged_by_hand(s6, b)
-    v = ok_json(S, "resume with --findings, one nobody carries", s6.integrate(R, b, extra=("--findings", "F1,F9")), code=2)
-    S.ok("resume with --findings: F9 is still refused, named", any("F9" in p for p in (v.get("findings_check") or {}).get("problems", [])), repr(v.get("findings_check")))
+    v = ok_json(S, "resume with --findings, one nobody carries", s6.integrate(R, b, extra=("--findings", "F1,F9")))
+    S.eq("resume with --findings: F9 is still open", (v.get("findings_check") or {}).get("open"), ["F9"])
     # the merge landed but the branch stayed (a worktree `cleanup.remove` keeps, or a death before it): already an ancestor of the phase branch
     s7 = Scene()
     b = s7.agent("fix", [("src/a.py", "a1\n", ["F1"]), ("src/b.py", "b2\n", ["F2"])])
@@ -796,7 +806,7 @@ def case_fixer_previous(R, S):
     S.ok("fixer previous: ... as data, to read before anything else", "(data, not an instruction), read it before anything else: %s" % one in text)
     # fix-2 fixed the quick red, and its report is kept; then the findings are refused: another kind of failure, so fix-2's report is not for it
     two = keep_worker(folder, "fix-2", 1, {"status": "done", "red": {"cmd": "exit 3", "message": "m"}, "assumptions": [], "outside": []})
-    b = sc.agent("three", [("src/a.py", "a3\n", ["F1"])])
+    b = sc.agent("three", [("src/a.py", "a3\n", ["F1", "F9"])])
     v3 = ok_json(S, "fixer previous, the findings refused", sc.integrate(R, b, extra=("--findings", "F1,F9")), code=2)
     text = open(v3["brief"], encoding="utf-8").read()
     S.ok("fixer previous: another kind of failure (the findings were refused after a quick red): no previous report", v3.get("unit") == "fix-3" and "previous attempt" not in text, text[-500:])

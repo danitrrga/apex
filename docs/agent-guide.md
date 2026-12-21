@@ -458,13 +458,14 @@ fault is an `outside` item is kept: each bad item is recorded as unreadable, wit
 owner. A `failed` report whose reason starts `no code change cures this:` goes to the owner without spending a round (the run stops
 needs-owner, on the factory's plane it ends) and stops every task beside it, so a worker uses it only when stopping the part is right;
 the report of a wave-CI fixer, which is best effort, stops nothing. A fixer that ends with no commit, done or failed, ends the run
-needs-owner with its own reason: the head did not move, so it is not gated again and no other fixer starts. A task whose branch changed a file outside its own list whose floor
+needs-owner with its own reason: the head did not move, so it is not gated again and no other fixer starts. A finding its fixer left with no commit stays open with the fixer's reason while the others merge: the close's
+re-check judges it, and a `--fix` run, which has none, ends needs-owner naming it after the gate. A task whose branch changed a file outside its own list whose floor
 in `.github/tags.json` is above the task's own severity (Principle 12) has failed its attempt as a scope breach: a round is spent, and
 the new attempt is told to drop the change and report the defect in `outside`.
 
 A needs-owner stop is a pause (state `active`, workers kept, `--resume` carries on) when Orca faulted past `FWX_ORCA_RETRY_S`
 (300 s), when the shared git setup changed while a batch ran, and when a read-only seat left changes in its worktree twice; open
-review findings, rounds or the mechanical limit used up and a red base the part did not make are ends, and
+review findings, a fixer with no commit, rounds or the mechanical limit (two fixers per failure) used up and a red base the part did not make are ends, and
 `--resume` refuses them. The review runs once at the close (`wave close`).
 
 **Worktrees.** With Orca on the `PATH` every worktree fwx makes is an Orca worktree under `~/orca/workspaces/<project>/`: the phase's

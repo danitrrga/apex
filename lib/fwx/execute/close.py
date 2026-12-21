@@ -111,7 +111,7 @@ def record_of_run(top, st, head, parcel):
     `rN-sec` and `rN-recheck`: each unit's LAST worker is the entry (its dispatch is the session) and the model is the one that worker was STARTED with (the run's record of the start, so a
     relaunched or fallen-back seat is named as it ran; an older run without it, the configuration's); `looked_at` is strictly what that worker reported reading, `read_at` is the pass's `to`
     commit, and fix-diff passes (`rN-recheck`, re-seated `rN-sec`) carry `recheck: true`. Findings are the rows of every pass (the last row of an id wins); a finding routed `fix` is `fixed:`
-    only when its fix landed and a later pass concluded (a fixed blocker is then re-checked at the head); otherwise it is `not fixed:` and a blocker stays open. When the council runs on Claude,
+    only when its fix landed and a later pass concluded (a fixed blocker is then re-checked at the head); one its fixer refused is `dismiss` with the fixer's reason once the re-check judged it; otherwise it is `not fixed:` and a blocker stays open. When the council runs on Claude,
     by the run's fallback or by configuration, `fallback` says so (core.record: Opus and Sonnet then stand for the two families)."""
     steps = run_mod.steps(top, st["run"])
     reviews = [r for r in steps if r.get("step") == "review"]
@@ -153,12 +153,17 @@ def record_of_run(top, st, head, parcel):
         if r.get("step") == "findings":
             for row in (r.get("result") or {}).get("record") or []:
                 rows[row["id"]] = dict(row, at=i)
+    refused = {i: c.get("why") for r in steps if r.get("step") == "integrate" for c in [(r.get("result") or {}).get("findings_check") or {}] if c.get("ok") for i in c.get("open") or []}
     findings = []
     for row in rows.values():
         at = row.pop("at")
         if row["disposition"] == "fix":
             if _landed(steps, at, row["id"]):
-                if row["severity"] == "blocker":
+                if row["id"] in refused:  # the re-check judged the fixer's reason: a finding it still holds is a row of its own
+                    again = next((i for i in rows if i.endswith("-" + row["id"])), None)
+                    row.update(disposition="dismiss", why="%s; the fixer's reason: %s; %s" % (
+                        row["why"].replace("fixed:", "not fixed:", 1), refused[row["id"]], "raised again as %s" % again if again else "the re-check did not raise it again"))
+                elif row["severity"] == "blocker":
                     row["rechecked_at"] = head
             else:
                 row["why"] = row["why"].replace("fixed:", "not fixed:", 1) if row["why"].startswith("fixed:") else row["why"]

@@ -377,6 +377,26 @@ def case_mechanical(root, S):
     S.eq("mechanical: two fixers, no third", [u for u in units(w) if u.startswith("fix")], ["fix-1", "fix-2"])
 
 
+def case_fix_open(root, S):
+    """A `--fix` run whose fixer leaves a finding with no commit merges the others, gates them, and ends needs-owner naming the finding and the fixer's reason: a part has no
+    re-check to judge it. Seen red while one finding with no commit refused them all:
+      FAIL: fix open: one fixer: got ['fix', 'fix-1', 'fix-2', 'fix-3'], want ['fix']"""
+    why = "F2 is a scope decision, not a code defect"
+    w = world(behave={"units": {"fix": {"mode": "ok", "files": {"src/a.py": "fixed "}, "findings": ["F1"], "reason": why}}})
+    path = helpers.write(w.dir, "fix.json", json.dumps([{"id": i, "file": "src/a.py", "line": 1, "claim": "wrong", "evidence": "seen", "severity": "high"} for i in ("F1", "F2")]))
+    r = w.run("--fix", path, root=root)
+    m = line_of(r)
+    S.ok("fix open: needs-owner, exit 3, naming F2 and the reason", bool(m) and m.group(2) == "needs-owner" and r.returncode == 3 and "F2: " + why in m.group(3), "got %r" % r.stdout[-400:])
+    S.eq("fix open: one fixer", units(w), ["fix"])
+    S.eq("fix open: F1 is on the phase branch", open(os.path.join(w.cwd, "src", "a.py")).read(), "fixed F1\n")
+    S.ok("fix open: the gate passed on it first", "gate passed" in r.stdout, r.stdout[-400:])
+    # none got a commit: nothing to merge, and the end names every finding still open
+    w = world(behave={"units": {"fix": {"mode": "failed-report", "reason": why}}})
+    r = w.run("--fix", helpers.write(w.dir, "fix.json", open(path).read()), root=root)
+    m = line_of(r)
+    S.ok("fix open, no commit at all: needs-owner naming both findings and the reason", bool(m) and m.group(2) == "needs-owner" and "open: F1, F2" in m.group(3) and why in m.group(3), "got %r" % r.stdout[-400:])
+
+
 def case_fix(root, S):
     w = world(behave={"units": {"fix": {"mode": "ok", "files": {"src/a.py": "fixed "}, "findings": ["F1"]}}})
     path = helpers.write(w.dir, "fix.json", json.dumps([{"id": "F1", "file": "src/a.py", "line": 1, "claim": "wrong", "evidence": "seen", "severity": "high"}]))
@@ -597,7 +617,7 @@ def case_orca_missing(root, S):
     S.eq("orca missing: a resumed run is refused", (r.returncode, "install Orca" in r.stderr, w.calls()), (2, True, []))
 
 
-CASES = [case_loop, case_failure, case_end_row_shape, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_commit, case_no_cure, case_spec_caps, case_beside_rule, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
+CASES = [case_loop, case_failure, case_end_row_shape, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_commit, case_fix_open, case_no_cure, case_spec_caps, case_beside_rule, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
 
 if __name__ == "__main__":
     try:

@@ -482,7 +482,7 @@ def judge(cwd, part_dir, run, unit, line, plane, steps):
     branch = rep["branch"] if status == "done" else recorded_branch(top, run, unit)
     idle = FIXER.match(unit) and status in ("done", "failed") and not out(top, "rev-list", "-1", "refs/heads/%s" % branch, "--not", "HEAD")
     if status == "done" and not idle:
-        return 0, _result("merge", branch=rep["branch"], claimed=claimed, outside=rep.get("outside") or [])
+        return 0, _result("merge", branch=rep["branch"], claimed=claimed, outside=rep.get("outside") or [], reason=_said(rep))
     if status == "question":
         return 0, _result("owner", why=rep["question"])
     # A setup that failed (exit 43 of `fwx base`) fails the same way in every new worktree: it ends the job with its own line,

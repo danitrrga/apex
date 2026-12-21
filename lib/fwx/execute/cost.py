@@ -259,7 +259,7 @@ def findings_cost(runs_dir, part_dir):
                 carried.clear()
             elif d.get("step") == "integrate":
                 r = d["result"]
-                ids = set((d.get("args") or {}).get("findings") or [])
+                ids = set((d.get("args") or {}).get("findings") or []) - set((r.get("findings_check") or {}).get("open") or [])
                 bad = (r.get("findings_check") or {}).get("ok") is False or bool(r.get("locked"))
                 if r.get("ok") is True:
                     fixed |= {(name, i) for i in (ids | carried)}

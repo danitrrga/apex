@@ -67,6 +67,31 @@ def case_fix(S):
         wr._cleanup_world(w)
 
 
+def case_open_finding(S):
+    """A finding the fixer refused, with its reason, does not hold the others back: the re-check is told of it and judges it, and one it still holds is fixed in the next round.
+    The record keeps the refused row, never as fixed. Seen red while the findings check refused all the commits:
+      FAIL: a refused finding: the units: got ['r1', 'fix-1', 'fix-2', 'fix-3'], want ['r1', 'fix-1', 'r2-recheck', 'fix-2', 'r3-recheck']"""
+    why = "F2 is as the plan asks"
+    w = close_world(units={"r1": {"mode": "ok", "findings": [FINDING, dict(FINDING, id="F2", claim="a.py keeps a stale row")]}, "fix-1": fixing(1, reason=why),
+                           "r2-recheck": {"mode": "ok", "findings": [dict(FINDING, id="r1-F2", claim="a.py keeps a stale row")]},
+                           "fix-2": fixing(2, findings=["r2-r1-F2"])})
+    try:
+        before = len(w.starts())
+        r, st = close(w)
+        S.eq("a refused finding: the close run is done", (st.get("result") or {}).get("status"), "done")
+        S.eq("a refused finding: the units", [x["unit"] for x in w.starts()][before:], ["r1", "fix-1", "r2-recheck", "fix-2", "r3-recheck"])
+        read = lambda *path: open(os.path.join(*path), encoding="utf-8").read() if os.path.exists(os.path.join(*path)) else ""
+        text = read(w.common, "fwx", "runs", st["run"], "briefs", "_review-r2-recheck.md")
+        fixed, _, left = text.partition("The fixer changed nothing for the findings below")
+        S.ok("a refused finding: the re-check's brief lists it apart, with the reason", "r1-F1" in fixed and "r1-F2" not in fixed and "r1-F2" in left and why in left, text[:900])
+        rows = {f["id"]: f for f in json.loads(read(w.part, "research", "close-record.json") or '{"findings": []}')["findings"]}
+        S.eq("a refused finding: the record's rows", {i: f["disposition"] for i, f in rows.items()}, {"r1-F1": "fix", "r1-F2": "dismiss", "r2-r1-F2": "fix"})
+        gone = rows.get("r1-F2", {}).get("why", "")
+        S.ok("a refused finding: its row has the reason and where it went on", why in gone and "r2-r1-F2" in gone, gone)
+    finally:
+        wr._cleanup_world(w)
+
+
 def case_own_rounds(S):
     """A part that spent 2 of the 3 rounds leaves the close its own 3. Red before: `rounds exhausted (3/3)` (the phase's audit.tsv counted)."""
     w = close_world(units={"r1": {"mode": "ok", "findings": [FINDING]}, "fix-1": fixing(1)})
@@ -338,7 +363,7 @@ def case_check_edit(S):
 
 
 if __name__ == "__main__":
-    for case in (case_fix, case_own_rounds, case_every_pass, case_ci_red, case_resolved_update_base, case_update_pushed, case_end_mail, case_council_fallback,
+    for case in (case_fix, case_open_finding, case_own_rounds, case_every_pass, case_ci_red, case_resolved_update_base, case_update_pushed, case_end_mail, case_council_fallback,
                  case_council_fallback_resume, case_three_part_high, case_check_edit):
         case(s)
     s.done()
