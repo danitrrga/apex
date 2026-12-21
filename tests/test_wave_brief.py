@@ -466,6 +466,10 @@ def case_rules_once(R, S):
                  "fwx linear new", "`fwx verify`", "pixel-level", "Your branch is the one your worktree starts on"):
         S.ok("rules once: the standing orders hold the rule on `%s`" % rule, rule in orders)
         S.eq("rules once: no brief repeats the rule on `%s`" % rule, [k for k, x in briefs.items() if rule in x], [])
+    # The resolver's brief only names this section and gives its two commands, so the rules must stand here.
+    # Seen red with the section taken out of agents/executor.md: FAIL: rules once: the standing orders hold the section `Resolving a conflict`, with `git merge --abort`
+    resolving = orders.partition("\n## Resolving a conflict\n")[2].partition("\n## ")[0]
+    S.ok("rules once: the standing orders hold the section `Resolving a conflict`, with `git merge --abort`", "`git merge --abort`" in resolving, resolving)
 
 
 def case_review_files(R, S):
