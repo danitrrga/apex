@@ -396,8 +396,9 @@ missing review, a stale head, one family where two are owed and an unread file, 
 
 **Arming.** Agents do not merge. `fwx tags arm --pr N` arms GitHub's auto-merge as the owner, only when the PR is open, not a draft,
 based on the default branch, the repository allows auto-merge and the default branch requires `Review gate`, its severity is below
-`owner_merges` with no `review` label, and a `Review gate` already on its head names that severity; otherwise it says why not. It
-never uses `--admin`. `wave close` runs label, record and arm in that order.
+`owner_merges` with no `review` label, and a `Review gate` already on its head names that severity; otherwise it says why not. A
+PR GitHub could merge at once cannot be armed ("clean status", or "unstable status" when a check that is not required did not pass):
+it is merged at that head when its `Review gate` is a success there. It never uses `--admin`. `wave close` runs label, record and arm in that order.
 
 **Reading a pending gate.** `fwx pr status N` prints the state, the checks that count (section 7), the gate's text and the head (`fwx
 pr wait` also keeps the PR's status comment, section 7). `pending` after a push means the record is for an older head; `owner merges`

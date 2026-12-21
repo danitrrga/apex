@@ -15,9 +15,9 @@ one line through `say` each time it refuses; it returns the exit code the `fwx t
      `owner merges`: else `not armed: Review gate says ...`, exit 1. A head with no status yet is armed: the gate has not run, and a new push has none.
 
 All four hold: GraphQL `enablePullRequestAutoMerge` (MERGE, expecting this head). GitHub answers "clean status" when the PR could
-merge at once, and the mutation is then refused: `gh pr merge N --merge --match-head-commit <sha>` merges it, but only when `Review
-gate` is success at that sha and names that severity; else `not merged`, exit 1. Never `--admin`. Exit 0 armed or merged; a gh
-failure (GhError) is the caller's, exit 2.
+merge at once and "unstable status" when it could but a check that is not required did not pass, and the mutation is then
+refused: `gh pr merge N --merge --match-head-commit <sha>` merges it, but only when `Review gate` is success at that sha and names
+that severity; else `not merged`, exit 1. Never `--admin`. Exit 0 armed or merged; a gh failure (GhError) is the caller's, exit 2.
 
 `disarm(pr, repo, node_id)` is the label verb's: GraphQL `disablePullRequestAutoMerge`.
 
@@ -33,6 +33,7 @@ from fwx import sysutil
 from fwx.core import gh, tags, trusted
 
 GATE = "Review gate"
+MERGEABLE = ("clean status", "unstable status")  # GitHub's refusals to arm a PR it could merge at once
 OWNER_LABEL = "review"  # the gate's own (.github/scripts/review_gate.py)
 
 ENABLE = ("mutation($id: ID!, $sha: GitObjectID!) { enablePullRequestAutoMerge(input: "
@@ -125,10 +126,10 @@ def run(pr, repo, checks, setup, say):
     except gh.GhNotArmed:
         raise
     except gh.GhError as e:
-        if "clean status" not in str(e).lower():
+        if not any(x in str(e).lower() for x in MERGEABLE):
             raise
         if state != "success":
-            say("not merged: #%d is clean but %s is %s at %s" % (pr, GATE, state or "not posted", sha[:7]))
+            say("not merged: #%d could merge now but %s is %s at %s" % (pr, GATE, state or "not posted", sha[:7]))
             return 1
         _merge(pr, repo, sha)
         say("merged: #%d at %s (%s success, %s)" % (pr, sha[:7], GATE, sev))
