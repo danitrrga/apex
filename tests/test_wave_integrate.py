@@ -1445,8 +1445,8 @@ def case_next(R, S):
     S.ok("a conflict: the head it names is the new one, after the merge of the first branch", v.get("head") == sc.head() != sc.base,
          repr((v.get("head"), sc.head(), sc.base)))
     has(S, "resolver", text, "fwx base %s" % sc.head(), "git merge --no-commit %s" % b2, "src/a.py", "Fwx-Run: %s" % sc.run, "Fwx-Task: 01-alpha/two",
-        "no rebase", "no push", "nothing written in `.fwx/`", "fwx linear new --template general", "fix nothing outside it",
-        "fwx scratch new %s resolve-1" % sc.run, "git merge --abort", "`question`")
+        "fix nothing outside it",
+        "fwx scratch new %s resolve-1" % sc.run, "git merge --abort")
     S.ok("the resolver's brief names the plan and the file of the quick checks", os.path.join(sc.part, "plan.md") in text
          and os.path.join(sc.repo, ".claude", "fwx.json") in text, text[:200])
     S.ok("a conflict: no Fwx-Finding trailer in the resolver's brief", "Fwx-Finding" not in text)
@@ -1466,8 +1466,8 @@ def case_next(R, S):
     text = runs_file(sq, v.get("brief"))
     S.eq("the fixer's brief is the first of its kind", os.path.basename(v.get("brief") or ""), "_fix-1.md")
     S.eq("quick red: the unit of the fixer that follows", v.get("unit"), "fix-1")
-    has(S, "fixer", text, "fwx base %s" % sq.head(), "src/a.py", "src/b.py", "Fwx-Run: %s" % sq.run, "no rebase", "nothing written in `.fwx/`",
-        "fwx linear new --template general", "fwx scratch new %s fix-1" % sq.run, "exit 3", "A defect you see outside this work is yours")
+    has(S, "fixer", text, "fwx base %s" % sq.head(), "src/a.py", "src/b.py", "Fwx-Run: %s" % sq.run,
+        "fwx scratch new %s fix-1" % sq.run, "exit 3", "`Beyond your task`")
     S.ok("quick red: no Fwx-Finding trailer without findings", "Fwx-Finding: <id>" not in text)
     sq.stop()
 
