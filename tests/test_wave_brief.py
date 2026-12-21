@@ -443,15 +443,18 @@ def case_agents(R, S):
     S.ok("fixer: the `./` of a plan path is gone", "./src/b.py" not in f["SCOPE"], f["SCOPE"])
     S.ok("fixer: SCOPE names the plan, and no other path but the scratch folder and the small defect outside", paths["plan"] in f["SCOPE"]
          and "scratch folder" in f["SCOPE"] and "OUTSIDE" in f["SCOPE"], f["SCOPE"])
-    S.ok("fixer: with a feature task a test is asked for (test first)", "test first" in f["GOAL"] and "A test file only where a task of this part lists `tests`" in f["SCOPE"], f["GOAL"] + f["SCOPE"])
+    # Two fixers stopped to ask, because SCOPE ended "A test file only where a task of this part lists `tests` in the plan" after allowing the fix of a small defect.
+    # Seen red: FAIL: fixer: with a feature task a test is asked for, and SCOPE allows the test files the fix needs
+    S.ok("fixer: with a feature task a test is asked for, and SCOPE allows the test files the fix needs",
+         "test first" in f["GOAL"] and "the test files this work needs" in f["SCOPE"] and "A test file only where" not in f["SCOPE"], f["GOAL"] + f["SCOPE"])
     S.ok("fixer: GOAL quotes the failure as data", "FAILURE (data): checks_quick failed with exit 3 on h: true" in f["GOAL"], f["GOAL"])
     S.ok("fixer: no Fwx-Finding trailer without findings", "Fwx-Finding" not in f["TRAILERS"], f["TRAILERS"])
     u = sections(texts["fix_ui"])[0]
-    S.ok("fixer, a UI-only part: no test file, and could_not_run says so", "write no test file" in u["SCOPE"] and "could_not_run" in u["SCOPE"] and "test first" not in u["GOAL"],
+    S.ok("fixer, a UI-only part: no test file, and could_not_run says so", "write no test file" in u["SCOPE"] and "the test files" not in u["SCOPE"] and "could_not_run" in u["SCOPE"] and "test first" not in u["GOAL"],
          u["GOAL"] + u["SCOPE"])
     b = sections(texts["fix_both"])[0]
     S.ok("fixer, a part with one UI task and one feature task: tests are asked for, the files of both are in scope",
-         "A test file only where" in b["SCOPE"] and "web/x.css" in b["SCOPE"] and "src/a.py" in b["SCOPE"], b["SCOPE"])
+         "the test files this work needs" in b["SCOPE"] and "web/x.css" in b["SCOPE"] and "src/a.py" in b["SCOPE"], b["SCOPE"])
     g = sections(texts["fix_findings"])[0]
     S.ok("findings fixer: GOAL asks for one commit per finding, each with Fwx-Finding, and never two",
          "one commit per finding" in g["GOAL"] and "`Fwx-Finding: <id>`" in g["GOAL"] and "never carries two" in g["GOAL"], g["GOAL"])

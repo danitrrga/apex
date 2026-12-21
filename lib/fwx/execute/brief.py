@@ -279,11 +279,13 @@ def fixer_facts(why, head, tasks, unit, ctx, findings=(), refused=(), fix_brief=
     `ctx["previous"]`, when set, is the report of the earlier fixer of this failure (`integrate.previous_report`): CONTEXT names it, as for an executor's retry."""
     files = list(dict.fromkeys(plan._norm(f) for t in tasks for f in t["files"]))
     tests = not tasks or any(not t["ui"] for t in tasks)
-    scope = ["%sthe `files` in %s of the tasks of this part (listed below), and no other path except your scratch folder and the file of a small "
-             "defect outside this work that you fix under OUTSIDE below" % ("the file of each finding and " if findings else "", ctx["paths"]["plan"]),
-             "A test file only where a task of this part lists `tests` in the plan." if tests else
-             "No task of this part lists tests (a UI task carries none), so write no test file; say in `could_not_run` of your report that no test was "
-             "written and why."]
+    scope = ["%sthe `files` in %s of the tasks of this part (listed below), %sand no other path except your scratch folder and the file of a small "
+             "defect outside this work that you fix under OUTSIDE below"
+             % ("the file of each finding and " if findings else "", ctx["paths"]["plan"],
+                "the test files this work needs (the failing test's own when the test is what is wrong), " if tests else "")]
+    if not tests:
+        scope.append("No task of this part lists tests (a UI task carries none), so write no test file; say in `could_not_run` of your report that no test was "
+                     "written and why.")
     facts = _agent_common("fix", unit, ctx, head, scope, files,
                           (["Fwx-Finding: <id>, the id of the one finding that commit fixes"] if findings else []) + ["Fwx-Run: %s" % ctx["run"]])
     if findings:
