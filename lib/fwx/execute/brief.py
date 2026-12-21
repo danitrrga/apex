@@ -256,14 +256,14 @@ def resolver_facts(conflict, head, trailer, unit, ctx, merge):
     return facts
 
 
-def fixer_facts(why, head, tasks, unit, ctx, findings=(), refused=(), fix_brief=None, beside=None):
+def fixer_facts(why, head, tasks, unit, ctx, findings=(), refused=(), fix_brief=None, beside=None, wave=None):
     """The facts of the fixer of a failure at `head`: a red check or gate (`findings` empty) or commits that are not one per finding (the ids
     in `findings`, the branches the check refused in `refused`, the earlier fixer's brief in `fix_brief`, which holds the findings' text).
     `beside` (the files of the executors that run beside this fixer, a wave fixer's) replaces "nothing else runs beside you" with them: a defect in one of those files is not the fixer's.
     Each GitHub run whose URL `why` gives (a red CI run; `why` names its failed jobs) gets the command that reads its log in CONTEXT.
-    `tasks` are the plan's: its files are the scope, and a part with no task that is not UI asks for no test, as the workflow did.
+    `tasks` are all the plan's: a part with no task that is not UI asks for no test, as the workflow did. Their files are the scope, or only those of the task ids in `wave` (a wave fixer's).
     `ctx["previous"]`, when set, is the report of the earlier fixer of this failure (`integrate.previous_report`): CONTEXT names it, as for an executor's retry."""
-    files = list(dict.fromkeys(plan._norm(f) for t in tasks for f in t["files"]))
+    files = list(dict.fromkeys(plan._norm(f) for t in tasks if wave is None or t["id"] in wave for f in t["files"]))
     tests = not tasks or any(not t["ui"] for t in tasks)
     scope = ["%sthe `files` in %s of the tasks of this part (listed below), %sand no other path except your scratch folder and the file of a small "
              "defect outside this work that you fix under OUTSIDE below"

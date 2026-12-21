@@ -379,7 +379,7 @@ def wave_fix_brief(cwd, part_dir, run, head, why, task_ids, beside=None):
     tasks, ctx = _brief_context(top, part_dir, run, config.load(top), head)
     unit, path = brief.next_unit(ctx["folder"], "fix")
     ctx["previous"] = previous_report(ctx["folder"], unit, "wave_ci")
-    facts = brief.fixer_facts(why, head, [t for t in tasks if t["id"] in task_ids], unit, ctx, beside=None if beside is None else list(beside))
+    facts = brief.fixer_facts(why, head, tasks, unit, ctx, beside=None if beside is None else list(beside), wave=task_ids)
     missing = brief.agent_missing(facts)
     if missing:
         raise WaveError("; ".join(missing))

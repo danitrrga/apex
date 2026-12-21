@@ -943,6 +943,25 @@ def case_fixer_previous(R, S):
     sd.stop()
 
 
+def case_wave_fix_ui(R, S):
+    """The fixer of a red wave CI whose wave is all UI, in a part that also has a feature task: the wave's tasks are its scope, the part's say whether a test is asked for.
+    Seen red: FAIL: wave fixer, a UI wave, a feature task in another wave: a test is asked for, no test file is refused: got (False, True), want (True, False)"""
+    sys.path.insert(0, os.path.join(ROOT, "lib"))
+    from fwx.execute import integrate as integrate_mod
+    sc = Scene()
+    view = dict(task("T1", 1, ["src/a.py"], ui=True), tests=[])
+    for label, other, tests in (("a feature task in another wave", task("T2", 2, ["src/b.py"]), True),
+                                ("control, every task is UI", dict(task("T2", 2, ["src/b.py"], ui=True), tests=[]), False)):
+        helpers.write(sc.part, "plan.md", front({"size": {"tag": "normal", "parts": 1, "agents": 2}, "criteria": CRIT, "not_built": [], "later": [], "tasks": [view, other]}))
+        _unit, path = integrate_mod.wave_fix_brief(sc.cwd, sc.part, sc.run, sc.head(), "CI is red", ["T1"])
+        with open(path, encoding="utf-8") as f:
+            scope = f.read().split("\n## SCOPE\n")[1].split("\n## ")[0]
+        S.eq("wave fixer, a UI wave, %s: a test is asked for, no test file is refused" % label,
+             ("the test files this work needs" in scope, "write no test file" in scope), (tests, not tests))
+        S.ok("wave fixer, a UI wave, %s: the scope is the wave's files" % label, "- src/a.py" in scope and "src/b.py" not in scope, scope)
+    sc.stop()
+
+
 def case_update(R, S):
     """`wave merge --update` merges the default branch into the phase branch when it is behind (a clean merge: `base` is the new merge-base), leaves a branch that is not behind
     alone, and reports a conflict for a resolver (exit 1, nothing merged). Seen red on the code before the change:
@@ -1580,7 +1599,7 @@ def case_next_rules(R, S):
 
 CASES = [case_integrate_clean, case_integrate_conflict, case_integrate_quick, case_quick_base, case_quick_base_origin, case_quick_base_brief, case_integrate_dirty, case_integrate_lock,
          case_integrate_findings, case_integrate_resume, case_findings_two_commits, case_integrate_final, case_integrate_default_merge, case_integrate_gate_only,
-         case_integrate_paths, case_integrate_package_recipe, case_finding_scope, case_fix_round, case_mechanical_round, case_fixer_previous, case_update, case_cleanup, case_cleanup_scratch, case_cleanup_no_proc, case_cleanup_live_run, case_orca_removal, case_summary,
+         case_integrate_paths, case_integrate_package_recipe, case_finding_scope, case_fix_round, case_mechanical_round, case_fixer_previous, case_wave_fix_ui, case_update, case_cleanup, case_cleanup_scratch, case_cleanup_no_proc, case_cleanup_live_run, case_orca_removal, case_summary,
          case_step_files, case_next, case_next_rules]
 
 
