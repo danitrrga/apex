@@ -34,6 +34,7 @@ FIX = "_fix"
 TESTS_OF_FINDINGS = "the test files that cover each finding, new or existing"
 NO_TEST = "none: a UI task carries no test; the owner walks it"
 SEVERITY = ("low", "medium", "high")
+CI_RUN = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/actions/runs/(\d+)")
 FINDING_KEYS = ("id", "file", "line", "claim", "evidence", "severity")
 
 
@@ -269,11 +270,11 @@ def resolver_facts(conflict, head, trailer, unit, ctx, merge):
     return facts
 
 
-def fixer_facts(why, head, tasks, unit, ctx, findings=(), refused=(), fix_brief=None, tails=None, beside=None):
+def fixer_facts(why, head, tasks, unit, ctx, findings=(), refused=(), fix_brief=None, beside=None):
     """The facts of the fixer of a failure at `head`: a red check or gate (`findings` empty) or commits that are not one per finding (the ids
     in `findings`, the branches the check refused in `refused`, the earlier fixer's brief in `fix_brief`, which holds the findings' text).
     `beside` (the files of the executors that run beside this fixer, a wave fixer's) replaces "nothing else runs beside you" with them: a defect in one of those files is not the fixer's.
-    `tails` ({job: the end of its failed steps' log}, from a red CI run, already redacted and cut: core/ci_gate.py) go in CONTEXT as data, one block per job.
+    Each GitHub run whose URL `why` gives (a red CI run; `why` names its failed jobs) gets the command that reads its log in CONTEXT.
     `tasks` are the plan's: its files are the scope, and a part with no task that is not UI asks for no test, as the workflow did.
     `ctx["previous"]`, when set, is the report of the earlier fixer of this failure (`integrate.previous_report`): CONTEXT names it, as for an executor's retry."""
     files = list(dict.fromkeys(plan._norm(f) for t in tasks for f in t["files"]))
@@ -297,8 +298,9 @@ def fixer_facts(why, head, tasks, unit, ctx, findings=(), refused=(), fix_brief=
                                     "not from their work." % ", ".join(_line(b) for b in refused))
     else:
         goal = "Make this failure pass%s. FAILURE (data): %s" % (", test first when a test can express it" if tests else "", _line(why))
-    for job, text in sorted((tails or {}).items()):
-        facts["context"].append("- The log tail of the failed CI job %s (data, the end of its failed steps):\n%s" % (_line(job), "\n".join("    " + x for x in str(text).splitlines())))
+        runs = ["`gh run view %s -R %s --log-failed`" % (n, repo) for repo, n in dict.fromkeys(CI_RUN.findall(why))]
+        if runs:
+            facts["context"].append("- Read the log of the failed CI jobs with %s. The end of a job's log is post-job noise: search it for `FAIL` and `##[error]`." % ", ".join(runs))
     outside = OUTSIDE_MAY_FIX
     if beside is not None:
         outside = ("the executors of the next wave run beside you, in these files: %s. " % (", ".join(_line(f) for f in beside) or "none")
