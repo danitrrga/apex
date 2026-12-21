@@ -206,7 +206,7 @@ def _fresh(top, cfg, phase, data, tasks, criteria, base, head, say, orchestrator
         "run": run, "plane": "session", "unattended": False, "cap": prepare._cap(cfg, False), "linear": False, "part_dir": phase, "phase_dir": phase,
         "checkout": top, "branch": branch, "base": base,
         "paths": {"context": str(paths["context"]), "plan": str(paths["plan"]), "postmortem": str(paths["postmortem"]), "config": os.path.join(config.main_checkout(top), config.FILE)},
-        "models": {"runner": prepare._model(cfg, "runner", "small"), "executor": {}, "fixer": prepare._model(cfg, "executor", size),
+        "models": {"executor": {}, "fixer": prepare._model(cfg, "executor", size),
                    "reviewer": prepare._apart(cfg, "reviewer", size, tasks), "council": prepare._model(cfg, "council", size),
                    "review_verifier": prepare._model(cfg, "review-verifier", "small"), "security_reviewer": prepare._apart(cfg, "security-reviewer", size, tasks)},
         "agents": {r: config.agent(cfg, r) for r in ("executor", "reviewer", "council", "review-verifier", "security-reviewer")},
