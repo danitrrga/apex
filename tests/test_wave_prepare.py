@@ -11,7 +11,7 @@ Seen red before the code existed (python3 tests/test_wave_prepare.py, first line
   FAIL: args: run: got None, want '01-alpha-fe27f07-1'
 
 Red before `--from gate` existed (3.4 align):
-  FAIL: from gate: exit: got (2, 'usage: fwx wave new --part-dir D --plane session|factory --branch W [--unattended] [--security] [--fix F] [--revert IDS]'), want (0, '')
+  FAIL: from gate: exit: got (2, 'usage: fwx wave new --part-dir D --plane session|factory --branch W [--unattended] [--fix F] [--revert IDS]'), want (0, '')
   FAIL: run_dir: a normal run has from null and run_dir above its briefs: got (None, '.../.git/fwx/runs/01-alpha-b93c090-1'), want (None, None)
 
 Red before `fwx scratch new` existed (3.4 U8 fix, F2; `case_scratch`):
@@ -474,10 +474,6 @@ def case_security(R, S):
     sec = ok_args(S, "security from the postmortem", sc.prepare(R)).get("security") or {}
     S.eq("security: postmortem security_review", sec.get("needed"), True)
     S.ok("security: why names the postmortem", "postmortem" in sec.get("why", ""), repr(sec))
-    pl = Scene()
-    sec = ok_args(S, "security flag", pl.prepare(R, "--security")).get("security") or {}
-    S.eq("security: --security", sec.get("needed"), True)
-    S.ok("security: why names the flag", "--security" in sec.get("why", ""), repr(sec))
 
 
 def case_small_plan(R, S):

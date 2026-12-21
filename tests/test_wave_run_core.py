@@ -417,8 +417,8 @@ def case_revert(root, S):
 
 
 def case_security(root, S):
-    w = world(tasks=[task("T1", 1, ["src/a.py"])])
-    r = w.run("--security", root=root)
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], security=True)
+    r = w.run(root=root)
     S.eq("security: exit", r.returncode, 0)
     S.eq("security: a part run starts no security reviewer either (the close reviews)", [(x["unit"], x["marker"]["role"]) for x in w.starts()], [("T1", "executor")])
 

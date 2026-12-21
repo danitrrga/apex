@@ -2,7 +2,7 @@
 fwx wave [new|run|close|cost|list|merge|fix|revert|remove|setup] ..., `fwx base`, `fwx scratch new`. `fwx wave` alone is the summary.
 The steps keep their old names inside: in the run's files (`<n>-<step>.json`), in the `step` of a call, in this file's functions.
 
-`wave new --part-dir D --plane session|factory --branch W [--unattended] [--security] [--fix F] [--revert IDS]
+`wave new --part-dir D --plane session|factory --branch W [--unattended] [--fix F] [--revert IDS]
 [--from gate]` validates the part `D` from the integration checkout (the current folder, on branch `W`) and prints
 the `args` of `execute` as one JSON object (execute/prepare.py says what it checks and what it leaves out). Exit 0, 1 when
 the base fails its own checks (a needs-owner JSON line on stdout, `rounds <used>/<cap>` on stderr, no round spent), 77 when a
@@ -82,9 +82,9 @@ import sys
 from fwx import config, plan_step, routes, state, textopts
 from fwx.execute import base, cleanup, close, cost, facts, integrate, prepare as prep, relaunch, report, review, run as run_mod, worktree_setup
 
-PREPARE_USAGE = ("usage: fwx wave new --part-dir D --plane session|factory --branch W [--unattended] [--security] "
+PREPARE_USAGE = ("usage: fwx wave new --part-dir D --plane session|factory --branch W [--unattended] "
                  "[--fix F] [--revert IDS] [--from gate]\n")
-RUN_USAGE = ("usage: fwx wave run --part-dir D --plane session|factory --branch W [--unattended] [--security] [--fix F] [--revert IDS] "
+RUN_USAGE = ("usage: fwx wave run --part-dir D --plane session|factory --branch W [--unattended] [--fix F] [--revert IDS] "
              "[--from gate] [--orchestrator orca_session_id:<uuid>]   |   fwx wave run --resume R [--orchestrator orca_session_id:<uuid>]\n")
 LIST_USAGE = "usage: fwx wave list [--json]\n"
 CLOSE_USAGE = "usage: fwx wave close --phase D [--pr N] [--issue KEY] [--orchestrator orca_session_id:<uuid>]\n"
@@ -142,7 +142,7 @@ def prepared(got, say):
     reason is on stderr, a red base's JSON on stdout)."""
     revert = [i.strip() for i in got["--revert"].split(",") if i.strip()] if "--revert" in got else None
     try:
-        args = prep.prepare(".", got["--part-dir"], got["--plane"], got["--branch"], "--unattended" in got, "--security" in got,
+        args = prep.prepare(".", got["--part-dir"], got["--plane"], got["--branch"], "--unattended" in got,
                             got.get("--fix"), revert, got.get("--from"), say=say)
     except prep.RedBase as e:
         print(json.dumps(e.status))
@@ -158,7 +158,7 @@ def prepared(got, say):
 
 
 def do_prepare(argv):
-    parsed = _parse(argv, ("--unattended", "--security"), ("--part-dir", "--plane", "--branch", "--fix", "--revert", "--from"))
+    parsed = _parse(argv, ("--unattended",), ("--part-dir", "--plane", "--branch", "--fix", "--revert", "--from"))
     if parsed is None or parsed[1] or any(k not in parsed[0] for k in ("--part-dir", "--plane", "--branch")):
         sys.stderr.write(PREPARE_USAGE)
         return 2
@@ -176,7 +176,7 @@ def do_prepare(argv):
 def do_run(argv):
     """`wave run`: the flags of `wave new`, or `--resume R`. Exit 0 a run that ended done, 1 failed, 3 needs-owner (its line on stdout);
     before any worker: what `wave new` exits with (1 a red base, 77 a base check out of time, 2 a refusal), and 2 for a live run on the branch."""
-    parsed = _parse(argv, ("--unattended", "--security"), ("--part-dir", "--plane", "--branch", "--fix", "--revert", "--from", "--resume", "--orchestrator"))
+    parsed = _parse(argv, ("--unattended",), ("--part-dir", "--plane", "--branch", "--fix", "--revert", "--from", "--resume", "--orchestrator"))
     if parsed is None or parsed[1] or ("--resume" not in parsed[0] and any(k not in parsed[0] for k in ("--part-dir", "--plane", "--branch"))):
         sys.stderr.write(RUN_USAGE)
         return 2

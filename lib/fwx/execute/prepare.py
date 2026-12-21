@@ -465,7 +465,7 @@ def prepare(*args, **kw):
         raise
 
 
-def _prepare(cwd, part_dir, plane, branch, unattended=False, security=False, fix=None, revert=None,
+def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None, revert=None,
              start=None, environ=None, say=lambda line: None, claimed=None):
     environ = os.environ if environ is None else environ
     if plane not in PLANES:
@@ -583,7 +583,6 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, security=False, fix
                       "tasks": [{"id": t["id"], "type": t["type"], "size": t["size"], "ui": t["ui"], "files": [plan._norm(f) for f in t["files"]],
                                  "brief": made[t["id"]][0]["brief"] if t["id"] in made else None,
                                  "trailer": "%s/%s" % (name, t["id"])} for t in tasks if t["wave"] == n]})
-    why = why + ["--security"] * bool(security)
     return {
         "run": run, "plane": plane, "unattended": plane == "factory" or unattended, "cap": cap,
         "linear": bool(cfg["project"].get("linear_project")),  # an unfixed `outside` item needs its issue key only where there is a Linear project
