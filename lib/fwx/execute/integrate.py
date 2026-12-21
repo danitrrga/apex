@@ -586,21 +586,23 @@ def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda li
     return (0 if result["ok"] else 1), result
 
 
-MECHANICAL_LIMIT = 2  # a merge conflict or a CI repair spends this, apart from the `rounds` of the review fixes
+MECHANICAL_LIMIT = 2  # per failure: a merge conflict or a CI repair spends this, apart from the `rounds` of the review fixes
 
 
 def fix_round(cwd, part_dir, why, steps=None, mechanical=False):
     """(exit code, result): {ok, spent, rounds, why}. Exit 0 when the failure may be fixed, 1 when the rounds were spent. `steps` (a closing run's recorded calls, as
     `wave._steps` reads them) makes the count the run's own: its earlier rounds that were granted, never the phase's audit log (which a one-part phase shares with its
-    part), and nothing is written to that audit. `mechanical` (a conflict, a red gate with no finding) counts only the run's own mechanical rounds against
-    MECHANICAL_LIMIT, from `steps`, and writes nothing to the audit: the review rounds are not spent."""
+    part), and nothing is written to that audit. `mechanical` (a conflict, a red check or gate) counts only the mechanical rounds since the run's last
+    merge step that ended ok against MECHANICAL_LIMIT, from `steps`, and writes nothing to the audit: the review rounds are not spent."""
     top = _top(cwd)
     if not os.path.isdir(part_dir):
         raise WaveError("--part-dir %s is not a folder" % part_dir)
     if not why.strip():
         raise WaveError("--why needs a reason")
     if mechanical:
-        used = len([x for x in steps or [] if x.get("step") == "fix-round" and x.get("args", {}).get("mechanical") and (x.get("result") or {}).get("ok") is True])
+        steps = steps or []
+        since = max((i for i, x in enumerate(steps) if x.get("step") == "integrate" and (x.get("result") or {}).get("ok") is True), default=-1) + 1
+        used = len([x for x in steps[since:] if x.get("step") == "fix-round" and x.get("args", {}).get("mechanical") and (x.get("result") or {}).get("ok") is True])
         ok = used < MECHANICAL_LIMIT
         return (0 if ok else 1), {"ok": ok, "spent": ok, "mechanical": True, "rounds": "%d/%d" % (used + ok, MECHANICAL_LIMIT), "why": why}
     cap = rounds.cap(part_dir)

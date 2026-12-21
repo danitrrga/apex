@@ -758,7 +758,7 @@ def case_fix_round(R, S):
 
 
 def case_mechanical_round(R, S):
-    """`wave fix --mechanical` (a conflict, a red gate with no finding) spends the run's own mechanical limit of 2 and writes nothing to the audit: the review rounds stay.
+    """`wave fix --mechanical` (a conflict, a red check or gate) spends the failure's own mechanical limit of 2 and writes nothing to the audit: the review rounds stay.
     Seen red on the code before the change:
       FAIL: mechanical fix-round: two granted, the third refused: got [(2, None), (2, None), (2, None)], want [(0, '1/2'), (0, '2/2'), (1, '2/2')]"""
     a = Scene()
@@ -772,6 +772,13 @@ def case_mechanical_round(R, S):
     S.eq("mechanical fix-round: the review rounds are not spent", a.rounds(), "rounds 1/3")
     r = fix(R, a)
     S.eq("mechanical fix-round: a review round after the limit ran out is still granted (2/3)", (r.returncode, a.rounds()), (0, "rounds 2/3"))
+    # The limit is a failure's, not the run's: a merge step that ended ok starts it again, one that did not leaves it. Seen red while it counted the whole run:
+    #   FAIL: mechanical fix-round: after a green merge the limit starts again: got (1, '2/2'), want (0, '1/2')
+    plant(a, "integrate", {"final": False}, {"ok": False}, 1)
+    S.eq("mechanical fix-round: a merge that is not ok gives no new limit", a.call(R, *words).returncode, 1)
+    plant(a, "integrate", {"final": False}, {"ok": True})
+    r = a.call(R, *words)
+    S.eq("mechanical fix-round: after a green merge the limit starts again", (r.returncode, (J(r) or {}).get("rounds")), (0, "1/2"))
 
 
 def keep_worker(folder, unit, attempt, report=None):

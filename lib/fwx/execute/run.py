@@ -493,15 +493,15 @@ class Run:
         return self.step("wave", verb, "--run", self.run, *words, echo=echo)
 
     def spend(self, why, ids=(), mechanical=False):
-        """A round for a failure (`wave fix`): ends the run when the rounds are spent. A `mechanical` one (a merge conflict, a red gate with no finding) spends the run's
-        own mechanical limit (`integrate.MECHANICAL_LIMIT`), never the review rounds, and its end is needs-owner naming the failure, never failed. A closing run counts its own rounds (`fix_round` reads the run's steps, not the
+        """A round for a failure (`wave fix`): ends the run when the rounds are spent. A `mechanical` one (a merge conflict, a red check or gate) spends the
+        failure's own mechanical limit (`integrate.MECHANICAL_LIMIT`), never the review rounds, and its end is needs-owner naming the failure, never failed. A closing run counts its own rounds (`fix_round` reads the run's steps, not the
         phase's audit log) and ends needs-owner with the ids still open: its fix is the owner's to judge, a part's is the plan's."""
         rc, r = self.step("wave", "fix", "--part-dir", self.part, "--run", self.run, "--why", " ".join(str(why).split())[:400], *(["--mechanical"] if mechanical else []))
         if rc != 0 or r.get("ok") is not True:
             closing = self.args.get("from") == "close"
             open_ids = (" (open: %s)" % ", ".join(ids)) if closing and ids else ""
             if mechanical:
-                raise Stop("needs-owner", "mechanical limit exhausted (%s)%s, a merge conflict or a red gate with no finding: %s" % (r.get("rounds"), open_ids, " ".join(str(why).split())[:200]))
+                raise Stop("needs-owner", "mechanical limit exhausted (%s)%s, a merge conflict or a red check or gate: %s" % (r.get("rounds"), open_ids, " ".join(str(why).split())[:200]))
             raise Stop("needs-owner" if closing else "failed", "rounds exhausted (%s)%s: %s" % (r.get("rounds"), open_ids, " ".join(str(why).split())[:200]))
 
     # ---- the orchestrator ------------------------------------------------------------------------------------------------------
@@ -1377,8 +1377,8 @@ class Run:
                 raise Stop(self.owner_status(), r.get("why") or "the merge failed and says why in no field")
             if nxt not in ("fix", "resolve"):
                 raise Stop("failed", "wave merge was not ok and said so in no field: %s" % r.get("why"))
-            # A conflict, or a red gate while no finding is being fixed, is mechanical: it does not spend the review rounds.
-            self.spend(r.get("why"), findings or (), mechanical=nxt == "resolve" or (nxt == "fix" and not keep and not (r.get("findings_check") or {}).get("ok") is False))
+            # A conflict or a red check or gate is mechanical, after a finding's fix too: only commits the findings check refused spend a review round.
+            self.spend(r.get("why"), findings or (), mechanical=(r.get("findings_check") or {}).get("ok") is not False)
             job = self.executor(r["unit"], self.args["models"]["fixer"], r["brief"], self.head)
             self.run_jobs([job])
             if nxt == "resolve":
