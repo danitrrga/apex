@@ -1269,7 +1269,7 @@ class Run:
         self.note("wave %s CI fixer %s ended with no fix: the final gate decides" % (cur["wave"], unit))
         self.announce("wave-ci-uncured:%s" % cur["wave"], "[%s %s] wave %s CI not cured" % (os.path.basename(self.part), unit, cur["wave"]),
                       "The fixer of wave %s's red CI (%s) ended with no fix (%s). No round was spent and the run goes on; the final gate decides. In its words:\n\n%s\n"
-                      % (cur["wave"], ", ".join(cur.get("jobs") or []) or "?", UNCURED.get(r.get("next"), "it ended"), last.get("reason") or r.get("why") or "no reason given"),
+                      % (cur["wave"], ", ".join(cur.get("jobs") or []) or "?", UNCURED.get("retry" if last else r.get("next"), "it ended"), last.get("reason") or r.get("why") or "no reason given"),
                       best_effort=True)
 
     def wave_ci_tick(self, active):

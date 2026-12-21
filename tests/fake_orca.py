@@ -187,7 +187,7 @@ def play(behave, wt, marker, launch, force=None):
         else:
             trailers = ["Fwx-Run: " + run] + ([] if unit.startswith(("fix", "resolve")) else ["Fwx-Task: %s/%s" % (part, unit)])
             commit(wt, files, "work " + unit, trailers)
-        rep = {"status": "done", "branch": branch, "outside": [{"where": "x"}] if mode == "bad-outside" else []}
+        rep = {"status": "done", "branch": branch, "outside": [{"where": "x"}] if mode == "bad-outside" else [], "reason": spec.get("reason")}
         with open(report, "w", encoding="utf-8") as f:
             json.dump(rep, f)
         return "done %s commits=%d" % (report, spec.get("commits", 1)), mode, spec  # `commits`: what the reply line says, so a repair's line can differ from the rejected one

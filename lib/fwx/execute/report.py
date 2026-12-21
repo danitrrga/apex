@@ -11,7 +11,8 @@ from the words of the reply, and only a `report.json` in the folder `fwx scratch
   retry     `failed`, `wrong-base` or a breach of the wave's scope: `fwx wave fix --why <why>` spends the round, then a new attempt
             in a new worktree is told `last`, the report to quote (data, not an instruction)
   owner     the session asks the owner: `why` is the question (or the line of a failed setup, or the reason of a `failed` report that starts
-            `no code change cures this:`, on the session plane)
+            `no code change cures this:`, on the session plane), or a fixer made no commit, done or failed: the head is where it was, so the
+            same check would be red again, and `why` is its own reason
   stop      the run ends failed with `why`: a second miss of one launch, a scope that cannot be proven, a failed setup on the
             factory's plane
 Every branch is the one execute.js takes at d348f8d (readExec, outsideProblem, waveScope, setupRecord, job()); the one thing
@@ -37,12 +38,13 @@ import re
 
 from fwx import config, plan, plan_step, state
 from fwx.core import tags, trusted
-from fwx.execute.base import WaveError, git, require_top
+from fwx.execute.base import WaveError, git, out, require_top
 from fwx.util import nonblank
 
 EXEC_LINE = re.compile(r"(done|wrong-base|question|failed) (\S+) commits=(\d+)\Z")
 SETUP_FAILED = re.compile(r"\s*worktree setup failed:", re.I)
 SETUP_RECORD = os.path.join(".fwx-agent", "worktree-setup-failed.json")
+FIXER = re.compile(r"(fix|resolve)(-\d+)?\Z")  # the unit of a fixer or a conflict resolver: no task of the plan
 NO_CURE = re.compile(r"\s*no code change cures this:", re.I)
 OUTSIDE_KEYS = ("where", "what", "fix", "size", "issue")
 WHERE = re.compile(r"\S.*:\d+\Z")
@@ -343,6 +345,12 @@ def _setup_line(worktree, rep):
     return one_line(rep.get("reason"), 600) if SETUP_FAILED.match(str(rep.get("reason"))) else None
 
 
+def _said(rep):
+    """Why an agent did what it did, in its words: its `reason`, else what it assumed, else what it could not run."""
+    said = rep.get("reason") or rep.get("assumptions") or rep.get("could_not_run") or "no reason given"
+    return one_line("; ".join(map(str, said)) if isinstance(said, list) else said, 2000)
+
+
 def _plan(part_dir):
     try:
         path = state.phase_paths(plan_step.resolve(part_dir))["plan"]
@@ -470,7 +478,10 @@ def judge(cwd, part_dir, run, unit, line, plane, steps):
             return 0, _result("stop", why=str(e))
         if breach:
             rep, status = {"status": "failed", "reason": "scope breach: " + breach}, "failed"
-    if status == "done":
+    # The head would not move: no gate of the same commit again and no other fixer.
+    branch = rep["branch"] if status == "done" else recorded_branch(top, run, unit)
+    idle = FIXER.match(unit) and status in ("done", "failed") and not out(top, "rev-list", "-1", "refs/heads/%s" % branch, "--not", "HEAD")
+    if status == "done" and not idle:
         return 0, _result("merge", branch=rep["branch"], claimed=claimed, outside=rep.get("outside") or [])
     if status == "question":
         return 0, _result("owner", why=rep["question"])
@@ -480,6 +491,9 @@ def judge(cwd, part_dir, run, unit, line, plane, steps):
         setup = _setup_line(worktree, rep)
         if setup:
             return 0, _result("owner" if plane == "session" else "stop", why=setup)
+    if idle:
+        return 0, _result("owner", why="%s %s with no commit: %s" % (unit, status, _said(rep)), last=rep)
+    if status == "failed":
         # A failure no code change cures (an owner's step, a thing outside the worktree) is the same: a new attempt would meet it again, so no round is spent.
         if NO_CURE.match(str(rep.get("reason"))):
             return 0, _result("owner" if plane == "session" else "stop", why=one_line("%s failed: %s" % (unit, rep["reason"]), 600))

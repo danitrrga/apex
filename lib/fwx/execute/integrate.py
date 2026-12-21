@@ -231,7 +231,7 @@ def next_step(result, final):
         why = "checks_quick failed with exit %s on %s: %s" % (q["rc"], result["head"], " ; ".join(c.replace("{base}", q["base"]) if q.get("base") else c for c in q["cmds"]))
         if q.get("base"):
             why += (" (the range base is %s, the start of the range the next push sends: a leak already in that range cannot be removed by a new commit, so if the check "
-                    "is red on one, end your report `failed` with a reason that starts `no code change cures this:` instead of trying)" % q["base"][:12])
+                    "is red on one, commit nothing and give that as the `reason` of your report)" % q["base"][:12])
         if q.get("timed_out"):
             why += " (stopped after %s s: %s; raise project.check_timeout_s if the check needs longer)" % (q["limit"], " ; ".join(q["timed_out"]))
         return "fix", why

@@ -213,6 +213,22 @@ def case_gate_red(root, S):
         S.eq("gate: one round spent", len(w.steps(m.group(1), "fix-round")), 1)
 
 
+def case_no_commit(root, S):
+    """A fixer of a red gate that commits nothing ends the run needs-owner with its own reason: the head it left is not gated again and no other fixer starts.
+    Seen red while its empty branch was merged and the same head gated again:
+      FAIL: no commit (done): one fixer: got ['T1', 'fix-1', 'fix-2'], want ['T1', 'fix-1']
+      FAIL: no commit (failed-report): one fixer: got ['T1', 'fix-1', 'fix-1', 'fix-1', 'fix-1'], want ['T1', 'fix-1']"""
+    why = "the label of the pull request is the owner's to give"
+    for label, spec in (("done", {"mode": "ok", "files": {"BAD": "1\n"}, "reason": why}), ("failed-report", {"mode": "failed-report", "reason": why})):
+        w = world(tasks=[task("T1", 1, ["BAD"])], recipe=(BAD,), behave={"files": {"T1": {"BAD": "1\n"}}, "units": {"fix-1": spec}})
+        r = w.run(root=root)
+        m = line_of(r)
+        S.ok("no commit (%s): needs-owner, exit 3, with the fixer's reason" % label, bool(m) and m.group(2) == "needs-owner" and r.returncode == 3 and why in m.group(3), "got %r" % r.stdout[-300:])
+        S.eq("no commit (%s): one fixer" % label, units(w), ["T1", "fix-1"])
+        if m:
+            S.eq("no commit (%s): the head is gated once" % label, len([x for x in w.steps(m.group(1), "integrate") if x["args"]["final"]]), 1)
+
+
 def case_retry_reason(root, S):
     """F3.3 (DTC-397): a new attempt reads why the last one failed first and whole, however long, and where its whole report is kept (`reports/<unit>/report.json`).
     Seen red on the code before (the report quoted as JSON, cut at 1500 characters, no path):
@@ -581,7 +597,7 @@ def case_orca_missing(root, S):
     S.eq("orca missing: a resumed run is refused", (r.returncode, "install Orca" in r.stderr, w.calls()), (2, True, []))
 
 
-CASES = [case_loop, case_failure, case_end_row_shape, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_cure, case_spec_caps, case_beside_rule, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
+CASES = [case_loop, case_failure, case_end_row_shape, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_commit, case_no_cure, case_spec_caps, case_beside_rule, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
 
 if __name__ == "__main__":
     try:
