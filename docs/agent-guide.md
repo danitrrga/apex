@@ -498,7 +498,7 @@ plugin has no such file, 2 for an absolute path or one that leaves the folder.
 ### fwx rounds
 
 `fwx rounds <dir>` counts a job's implement-verify rounds against the cap (`rounds`). `--use "<why>"` (or `--use-file F`) spends one,
-`--reset "<why>"` (or `--reset-file F`) restarts the count.
+`--reset "<why>"` (or `--reset-file F`) restarts the count. A red `fwx verify` alone spends none.
 
 ### fwx stage
 

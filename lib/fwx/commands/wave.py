@@ -54,7 +54,7 @@ something that must stop it before it starts, exit 2 with a reason on stderr):
       merges only the default branch, when the phase branch is behind it (the run does this once before the work, so a conflict shows first);
       a branch that is not behind, or an unknown default branch, is exit 0 with nothing merged
   wave fix --part-dir D --why TEXT [--run R] [--mechanical]     (a file in the run only with --run; the factory's job has none)
-      exit 0 the failure may be fixed (a round spent, or the evidence already counted), 1 the
+      exit 0 the failure may be fixed (a round spent), 1 the
       rounds are spent and nothing was spent now, 2 usage
   wave revert --part-dir D --run R --findings IDS     exit 0, 1 a revert conflicted (aborted), 2 an id with no single commit
   wave remove --run R     exit 0. It reads the branches `wave merge` named and the worktrees `wave run` made from the run's files,

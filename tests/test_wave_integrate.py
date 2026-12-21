@@ -698,18 +698,18 @@ def case_fix_round(R, S):
     S.eq("fix-round: the call left its file in the run", a.step_files(), ["1-fix-round.json"])
     S.eq("fix-round: no stage row", a.stages(), 0)
 
+    # A red evidence row is no round, so the first round granted after one is 1 of 3, spent by its own row. Seen red while a red SHA was a round (each red gate of an
+    # earlier run was one, though its fixer was mechanical): FAIL: fix-round, three red gates before: the round is granted: got (1, 'rounds 3/3'), want (0, 'rounds 1/3')
     b = Scene()
-    b.evidence(1)
-    ok_json(S, "fix-round, red evidence of HEAD", fix(R, b))
-    got = b.rounds()
-    S.eq("fix-round, red evidence of HEAD: %s" % got, got, "rounds 1/3")
+    for sha in ("1" * 40, "2" * 40, "3" * 40):
+        b.evidence(1, sha=sha)
+    r = fix(R, b)
+    S.eq("fix-round, three red gates before: the round is granted", (r.returncode, b.rounds()), (0, "rounds 1/3"))
 
     c = Scene()
     c.use(2)
-    c.evidence(1)
     r = fix(R, c)
-    S.eq("fix-round, 2 used before: fix-round exit %d with 2 of 3 rounds used before this failure" % r.returncode, r.returncode, 0)
-    S.eq("fix-round, 2 used before: the failure is the third round", c.rounds(), "rounds 3/3")
+    S.eq("fix-round, 2 used before: the third round is granted", (r.returncode, c.rounds()), (0, "rounds 3/3"))
 
     d = Scene()
     d.use(3)
@@ -718,27 +718,7 @@ def case_fix_round(R, S):
     S.eq("fix-round, 3 used before: exit", r.returncode, 1)
     got = d.rounds()
     S.eq("fix-round, 3 used before: %s" % got, got, "rounds 3/3")
-    S.eq("fix-round, 3 used before: says it did not spend", (v.get("ok"), v.get("spent")), (False, False))
-
-    e = Scene()
-    e.use(3)
-    e.evidence(1)
-    r = fix(R, e)
-    S.eq("fix-round, red evidence of HEAD with 3 used before: the same failure after the last fix is the next one: exit", r.returncode, 1)
-
-    # a failed `wave run` appends a stage row (DTC-150) after the red evidence of HEAD; `wave fix` after it must still see that failure as counted.
-    # Seen red before the code: FAIL: fix-round, a stage row after the red evidence of HEAD: the failure is not counted twice: got 'rounds 2/3', want 'rounds 1/3'
-    g = Scene()
-    g.evidence(1)
-    state.append_audit(g.part, "stage", detail="executing run x failed: gate red", sha=g.head())
-    ok_json(S, "fix-round, a stage row after the red evidence of HEAD", fix(R, g))
-    got = g.rounds()
-    S.eq("fix-round, a stage row after the red evidence of HEAD: the failure is not counted twice: got %r, want 'rounds 1/3'" % got, got, "rounds 1/3")
-
-    f = Scene()
-    f.evidence(1, sha="0" * 40)
-    ok_json(S, "fix-round, red evidence of another sha", fix(R, f))
-    S.eq("fix-round, evidence of another sha is not this failure: it spends", f.rounds(), "rounds 2/3")
+    S.eq("fix-round, 3 used before: says no", v.get("ok"), False)
 
     # `--why=TEXT` is `--why TEXT`, as `fwx rounds --use=TEXT` takes it. Seen red on master:
     #   FAIL: fix-round, --why=TEXT: exit 0 and the round spent: got (2, ''), want (0, 'rounds 1/3')

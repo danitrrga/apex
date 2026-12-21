@@ -1,9 +1,7 @@
 """The round counter of a job: how many implement-verify rounds it has used, against the configured cap.
 
-A round is a distinct SHA with a red `evidence` row (any rc but 0), or a `round` row whose detail starts with the word
-`use`, counted since the last `round` row whose detail starts with the word `reset`. The same red SHA twice is one
-round; a green SHA is none; a `round` row that is neither `use` nor `reset` is none. A reset empties the count, the SHAs
-and the `use` rows before it, so a SHA that was red before it counts again if it goes red after it.
+A round is a `round` row whose detail starts with the word `use`, counted since the last `round` row whose detail starts
+with the word `reset`; any other row is none, a red `evidence` row included: whoever starts a fixer spends the round.
 
 The cap is the configuration's `rounds` (config.py), a positive integer; it is never fixed here. The rows are read with
 state.read_rows and written with state.append_audit, which this module never bypasses.
@@ -23,18 +21,12 @@ def _word(row):
 
 def count(rows):
     """The rounds the rows (as state.read_rows gives them, oldest first) have used."""
-    shas, uses = set(), 0
+    used = 0
     for row in rows:
-        kind = row.get("kind")
-        if kind == "evidence" and row.get("rc", "").strip() != "0":
-            shas.add(row.get("sha", ""))
-        elif kind == "round":
+        if row.get("kind") == "round":
             word = _word(row)
-            if word == "reset":
-                shas, uses = set(), 0
-            elif word == "use":
-                uses += 1
-    return len(shas) + uses
+            used = 0 if word == "reset" else used + (word == "use")
+    return used
 
 
 def cap(cwd=None):

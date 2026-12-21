@@ -22,8 +22,7 @@ context file) makes the next step `owner` and says why. The session spends the r
 
 `project.checks_quick` commands get `{base}` replaced by the commit origin holds of the phase branch, else the merge-base with the default branch, else the head before this merge (`scan_base`, `_quick`: a plain substitution in the command text, the same in every shell). `wave_fix_brief(...)` writes the brief of the fixer of a red wave CI (`project.wave_ci`, execute/run.py), scoped to the files of that wave's tasks.
 
-`fix_round(cwd, part_dir, why)` decides whether a failure may be fixed and spends the round for it. If the last audit row that is not a `stage` row is
-the red evidence of the checkout's HEAD, `verify` already made that failure a round and nothing more is spent. A failure is
+`fix_round(cwd, part_dir, why)` decides whether a failure may be fixed and spends the round for it. A failure is
 allowed only when fewer than `rounds` were spent before it: the third round is fixed, only the failure after it ends the job.
 
 `revert(cwd, part_dir, finding_ids)` reverts the commits of each finding (one or more), the newest first, and then runs the setup again like `integrate`
@@ -590,41 +589,25 @@ MECHANICAL_LIMIT = 2  # per failure: a merge conflict or a CI repair spends this
 
 
 def fix_round(cwd, part_dir, why, steps=None, mechanical=False):
-    """(exit code, result): {ok, spent, rounds, why}. Exit 0 when the failure may be fixed, 1 when the rounds were spent. `steps` (a closing run's recorded calls, as
+    """(exit code, result): {ok, rounds, why}. Exit 0 when the failure may be fixed, 1 when the rounds were spent. `steps` (a closing run's recorded calls, as
     `wave._steps` reads them) makes the count the run's own: its earlier rounds that were granted, never the phase's audit log (which a one-part phase shares with its
     part), and nothing is written to that audit. `mechanical` (a conflict, a red check or gate) counts only the mechanical rounds since the run's last
     merge step that ended ok against MECHANICAL_LIMIT, from `steps`, and writes nothing to the audit: the review rounds are not spent."""
-    top = _top(cwd)
+    _top(cwd)
     if not os.path.isdir(part_dir):
         raise WaveError("--part-dir %s is not a folder" % part_dir)
     if not why.strip():
         raise WaveError("--why needs a reason")
-    if mechanical:
-        steps = steps or []
-        since = max((i for i, x in enumerate(steps) if x.get("step") == "integrate" and (x.get("result") or {}).get("ok") is True), default=-1) + 1
-        used = len([x for x in steps[since:] if x.get("step") == "fix-round" and x.get("args", {}).get("mechanical") and (x.get("result") or {}).get("ok") is True])
-        ok = used < MECHANICAL_LIMIT
-        return (0 if ok else 1), {"ok": ok, "spent": ok, "mechanical": True, "rounds": "%d/%d" % (used + ok, MECHANICAL_LIMIT), "why": why}
-    cap = rounds.cap(part_dir)
-    if steps is not None:
-        used = len([x for x in steps if x.get("step") == "fix-round" and not x.get("args", {}).get("mechanical") and (x.get("result") or {}).get("ok") is True])
-        if used >= cap:
-            return 1, {"ok": False, "spent": False, "rounds": "%d/%d" % (used, cap), "why": why}
-        return 0, {"ok": True, "spent": True, "rounds": "%d/%d" % (used + 1, cap), "why": why}
-    rows = state.read_rows(state.phase_paths(part_dir)["audit"])
-    head = verify.head(top)
-    at = next((i for i in range(len(rows) - 1, -1, -1) if rows[i].get("kind") != "stage"), None)  # a failed run's stage row (run.record_end) may follow the evidence
-    last = rows[at] if at is not None else {}
-    counted = last.get("kind") == "evidence" and last.get("rc", "").strip() != "0" and last.get("sha") == head
-    before = rounds.count(rows[:at] + rows[at + 1:]) if counted else rounds.count(rows)
-    spent = False
-    if before >= cap:
-        return 1, {"ok": False, "spent": False, "rounds": "%d/%d" % (rounds.count(rows), cap), "why": why}
-    if not counted:
+    if steps is None:
+        used = rounds.count(state.read_rows(state.phase_paths(part_dir)["audit"]))
+    else:
+        since = max((i for i, x in enumerate(steps) if x.get("step") == "integrate" and (x.get("result") or {}).get("ok") is True), default=-1) + 1 if mechanical else 0
+        used = len([x for x in steps[since:] if x.get("step") == "fix-round" and bool(x.get("args", {}).get("mechanical")) == mechanical and (x.get("result") or {}).get("ok") is True])
+    cap = MECHANICAL_LIMIT if mechanical else rounds.cap(part_dir)
+    ok = used < cap
+    if ok and steps is None:
         rounds.record(part_dir, "use", why)
-        spent = True
-    used = rounds.count(state.read_rows(state.phase_paths(part_dir)["audit"]))
-    return 0, {"ok": True, "spent": spent, "rounds": "%d/%d" % (used, cap), "why": why}
+    return (0 if ok else 1), {"ok": ok, "rounds": "%d/%d" % (used + ok, cap), "why": why}
 
 
 def revert(cwd, part_dir, ids, say=lambda line: None):
