@@ -463,7 +463,7 @@ the new attempt is told to drop the change and report the defect in `outside`.
 
 A needs-owner stop is a pause (state `active`, workers kept, `--resume` carries on) when Orca faulted past `FWX_ORCA_RETRY_S`
 (300 s), when the shared git setup changed while a batch ran, and when a read-only seat left changes in its worktree twice; open
-review findings, rounds or the mechanical limit used up, a trusted edit and a red base the part did not make are ends, and
+review findings, rounds or the mechanical limit used up and a red base the part did not make are ends, and
 `--resume` refuses them. The review runs once at the close (`wave close`).
 
 **Worktrees.** With Orca on the `PATH` every worktree fwx makes is an Orca worktree under `~/orca/workspaces/<project>/`: the phase's

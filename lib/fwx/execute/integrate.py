@@ -11,7 +11,7 @@ given. It refuses (exit 2, nothing merged) a checkout with uncommitted changes, 
 it aborts that merge and stops (the earlier ones stay). Then it runs the project's `worktree_setup` again in the checkout (a no-op unless a merge changed a dependency file; a failure
 stops here with `setup` in the result and exit 1) and then `project.checks_quick`, removes the
 worktrees of the branches it merged (only unlocked, clean ones: a stale lock is `cleanup`'s), and, with `final` and everything
-green, runs the gate (`core.verify` with `ci=True`: GitHub CI; the project's checks here only when the project has no CI; a conflicting pull request gets the default branch merged in, any other CI failure to answer is exit 2, `owner`) and reports the trusted edits (with a `worktree_setup`, also the files it installs from: core.trusted) and the protected paths of
+green, runs the gate (`core.verify` with `ci=True`: GitHub CI; the project's checks here only when the project has no CI; a conflicting pull request gets the default branch merged in, any other CI failure to answer is exit 2, `owner`) and reports the protected paths of
 `<base>..HEAD`, `base` being the sha in the run id. It reports; it spends no round. With `final` and no branch nothing is merged: it is the gate on the head as it
 is (the re-entry of `prepare --from gate`).
 
@@ -37,7 +37,7 @@ import os
 import re
 
 from fwx import config, plan, plan_form, plan_step, state
-from fwx.core import ci_gate, evidence, globs, rounds, trusted, verify
+from fwx.core import ci_gate, evidence, globs, rounds, verify
 from fwx.execute import brief, cleanup, worktree_setup
 from fwx.execute.base import WaveError, git, linked, out, require_top
 
@@ -133,12 +133,6 @@ def _setup_again(top, commands, result, say):
     return False
 
 
-def _show(top, rev, path):
-    """The text of `path` at `rev`; None when there is none."""
-    r = git(top, "show", "%s:%s" % (rev, path))
-    return r.stdout if r.returncode == 0 else None
-
-
 def scan_base(top, cfg, fallback):
     """The commit `{base}` stands for: what origin already holds of the phase branch (`refs/remotes/origin/<branch>`, as the gate's push leaves it), when
     that is in the history of HEAD, else the merge-base of HEAD and the default branch: exactly the range the next push sends, so a leaking commit that a
@@ -184,8 +178,8 @@ def _quick(top, cfg, say=lambda line: None, base=None):
 
 
 def _diff_names(top, *rng):
-    """The paths that differ, as the repo names them: a rename gives its source and its destination (a move out of a protected or
-    trusted file is an edit of it), and no path is quoted (`-z`), so a name with a non-ASCII byte still matches its glob."""
+    """The paths that differ, as the repo names them: a rename gives its source and its destination (a move out of a protected
+    file is an edit of it), and no path is quoted (`-z`), so a name with a non-ASCII byte still matches its glob."""
     r = git(top, "diff", "--name-only", "--no-renames", "-z", *rng, "--")
     if r.returncode:
         raise WaveError("git diff %s failed: %s" % (" ".join(rng), r.stderr.strip()))
@@ -219,13 +213,11 @@ def _oneline(text, limit=600):
 def next_step(result, final):
     """(next, why) for a merge result. `next` is `wave` (merged: launch the next wave, or
     merge the last with --final), `review` (the gate is green: review the diff), `resolve` (a conflict: a resolver), `fix` (a red check, a red
-    gate, commits that are not one per finding: a fixer) or `owner` (nothing an agent can fix: a verify that could not run, trusted edits, a
+    gate, commits that are not one per finding: a fixer) or `owner` (nothing an agent can fix: a verify that could not run, a
     failed setup, a live lock, or a result that names no cause). For `resolve` and `fix`, `why` is the text for `fwx wave fix --why`."""
     if result["ok"]:
         if not final:
             return "wave", "merged %s on %s: launch the next wave, or merge the last one with --final" % (", ".join(result["merged"]) or "nothing", result["head"])
-        if result["trusted"]:
-            return "owner", "the diff edits what the checks take as good, so the owner decides: %s" % ", ".join(result["trusted"])
         return "review", "the gate is green on %s: review the diff since the run's base" % result["head"]
     if result["locked"]:
         return "owner", "a live agent holds %s: nothing was merged" % ", ".join(x["branch"] for x in result["locked"])
@@ -491,7 +483,7 @@ def _update_from_default(top, cfg, run, result, say, soft=False):
 
 def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda line: None, update=False):
     """(exit code, result). The result is C.2's: {ok, head, merged, conflict, remaining (the branches after the one that conflicted,
-    not merged yet: the caller merges them after the resolver), locked, findings_check, quick, verify, trusted,
+    not merged yet: the caller merges them after the resolver), locked, findings_check, quick, verify,
     protected}, and `setup` (the line `worktree setup failed: ...`) only when the setup after the merges failed. Raises WaveError for what stops it before it merges anything.
     `update` merges only the default branch, when the phase branch is behind it (before the work, so a conflict shows up first): `base` is then the new merge-base."""
     top = _top(cwd)
@@ -516,7 +508,7 @@ def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda li
                 raise WaveError("no branch %s" % b)
     result = {"ok": False, "head": verify.head(top), "merged": [], "conflict": None, "remaining": [], "locked": [],
               "findings_check": {"ok": True, "problems": []}, "quick": {"ran": False, "cmds": [], "rc": 0},
-              "verify": {"ran": False, "rc": None, "line": ""}, "trusted": [], "protected": []}
+              "verify": {"ran": False, "rc": None, "line": ""}, "protected": []}
     before = result["head"]  # `{base}` of the quick checks: the head before this merge
     if update:
         step = _update_from_default(top, cfg, run, result, say, soft=True)
@@ -590,15 +582,7 @@ def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda li
         result["verify"] = {"ran": True, "rc": code, "line": line + (" (%s)" % ", ".join(urls) if urls else "")}
         result["ok"] = code == 0
         if result["ok"]:
-            changed = _changed(top, base, cfg)
-            setup = cfg["project"]["worktree_setup"]
-            # With no project.checks (or only blank ones) the gate runs the package.json scripts (evidence.plan_checks); None is trusted's mode for that recipe,
-            # which reads the scripts at both ends, so a script the part deletes from the recipe still counts.
-            recipe = trusted.raw_commands(cfg["project"]["checks"] or []) or None
-            package_json = (_show(top, base, trusted.PACKAGE_JSON), _show(top, "HEAD", trusted.PACKAGE_JSON))
-            manifest = package_json if setup else None
-            result["trusted"] = trusted.trusted_edits(changed, recipe, package_json=package_json, setup=setup, manifest=manifest)
-            result["protected"] = [p for p in changed if globs.matches_any(p, plan_form.protected_paths(cfg))]
+            result["protected"] = [p for p in _changed(top, base, cfg) if globs.matches_any(p, plan_form.protected_paths(cfg))]
     return (0 if result["ok"] else 1), result
 
 

@@ -1233,8 +1233,7 @@ def case_record_rows(R, S):
 
 
 def case_critical_done(R, S):
-    """Critical work ends `done` with its parcel in the result, so `wave run` goes on to the close and the PR the gate holds for the owner; a diff that edits
-    what its checks run still stops at `owner` (integrate.next_step: the checks it edits cannot vouch for it); the factory is not limited to low-risk work.
+    """Critical work ends `done` with its parcel in the result, so `wave run` goes on to the close and the PR the gate holds for the owner; the factory is not limited to low-risk work.
     Seen red on the code before it:
       FAIL: critical, nothing to fix, a protected path named by the last final merge -> next owner: want next 'done', got 'owner' (protected path: hooks/a.py)
       FAIL: factory-issue: the offer line no longer limits the factory to low risk -> still says `low risk`"""
@@ -1246,9 +1245,8 @@ def case_critical_done(R, S):
     S.eq("critical: the parcel is in the result", (v.get("parcel") or {}).get("severity"), "critical")
     sys.path.insert(0, os.path.join(ROOT, "lib"))
     from fwx.execute import integrate
-    ok = {"ok": True, "merged": ["T1"], "head": "abc", "trusted": [], "locked": [], "conflict": None}
-    S.eq("control: a final merge with no trusted edit goes on to the review", integrate.next_step(ok, True)[0], "review")
-    S.eq("control: a diff that edits what the checks run still stops at the owner", integrate.next_step(dict(ok, trusted=[".claude/fwx.json"]), True)[0], "owner")
+    ok = {"ok": True, "merged": ["T1"], "head": "abc", "locked": [], "conflict": None}
+    S.eq("control: a green final merge goes on to the review", integrate.next_step(ok, True)[0], "review")
     ex = read(os.path.join(ROOT, "skills", "execute", "references", "executing.md"))
     S.ok("executing.md no longer tells the orchestrator to ask the owner on a protected path (council fix O8): the run ends done, its PR waits for him",
          "`protected path`: always ask" not in ex and "protected path" in ex and "waits for the owner" in ex, "still asks")

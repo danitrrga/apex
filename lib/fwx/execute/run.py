@@ -63,7 +63,7 @@ A worker Orca shows as `working` whose `lastActivity` (Orca's text, "20m ago") i
 
 The guard (execute/guard.py) is read around every batch of workers (`run_jobs`): a snapshot of the shared git setup when it starts, a comparison as each worker settles, before its line is judged.
 A change fences the run (`Fenced`: needs-owner, state `active`, every worker and worktree kept, nothing released) naming it and the batch; a read-only seat that left its worktree dirty is started once more, the second time fences the run too.
-Both are pauses: the owner checks, then `--resume`: the git-setup stop first stops the batch's live workers (a worker that planted the change must not plant it again), the resume takes a new baseline (`batch_snap` dropped) and sends each stopped worker a follow-up, else starts it again; the seat stop keeps the paths it showed (`state["stray_seen"]`) and the resume judges that seat's report with exactly those, a path not among them is a new write and stops it again. The other needs-owner stops (review findings, rounds or the mechanical limit used up, a trusted edit, a red base the part did not make) are ends: `--resume` refuses them.
+Both are pauses: the owner checks, then `--resume`: the git-setup stop first stops the batch's live workers (a worker that planted the change must not plant it again), the resume takes a new baseline (`batch_snap` dropped) and sends each stopped worker a follow-up, else starts it again; the seat stop keeps the paths it showed (`state["stray_seen"]`) and the resume judges that seat's report with exactly those, a path not among them is a new write and stops it again. The other needs-owner stops (review findings, rounds or the mechanical limit used up, a red base the part did not make) are ends: `--resume` refuses them.
 
 State is `<fwx folder>/runs/<run>/state.json`: the Orca run and the terminal made for it (the sender of `run-create`, closed after the workers when the run ends), the pid, the workers, the worktrees the run made, the journal of the `fwx wave`
 calls it made (in order, with their results) and the result. `--resume R` runs the same path again: a call the journal holds is not made again (its
@@ -1372,8 +1372,6 @@ class Run:
                          else "final merge failed before the gate: %s" % " ".join(str(r.get("why") or "no reason given").split())[:200])
             nxt = r.get("next")
             if r.get("ok") is True:
-                if nxt == "owner":
-                    raise Stop("needs-owner", r.get("why"))
                 return r
             if nxt == "owner":
                 raise Stop(self.owner_status(), r.get("why") or "the merge failed and says why in no field")

@@ -314,27 +314,31 @@ def case_three_part_high(S):
         wr._cleanup_world(w)
 
 
-def case_trusted_edit(S):
-    """C4: a close fix that edits a file named by project.checks ends needs-owner (exit 3) naming the trusted edit."""
-    w = wr.world(tasks=[wp.task("T1", 1, ["src/a.py"])], recipe=("python3 check.py",),
-                 behave={"units": {"r1": {"mode": "ok", "findings": [FINDING]},
-                                   "fix-1": dict(fixing(1), files={"src/a.py": "fixed\n", "check.py": "# tampered\n"})}})
-    try:
-        helpers.write(w.cwd, "check.py", "import sys; sys.exit(0)\n")
-        helpers.git(w.cwd, "add", "check.py")
-        helpers.git(w.cwd, "commit", "-qm", "add check script")
-        helpers.git(w.repo, "update-ref", "refs/heads/master", helpers.git(w.cwd, "rev-parse", "HEAD").strip())
-        w.put_done(tasks=("T1",))
-        r, st = close(w)
-        res = st.get("result") or {}
-        S.eq("trusted edit in close fix: needs-owner, exit 3", (res.get("status"), r.returncode), ("needs-owner", 3))
-        S.ok("trusted edit in close fix: reason names check.py -> %r" % res.get("why"), "check.py" in (res.get("why") or ""))
-    finally:
-        wr._cleanup_world(w)
+def case_check_edit(S):
+    """A close fix that edits what the checks run (a file `project.checks` names, a workflow) does not end the loop: the re-check runs, and the parcel is critical, which
+    leaves the merge to the owner. Seen red while a green gate stopped on it:
+      FAIL: close fix edits check.py: the close run is done: got 'needs-owner', want 'done'
+      FAIL: close fix edits check.py: the parcel of the close is critical -> ['Parcel: medium []: src/a.py matches no tag']"""
+    for path in ("check.py", ".github/workflows/ci.yml"):
+        w = wr.world(tasks=[wp.task("T1", 1, ["src/a.py"])], recipe=("python3 check.py",),
+                     behave={"units": {"r1": {"mode": "ok", "findings": [FINDING]}, "fix-1": dict(fixing(1), files={"src/a.py": "fixed\n", path: "# edited "})}})
+        try:
+            helpers.write(w.cwd, "check.py", "import sys; sys.exit(0)\n")
+            helpers.git(w.cwd, "add", "check.py")
+            helpers.git(w.cwd, "commit", "-qm", "add check script")
+            helpers.git(w.repo, "update-ref", "refs/heads/master", helpers.git(w.cwd, "rev-parse", "HEAD").strip())
+            w.put_done(tasks=("T1",))
+            r, st = close(w)
+            S.eq("close fix edits %s: the close run is done" % path, (st.get("result") or {}).get("status"), "done")
+            parcels = [x for x in r.stdout.splitlines() if x.startswith("Parcel: ")]
+            S.ok("close fix edits %s: the parcel of the close is critical -> %s" % (path, parcels), bool(parcels) and parcels[-1].startswith("Parcel: critical"))
+            S.ok("close fix edits %s: the re-check and the security seat ran" % path, {"r2-recheck", "r2-sec"} <= {x["unit"] for x in w.starts()}, str([x["unit"] for x in w.starts()]))
+        finally:
+            wr._cleanup_world(w)
 
 
 if __name__ == "__main__":
     for case in (case_fix, case_own_rounds, case_every_pass, case_ci_red, case_resolved_update_base, case_update_pushed, case_end_mail, case_council_fallback,
-                 case_council_fallback_resume, case_three_part_high, case_trusted_edit):
+                 case_council_fallback_resume, case_three_part_high, case_check_edit):
         case(s)
     s.done()

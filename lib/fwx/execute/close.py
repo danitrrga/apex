@@ -8,8 +8,8 @@ merge-base to HEAD, with the tasks' tags and `ui` of the phase plan and its subp
     the run's own files (the seats' last workers, what each read, the findings with their verdicts) and checked as the gate checks it;
   - a closing review of this phase that already ended `done` at the head (finished by `fwx wave run --resume`, or a close whose post failed): reused the same way;
   - else a closing review: a run of its own (`args.from == "close"`, run.py `close_review`) starts FRESH workers through orca.start for the seats over
-    base..HEAD, then fixes any findings, runs the gate and re-checks over the fix diff (bounded by the close run's own rounds; rounds exhausted or a
-    trusted edit ends it needs-owner).
+    base..HEAD, then fixes any findings, runs the gate and re-checks over the fix diff (bounded by the close run's own rounds; rounds exhausted
+    ends it needs-owner).
 The record is written to `<phase>/research/close-record.json`, checked by core.record, and posted with `fwx tags record --post --pr N`, the PR and the Linear issue
 labelled by `fwx tags label` (a severity is only raised). With no GitHub origin, or no --pr, the post and the labels are SKIP lines and the record stays in
 the phase folder. Prints `Parcel: <severity> [<tags>]: <why>` first: the line that goes to the top of the PR body.
