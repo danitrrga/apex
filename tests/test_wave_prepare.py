@@ -208,7 +208,7 @@ def case_base(R, S):
     a = ok_args(S, "prepare, the base case", r)
     base = sc.head()
     S.eq("args: run", a.get("run"), "%s-%s-1" % (PHASE, base[:7]))
-    S.eq("args: plane, unattended, isolation", (a.get("plane"), a.get("unattended"), a.get("isolation")), ("session", False, "native"))
+    S.eq("args: plane, unattended", (a.get("plane"), a.get("unattended")), ("session", False))
     S.eq("args: branch, base", (a.get("branch"), a.get("base")), ("phase", base))
     S.eq("args: checkout is the worktree", a.get("checkout"), sc.cwd)
     S.eq("args: part_dir and phase_dir", (a.get("part_dir"), a.get("phase_dir")), (sc.part, sc.phase))
@@ -216,7 +216,7 @@ def case_base(R, S):
                                          "config": os.path.join(sc.repo, ".claude", "fwx.json")})
     S.eq("args: criteria", a.get("criteria"), CRIT)
     S.eq("args: no fix, no revert", (a.get("fix"), a.get("revert")), (None, []))
-    S.eq("args: no clash, nothing done", (a.get("plan_failures"), a.get("done")), ([], []))
+    S.eq("args: nothing done", a.get("done"), [])
     S.eq("args: security not needed", a.get("security", {}).get("needed"), False)
     waves = a.get("waves") or []
     S.eq("waves: numbers, ordered", [w.get("n") for w in waves], [1, 2])
@@ -265,8 +265,6 @@ def case_clash(R, S):
     waves = a.get("waves") or [{}, {}]
     S.eq("clash: wave 1 serial=%s, want True" % waves[0].get("serial"), waves[0].get("serial"), True)
     S.eq("clash: wave 2 is not serial", waves[1].get("serial"), False)
-    S.eq("clash: plan_failures names wave, tasks and the shared path", a.get("plan_failures"),
-         [{"wave": 1, "tasks": ["T1", "T2"], "files": ["src"]}])
 
 
 def case_red_base(R, S):

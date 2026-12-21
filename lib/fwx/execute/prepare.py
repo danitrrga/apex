@@ -45,7 +45,7 @@ no task executor (`--fix` launches the fixer, `--revert` and `--from gate` nothi
 
 What else it works out: the run id `<part>-<sha7>-<n>` (n is the first number of that base whose folder is free in the git common
 dir: the folder is made at once, so two runs never share one, and a refused run removes it); the tasks already done (a commit reachable from the phase branch whose trailer says `Fwx-Task: <part>/<task>`); each
-wave's `serial` and `plan_failures` for tasks of one wave that write the same path or one inside the other (plan._clashes,
+wave's `serial` for tasks of one wave that write the same path or one inside the other (plan._clashes,
 which `load_plan` leaves to its caller); and a model for every role, from the configuration.
 
 `--from gate` (3.4 align) is the way back into the checks once every task is on the phase branch: the tree's n_C7F, where the
@@ -586,7 +586,7 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None, revert=No
     return {
         "run": run, "plane": plane, "unattended": plane == "factory" or unattended, "cap": cap,
         "linear": bool(cfg["project"].get("linear_project")),  # an unfixed `outside` item needs its issue key only where there is a Linear project
-        "part_dir": part, "phase_dir": phase, "checkout": top, "branch": branch, "base": base, "isolation": "native",
+        "part_dir": part, "phase_dir": phase, "checkout": top, "branch": branch, "base": base,
         "paths": {"context": str(owner["context"]),
                   "plan": str(paths["plan"]), "postmortem": str(owner["postmortem"]), "config": os.path.join(main, config.FILE)},
         "models": {"runner": _model(cfg, "runner", "small"),
@@ -595,8 +595,7 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None, revert=No
                    "review_verifier": _model(cfg, "review-verifier", "small"),
                    "security_reviewer": _apart(cfg, "security-reviewer", size, tasks)},
         "agents": {r: config.agent(cfg, r) for r in ("executor", "reviewer", "council", "review-verifier", "security-reviewer")},
-        "waves": waves, "done": _done(top, branch, name, tasks), "plan_failures": [
-            {"wave": c["wave"], "tasks": c["tasks"], "files": [c["file"]]} for c in clashes],
+        "waves": waves, "done": _done(top, branch, name, tasks),
         "security": {"needed": bool(why), "why": " and ".join(why) or "not asked for"},
         "criteria": data["criteria"],
         "fix": dict(fixing, brief=made[brief.FIX][0]["brief"] if brief.FIX in made else None) if fixing else None,
