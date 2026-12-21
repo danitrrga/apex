@@ -11,8 +11,8 @@ holds it) or a job folder. Its `plan.md` and `postmortem.md` must load (`plan.lo
 `postmortem.md` is accepted only for a `small` plan that says `security_review` (_security_why: the planner's answer and a task on a
 default protected path or a `project.protected_paths` glob stand in for the post-mortem's). Refused with
 exit 2, in this order of cost: no `orca` on PATH on the session plane (`need_orca`, before anything is read); a plan that does not load; a checkout that is not a worktree of the repository the part works in (the plan's `repo`,
-else the workspace: nested repos, `project.repos`); the requested branch is a default branch, or is not the one the checkout is on; the checkout holds uncommitted work; a `--fix`, `--revert` or
-`--control-findings` that cannot be read; a task file that git ignores (the executor could not commit it; of `--fix` only the files of its findings, the fixer's, and one
+else the workspace: nested repos, `project.repos`); the requested branch is a default branch, or is not the one the checkout is on; the checkout holds uncommitted work; a `--fix` or
+`--revert` that cannot be read; a task file that git ignores (the executor could not commit it; of `--fix` only the files of its findings, the fixer's, and one
 outside the checkout is refused with its id; not of `--revert`, which launches no executor, nor of a path whose every listing task is already done, nor of `--from gate`,
 which refuses a task not done itself); the effective
 `worktree.baseRef` is not `head`; the project has no checks. Why the baseRef: without it a workflow agent's worktree is made from
@@ -59,7 +59,7 @@ The briefs (3.4 U9, execute/brief.py): one file per task in `<fwx folder>/runs/<
 no path for a report: an agent writes in the folder `fwx scratch new` makes in its own worktree. They are built, and checked, before the base is run: a field that
 is empty stops the run with exit 2, naming task and field, before any file exists; the files are written once the base is green,
 so a refusal and a red base leave nothing behind. With `--fix` the one brief is the fixer's (`fix.brief`) and the tasks of the
-plan get none; with `--revert` nothing is launched, so there is none. `--fix` and `--control-findings` are lists of findings in the
+plan get none; with `--revert` nothing is launched, so there is none. `--fix` is a list of findings in the
 shape of plan C.5 (execute/brief.py `finding_problems`), `--revert` a list of finding ids; anything else is refused.
 
 Imports the standard library, fwx.plan, plan_form, plan_step, state, config, sysutil, core.ci_gate, core.evidence, core.rounds, core.verify and execute.base, execute.brief and execute.worktree_setup.
@@ -465,7 +465,7 @@ def prepare(*args, **kw):
         raise
 
 
-def _prepare(cwd, part_dir, plane, branch, unattended=False, security=False, fix=None, revert=None, control_findings=None,
+def _prepare(cwd, part_dir, plane, branch, unattended=False, security=False, fix=None, revert=None,
              start=None, environ=None, say=lambda line: None, claimed=None):
     environ = os.environ if environ is None else environ
     if plane not in PLANES:
@@ -503,7 +503,6 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, security=False, fix
         raise WaveError("the integration checkout %s has uncommitted changes: commit or stash them first" % top)
     revert = _revert_ids(revert)
     fixing = {"source": fix, "findings": _findings(fix, "--fix")} if fix else None
-    controls = _findings(control_findings, "--control-findings") if control_findings else []
     if revert is None and start != "gate":  # `--revert` launches nothing; `--from gate` needs every task done (refused below), so no path is left to ask
         # `--fix` launches the fixer, whose files are the findings'; a run of the plan, the tasks'
         launched = [{"id": brief.FIX, "wave": 1, "files": _fix_files(top, fixing["findings"])}] if fixing else tasks
@@ -605,5 +604,4 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, security=False, fix
         "revert": revert or [],
         "base_fix": base_fix,  # a red base the part made: {unit, brief, why, head}, the fixer `wave run` starts first; None otherwise
         "from": start,
-        "control_findings": controls,
     }

@@ -576,7 +576,7 @@ def case_orca_missing(root, S):
     name = "01-alpha-0000000-8"
     helpers.write(os.path.join(w.common, "fwx", "runs", name), "state.json", json.dumps({
         "run": name, "branch": "phase", "part_dir": w.part, "pid": 2 ** 22 + 1, "state": "active", "step": "wave 1", "workers": {}, "worktrees": [], "steps": [],
-        "flags": {"control": None}, "args": {"plane": "session", "unattended": False}}))
+        "flags": {}, "args": {"plane": "session", "unattended": False}}))
     r = w.run("--resume", name, root=root, PATH=tools)
     S.eq("orca missing: a resumed run is refused", (r.returncode, "install Orca" in r.stderr, w.calls()), (2, True, []))
 

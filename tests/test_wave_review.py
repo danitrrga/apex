@@ -342,27 +342,6 @@ def case_outside(R, S):
     S.eq("only a large outside item: it is to file", [o.get("size") for o in v.get("file") or []], ["large"])
 
 
-def case_control(R, S):
-    """`wave new --control-findings` findings join the first pass only (execute.js: `if (tag === 'r1')`)."""
-    W = World()
-    ctl = helpers.write(W.S.repo, "control.json", json.dumps([finding("X1", file="src/b.py")]))
-    W.review(R)
-    r, v = W.find(R, W.reply("r1", [finding("F1"), finding("F2"), finding("F3")]), extra=("--control-findings", ctl))
-    nxt(S, "three findings and a control one (4 items) go to the verifier", v, "verify")
-    S.eq("the control finding is numbered by the pass", [i["id"] for i in v.get("items") or []], ["r1-F1", "r1-F2", "r1-F3", "r1-X1"])
-    W = World()
-    ctl = helpers.write(W.S.repo, "control.json", json.dumps([finding("X1", file="src/b.py")]))
-    W.review(R)
-    W.find(R, W.reply("r1", []))
-    W.review(R)
-    r, v = W.find(R, W.reply("r2", [finding("F1"), finding("F2"), finding("F3")]), extra=("--control-findings", ctl))
-    nxt(S, "a control finding is not added to the second pass", v, "fix")
-    W = World()
-    W.review(R)
-    r, v = W.find(R, W.reply("r1", []), extra=("--control-findings", os.path.join(W.S.repo, "nothing.json")))
-    S.eq("a control file that cannot be read: exit 2", r.returncode, 2)
-
-
 # ---------------------------------------------------------------------------------------------------- wave findings: the misses
 
 def case_misses(R, S):
@@ -1357,7 +1336,7 @@ def case_closing_seat_kept(R, S):
     S.eq("the executor's and the verifier's limits are unchanged", (run_mod.LIMIT_S["executor"], run_mod.LIMIT_S["review-verifier"]), (5400, 900))
 
 
-CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_control, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected]
+CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected]
 
 if __name__ == "__main__":
     real = runner(ROOT)
