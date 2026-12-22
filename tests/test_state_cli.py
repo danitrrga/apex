@@ -993,7 +993,16 @@ s.ok("add then remove outside .fwx/: the line names the commit", rev(ca, "HEAD~1
 s.eq("add then remove outside .fwx/: origin unchanged", rev(bare, "master"), origin_before)
 helpers.git(ca, "reset", "-q", "--hard", "origin/master")
 
-# a tracked file changed outside .fwx/: stops before the rebase, the documents committed locally
+def push_file(clone, path, text, msg="up"):
+    helpers.git(clone, "pull", "-q", "--rebase", "origin", "master")
+    helpers.write(clone, path, text)
+    helpers.git(clone, "add", path)
+    helpers.git(clone, "commit", "-q", "-m", msg)
+    helpers.git(clone, "push", "-q", "origin", "master")
+
+
+# a tracked file changed outside .fwx/ with origin ahead: stops before the rebase, the documents committed locally
+push_file(cb, ".fwx/ahead.md", "1\n")
 helpers.write(ca, "README", "changed\n")
 helpers.write(ca, ".fwx/milestones/v1/phases/42-auth/notes.md", "a\n")
 origin_before, head_before = rev(bare, "master"), rev(ca)
@@ -1005,26 +1014,28 @@ s.eq("a tracked change outside .fwx/: origin unchanged", rev(bare, "master"), or
 s.ok("a tracked change outside .fwx/: no rebase in progress", not os.path.exists(os.path.join(ca, ".git", "rebase-merge")))
 helpers.git(ca, "checkout", "-q", "--", "README")
 
-# another session's tracked document left out by PATH: the line names it, instead of the rebase's "You have unstaged changes"
-# Red on a rebase left to refuse by itself: FAIL: a document left out by PATH: the line names it
+# another session's tracked document left out by PATH: with nothing to rebase onto the push needs no clean tree, and with origin ahead
+# the line names it without telling this session to throw it away. Red on 7f70921:
+#   FAIL: a document left out by PATH, origin not ahead: exit code: got 1, want 0
+#   FAIL: a document left out by PATH, origin ahead: the line leaves it to its session
 clean("A: publish both notes", commit_docs(ca, "s-a"), 0)
 helpers.write(ca, ".fwx/milestones/v1/phases/42-auth/notes.md", "another session's\n")
-helpers.write(ca, ".fwx/milestones/v1/phases/42-auth/mine.md", "m\n")
+mine = ".fwx/milestones/v1/phases/42-auth/mine.md"
+helpers.write(ca, mine, "m\n")
+r = st(ca, "docs", "commit", "-m", "docs", mine, session="s-a")
+clean("a document left out by PATH, origin not ahead", r, 0)
+s.eq("a document left out by PATH, origin not ahead: pushed, the other file as it was",
+     (rev(bare, "master"), helpers.git(ca, "status", "--porcelain").split()), (rev(ca), ["M", ".fwx/milestones/v1/phases/42-auth/notes.md"]))
+push_file(cb, ".fwx/ahead.md", "2\n")
+helpers.write(ca, mine, "m2\n")
 origin_before, head_before = rev(bare, "master"), rev(ca)
-r = st(ca, "docs", "commit", "-m", "docs", ".fwx/milestones/v1/phases/42-auth/mine.md", session="s-a")
-clean("a document left out by PATH", r, 1)
-s.ok("a document left out by PATH: the line names it", "42-auth/notes.md is changed and not committed" in r.stderr, r.stderr)
-s.eq("a document left out by PATH: committed here, not pushed", (rev(ca, "HEAD~1"), rev(bare, "master")), (head_before, origin_before))
+r = st(ca, "docs", "commit", "-m", "docs", mine, session="s-a")
+clean("a document left out by PATH, origin ahead", r, 1)
+s.ok("a document left out by PATH, origin ahead: the line names it", "42-auth/notes.md is changed and not committed" in r.stderr, r.stderr)
+s.ok("a document left out by PATH, origin ahead: the line leaves it to its session", "another session's" in r.stderr and "restore" not in r.stderr, r.stderr)
+s.eq("a document left out by PATH, origin ahead: committed here, not pushed", (rev(ca, "HEAD~1"), rev(bare, "master")), (head_before, origin_before))
 clean("A: publish the rest", commit_docs(ca, "s-a"), 0)
 s.eq("a document left out by PATH: the next whole commit publishes both", rev(bare, "master"), rev(ca))
-
-def push_file(clone, path, text, msg="up"):
-    helpers.git(clone, "pull", "-q", "--rebase", "origin", "master")
-    helpers.write(clone, path, text)
-    helpers.git(clone, "add", path)
-    helpers.git(clone, "commit", "-q", "-m", msg)
-    helpers.git(clone, "push", "-q", "origin", "master")
-
 
 # the guard asks git per commit, with names it can read back exactly
 # Seen red before the fix (on 0e924dc):

@@ -454,17 +454,14 @@ def _pull_default():
 
 
 def _publish(main, default):
-    """Team project: the documents reach origin, by rebase and a push that never forces. On the default branch (part 2): documents
+    """Team project: the documents reach origin, by a push that never forces, after a rebase only when origin is ahead or a merge is to be
+    flattened. On the default branch (part 2): documents
     only, a commit outside `.fwx/` is not for this push, so it stops the command with the path. In a clone set up on `fwx-docs`: from
     `.fwx/`, whatever branch the main checkout is on, with a lease on the tip it rebased on so a `fwx-docs` origin no longer has is
     never recreated. Where origin keeps the documents is read again on each try, after its fetch."""
     on_docs = config.docs_branch(main)
     own = state.PLAN_DIR + "/"
     repo, branch = (os.path.join(main, state.PLAN_DIR), docs_branch.BRANCH) if on_docs else (main, default)
-    dirty = state._git(repo, "status", "--porcelain", "--untracked-files=no").stdout.splitlines()
-    if dirty:  # the rebase would refuse it without its name
-        raise state.StateError("%s is changed and not committed: commit or restore it, then run this again (the documents are committed here, not pushed)"
-                               % dirty[0][3:])
     for attempt in range(PUSH_TRIES):
         try:
             line = docs_branch.disagreement(main, default)
@@ -484,10 +481,17 @@ def _publish(main, default):
                         raise state.StateError("%s is changed by commit %s on the local %s outside %s: only documents are pushed from here, so nothing was pushed"
                                                % (l, c[:7], default, own))
         tip = state._git(repo, "rev-parse", up).stdout.strip()
-        rc, line = docs_branch.remote(repo, "rebase", "--no-rebase-merges", up)
-        if rc:
-            docs_branch.remote(repo, "rebase", "--abort")
-            raise state.StateError("the rebase onto origin/%s stopped, nothing was pushed (the checkout is as it was): %s" % (branch, line))
+        # nothing of origin's to take and no merge to flatten: the push needs no rebase, and so no clean tree
+        if any(state._git(repo, "rev-list", "-n", "1", *revs).stdout.strip() for revs in (["HEAD.." + up], ["--merges", up + "..HEAD"])):
+            dirty = state._git(repo, "status", "--porcelain", "--untracked-files=no").stdout.splitlines()
+            if dirty:  # the rebase would refuse it without its name
+                raise state.StateError("%s is changed and not committed, and the push needs a rebase, which needs it committed: it may be another session's "
+                                       "work, so leave it to that session and run this again after it commits (your documents are committed here, not pushed)"
+                                       % dirty[0][3:])
+            rc, line = docs_branch.remote(repo, "rebase", "--no-rebase-merges", up)
+            if rc:
+                docs_branch.remote(repo, "rebase", "--abort")
+                raise state.StateError("the rebase onto origin/%s stopped, nothing was pushed (the checkout is as it was): %s" % (branch, line))
         lease = ["--force-with-lease=refs/heads/%s:%s" % (branch, tip)] if on_docs else []
         rc, line = docs_branch.remote(repo, "push", "-q", *lease, "origin", "HEAD:refs/heads/" + branch)
         if rc == 0:
