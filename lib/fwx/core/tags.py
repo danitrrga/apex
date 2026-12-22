@@ -19,7 +19,7 @@ The parcel (classify): its severity is the highest of each changed path's highes
 the caller gives both names of a rename, as `changed` does), the floors of the planner's tags, the catalogue tags and `sev:`
 labels a person added, area:protected when a path matches `protected_paths` or DEFAULT_PROTECTED_PATHS (every caller, the gate included, classifies by the one list), area:gate when trusted_edits is non-empty, and
 surface:ui for a `ui: true` task. A phase tag (`phase:v2-14`, `phase:to-place`: the milestone, a hyphen and the phase number, or "place it at the next planning") names
-the phase a PR (as a label) or a Linear issue belongs to (a plan's phase is its folder: a planner tag is refused); it has no paths and no floor, so a parcel lists it and it never changes the severity.
+the phase a PR (as a label) or an issue belongs to (a plan's phase is its folder: a planner tag is refused); it has no paths and no floor, so a parcel lists it and it never changes the severity.
 Nothing lowers it: the gate's own files and fwx's recipe (GATE_PATHS) are critical whatever the
 catalogue says, and a catalogue cannot set a BUILTIN tag (area:gate, area:hooks, area:secrets, area:protected) below fwx's floor. Zero changed paths is an error, never low. Unknown labels are ignored; a planner tag the catalogue lacks is an error.
 
