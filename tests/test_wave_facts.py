@@ -21,9 +21,9 @@ s = helpers.Suite()
 
 
 class Scene:
-    def __init__(self, linear="Toy"):
+    def __init__(self):
         self.repo = helpers.toy_repo({"README": "toy\n", ".gitignore": ".fwx/\n.claude/\n"})
-        helpers.write(self.repo, ".claude/fwx.json", json.dumps({"schema": 1, "project": {"checks": ["true"], "linear_project": linear}}))
+        helpers.write(self.repo, ".claude/fwx.json", json.dumps({"schema": 1, "project": {"checks": ["true"]}}))
         self.part = os.path.join(self.repo, ".fwx", "milestones", "v1", "phases", "01-alpha")
         os.makedirs(self.part)
         self.head = helpers.git(self.repo, "rev-parse", "HEAD").strip()
@@ -61,14 +61,14 @@ class Scene:
         return helpers.fwx(cwd or self.repo, "wave", "--part-dir", self.part, "--facts", *extra)
 
 
-def item(where, what, issue=None, size="small"):
-    return {"where": where, "what": what, "fix": "the fix", "size": size, "issue": issue}
+def item(where, what, size="small"):
+    return {"where": where, "what": what, "fix": "the fix", "size": size}
 
 
 def full_scene():
     sc = Scene()
     r1 = sc.run("01-alpha-aaaaaaa-1", 1)
-    sc.call(r1, "report", {"next": "merge", "outside": [item("src/b.py:4", "a small defect", "TOY-1"), item("src/c.py:5", "another one")]},
+    sc.call(r1, "report", {"next": "merge", "outside": [item("src/b.py:4", "a small defect"), item("src/c.py:5", "another one")]},
             {"unit": "T1"})
     sc.call(r1, "report", {"next": "retry", "outside": [item("src/retry.py:1", "from a retried attempt")]}, {"unit": "T2"})
     sc.call(r1, "findings", {"next": "fix", "reported": 3, "fix": [{"id": "r1-F1", "severity": "high"}],
@@ -94,15 +94,49 @@ s.eq("facts, the whole output: exit", r.returncode, 0)
 s.eq("facts, the whole output: stderr", r.stderr, "")
 s.ok("facts: short (D35)", len(r.stdout.splitlines()) <= 20, "%d lines" % len(r.stdout.splitlines()))
 
-# a project with no Linear: an item with no key says so, never `none filed` as if filing had been possible
-sn = Scene(linear=None)
+s.ok("facts: an item of an attempt that did not merge is listed", "\noutside (3):\n" in r.stdout and "  src/retry.py:1 - from a retried attempt - the fix [not filed]\n" in r.stdout, r.stdout)
+s.ok("facts: a revert-only run's report is not the part's", "src/rev.py" not in r.stdout, r.stdout)
+s.ok("facts: a large item shows the key it was filed under", "\nto file (1):\n  src/z.py:9 - a large defect - the fix [TOY-7]\n" in r.stdout, r.stdout)
+
+# a run whose only attempt failed lists what it saw, and a second attempt that saw it in the same words adds no line; `not run` is for a run that read no report. Seen red:
+#   FAIL: facts, the only attempts failed: their item shows, once: ... outside: not run (no executor report)
+sf = Scene()
+rf = sf.run("01-alpha-3333333-1", 1, run_state="failed", why="T1 failed: boom")
+for _ in range(2):
+    sf.call(rf, "report", {"next": "retry", "outside": [item("src/c.py:5", "another one")]}, {"unit": "T1"})
+sf.evidence(1)
+out = sf.facts().stdout
+s.ok("facts, the only attempts failed: their item shows, once", "\noutside (1):\n  src/c.py:5 - another one - the fix [not filed]\n" in out, out)
+su = Scene()
+ru = su.run("01-alpha-4444444-1", 1, run_state="failed", why="executor did not return: T1")
+su.call(ru, "report", {"next": "relaunch", "outside": None}, {"unit": "T1"})
+su.call(ru, "report", {"next": "stop", "outside": None, "gap": "executor did not return: T1"}, {"unit": "T1"})
+su.evidence(1)
+out = su.facts().stdout
+s.ok("facts, no report was read: `not run`, never `none`", "\noutside: not run (no executor report)\n" in out, out)
+
+# the `filed:` entries: the four forms of a key, for both lists; an entry that cannot be read never takes the next one's key. Seen red:
+#   FAIL: facts, filed: each entry gives its item its key, an unreadable one gives none: got ['no Linear', 'no Linear', ...], want ['#42', 'DTC-7', ...]
+sx = Scene()
+rx = sx.run("01-alpha-5555555-1", 1)
+places = ["src/a.py:3", "src/b.py:9", "src/c.py:1", "src/d.py:2", "src/e.py:4", "src/f.py:5", "src/g.py:6"]
+sx.call(rx, "report", {"next": "merge", "outside": [item(p, "w") for p in places]}, {"unit": "T1"})
+sx.call(rx, "findings", {"next": "done", "file": [item("src/z.py:9", "large", size="large")]})
+sx.evidence(0)
+state.append_audit(sx.part, "stage", detail="executing filed: src/a.py:3 - #42; filed: src/b.py:9 - DTC-7", cwd=sx.repo)
+state.append_audit(sx.part, "stage", detail="reviewing filed: src/c.py:1 - 43; filed: 2 private; filed: src/d.py:2 - owner/my.repo#44; filed: src/e.py:4 - soon; "
+                   "filed: src/f.py:5 - 45 and more; filed: src/g.py:6 - owner/repo; filed: src/z.py:9 - #46", cwd=sx.repo)
+out = sx.facts().stdout
+s.eq("facts, filed: each entry gives its item its key, an unreadable one gives none", [x.rsplit(" [", 1)[1][:-1] for x in out.splitlines() if x.endswith("]") and " - the fix [" in x],
+     ["#42", "DTC-7", "43", "owner/my.repo#44", "not filed", "not filed", "not filed", "#46"])
+
+sn = Scene()
 rn = sn.run("01-alpha-bbbbbbb-1", 1)
 sn.call(rn, "report", {"next": "merge", "outside": [item("src/c.py:5", "another one")]}, {"unit": "T1"})
 sn.call(rn, "integrate", {"ok": True, "verify": {"rc": 0}}, {"final": True})
 sn.evidence(0)
 out = sn.facts().stdout
 s.ok("facts, a merged unit with no kept report: `not run` says so, never `none`", "\nnot run: T1: its report was not kept\n" in out, out)
-s.ok("facts, no Linear project: the item says so", "src/c.py:5 - another one - the fix [no Linear]" in out, out)
 
 # the gate: red evidence, and a run that merged and never ran its gate (green evidence of the head from elsewhere)
 sr = Scene()
@@ -127,7 +161,7 @@ rv = sv.run("01-alpha-fffffff-1", 1, run_state="needs-owner", why="cut")
 sv.call(rv, "report", {"next": "merge", "outside": [item("src/c.py:5", "another one")]}, {"unit": "T1"})
 sv.evidence(0)
 out = sv.facts().stdout
-s.ok("facts, a run with no review: its executor's outside item still shows", "src/c.py:5 - another one - the fix [none filed]" in out, out)
+s.ok("facts, a run with no review: its executor's outside item still shows", "src/c.py:5 - another one - the fix [not filed]" in out, out)
 
 # what the merged executors and fixers could not run is shown, with the run's own gaps. Seen red:
 #   FAIL: facts, not run: each merged unit's own list, the newest attempt's, and no unmerged one: got 'not run: a gap of the run'

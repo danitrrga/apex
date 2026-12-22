@@ -52,8 +52,8 @@ def finding(i="F1", line=3, file="src/a.py", severity="medium", **kw):
     return f
 
 
-def outside(where="src/z.py:7", size="small", issue=None, what="z drops the last row", fix="read to the end"):
-    return {"where": where, "what": what, "fix": fix, "size": size, "issue": issue}
+def outside(where="src/z.py:7", size="small", what="z drops the last row", fix="read to the end"):
+    return {"where": where, "what": what, "fix": fix, "size": size}
 
 
 def criteria(c1="yes", c2="yes"):
@@ -388,7 +388,7 @@ def case_misses(R, S):
     # a malformed outside item is rejected with its reason, which the second rejection ends the run with
     W = World()
     W.review(R)
-    line = W.reply("r1", [finding("F1")], out=[outside(issue="DTC-12")])
+    line = W.reply("r1", [finding("F1")], out=[dict(outside(), issue="DTC-12")])
     r, v = W.find(R, line)
     nxt(S, "a reviewer's outside item with a key is rejected: relaunch", v, "relaunch")
     note = (v.get("relaunch") or [{}])[0].get("note") or ""
@@ -398,7 +398,7 @@ def case_misses(R, S):
     S.ok("the reason is the rejection, not `did not return`", (v.get("why") or "").startswith("reviewer returned a report that was rejected: outside item 1:"), v.get("why"))
     W = World()
     W.review(R)
-    r, v = W.find(R, W.reply("r1", [finding("F1")], out=[{"where": "src/z.py", "what": "w", "fix": "f", "size": "small", "issue": None}]))
+    r, v = W.find(R, W.reply("r1", [finding("F1")], out=[{"where": "src/z.py", "what": "w", "fix": "f", "size": "small"}]))
     nxt(S, "an outside item whose `where` has no line relaunches", v, "relaunch")
     # an unmet criterion that no finding names
     W = World()
