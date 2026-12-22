@@ -321,6 +321,14 @@ case("a subphase task of another part", phase(top(), extra=dict(subs(), **{"01.2
 case("a task without a subphase when parts is 2", phase((lambda t: (t["tasks"][0].pop("subphase"), t)[1])(top()), extra=subs()),
      ["plan.md: tasks[T1].subphase: missing (size.parts is 2, each task is a subphase)"])
 case("a task above parts in a phase with subphases", phase((lambda t: (t["tasks"][1].update(part=3), t)[1])(top()), extra=subs()), ["plan.md: tasks[T2].part: 3 is above size.parts 2"])
+# DTC-426: a subphase's folder linted alone, its tasks carrying the part of the phase's task that owns them. Red on a682fab:
+#   got ['plan.md: tasks[S2].part: 2 is above size.parts 1']
+# A phase's own number may have a dot too: its folder is in no phase's, so it is still checked. Red with the check deleted, and with the name of the folder alone asked:
+#   FAIL: error: a phase named 08.1-slug, a part above size.parts: 'plan.md: tasks[S2].part: 2 is above size.parts 1' not in []
+alone = fm_text(dict(SUB(2, 2), security_review=False)) + SBODY
+case("a subphase's folder alone, its tasks in part 2", os.path.join(phase(extra={"01-x/01.2-b/plan.md": alone}), "01-x", "01.2-b"), exact=(0, 0))
+case("a phase named 08.1-slug, a part above size.parts", os.path.join(phase(extra={"phases/08.1-slug/plan.md": alone}), "phases", "08.1-slug"),
+     ["plan.md: tasks[S2].part: 2 is above size.parts 1"])
 
 # ---- the command
 d = phase()

@@ -24,7 +24,7 @@ GIT_ENV = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
 SESSION_VARS = ("CLAUDE_CODE_SESSION_ID", "ANTIGRAVITY_CONVERSATION_ID", "CODEX_THREAD_ID")
 _made = []
 _made_lock = threading.Lock()
-_nogit = []  # the dirs mkdtemp_nogit made: git must not climb out of them
+_nogit = set()  # the parents of the dirs mkdtemp_nogit made: git must not climb into them
 
 
 def clean_env(**extra):
@@ -136,25 +136,14 @@ def mkdtemp(prefix):
     return d
 
 
-def _in_work_tree(d):
-    r = subprocess.run(["git", "-C", d, "rev-parse", "--is-inside-work-tree"], env=clean_env(), capture_output=True, text=True)
-    return r.returncode == 0 and r.stdout.strip() == "true"
-
-
 def mkdtemp_nogit(prefix="fwx-nogit-"):
-    """A temp dir that is outside every git repository, for the cases that expect "not a git repository". An fwx executor
-    sets TMPDIR inside its worktree's scratch folder (on purpose: Claude Code refuses an isolated agent's writes outside its
-    worktree), so mkdtemp() there is inside a repository and fwx would resolve .fwx/ to the real main checkout and write
-    into it (seen: `fwx milestone new` and `fwx phase new x` of test_state_cli.py made a real milestone and phase). So when the
-    temp root is inside a work tree the dir is made under /tmp, and GIT_CEILING_DIRECTORIES names the dir itself, in this
-    process and in clean_env(), so git cannot climb into a repository even if one is above /tmp."""
-    base = tempfile.gettempdir()
-    if _in_work_tree(base):  # Windows has no /tmp: the account's own temp folder, which TMPDIR does not name
-        base = "/tmp" if not WINDOWS else os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Temp")
-    d = os.path.realpath(tempfile.mkdtemp(prefix=prefix, dir=base))
+    """A temp dir that git finds no repository from, for the cases that expect "not a git repository". An fwx executor's TMPDIR is inside
+    its worktree (on purpose: Claude Code refuses an isolated agent's writes outside it), where fwx would resolve .fwx/ to the real main
+    checkout and write into it (seen: a real milestone, phase and run). So GIT_CEILING_DIRECTORIES names the dir's parent, in this
+    process and in clean_env(): git does not look there or above. The dir itself would not do, git ignores a ceiling it starts in."""
+    d = mkdtemp(prefix)
     with _made_lock:
-        _made.append(d)
-        _nogit.append(d)
+        _nogit.add(os.path.dirname(d))
         os.environ["GIT_CEILING_DIRECTORIES"] = os.pathsep.join(_nogit)
     return d
 

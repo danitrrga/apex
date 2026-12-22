@@ -191,9 +191,10 @@ def review(cwd, part_dir, run, frm, to, security, steps):
             plan_.append((seat, frm, False))
 
     def of_fix(since):
-        """The files of the part in a fix since `since`: also those it removed, or put back as the default branch has them, which differ from it no more."""
-        rng = "%s..%s" % (since, to)
-        return sorted(set(integrate._changed(top, since, cfg, to)) | integrate._diff_names(top, "--diff-filter=D", rng)) or sorted(integrate._diff_names(top, rng))
+        """The files of the part in a fix since `since`: `_changed`, and those of its diff its own commits touch, which holds one it removed or put back as the default branch
+        has it. What a merge of the default branch brought in or deleted is not the fix's. With none of its own, every file of the diff."""
+        diff = integrate._diff_names(top, "%s..%s" % (since, to))
+        return sorted(set(integrate._changed(top, since, cfg, to)) | (integrate._committed(top, since, cfg, to) & diff)) or sorted(diff)
 
     for seat, start, whole in plan_:
         suffix, name = UNIT[seat]

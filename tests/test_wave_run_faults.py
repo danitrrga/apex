@@ -11,6 +11,7 @@ D2 (a report rejected for being broken is rewritten by the same worker; heal 16 
   FAIL: repair: one worker, started once: got ['T1', 'T1'], want ['T1']
   FAIL: repair: no worktree of attempt 2: got ['T1', 'T1-a2'] ...
 """
+import json
 import os
 import re
 import sys
@@ -203,6 +204,43 @@ def case_progress_closed(root, S):
     S.eq("progress: a closed terminal is ignored", got, None)
 
 
+def case_end_closed(root, S):
+    """The run's terminal is closed before `wave run` says its end: the waiting process still hears the run's own code and line, whether or not a worktree was kept (a line on stderr
+    each, before it). Seen red:
+      FAIL: end, closed terminal, nothing kept: the result: got {'code': 1, 'line': 'fwx wave run: OSError: [Errno 5] Input/output error'}, want {'code': 3, 'line': 'run r-1 needs-owner: a question'}
+      and the same with a kept worktree, there also with only the last line's print guarded"""
+    from fwx.commands import wave as cmd
+    from fwx.execute import relaunch
+    from fwx.execute import run as run_mod
+
+    class Closed:
+        def write(self, text):
+            raise OSError(5, "Input/output error")
+
+        flush = lambda self: self.write("")  # noqa: E731
+    path = os.path.join(helpers.mkdtemp("fwx-end-"), "result.json")
+    kept = {"worktree": "w", "why": "unmerged"}
+    patched = [(cmd, "prepared", lambda got, say: (0, {"from": "x"})), (cmd.base, "require_top", lambda cwd: cwd), (run_mod, "lock_branch", lambda top, branch: None), (run_mod, "drive", None),
+               (relaunch, "_relaunched", False), (sys, "stdout", Closed()), (sys, "stderr", Closed())]
+    for label, rows in (("nothing kept", []), ("a worktree kept", [kept])):
+        real = [(o, n, getattr(o, n)) for o, n, _ in patched]
+        os.environ["FWX_WAVE_RUN_RESULT"] = path
+        try:
+            for o, n, v in patched:
+                setattr(o, n, v)
+            run_mod.drive = lambda *a, rows=rows: ("needs-owner", "run r-1 needs-owner: a question", rows)
+            try:
+                cmd.do_run(["--part-dir", "p", "--plane", "session", "--branch", "b"])
+            except OSError:
+                pass
+        finally:
+            for o, n, v in real:
+                setattr(o, n, v)
+            os.environ.pop("FWX_WAVE_RUN_RESULT", None)
+        with open(path, encoding="utf-8") as f:
+            S.eq("end, closed terminal, %s: the result" % label, json.load(f), {"code": 3, "line": "run r-1 needs-owner: a question"})
+
+
 def case_repair_rejected_again(root, S):
     """The repair's report is rejected again: one repair per unit, then today's relaunch (a new worker), whose good report is merged."""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "bad-report", "ok"]}})
@@ -318,7 +356,7 @@ def case_resume_unknown_dispatch(root, S):
     S.ok("unknown dispatch: needs-owner, naming the dispatch: got %r" % (m2.group(2) if m2 else r2.stdout[-200:]), bool(m2) and m2.group(2) == "needs-owner" and "dispatch" in m2.group(3), "got %r" % r2.stdout[-300:])
 
 
-CASES = [case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:

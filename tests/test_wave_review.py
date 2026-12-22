@@ -175,7 +175,7 @@ def case_review(R, S):
         i = args.index(opt)
         r = R(W2.S.cwd, *(args[:i] + args[i + 2:]), env=W2.env)
         S.eq("wave review without %s: exit 2 with the usage" % opt, (r.returncode, "usage: fwx wave review" in r.stderr, r.stdout), (2, True, ""))
-    r = R(helpers.mkdtemp("fwx-nogit-"), "wave", "review", "--part-dir", W2.S.part, "--run", RUN, "--from", W2.frm, "--to", W2.to, env=W2.env)
+    r = R(helpers.mkdtemp_nogit(), "wave", "review", "--part-dir", W2.S.part, "--run", RUN, "--from", W2.frm, "--to", W2.to, env=W2.env)
     S.eq("wave review outside a repository: exit 2", r.returncode, 2)
 
 
@@ -601,7 +601,7 @@ def case_usage(R, S):
     S.eq("usage: nothing was written for a refused call", W.files(), ["1-review.json", "briefs"])
     r = R(W.S.cwd, *base, env=W.env)
     S.eq("usage: the good call runs", r.returncode, 0)
-    r = R(helpers.mkdtemp("fwx-nogit-"), *base, env=W.env)
+    r = R(helpers.mkdtemp_nogit(), *base, env=W.env)
     S.eq("outside a repository: exit 2", r.returncode, 2)
 
 
@@ -1075,6 +1075,42 @@ def case_recheck(R, S):
     # seen red while only the re-check had it: FAIL: recheck, the lens on a fix that only removes a file: no false word of a merge
     S.ok("recheck, the lens on a fix that only removes a file: no false word of a merge", ("security-reviewer", "r2-sec") in seats(v) and "The default branch was merged in" not in brief_of(v, "r2-sec"),
          "%s %s" % (seats(v), brief_of(v, "r2-sec")[:900]))
+    # the default branch merged in while the fix ran: what it deleted is not the fix's, and a file the fix put back as the default branch has it is. Seen red:
+    #   FAIL: recheck, a merge in the fix's range: the fix's own files: got ['gone.txt', 'src/a.py'], want ['back.txt', 'src/a.py']
+    W6 = World()
+    for f in ("gone.txt", "back.txt"):
+        helpers.write(W6.S.repo, f, "master's\n")
+    helpers.git(W6.S.repo, "add", "gone.txt", "back.txt")
+    helpers.git(W6.S.repo, "commit", "-q", "-m", "master has both")
+    helpers.git(W6.S.cwd, "merge", "-q", "--no-edit", "master")
+    W6.S.commit("back.txt", "the part's edit")
+    W6.to = W6.S.head()
+    W6.review(R)
+    mid6 = W6.to
+    fixed(W6, ["r1-F1"])
+    helpers.git(W6.S.repo, "rm", "-q", "gone.txt")
+    helpers.git(W6.S.repo, "commit", "-q", "-m", "master drops gone.txt")
+    helpers.git(W6.S.cwd, "merge", "-q", "--no-edit", "master")
+    W6.S.commit("src/a.py", "the fix")
+    helpers.write(W6.S.cwd, "back.txt", "master's\n")
+    helpers.git(W6.S.cwd, "commit", "-aqm", "put back.txt back")
+    W6.to = W6.S.head()
+    r, v = W6.review(R, frm=mid6, to=W6.to)
+    listed = brief_of(v, "r2-recheck").split("The files:\n")[-1].split("\n\n")[0].splitlines()
+    S.eq("recheck, a merge in the fix's range: the fix's own files", sorted(x[2:] for x in listed if x.startswith("- ")), ["back.txt", "src/a.py"])
+    # a file one commit of the fix adds and the next removes is not in its diff: no word of a merge. Red with the names of the commits alone:
+    #   FAIL: recheck, a file added and removed within the fix: not listed, no false word of a merge
+    W7 = parcel_world(["n2.txt"])
+    W7.review(R)
+    mid7 = W7.to
+    fixed(W7, ["r1-F1"])
+    W7.more(["passing.txt", "n3.txt"])
+    helpers.git(W7.S.cwd, "rm", "-q", "passing.txt")
+    helpers.git(W7.S.cwd, "commit", "-qm", "drop passing.txt")
+    W7.to = W7.S.head()
+    r, v = W7.review(R, frm=mid7, to=W7.to)
+    text = brief_of(v, "r2-recheck")
+    S.ok("recheck, a file added and removed within the fix: not listed, no false word of a merge", "- n3.txt" in text and "passing.txt" not in text and "The default branch was merged in" not in text, text[:900])
     # critical: the lens whose fix it was, or a fix on a critical-floor path
     W = parcel_world(["hooks/a.py"])
     base = W.frm

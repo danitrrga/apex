@@ -13,12 +13,14 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
 from fwx import state, sysutil  # noqa: E402
+from fwx.commands import state as state_command  # noqa: E402
 from fwx.core import verify  # noqa: E402
 
 WINDOWS = os.name == "nt"
@@ -118,6 +120,213 @@ s.ok("fwx docs commit leaves another changed file uncommitted, and still staged"
 r = helpers.fwx(repo, "docs", "commit", "-m", "again", env=WHO)
 s.ok("fwx docs commit with nothing new: exit 0, says so, no commit", r.returncode == 0 and "nothing" in r.stdout
      and helpers.git(repo, "log", "-1", "--format=%s").strip() == "docs: a phase", r.stdout + r.stderr)
+
+# forge writes a block into a project's .gitignore that un-ignores the shapes `docs_files` selects; if the two drift, a document is silently not committed. The two lists
+# are forge's contract, copied from COMMITTED and NOT_COMMITTED in its tests/test_framework_ignore_block.py, which holds the block to them: a change here is a change there.
+# Seen failing with a wrong shape planted (DOCS without its `ui-walk/` part):
+#   FAIL: docs_files returns exactly the shapes forge un-ignores: got [..., '.fwx/milestones/v1/phases/01-x/ui-walk/1-1/demo/page.html', ...]
+PH = ".fwx/milestones/v1/phases/01-x/"
+COMMITTED = [".fwx/project.md", ".fwx/adr/0001-x.md", ".fwx/milestones/v1/milestone.md", ".fwx/subprojects/a/project.md",
+             ".fwx/factory/KEY-1/plan.md", PH + "context.md", PH + "audit.tsv", PH + "research/r.md", PH + "demo/a.html",
+             PH + "demo/3/index.html", PH + "demo/settled/page.html"]
+NOT_COMMITTED = [".fwx/tree.excalidraw", ".fwx/progress.spec.json", ".fwx/durable/x.key", PH + "research/chart.png",
+                 PH + "demo/x.png", PH + "demo/demo-state.json", PH + "demo/run.log",
+                 PH + "ui-walk/1-1/findings-T1-breaker.md", PH + "ui-walk/1-1/earlier/notes.md", PH + "ui-walk/1-1/scratch.tsv",
+                 PH + "ui-walk/1-1/demo/page.html"]
+shapes = helpers.mkdtemp("fwx-shapes-")
+for rel in COMMITTED + NOT_COMMITTED:
+    helpers.write(shapes, rel, "x\n")
+s.eq("docs_files returns exactly the shapes forge un-ignores", state_command.docs_files(shapes), sorted(COMMITTED))
+
+# ---- several sessions share one checkout: PATH limits the commit, and a refused commit leaves the index as it was -----------
+# Red on a682fab, which staged every document and then let the hook refuse:
+#   FAIL: a refused docs commit: the index is as it was: got a list holding .fwx/other/new.md and .fwx/mine/a.md, want the one before
+#   FAIL: docs commit .fwx/mine: exit code: got 2, want 0 (unrecognized arguments)
+shared = helpers.toy_repo({"notes.txt": "n\n", ".fwx/mine/old.md": "o\n", ".fwx/other/old.md": "o\n", ".fwx/other/kept.md": "k\n"})
+
+
+def docs_commit(*paths, cwd=None):
+    return helpers.fwx(cwd or shared, "docs", "commit", "-m", "mine", *paths, env=WHO)
+
+
+def index():
+    return helpers.git(shared, "ls-files", "--stage").splitlines()
+
+
+helpers.write(shared, "notes.txt", "staged by another session\n")
+helpers.write(shared, ".fwx/other/kept.md", "staged\n")
+helpers.git(shared, "add", "notes.txt", ".fwx/other/kept.md")
+helpers.write(shared, ".fwx/other/kept.md", "newer than what is staged\n")
+helpers.write(shared, ".fwx/other/new.md", "a private name\n")
+helpers.write(shared, ".fwx/mine/a.md", "a\n")
+os.remove(os.path.join(shared, ".fwx", "mine", "old.md"))
+os.remove(os.path.join(shared, ".fwx", "other", "old.md"))
+before, tip = index(), helpers.git(shared, "rev-parse", "HEAD")
+hook = helpers.write(shared, ".git/hooks/pre-commit", "#!/bin/sh\necho refused by the hook >&2\nexit 1\n", 0o755)
+r = docs_commit()
+s.ok("a refused docs commit: exit 1 with the hook's line", r.returncode == 1 and "refused by the hook" in r.stderr, r.stdout + r.stderr)
+s.eq("a refused docs commit: the index is as it was", index(), before)
+s.eq("a refused docs commit: no commit", helpers.git(shared, "rev-parse", "HEAD"), tip)
+os.remove(hook)
+
+for bad, why in (("notes.txt", "outside"), (".fwx/../notes.txt", "outside"), (".fwx/mine/nope", "no document"), (".fwx/min", "no document")):
+    r = docs_commit(".fwx/mine", bad)
+    s.ok("docs commit %s: refused by name" % bad, r.returncode == 1 and bad in r.stderr and why in r.stderr, r.stdout + r.stderr)
+s.eq("a refused PATH: nothing committed, nothing staged", (helpers.git(shared, "rev-parse", "HEAD"), index()), (tip, before))
+
+r = docs_commit(".fwx/mine")
+s.eq("docs commit .fwx/mine: exit code (stderr %r)" % r.stderr[-300:], r.returncode, 0)
+s.eq("docs commit .fwx/mine: its document and its deletion, no one else's",
+     helpers.git(shared, "show", "--name-status", "--format=", "HEAD").split(), ["A", ".fwx/mine/a.md", "D", ".fwx/mine/old.md"])
+s.eq("docs commit .fwx/mine: the other session's files are as they were, staged and not", helpers.git(shared, "status", "--porcelain").splitlines(),
+     ["MM .fwx/other/kept.md", " D .fwx/other/old.md", "M  notes.txt", "?? .fwx/other/new.md"])
+r = docs_commit("other/new.md", os.path.join(shared, ".fwx", "other", "old.md"), cwd=os.path.join(shared, ".fwx"))
+s.eq("docs commit of a file from inside .fwx/ and an absolute deleted one", (r.returncode, helpers.git(shared, "show", "--name-status", "--format=", "HEAD").split()),
+     (0, ["A", ".fwx/other/new.md", "D", ".fwx/other/old.md"]))
+
+# ---- the index of the checkout is locked from before the commit until it holds what was committed ------------------------------
+# Red on 7f70921, which committed on a copy of the index and then ran `git reset` on the real one:
+#   FAIL: another commit between the docs commit and the index: it takes the documents back out: got ['D', '.fwx/w/a.md'], want []
+#   FAIL: docs commit under another git's index.lock: no commit: got '21e56fa...', want '59b8b09...'
+# and with INDEX_WAIT_S = 0: FAIL: docs commit waits for an index.lock that goes away: got (1, 'docs: a'), want (0, 'docs: b')
+locked = helpers.toy_repo({"notes.txt": "n\n", ".fwx/w/old.md": "o\n"})
+lock = os.path.join(locked, ".git", "index.lock")
+
+
+def locked_commit(message):
+    return helpers.fwx(locked, "docs", "commit", "-m", message, env=WHO)
+
+
+helpers.write(locked, ".fwx/w/a.md", "a\n")
+hook = helpers.write(locked, ".git/hooks/post-commit", "#!/bin/sh\nunset GIT_INDEX_FILE GIT_DIR GIT_PREFIX\n[ -e .git/fired ] && exit 0\n: > .git/fired\n"
+                     "git commit -q --allow-empty -m between\nexit 0\n", 0o755)
+r = locked_commit("docs: a")
+s.ok("the post-commit hook fired", os.path.exists(os.path.join(locked, ".git", "fired")))
+s.eq("another commit between the docs commit and the index: it takes the documents back out",
+     [w for w in helpers.git(locked, "log", "--name-status", "--format=", "--diff-filter=D").split()], [])
+s.eq("docs commit with that hook: done, the index as in HEAD, no lock left",
+     (r.returncode, helpers.git(locked, "diff", "--cached", "--name-only"), os.path.exists(lock)), (0, "", False))
+os.remove(hook)
+
+helpers.write(locked, ".fwx/w/b.md", "b\n")
+helpers.write(locked, ".git/index.lock", "")
+tip = helpers.git(locked, "rev-parse", "HEAD")
+r = locked_commit("docs: b")
+s.eq("docs commit under another git's index.lock: no commit", helpers.git(locked, "rev-parse", "HEAD"), tip)
+s.ok("docs commit under another git's index.lock: exit 1, the line names it, and it is still there",
+     r.returncode == 1 and "index.lock" in r.stderr and os.path.exists(lock), r.stdout + r.stderr)
+release = threading.Timer(2, os.remove, [lock])  # the other git ends while this one waits
+release.start()
+r = locked_commit("docs: b")
+release.join()
+s.eq("docs commit waits for an index.lock that goes away", (r.returncode, helpers.git(locked, "log", "-1", "--format=%s").strip()), (0, "docs: b"))
+
+# an index left behind HEAD (a kill, then the lock deleted by hand): the next docs commit repairs it, as the message says
+with open(os.path.join(locked, ".git", "index"), "rb") as f:
+    behind = f.read()
+helpers.write(locked, ".fwx/w/c.md", "c\n")
+locked_commit("docs: c")
+with open(os.path.join(locked, ".git", "index"), "wb") as f:
+    f.write(behind)
+s.ok("the index is behind HEAD", "c.md" in helpers.git(locked, "diff", "--cached", "--name-only"))
+r = locked_commit("again")
+s.eq("docs commit repairs an index behind HEAD", (r.returncode, helpers.git(locked, "diff", "--cached", "--name-only")), (0, ""))
+
+# A document staged, then renamed or deleted before any commit, is in neither HEAD nor the index that `git add` leaves: `commit --only` refuses its path.
+# Red on 7f70921: FAIL: docs commit after a staged document is renamed (stderr "git commit failed: error: pathspec '.fwx/w/draft.md' did not match any file(s) known to git")
+helpers.write(locked, ".fwx/w/draft.md", "d\n")
+helpers.write(locked, ".fwx/w/dropped.md", "x\n")
+helpers.git(locked, "add", ".fwx/w/draft.md", ".fwx/w/dropped.md")
+os.rename(os.path.join(locked, ".fwx", "w", "draft.md"), os.path.join(locked, ".fwx", "w", "final.md"))
+os.remove(os.path.join(locked, ".fwx", "w", "dropped.md"))
+r = locked_commit("docs: final")
+s.eq("docs commit after a staged document is renamed (stderr %r)" % r.stderr[-300:],
+     (r.returncode, helpers.git(locked, "show", "--name-status", "--format=", "HEAD").split(), helpers.git(locked, "status", "--porcelain")),
+     (0, ["A", ".fwx/w/final.md"], ""))
+
+# The commit is made and the call that made it still ends badly: git exits non-zero after HEAD moved (a hook that takes away the lock git is about to rename: "repository has
+# been updated, but unable to write new index file"), or Ctrl-C comes in a slow post-commit hook. The interrupt is planted in this process, after the real commit: a real Ctrl-C
+# reaches a console's whole process group, which a test on Windows cannot do reliably; both ends share the code from there on.
+# Red on a25b9fa, where the lock went and the index lacked the document:
+#   FAIL: git commit ends non-zero after HEAD moved: the index holds the document, no lock left: got ('.fwx/w/late.md\\n', False), want ('', False)
+#   FAIL: docs commit interrupted after HEAD moved: the index holds the document, no lock left: got ('.fwx/w/cut.md\\n', False), want ('', False)
+def after():
+    return helpers.git(locked, "diff", "--cached", "--name-only"), os.path.exists(lock)
+
+
+helpers.write(locked, ".fwx/w/late.md", "l\n")
+hook = helpers.write(locked, ".git/hooks/reference-transaction", "#!/bin/sh\n[ \"$1\" = committed ] && [ -n \"$GIT_INDEX_FILE\" ] && rm -f \"$GIT_INDEX_FILE.lock\"\nexit 0\n", 0o755)
+r = locked_commit("docs: late")
+os.remove(hook)
+s.eq("git commit ends non-zero after HEAD moved: the commit is there", helpers.git(locked, "log", "-1", "--format=%s").strip(), "docs: late")
+s.eq("git commit ends non-zero after HEAD moved: the index holds the document, no lock left", after(), ("", False))
+s.ok("git commit ends non-zero after HEAD moved: exit 1 with git's own error", r.returncode == 1 and "unable to write new index file" in r.stderr and not r.stdout, r.stdout + r.stderr)
+r = locked_commit("again")
+s.ok("git commit ends non-zero after HEAD moved: a second run finds nothing to commit", r.returncode == 0 and "nothing to commit" in r.stdout, r.stdout + r.stderr)
+
+# HEAD moved by another session's commit while ours is refused, by the hook or by git ("cannot lock ref 'HEAD'"): a moved HEAD does not say that our commit was made.
+# Red on f7e546b, for both: FAIL: another commit lands while the hook refuses ours: exit 1, the error shown, nothing claimed: committed <the other commit's sha>
+helpers.write(locked, "notes.txt", "staged by another session\n")
+helpers.git(locked, "add", "notes.txt")
+for who_refuses, code, said in (("the hook", 1, "refused by the hook"), ("git", 0, "cannot lock ref")):
+    label = "another commit lands while %s refuses ours" % who_refuses
+    helpers.write(locked, ".fwx/w/held.md", "h\n")
+    hook = helpers.write(locked, ".git/hooks/pre-commit", "#!/bin/sh\ngit update-ref HEAD \"$(git commit-tree 'HEAD^{tree}' -p HEAD -m other)\"\necho refused by the hook >&2\nexit %d\n" % code, 0o755)
+    r = locked_commit("docs: held")
+    os.remove(hook)
+    s.eq("%s: HEAD is the other commit" % label, helpers.git(locked, "log", "-1", "--format=%s").strip(), "other")
+    s.ok("%s: exit 1, the error shown, nothing claimed" % label, r.returncode == 1 and said in r.stderr and not r.stdout, r.stdout + r.stderr)
+    s.eq("%s: the document is in neither HEAD nor the index, the other session's file still staged, no lock left" % label,
+         (helpers.git(locked, "ls-tree", "-r", "--name-only", "HEAD", "--", ".fwx/w/held.md"), after()), ("", ("notes.txt\n", False)))
+os.remove(os.path.join(locked, ".fwx", "w", "held.md"))
+helpers.git(locked, "reset", "-q", "--hard")
+
+
+def cut(moved):
+    """`_commit` of a new document interrupted at its `git commit`, after the real call when `moved`, else before it: whether the interrupt came through."""
+    real, name = subprocess.run, ".fwx/w/cut.md" if moved else ".fwx/w/early.md"
+
+    def run(argv, *args, **kw):
+        if "commit" not in argv:
+            return real(argv, *args, **kw)
+        if moved:
+            real(argv, *args, **kw)
+        raise KeyboardInterrupt
+    helpers.write(locked, name, "c\n")
+    keep = dict(os.environ)
+    os.environ.update(WHO)
+    subprocess.run = run
+    try:
+        state_command._commit(locked, [name], "docs: cut")
+    except KeyboardInterrupt:
+        return True
+    finally:
+        subprocess.run = real
+        os.environ.clear()
+        os.environ.update(keep)
+    return False
+
+
+tip = helpers.git(locked, "rev-parse", "HEAD")
+s.eq("docs commit interrupted before HEAD moved: still an interrupt, nothing committed or staged, no lock left", (cut(False), helpers.git(locked, "rev-parse", "HEAD"), after()), (True, tip, ("", False)))
+s.eq("docs commit interrupted after HEAD moved: still an interrupt, the commit is there", (cut(True), helpers.git(locked, "log", "-1", "--format=%s").strip()), (True, "docs: cut"))
+s.eq("docs commit interrupted after HEAD moved: the index holds the document, no lock left", after(), ("", False))
+
+# A document's name is a name, not a pattern: `[id].html` is also a glob that matches `i.html`. The names go to git as `:(literal)<name>` and not under `--literal-pathspecs`,
+# which git hands on to the hooks (GIT_LITERAL_PATHSPECS=1): a pre-commit hook that lists `*.md` would find nothing and pass. Red on a25b9fa:
+#   FAIL: docs commit of [id].html: that page alone, the other session's as it was: got (['A', '.fwx/w/demo/[id].html', 'A', '.fwx/w/demo/i.html'], ''), want (['A', '.fwx/w/demo/[id].html'], '?? .fwx/w/demo/i.html')
+# and with the option in place of the prefix: FAIL: docs commit: a hook's own pattern still matches: got [], want ['.fwx/w/demo/i.html']
+helpers.write(locked, ".fwx/w/demo/[id].html", "mine\n")
+helpers.write(locked, ".fwx/w/demo/i.html", "another session's\n")
+r = docs_commit(".fwx/w/demo/[id].html", cwd=locked)
+s.eq("docs commit of [id].html: that page alone, the other session's as it was (stderr %r)" % r.stderr[-200:],
+     (helpers.git(locked, "show", "--name-status", "--format=", "HEAD").split(), helpers.git(locked, "status", "--porcelain", "--", ".fwx/w/demo").strip()),
+     (["A", ".fwx/w/demo/[id].html"], "?? .fwx/w/demo/i.html"))
+hook = helpers.write(locked, ".git/hooks/pre-commit", "#!/bin/sh\ngit diff --cached --name-only -- '*.html' > .git/seen\n", 0o755)
+r = locked_commit("docs: i")
+os.remove(hook)
+with open(os.path.join(locked, ".git", "seen"), encoding="utf-8") as f:
+    s.eq("docs commit: a hook's own pattern still matches", f.read().split(), [".fwx/w/demo/i.html"])
 
 # ---- the shell of a check --------------------------------------------------------------------------------------------
 py = sys.executable.replace("\\", "/")
