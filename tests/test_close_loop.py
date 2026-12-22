@@ -185,6 +185,38 @@ def case_resolved_update_base(S):
     S.eq("a resolved pre-merge: the close reviews from the new merge-base", seen, [tip])
 
 
+def case_update_cut(S):
+    """A close cut inside `wave merge --update` holds the head it started from, so the resume, with HEAD already past the update, gates the merged head before the review.
+    Seen red while the step was saved before `close_before`:
+      FAIL: a close cut in its update, resumed: got [{'update': True}, 'review'], want [{'update': True}, {'final': True}, 'review']"""
+    from fwx.execute import run as run_mod
+    repo = helpers.toy_repo()
+    disk, calls = {}, []
+
+    def closing(st, merge):
+        r = object.__new__(run_mod.Run)
+        r.top, r.args, r.st = repo, {"base": "b"}, st
+        r.save = lambda: (disk.clear(), disk.update(json.loads(json.dumps(r.st))))
+        r.review = lambda: calls.append("review")
+        r.merge = merge
+        r.close_review()
+
+    def cut(branches, update=False, final=False):
+        helpers.git(repo, "commit", "-q", "--allow-empty", "-m", "the update")
+        raise KeyboardInterrupt
+    try:
+        closing({}, cut)
+    except KeyboardInterrupt:
+        pass
+    saved = run_mod.integrate.update_base
+    run_mod.integrate.update_base = lambda *a, **k: "b"
+    try:
+        closing(json.loads(json.dumps(disk)), lambda branches, update=False, final=False: calls.append({"update": True} if update else {"final": True}))
+    finally:
+        run_mod.integrate.update_base = saved
+    S.eq("a close cut in its update, resumed", calls, [{"update": True}, {"final": True}, "review"])
+
+
 def case_update_pushed(S):
     """The update moved HEAD and the review found nothing to fix: the gate runs on the merged head, which pushes it; with no move, or when a fix's final merge already ran, no
     merge is added. Red before: FAIL: an update with nothing to fix runs the gate: got [{'update': True}], want [{'update': True}, {'final': True}]"""
@@ -383,7 +415,7 @@ def case_check_edit(S):
 
 
 if __name__ == "__main__":
-    for case in (case_fix, case_open_finding, case_own_rounds, case_every_pass, case_ci_red, case_resolved_update_base, case_update_pushed, case_end_mail, case_council_fallback,
+    for case in (case_fix, case_open_finding, case_own_rounds, case_every_pass, case_ci_red, case_resolved_update_base, case_update_cut, case_update_pushed, case_end_mail, case_council_fallback,
                  case_council_usage_limit, case_council_fallback_resume, case_three_part_high, case_check_edit):
         case(s)
     s.done()
