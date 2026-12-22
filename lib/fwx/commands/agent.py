@@ -5,15 +5,15 @@ role (`agents`, default claude) with the model of the role at the size (`--size`
 command runs in) with the body of `agents/<role>.md` and the brief as its spec: a worker has no `subagent_type`, so this is what Claude
 Code's `Agent` tool does for a session that is not Claude Code. `--agent` and `--model` together replace what the configuration says (the
 owner's `model: <name>` for a critique); the model is checked against the agent's names as the configuration is. It prints one JSON object,
-`{dispatch, run, terminal}`: `terminal` is there only when no terminal of the caller's own could be the sender and one was made, to be passed
-to `wait --close`. Exit 0, 2 for a usage error, an unknown role or a configuration that cannot be used, 1 when Orca refused.
+`{dispatch, run}`. When no terminal of the caller's own can be the sender it makes one, a tab titled `fwx agent <role>`. Exit 0, 2 for a usage error, an unknown role or a configuration that cannot be used, 1 when Orca refused.
 
-`wait <dispatch> [--timeout S] [--close TERMINAL]` returns once the worker settled and prints `{state, line}`, `line` being the last reply line
-of the worker: exit 0 for `succeeded`, 1 for `failed` or `stopped` or an Orca that stopped answering, 124 past `--timeout`. `--close` closes the
-terminal `start` made, once the worker settled. The poll pauses FWX_AGENT_POLL_S seconds (default 5).
+`wait <dispatch> [--timeout S]` returns once the worker settled and prints `{state, line}`, `line` being the last reply line
+of the worker: exit 0 for `succeeded`, 1 for `failed` or `stopped` or an Orca that stopped answering, 124 past `--timeout`. Once the
+worker settled it closes the tab `start` made for it, found from what Orca says (`_close_sender`). The poll pauses FWX_AGENT_POLL_S seconds (default 5).
 """
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -25,7 +25,9 @@ from fwx.util import env_seconds
 
 START_USAGE = ("usage: fwx agent start <role> --brief FILE [--size small|normal|big] [--agent A --model M] [--worktree PATH] [--title TEXT]\n"
                "  roles: %s\n" % ", ".join(config.ROLES))
-WAIT_USAGE = "usage: fwx agent wait <dispatch> [--timeout SECONDS] [--close TERMINAL]\n"
+WAIT_USAGE = "usage: fwx agent wait <dispatch> [--timeout SECONDS]\n"
+TITLE = "fwx agent "  # of the tab `start` makes, with the role after it
+AT_PROMPT = re.compile(r"(?:PS .+>|[A-Za-z]:\\.*>|.*(?<!\d)[$#%\u276f])\s*\Z")  # a line that is a shell's prompt: PowerShell, cmd, a POSIX shell (`40%` is progress)
 END = ("When your work is done, send `worker_done` as the Orca preamble above asks (`orca orchestration send --type worker_done`) first, "
        "then end your turn with ONLY the reply line your standing orders give and nothing after it.")
 
@@ -97,7 +99,7 @@ def start(argv):
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(spec)
         if sender is None:
-            made = sender = orca.terminal_create(top, "fwx agent %s" % role)
+            made = sender = orca.terminal_create(top, TITLE + role)
         run = orca.run_create("fwx agent %s" % role, sender)
         dispatch = orca.start(run, spec_file, model, top, sender, title=got.get("--title") or "fwx %s" % role, agent=agent)
     except orca.OrcaError as e:
@@ -107,7 +109,7 @@ def start(argv):
         return 1
     finally:
         os.remove(spec_file)
-    print(json.dumps(dict({"dispatch": dispatch, "run": run}, **({"terminal": made} if made else {}))))
+    print(json.dumps({"dispatch": dispatch, "run": run}))
     return 0
 
 
@@ -118,8 +120,22 @@ def _close(terminal):
         pass
 
 
+def _close_sender(task):
+    """Close the tab `start` made for the worker of `task`: the terminal Orca names as its creator, when it has the title `start` gives, is not the
+    caller's own, and the last line on its screen is a shell prompt (Orca does not say what runs in a terminal). In any doubt it stays open."""
+    try:
+        sender = (orca.result("orchestration", "dispatch-show", "--task", task or "").get("dispatch") or {}).get("creator_handle")
+        if not sender or sender == os.environ.get("ORCA_TERMINAL_HANDLE"):
+            return
+        tab = orca.result("terminal", "show", "--terminal", sender).get("terminal") or {}
+    except orca.OrcaError:
+        return
+    if (tab.get("title") or "").startswith(TITLE) and AT_PROMPT.match((tab.get("preview") or "").rstrip().rpartition("\n")[2]):
+        _close(sender)
+
+
 def wait(argv):
-    parsed = _parse(argv, ("--timeout", "--close"))
+    parsed = _parse(argv, ("--timeout",))
     if parsed is None or len(parsed[0]) != 1:
         sys.stderr.write(WAIT_USAGE)
         return 2
@@ -132,7 +148,8 @@ def wait(argv):
     pause, deadline = env_seconds("FWX_AGENT_POLL_S", 5.0), None if limit is None else time.monotonic() + limit
     try:
         while True:
-            state = orca.show(dispatch).get("state")
+            shown = orca.show(dispatch)
+            state = shown.get("state")
             if state in orca.SETTLED:
                 break
             if deadline is not None and time.monotonic() >= deadline:
@@ -143,8 +160,7 @@ def wait(argv):
     except orca.OrcaError as e:
         sys.stderr.write("fwx agent: %s\n" % e)
         return 1
-    if "--close" in got:
-        _close(got["--close"])
+    _close_sender(shown.get("taskId"))
     print(json.dumps({"state": state, "line": line}))
     return 0 if state == "succeeded" else 1
 

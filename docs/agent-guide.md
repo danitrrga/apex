@@ -525,9 +525,10 @@ waits in Linear. `--phase` takes the same forms as `fwx phase find`.
 
 `fwx agent start <role> --brief FILE [--size S] [--agent A --model M] [--worktree P] [--title T]` starts the role's agent as an Orca
 worker, with the agent and model `.claude/fwx.json` names for it, the body of `agents/<role>.md` and the brief as its spec, and prints
-`{dispatch, run, terminal}`. Exit 0, 2 for a usage error, an unknown role or an unusable configuration, 1 when Orca refused. `fwx
-agent wait <dispatch> [--timeout S] [--close TERMINAL]` returns once the worker settled and prints `{state, line}`: exit 0 for
-`succeeded`, 1 for `failed` or `stopped` or an Orca that stopped answering, 124 past the timeout. The poll pauses `FWX_AGENT_POLL_S`
+`{dispatch, run}`. Exit 0, 2 for a usage error, an unknown role or an unusable configuration, 1 when Orca refused. `fwx
+agent wait <dispatch> [--timeout S]` returns once the worker settled and prints `{state, line}`: exit 0 for
+`succeeded`, 1 for `failed` or `stopped` or an Orca that stopped answering, 124 past the timeout. It then closes
+the tab `start` made as the sender, unless something runs in it. The poll pauses `FWX_AGENT_POLL_S`
 seconds (default 5).
 
 ### fwx session
