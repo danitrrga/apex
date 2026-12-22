@@ -572,7 +572,12 @@ class Run:
                 self.announce("escalation:%s" % m["id"], subject, question, best_effort=True)
                 council = rec and not rec["released"] and rec["agent"] != "claude" and rec["unit"].endswith("-review")  # the one worker with a fallback
                 if council and (m.get("payload") or {}).get("failureKind") == "usageLimitReached":
-                    orca.stop(dispatch)  # it settles `stopped`, and the seat falls back to Claude (`reviewers`)
+                    try:
+                        orca.stop(dispatch)  # it settles `stopped`, and the seat falls back to Claude (`reviewers`)
+                    except orca.OrcaDown:
+                        raise
+                    except orca.OrcaError as e:
+                        self.note("worker %s could not be stopped at its usage limit (%s): it waits under its own limit" % (rec["unit"], " ".join(str(e).split())[:150]))
                 done[m["id"]] = dispatch
                 self.save()
                 continue
