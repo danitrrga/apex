@@ -30,8 +30,7 @@ from fwx.execute import orca, prepare, review, run as run_mod
 from fwx.execute.base import WaveError, out, require_top
 
 RECORD_FILE = os.path.join("research", "close-record.json")  # where the .fwx naming rule of lib/fwx/layout.py takes it
-REASON_MAX = 2000  # characters of a fixer's reason in each row it refused: the record is posted as one comment, whose size GitHub limits
-WITHHELD = "not fixed: a finding of the security reviewer, its text is withheld here and kept in the run's files"
+WITHHELD = "not fixed: its text is withheld here and kept in the run's files"
 UNIT = re.compile(r"r\d+(-review|-council|-sec|-recheck)?\Z")  # `-council` is the second seat's unit in the run folders of an earlier phase
 STATUS = {0: "done", 1: "failed", 3: "needs-owner"}
 SEATS = {"": "reviewer", "-review": "council", "-sec": "security-reviewer", "-recheck": "reviewer"}
@@ -113,8 +112,8 @@ def record_of_run(top, st, head, parcel):
     `rN-sec` and `rN-recheck`: each unit's LAST worker is the entry (its dispatch is the session) and the model is the one that worker was STARTED with (the run's record of the start, so a
     relaunched or fallen-back seat is named as it ran; an older run without it, the configuration's); `looked_at` is strictly what that worker reported reading, `read_at` is the pass's `to`
     commit, and fix-diff passes (`rN-recheck`, re-seated `rN-sec`) carry `recheck: true`. Findings are the rows of every pass (the last row of an id wins); a finding routed `fix` is `fixed:`
-    only when its fix landed and a later pass concluded (a fixed blocker is then re-checked at the head); one its fixer refused is `dismiss` with the fixer's reason once the re-check judged it; otherwise it is `not fixed:` and a blocker stays open. The record is posted as a PR comment, so a
-    finding of the security reviewer that is not fixed says WITHHELD instead of its text, which stays in the run's own files. When the council runs on Claude,
+    only when its fix landed and a later pass concluded (a fixed blocker is then re-checked at the head); one its fixer refused is `dismiss` once the re-check judged it; otherwise a blocker stays open. The record is posted as a PR comment and any seat can
+    raise a security weakness, so every finding that is not fixed says WITHHELD instead of its text and of any reason, which stay in the run's own files. When the council runs on Claude,
     by the run's fallback or by configuration, `fallback` says so (core.record: Opus and Sonnet then stand for the two families)."""
     steps = run_mod.steps(top, st["run"])
     reviews = [r for r in steps if r.get("step") == "review"]
@@ -151,30 +150,23 @@ def record_of_run(top, st, head, parcel):
         if is_recheck:
             entry["recheck"] = True
         revs.append(entry)
-    rows, security = {}, set()
+    rows = {}
     for i, r in enumerate(steps):
         if r.get("step") == "findings":
-            security |= {k for k, seat in ((r.get("result") or {}).get("seat_of") or {}).items() if seat == "security-reviewer"}
             for row in (r.get("result") or {}).get("record") or []:
                 rows[row["id"]] = dict(row, at=i)
-    refused = {i: c.get("why") for r in steps if r.get("step") == "integrate" for c in [(r.get("result") or {}).get("findings_check") or {}] if c.get("ok") for i in c.get("open") or []}
+    refused = {i for r in steps if r.get("step") == "integrate" for c in [(r.get("result") or {}).get("findings_check") or {}] if c.get("ok") for i in c.get("open") or []}
     findings = []
     for row in rows.values():
         at = row.pop("at")
         landed = row["disposition"] == "fix" and _landed(steps, at, row["id"])
-        if row["disposition"] == "fix":
-            if landed:
-                if row["id"] in refused:  # the re-check judged the fixer's reason: a finding it still holds is a row of its own
-                    again = next((i for i in rows if i.endswith("-" + row["id"])), None)
-                    row.update(disposition="dismiss", why="%s; the fixer's reason: %s; %s" % (
-                        row["why"].replace("fixed:", "not fixed:", 1), (refused[row["id"]] or "")[:REASON_MAX], "raised again as %s" % again if again else "the re-check did not raise it again"))
-                elif row["severity"] == "blocker":
-                    row["rechecked_at"] = head
-            else:
-                row["why"] = row["why"].replace("fixed:", "not fixed:", 1) if row["why"].startswith("fixed:") else row["why"]
-        # a re-check raises a refused finding again as `<pass>-<its id>`, under the general reviewer's seat
-        if (not landed or row["id"] in refused) and any(row["id"] == i or row["id"].endswith("-" + i) for i in security):
+        if not landed:
             row["why"] = WITHHELD
+        elif row["id"] in refused:  # the re-check judged the fixer's reason: a finding it still holds is a row of its own
+            again = next((i for i in rows if i.endswith("-" + row["id"])), None)
+            row.update(disposition="dismiss", why="%s; %s" % (WITHHELD, "raised again as %s" % again if again else "the re-check did not raise it again"))
+        elif row["severity"] == "blocker":
+            row["rechecked_at"] = head
         findings.append(row)
     rec = {"version": 1, "head": head, "severity": parcel["severity"],
            "author": {"model": models["fixer"], "session": "run:%s" % st["run"]}, "reviewers": revs, "findings": findings}
