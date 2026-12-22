@@ -40,7 +40,8 @@ _SUBPHASE = re.compile(r"\d+\.\d+-.+\Z")  # NN.M-slug inside a phase
 _STAGE_WORD = re.compile(r"[a-z][a-z-]*(\s|\Z)")
 _SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 _FORMULA = "=+-@\""
-_ISSUE = re.compile(r"[A-Z][A-Z0-9]*-[1-9][0-9]*\Z")  # a Linear key: VIT-42
+_ISSUE = re.compile(r"(?:#|[A-Z][A-Z0-9]*-)?([1-9][0-9]*)\Z")  # group 1 is the folder number
+ISSUE_FORMS = "42, '#42' in quotes, or VIT-42"  # 42 first: bash and PowerShell read an unquoted #42 as a comment
 _SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*\Z")
 # `.fwx/[subprojects/<name>/]milestones/vN/phases/NN-slug`: the only folders `phase remove` and `subphase new` act on
 _PHASE_PATH = re.compile(r"(^|/)" + re.escape(PLAN_DIR) + r"/(subprojects/[^/]+/)?milestones/v\d+(\.\d+)?/phases/\d+(\.\d+)*-[^/]+\Z")
@@ -695,12 +696,12 @@ def new_phase(slug, subproject=None, milestone=None, cwd=None, session=None, iss
     `audit.tsv`, and bind the session to it (when there is a session id). Returns the folder.
     Missing pieces are made: `.fwx/` with project.md, the subproject folder, milestone v1. The scope is `subproject`, or
     else the one the session is bound to, or else the root: a forgotten argument never drops a session out of its
-    subproject. `milestone` defaults to the highest and must exist. `issue` (`VIT-42`) gives the folder the issue's number
+    subproject. `milestone` defaults to the highest and must exist. `issue` (`42`, `#42` or `VIT-42`) gives the folder the issue's number
     (`42-slug`) and is refused when that number is taken, never moved on to the next; in a `project.team` project it is
     required, so that two people's phases never meet on one number."""
     _check_slug(slug)
     if issue is not None and not _ISSUE.match(issue):
-        raise StateError("bad issue key %r: LETTERS-NUMBER, as VIT-42" % (issue,))
+        raise StateError("bad issue key %r: %s" % (issue, ISSUE_FORMS))
     me = team_gate(cwd, "new", issue=issue)
     if milestone is not None and not _MILESTONE.match(milestone):
         raise StateError("bad milestone name %r: vN or vN.M" % (milestone,))
@@ -730,7 +731,7 @@ def new_phase(slug, subproject=None, milestone=None, cwd=None, session=None, iss
     if issue is None:
         d = _claim(parent, lambda n: "%02d-%s" % (n, slug), _next_number(parent))
     else:
-        n = int(issue.rsplit("-", 1)[1])
+        n = int(_ISSUE.match(issue).group(1))
         os.makedirs(str(parent), exist_ok=True)
         d = parent / ("%02d-%s" % (n, slug))
         if _number_taken(parent, n):
