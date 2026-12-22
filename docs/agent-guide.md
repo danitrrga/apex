@@ -600,7 +600,10 @@ committed hook command put a file above its floor (exit 77 with no Python file).
 and severities missing as GitHub and Linear labels and, with `--apply`, adds them (never edits or deletes). `fwx tags label --pr N
 [--issue KEY]` puts the parcel on the PR and Linear issue as labels, a severity only raised, and disarms an armed PR it raises to
 `owner_merges` or above. `fwx tags arm --pr N` arms auto-merge (section 5; exit 1 with the reason, 77 without `gh` or its login).
-`fwx tags record (--check FILE | --post --pr N FILE) [--head SHA]` judges a review record, or posts it. With no `--base` and no fwx
+`fwx tags record (--check FILE | --post --pr N FILE) [--head SHA]` judges a review record, or posts it. `--post` posts nothing (exit 1)
+when GitHub lists a file for the PR that git does not, since the gate judges GitHub's list; its one line says why and what to run: push the
+head, fetch the base, or refresh the PR's base, which GitHub keeps stale on a stacked PR after its parent is merged. Never add an unread
+file to the record. When the comment is `unchanged` after a refresh, run the gate's last job again. With no `--base` and no fwx
 configuration these verbs read the catalogue at `origin/HEAD`. A `phase:v2-14` or `phase:to-place` tag is carried in the parcel and
 never changes its severity.
 
