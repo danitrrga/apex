@@ -48,6 +48,7 @@ SETTINGS = ".claude/settings.local.json"  # with / on every OS: a path below the
 MARKER = "fwx-worker.json"
 REVIEW_ROLES = ("reviewer", "security-reviewer", "review-verifier", "pre-mortem", "post-mortem")  # the council seat is a reviewer
 REVIEW_PLUGINS = ("fwx@fwx", "ponytail@ponytail")
+UNUSED_TOOLS = ("Agent", "AskUserQuestion", "ListAgents", "ReportFindings", "ScheduleWakeup", "ShareOnboardingGuide", "Workflow")  # built-in tools no worker called in 175 transcripts
 TRANSIENT = ("runtime_unavailable", "connection refused", "connection reset", "econnrefused", "econnreset", "timed out")  # what an OrcaError says of a fault that passes
 REPLY_LINE = re.compile(
     r"(?:(?:done|wrong-base|question|failed) (?:\S+[/\\])?\.fwx-agent[/\\]\S+[/\\]report\.json commits=\d+"
@@ -425,7 +426,7 @@ def _object(path, field):
 
 
 def _lean(settings, worktree):
-    """A review role's settings: every plugin off but REVIEW_PLUGINS (the user's and the project's too, which the local file overrides), no project MCP server,
+    """A review role's settings: every plugin off but REVIEW_PLUGINS (the user's and the project's too, which the local file overrides), no MCP server from any source,
     and every global skill off (each non-dot folder holding a SKILL.md in the user skills folder, and the keys already in `skillOverrides`; a plugin's skills follow their plugin)."""
     home = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
     obj = lambda k: settings.get(k) if isinstance(settings.get(k), dict) else {}  # noqa: E731
@@ -433,7 +434,7 @@ def _lean(settings, worktree):
     plugins.update(_object(os.path.join(worktree, ".claude", "settings.json"), "enabledPlugins"))
     plugins.update(obj("enabledPlugins"))
     settings["enabledPlugins"] = {k: (v if k in REVIEW_PLUGINS else False) for k, v in plugins.items()}
-    settings["enableAllProjectMcpServers"], settings["enabledMcpjsonServers"] = False, []
+    settings["allowedMcpServers"] = []
     skills = os.path.join(home, "skills")
     names = list(obj("skillOverrides")) + sorted(n for n in (os.listdir(skills) if os.path.isdir(skills) else [])
                                                  if not n.startswith(".") and os.path.isfile(os.path.join(skills, n, "SKILL.md")))  # as forge/skills.py skill_dirs
@@ -441,8 +442,9 @@ def _lean(settings, worktree):
 
 
 def prepare_worker(main, worktree, role, run, unit):
-    """The settings copy, the marker and the exclude line a worker's worktree holds before its session starts. A review role (REVIEW_ROLES) gets a lean
-    copy (`_lean`); an executor keeps what a task can need."""
+    """The settings copy, the marker and the exclude line a worker's worktree holds before its session starts. Every role starts without the bundled
+    skills and UNUSED_TOOLS (a bare tool name in `permissions.deny` takes it out of the context), the project's own deny rules kept. A review role (REVIEW_ROLES) gets a leaner
+    copy (`_lean`); an executor keeps the MCP servers, plugins and skills a task can need."""
     src = os.path.join(main, *SETTINGS.split("/"))
     try:
         with open(src, encoding="utf-8") as f:
@@ -455,6 +457,12 @@ def prepare_worker(main, worktree, role, run, unit):
         raise WaveError("%s: `env` is not an object, so the 5-minute cache switch cannot be merged into it" % src)
     env = settings.setdefault("env", {})
     env["FORCE_PROMPT_CACHING_5M"] = "1"
+    rules = settings.setdefault("permissions", {})
+    deny = rules.setdefault("deny", []) if isinstance(rules, dict) else None
+    if not isinstance(deny, list):
+        raise WaveError("%s: `permissions` is not an object with a list `deny`, so the tools a worker does without cannot be added to it" % src)
+    deny += [t for t in UNUSED_TOOLS if t not in deny]
+    settings["disableBundledSkills"] = True
     if role in REVIEW_ROLES:
         _lean(settings, worktree)
     dest = os.path.join(worktree, *SETTINGS.split("/"))
