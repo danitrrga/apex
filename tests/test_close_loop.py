@@ -67,6 +67,72 @@ def case_fix(S):
         wr._cleanup_world(w)
 
 
+def case_open_finding(S):
+    """A finding the fixer refused, with its reason, does not hold the others back: the re-check is told of it and judges it, and one it still holds is fixed in the next round.
+    The record keeps the refused row, never as fixed. Seen red while the findings check refused all the commits:
+      FAIL: a refused finding: the units: got ['r1', 'fix-1', 'fix-2', 'fix-3'], want ['r1', 'fix-1', 'r2-recheck', 'fix-2', 'r3-recheck']"""
+    why = "r1-F2 is as the plan asks"
+    w = close_world(units={"r1": {"mode": "ok", "findings": [FINDING, dict(FINDING, id="F2", claim="a.py keeps a stale row")]}, "fix-1": fixing(1, reason=why),
+                           "r2-recheck": {"mode": "ok", "findings": [dict(FINDING, id="r1-F2", claim="a.py keeps a stale row")], "criteria": [{"id": "r1-F2", "met": "no", "evidence": "line 1"}]},
+                           "fix-2": fixing(2, findings=["r2-r1-F2"])})
+    try:
+        before = len(w.starts())
+        r, st = close(w)
+        S.eq("a refused finding: the close run is done", (st.get("result") or {}).get("status"), "done")
+        S.eq("a refused finding: the units", [x["unit"] for x in w.starts()][before:], ["r1", "fix-1", "r2-recheck", "fix-2", "r3-recheck"])
+        read = lambda *path: open(os.path.join(*path), encoding="utf-8").read() if os.path.exists(os.path.join(*path)) else ""
+        text = read(w.common, "fwx", "runs", st["run"], "briefs", "_review-r2-recheck.md")
+        fixed, _, left = text.partition("The fixer changed nothing for the findings below")
+        S.ok("a refused finding: the re-check's brief lists it apart, with the reason", "r1-F1" in fixed and "r1-F2" not in fixed and "r1-F2" in left and why in left, text[:900])
+        rows = {f["id"]: f for f in json.loads(read(w.part, "research", "close-record.json") or '{"findings": []}')["findings"]}
+        S.eq("a refused finding: the record's rows", {i: f["disposition"] for i, f in rows.items()}, {"r1-F1": "fix", "r1-F2": "dismiss", "r2-r1-F2": "fix"})
+        gone = rows.get("r1-F2", {}).get("why", "")
+        S.ok("a refused finding: its row has the reason and where it went on", why in gone and "r2-r1-F2" in gone, gone)
+    finally:
+        wr._cleanup_world(w)
+
+
+def case_low_after_fix(S):
+    """A fix that takes the last path above low out of the diff leaves a parcel that owes no seat; its re-check is still seated, judges the finding the fixer refused, and the record passes.
+    Seen red while a low parcel got no re-check:
+      FAIL: low after the fix, refusal upheld: the units: got ['r1', 'fix-1'], want ['r1', 'fix-1', 'r2-recheck']
+      FAIL: low after the fix, refusal upheld: exit 0 and the record is valid -> exit 1
+    and, with a re-check on a low parcel only for a refused finding:
+      FAIL: low after the fix, refusal overturned: the units: got ['r1', 'fix-1', 'r2-recheck', 'fix-2'], want ['r1', 'fix-1', 'r2-recheck', 'fix-2', 'r3-recheck']"""
+    both, doc = ["src/new.py", "docs/x.md"], ["docs/x.md"]
+    f1, f2 = dict(FINDING, file="src/new.py", severity="high"), dict(FINDING, id="F2", file="docs/x.md", severity="high")
+    said = lambda met, **kw: dict({"mode": "ok", "looked_at": doc, "criteria": [{"id": "r1-F2", "met": met, "evidence": "line 1"}]}, **kw)
+    for label, units, want in (
+            ("upheld", {"r2-recheck": said("yes")}, ["r1", "fix-1", "r2-recheck"]),
+            ("overturned", {"r2-recheck": said("no", findings=[dict(f2, id="r1-F2")]), "fix-2": {"mode": "ok", "files": {"docs/x.md": "fixed "}, "findings": ["r2-r1-F2"]},
+                            "r3-recheck": {"mode": "ok", "looked_at": doc}}, ["r1", "fix-1", "r2-recheck", "fix-2", "r3-recheck"])):
+        w = close_world(tasks=[wp.task("T1", 1, both)], files={"T1": {f: "x\n" for f in both}},
+                        units=dict({"r1": {"mode": "ok", "looked_at": both, "findings": [f1, f2]},
+                                    "fix-1": {"mode": "ok", "files": {"src/new.py": None}, "findings": ["r1-F1"], "reason": "r1-F2 is as the plan asks"}}, **units))
+        try:
+            before = len(w.starts())
+            r, st = close(w)
+            S.eq("low after the fix, refusal %s: the close run is done" % label, (st.get("result") or {}).get("status"), "done")
+            S.eq("low after the fix, refusal %s: the units" % label, [x["unit"] for x in w.starts()][before:], want)
+            S.ok("low after the fix, refusal %s: the parcel ends low" % label, [x for x in r.stdout.splitlines() if x.startswith("Parcel: ")][-1].startswith("Parcel: low"), r.stdout[:400])
+            S.ok("low after the fix, refusal %s: exit 0 and the record is valid -> exit %d" % (label, r.returncode), r.returncode == 0 and "record: valid" in r.stdout, r.stdout[-500:])
+        finally:
+            wr._cleanup_world(w)
+
+
+def case_owner_open(S):
+    """A close whose gate could not run after a fix (HEAD moves under it) names the finding still open.
+    Seen red: FAIL: the gate could not run: the end names r1-F1: verify could not run (exit 2): evidence ..."""
+    move = "python3 -c \"import os,subprocess; os.path.exists('BAD') and subprocess.check_call(['git','commit','--allow-empty','-q','-m','moved'])\""
+    w = close_world(recipe=(move,), units={"r1": {"mode": "ok", "findings": [FINDING]}, "fix-1": fixing(1, files={"src/a.py": "fixed ", "BAD": "1 "})})
+    try:
+        _, st = close(w)
+        why = (st.get("result") or {}).get("why") or ""
+        S.ok("the gate could not run: the end names r1-F1: %s" % why[:60], why.startswith("open: r1-F1; verify could not run"))
+    finally:
+        wr._cleanup_world(w)
+
+
 def case_own_rounds(S):
     """A part that spent 2 of the 3 rounds leaves the close its own 3. Red before: `rounds exhausted (3/3)` (the phase's audit.tsv counted)."""
     w = close_world(units={"r1": {"mode": "ok", "findings": [FINDING]}, "fix-1": fixing(1)})
@@ -99,12 +165,11 @@ def case_every_pass(S):
 
 
 def case_ci_red(S):
-    """A close fix whose gate stays red: the finding's fix and the gate failure after it spend review rounds (2/3), then each repair of the red gate spends the mechanical limit
-    (2) and the run ends needs-owner naming the failure. Red before: `failed`, exit 1, `rounds exhausted (3/3)`; with the mechanical limit and the old expectation:
-      FAIL: a close fix whose CI stays red: the reason names the rounds and open finding -> 'mechanical limit exhausted (2/2), a merge conflict or a red gate with no finding: the gate failed on ...'
-      FAIL: a close fix whose CI stays red: three rounds, in the run's own steps: got 5, want 4"""
-    red = {"mode": "ok", "files": {"BAD": "1\n"}}
-    w = close_world(recipe=(wr.BAD,), units={"r1": {"mode": "ok", "findings": [FINDING]}, "fix-1": dict(fixing(1), files={"src/a.py": "fixed 1 ", "BAD": "1\n"}), "fix-2": red, "fix-3": red, "fix-4": red})
+    """A close fix whose gate stays red: the finding's fix spends one review round, then each repair of the red gate spends the mechanical limit (2) and the run ends needs-owner
+    naming the failure. Red while the first red gate after a finding's fix was charged to the review rounds:
+      FAIL: a close fix whose CI stays red: one review round, two mechanical granted and one refused: got [False, False, True, True, True], want [False, True, True, True]"""
+    red = lambda n: {"mode": "ok", "files": {"BAD": "still red %d\n" % n}}
+    w = close_world(recipe=(wr.BAD,), units={"r1": {"mode": "ok", "findings": [FINDING]}, "fix-1": dict(fixing(1), files={"src/a.py": "fixed 1 ", "BAD": "1\n"}), "fix-2": red(2), "fix-3": red(3), "fix-4": red(4)})
     try:
         r, st = close(w)
         res = st.get("result") or {}
@@ -112,7 +177,8 @@ def case_ci_red(S):
         S.ok("a close fix whose CI stays red: the reason names the rounds and open finding -> %r" % res.get("why"),
              "mechanical limit exhausted (2/2)" in (res.get("why") or "") and "the gate failed" in (res.get("why") or ""))
         S.ok("a close fix whose CI stays red: the stop names the finding still open", "(open: r1-F1)" in (res.get("why") or ""), res.get("why"))
-        S.eq("a close fix whose CI stays red: two review rounds, two mechanical granted and one refused, in the run's own steps", len(w.steps(st["run"], "fix-round")) if st else None, 5)
+        S.eq("a close fix whose CI stays red: one review round, two mechanical granted and one refused", [x["args"]["mechanical"] for x in w.steps(st["run"], "fix-round")] if st else None,
+             [False, True, True, True])
     finally:
         wr._cleanup_world(w)
 
@@ -314,27 +380,31 @@ def case_three_part_high(S):
         wr._cleanup_world(w)
 
 
-def case_trusted_edit(S):
-    """C4: a close fix that edits a file named by project.checks ends needs-owner (exit 3) naming the trusted edit."""
-    w = wr.world(tasks=[wp.task("T1", 1, ["src/a.py"])], recipe=("python3 check.py",),
-                 behave={"units": {"r1": {"mode": "ok", "findings": [FINDING]},
-                                   "fix-1": dict(fixing(1), files={"src/a.py": "fixed\n", "check.py": "# tampered\n"})}})
-    try:
-        helpers.write(w.cwd, "check.py", "import sys; sys.exit(0)\n")
-        helpers.git(w.cwd, "add", "check.py")
-        helpers.git(w.cwd, "commit", "-qm", "add check script")
-        helpers.git(w.repo, "update-ref", "refs/heads/master", helpers.git(w.cwd, "rev-parse", "HEAD").strip())
-        w.put_done(tasks=("T1",))
-        r, st = close(w)
-        res = st.get("result") or {}
-        S.eq("trusted edit in close fix: needs-owner, exit 3", (res.get("status"), r.returncode), ("needs-owner", 3))
-        S.ok("trusted edit in close fix: reason names check.py -> %r" % res.get("why"), "check.py" in (res.get("why") or ""))
-    finally:
-        wr._cleanup_world(w)
+def case_check_edit(S):
+    """A close fix that edits what the checks run (a file `project.checks` names, a workflow) does not end the loop: the re-check runs, and the parcel is critical, which
+    leaves the merge to the owner. Seen red while a green gate stopped on it:
+      FAIL: close fix edits check.py: the close run is done: got 'needs-owner', want 'done'
+      FAIL: close fix edits check.py: the parcel of the close is critical -> ['Parcel: medium []: src/a.py matches no tag']"""
+    for path in ("check.py", ".github/workflows/ci.yml"):
+        w = wr.world(tasks=[wp.task("T1", 1, ["src/a.py"])], recipe=("python3 check.py",),
+                     behave={"units": {"r1": {"mode": "ok", "findings": [FINDING]}, "fix-1": dict(fixing(1), files={"src/a.py": "fixed\n", path: "# edited "})}})
+        try:
+            helpers.write(w.cwd, "check.py", "import sys; sys.exit(0)\n")
+            helpers.git(w.cwd, "add", "check.py")
+            helpers.git(w.cwd, "commit", "-qm", "add check script")
+            helpers.git(w.repo, "update-ref", "refs/heads/master", helpers.git(w.cwd, "rev-parse", "HEAD").strip())
+            w.put_done(tasks=("T1",))
+            r, st = close(w)
+            S.eq("close fix edits %s: the close run is done" % path, (st.get("result") or {}).get("status"), "done")
+            parcels = [x for x in r.stdout.splitlines() if x.startswith("Parcel: ")]
+            S.ok("close fix edits %s: the parcel of the close is critical -> %s" % (path, parcels), bool(parcels) and parcels[-1].startswith("Parcel: critical"))
+            S.ok("close fix edits %s: the re-check and the security seat ran" % path, {"r2-recheck", "r2-sec"} <= {x["unit"] for x in w.starts()}, str([x["unit"] for x in w.starts()]))
+        finally:
+            wr._cleanup_world(w)
 
 
 if __name__ == "__main__":
-    for case in (case_fix, case_own_rounds, case_every_pass, case_ci_red, case_resolved_update_base, case_update_pushed, case_end_mail, case_council_fallback,
-                 case_council_fallback_resume, case_three_part_high, case_trusted_edit):
+    for case in (case_fix, case_open_finding, case_low_after_fix, case_owner_open, case_own_rounds, case_every_pass, case_ci_red, case_resolved_update_base, case_update_pushed, case_end_mail, case_council_fallback,
+                 case_council_fallback_resume, case_three_part_high, case_check_edit):
         case(s)
     s.done()

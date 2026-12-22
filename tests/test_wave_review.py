@@ -1020,14 +1020,14 @@ def case_recheck(R, S):
     W2.more(["src/core/y.py"])
     r, v = W2.review(R, frm=mid2, to=W2.to)
     S.eq("recheck, control: with no fix before it the seats are the reviewer and the council", seats(v), [("reviewer", "r2"), ("council", "r2-review")])
-    # a parcel that owes nothing owes no recheck
+    # a parcel that owes no seat still gets the re-check of its fix (test_close_loop.py case_low_after_fix has the close that failed without it)
     W3 = parcel_world(["README.md"])
     W3.review(R, "--security")
     mid3 = W3.to
     fixed(W3)
     W3.more(["README2.md"])
     r, v = W3.review(R, frm=mid3, to=W3.to)
-    S.eq("recheck, low parcel: nothing owed (the lens asked for ran, and no finding of it was fixed)", seats(v), [])
+    S.eq("recheck, low parcel after a fix: the recheck alone", seats(v), [("reviewer", "r2-recheck")])
     # critical: the lens whose fix it was, or a fix on a critical-floor path
     W = parcel_world(["hooks/a.py"])
     base = W.frm
@@ -1080,6 +1080,51 @@ def case_recheck(R, S):
          seats(v), [("reviewer", "r2-recheck"), ("security-reviewer", "r2-sec")])
     sec_row = next((x for x in v.get("reviewers") or [] if x["unit"] == "r2-sec"), {})
     S.eq("recheck, critical: r2-sec row carries recheck=True", sec_row.get("recheck"), True)
+
+
+def case_refused(R, S):
+    """A finding the fixer refused is owed a `yes` or a `no` by the re-check that is handed it, whichever seat found it: a report that says nothing about it is written again, never
+    a pass whose record would dismiss a blocker nobody judged. Seen red while the re-check was read with nothing asked:
+      FAIL: refused, no row -> next done: want next 'relaunch', got 'done'
+      FAIL: refused, unproven -> next done: want next 'relaunch', got 'done'
+      FAIL: refused, a `no` whose only finding is r1-F20 -> next verify: want next 'relaunch', got 'verify'
+      FAIL: refused: the row is no criterion of the plan: got [{'id': 'r1-F2', 'met': 'yes', 'evidence': 'src/a.py:3'}], want []
+      FAIL: refused, `no` with its finding: it goes on as a finding of this pass: got [], want ['r2-r1-F2']"""
+    W = parcel_world(["hooks/a.py"])
+    W.review(R)
+    mid = W.to
+    fix = [{"id": i, "file": "src/a.py", "line": 3, "claim": "claim of " + i, "evidence": "e", "severity": "high"} for i in ("r1-F1", "r1-F2")]
+    W.step_file("2-findings.json", {"step": "findings", "result": {"next": "fix", "ids": ["r1-F1", "r1-F2"], "fix": fix, "seat_of": {"r1-F1": "reviewer", "r1-F2": "security-reviewer"}}})
+    W.step_file("3-integrate.json", {"step": "integrate", "exit": 0, "args": {"final": True, "findings": ["r1-F1", "r1-F2"]},
+                                     "result": {"ok": True, "findings_check": {"ok": True, "problems": [], "open": ["r1-F2"], "why": "r1-F2 is as the plan asks"}}})
+    W.more(["n2.txt"])
+    r, v = W.review(R, frm=mid, to=W.to)
+    S.eq("refused, a finding of the security seat: the seats", seats(v), [("reviewer", "r2-recheck"), ("security-reviewer", "r2-sec")])
+    text = {x["unit"]: read(x["brief"]) for x in v.get("reviewers") or []}
+    S.ok("refused: the re-check's brief lists it, with the reason and what its row means",
+         all(x in text.get("r2-recheck", "") for x in ("- r1-F2 (src/a.py) claim of r1-F2", "r1-F2 is as the plan asks", "`criteria`", "`yes`", "`no`", "even where this diff does not touch it")), text.get("r2-recheck", "")[:1200])
+
+    def judged(crit, findings=()):
+        """The pass read with this report of the re-check; the call is then forgotten, so each one is the unit's first."""
+        before = W.files()
+        _, got = W.find(R, W.reply("r2-recheck", findings, crit=crit), W.reply("r2-sec", [], crit=[]))
+        for f in set(W.files()) - set(before):
+            os.remove(os.path.join(W.run_dir(), f))
+        return got
+    row = lambda met: [{"id": "r1-F2", "met": met, "evidence": "src/a.py:3"}]
+    v = judged([])
+    nxt(S, "refused, no row", v, "relaunch")
+    S.eq("refused, no row: the seat that was handed it writes again, told the id", [(x["unit"], "r1-F2" in x["note"]) for x in v.get("relaunch") or []], [("r2-recheck", True)])
+    nxt(S, "refused, unproven", judged(row("unproven")), "relaunch")
+    nxt(S, "refused, a `no` with no finding", judged(row("no")), "relaunch")
+    nxt(S, "refused, a `no` whose only finding is r1-F20", judged(row("no"), [finding("r1-F20")]), "relaunch")
+    # seen red while a mention was enough, and the record then said the re-check did not raise it: FAIL: refused, a `no` whose finding only mentions it -> next verify: want next 'relaunch', got 'verify'
+    nxt(S, "refused, a `no` whose finding only mentions it", judged(row("no"), [finding("F1", claim="r1-F2 still stands")]), "relaunch")
+    v = judged(row("yes"))
+    nxt(S, "refused, `yes`", v, "done")
+    S.eq("refused: the row is no criterion of the plan", v.get("criteria"), [])
+    v = judged(row("no"), [finding("r1-F2", severity="high")])
+    S.eq("refused, `no` with its finding: it goes on as a finding of this pass", [x["id"] for x in v.get("items") or []], ["r2-r1-F2"])
 
 
 def close_run(w):
@@ -1212,8 +1257,7 @@ def case_record_rows(R, S):
 
 
 def case_critical_done(R, S):
-    """Critical work ends `done` with its parcel in the result, so `wave run` goes on to the close and the PR the gate holds for the owner; a diff that edits
-    what its checks run still stops at `owner` (integrate.next_step: the checks it edits cannot vouch for it); the factory is not limited to low-risk work.
+    """Critical work ends `done` with its parcel in the result, so `wave run` goes on to the close and the PR the gate holds for the owner; the factory is not limited to low-risk work.
     Seen red on the code before it:
       FAIL: critical, nothing to fix, a protected path named by the last final merge -> next owner: want next 'done', got 'owner' (protected path: hooks/a.py)
       FAIL: factory-issue: the offer line no longer limits the factory to low risk -> still says `low risk`"""
@@ -1225,9 +1269,8 @@ def case_critical_done(R, S):
     S.eq("critical: the parcel is in the result", (v.get("parcel") or {}).get("severity"), "critical")
     sys.path.insert(0, os.path.join(ROOT, "lib"))
     from fwx.execute import integrate
-    ok = {"ok": True, "merged": ["T1"], "head": "abc", "trusted": [], "locked": [], "conflict": None}
-    S.eq("control: a final merge with no trusted edit goes on to the review", integrate.next_step(ok, True)[0], "review")
-    S.eq("control: a diff that edits what the checks run still stops at the owner", integrate.next_step(dict(ok, trusted=[".claude/fwx.json"]), True)[0], "owner")
+    ok = {"ok": True, "merged": ["T1"], "head": "abc", "locked": [], "conflict": None}
+    S.eq("control: a green final merge goes on to the review", integrate.next_step(ok, True)[0], "review")
     ex = read(os.path.join(ROOT, "skills", "execute", "references", "executing.md"))
     S.ok("executing.md no longer tells the orchestrator to ask the owner on a protected path (council fix O8): the run ends done, its PR waits for him",
          "`protected path`: always ask" not in ex and "protected path" in ex and "waits for the owner" in ex, "still asks")
@@ -1336,10 +1379,10 @@ def case_closing_seat_kept(R, S):
     S.eq("the executor's and the verifier's limits are unchanged", (run_mod.LIMIT_S["executor"], run_mod.LIMIT_S["review-verifier"]), (5400, 900))
 
 
-CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected]
+CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected]
 
 if __name__ == "__main__":
     real = runner(ROOT)
-    for case in CASES:
+    for case in [c for c in CASES if not sys.argv[1:] or c.__name__ in sys.argv[1:]]:  # `test_wave_review.py case_x ...` runs only those
         case(real, s)
     s.done()

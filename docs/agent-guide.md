@@ -457,13 +457,15 @@ An executor whose report is read but broken (not JSON, a `status` that is not it
 fault is an `outside` item is kept: each bad item is recorded as unreadable, with the item and the shape wanted, so it reaches the
 owner. A `failed` report whose reason starts `no code change cures this:` goes to the owner without spending a round (the run stops
 needs-owner, on the factory's plane it ends) and stops every task beside it, so a worker uses it only when stopping the part is right;
-the report of a wave-CI fixer, which is best effort, stops nothing. A task whose branch changed a file outside its own list whose floor
+the report of a wave-CI fixer, which is best effort, stops nothing. A fixer that ends with no commit, done or failed, ends the run
+needs-owner with its own reason: the head did not move, so it is not gated again and no other fixer starts. A finding with no commit that its fixer's `reason` names by id stays open with that reason while the others merge (one it does not name goes to a repair fixer): the close's
+re-check judges it, and a `--fix` run, which has none, ends needs-owner naming it after the gate. A task whose branch changed a file outside its own list whose floor
 in `.github/tags.json` is above the task's own severity (Principle 12) has failed its attempt as a scope breach: a round is spent, and
 the new attempt is told to drop the change and report the defect in `outside`.
 
 A needs-owner stop is a pause (state `active`, workers kept, `--resume` carries on) when Orca faulted past `FWX_ORCA_RETRY_S`
 (300 s), when the shared git setup changed while a batch ran, and when a read-only seat left changes in its worktree twice; open
-review findings, rounds or the mechanical limit used up, a trusted edit and a red base the part did not make are ends, and
+review findings, a fixer with no commit, rounds or the mechanical limit (two fixers per failure) used up and a red base the part did not make are ends, and
 `--resume` refuses them. The review runs once at the close (`wave close`).
 
 **Worktrees.** With Orca on the `PATH` every worktree fwx makes is an Orca worktree under `~/orca/workspaces/<project>/`: the phase's
@@ -498,7 +500,7 @@ plugin has no such file, 2 for an absolute path or one that leaves the folder.
 ### fwx rounds
 
 `fwx rounds <dir>` counts a job's implement-verify rounds against the cap (`rounds`). `--use "<why>"` (or `--use-file F`) spends one,
-`--reset "<why>"` (or `--reset-file F`) restarts the count.
+`--reset "<why>"` (or `--reset-file F`) restarts the count. A red `fwx verify` alone spends none.
 
 ### fwx stage
 

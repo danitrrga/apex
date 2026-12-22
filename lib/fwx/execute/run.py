@@ -5,7 +5,7 @@ base check out of time have already ended the command before any worker) and dri
 `fwx wave ...` commands so that each call is recorded in the run's files as it is when the session runs them:
   `--revert IDS`  `wave revert`, then the local gate (`fwx verify`); no worker, no review
   `--from gate`   `wave merge --final` with no branch; ends at the gate
-  `--fix F`       one fixer worker on the fix brief, `wave merge --final --findings`; ends at the gate
+  `--fix F`       one fixer worker on the fix brief, `wave merge --final --findings`; ends at the gate (needs-owner when the fixer left a finding with no commit)
   `--from close`  `close_review()` (started by `fwx wave close`): the review, fixer, gate and recheck loop
   otherwise       per wave up to `cap` executors, `wave merge` (`--final` for the last); ends at the gate. When the base is red and this part made it (`args["base_fix"]`,
                   execute/prepare.py: a red check or CI run, and a commit of the phase branch with the part's `Fwx-Task` trailer), `fix_base` runs first: a mechanical round
@@ -63,7 +63,7 @@ A worker Orca shows as `working` whose `lastActivity` (Orca's text, "20m ago") i
 
 The guard (execute/guard.py) is read around every batch of workers (`run_jobs`): a snapshot of the shared git setup when it starts, a comparison as each worker settles, before its line is judged.
 A change fences the run (`Fenced`: needs-owner, state `active`, every worker and worktree kept, nothing released) naming it and the batch; a read-only seat that left its worktree dirty is started once more, the second time fences the run too.
-Both are pauses: the owner checks, then `--resume`: the git-setup stop first stops the batch's live workers (a worker that planted the change must not plant it again), the resume takes a new baseline (`batch_snap` dropped) and sends each stopped worker a follow-up, else starts it again; the seat stop keeps the paths it showed (`state["stray_seen"]`) and the resume judges that seat's report with exactly those, a path not among them is a new write and stops it again. The other needs-owner stops (review findings, rounds or the mechanical limit used up, a trusted edit, a red base the part did not make) are ends: `--resume` refuses them.
+Both are pauses: the owner checks, then `--resume`: the git-setup stop first stops the batch's live workers (a worker that planted the change must not plant it again), the resume takes a new baseline (`batch_snap` dropped) and sends each stopped worker a follow-up, else starts it again; the seat stop keeps the paths it showed (`state["stray_seen"]`) and the resume judges that seat's report with exactly those, a path not among them is a new write and stops it again. The other needs-owner stops (review findings, rounds or the mechanical limit used up, a red base the part did not make) are ends: `--resume` refuses them.
 
 State is `<fwx folder>/runs/<run>/state.json`: the Orca run and the terminal made for it (the sender of `run-create`, closed after the workers when the run ends), the pid, the workers, the worktrees the run made, the journal of the `fwx wave`
 calls it made (in order, with their results) and the result. `--resume R` runs the same path again: a call the journal holds is not made again (its
@@ -364,6 +364,7 @@ class Run:
         self.ci_seen = 0.0  # when the wave CI was last asked (monotonic)
         self.taken = set()  # journal entries past `seq` already replayed (a wave's reports, matched by unit)
         self.owed = []  # blockers the review left as `consider`: no fix can close them, the record cannot pass without the owner
+        self.left = {}  # the findings check of the last fix that merged: its `open` ids got no commit, for the fixer's `why`
         self.council_owed = False  # the parcel of the pass in hand is high or critical
         self.poll_s, self.idle_s = env_seconds("FWX_RUN_POLL_S", 5.0), env_seconds("FWX_RUN_IDLE_S", 60.0)
         self.limit_override = env_seconds("FWX_RUN_LIMIT_S", 0.0)
@@ -492,16 +493,22 @@ class Run:
     def wave(self, verb, *words, echo=None):
         return self.step("wave", verb, "--run", self.run, *words, echo=echo)
 
+    def still_open(self, ids=(), before="", after="; "):
+        """`open: F2` for the end of a run: `ids`, but in a part whose fix merged only those its fixer refused (`left`). "" when there is none."""
+        if self.left and self.args.get("from") != "close":
+            ids = self.left.get("open")
+        return "%sopen: %s%s" % (before, ", ".join(ids), after) if ids else ""
+
     def spend(self, why, ids=(), mechanical=False):
-        """A round for a failure (`wave fix`): ends the run when the rounds are spent. A `mechanical` one (a merge conflict, a red gate with no finding) spends the run's
-        own mechanical limit (`integrate.MECHANICAL_LIMIT`), never the review rounds, and its end is needs-owner naming the failure, never failed. A closing run counts its own rounds (`fix_round` reads the run's steps, not the
+        """A round for a failure (`wave fix`): ends the run when the rounds are spent. A `mechanical` one (a merge conflict, a red check or gate) spends the
+        failure's own mechanical limit (`integrate.MECHANICAL_LIMIT`), never the review rounds, and its end is needs-owner naming the failure, never failed. A closing run counts its own rounds (`fix_round` reads the run's steps, not the
         phase's audit log) and ends needs-owner with the ids still open: its fix is the owner's to judge, a part's is the plan's."""
         rc, r = self.step("wave", "fix", "--part-dir", self.part, "--run", self.run, "--why", " ".join(str(why).split())[:400], *(["--mechanical"] if mechanical else []))
         if rc != 0 or r.get("ok") is not True:
             closing = self.args.get("from") == "close"
-            open_ids = (" (open: %s)" % ", ".join(ids)) if closing and ids else ""
+            open_ids = self.still_open(ids, " (", ")")
             if mechanical:
-                raise Stop("needs-owner", "mechanical limit exhausted (%s)%s, a merge conflict or a red gate with no finding: %s" % (r.get("rounds"), open_ids, " ".join(str(why).split())[:200]))
+                raise Stop("needs-owner", "mechanical limit exhausted (%s)%s, a merge conflict or a red check or gate: %s" % (r.get("rounds"), open_ids, " ".join(str(why).split())[:200]))
             raise Stop("needs-owner" if closing else "failed", "rounds exhausted (%s)%s: %s" % (r.get("rounds"), open_ids, " ".join(str(why).split())[:200]))
 
     # ---- the orchestrator ------------------------------------------------------------------------------------------------------
@@ -1154,9 +1161,10 @@ class Run:
                 "its fix changes one file outside your task, not one of these and not one whose floor in `.github/tags.json` is above your task's severity "
                 "(`fwx wave report` sends such a change back). Otherwise it is big: it goes in `outside` with its fix (playbooks/principles.md rule 12)." % (", ".join(files) or "none"))
 
-    def executor(self, unit, model, brief, head, beside="", best_effort=None):
+    def executor(self, unit, model, brief, head, beside="", best_effort=None, ids=()):
         """A job whose reply is an executor's report (`wave report`): `.branch` is set when it is good. With `best_effort(result)` (the fixer of a red wave CI) a report
-        that is not a fix (a retry, a question, a stop) ends the job with no result: `best_effort` is told, no round is spent and the run goes on."""
+        that is not a fix (a retry, a question, a stop) ends the job with no result: `best_effort` is told, no round is spent and the run goes on.
+        `ids` are the findings still open while it works: a stop for the owner names them."""
         job = Job(unit, "executor", model, brief, head, None, branch=True, beside=beside)
         job.best_effort = best_effort
 
@@ -1184,7 +1192,7 @@ class Run:
                 job.prev, job.prev_kept, job.note = r.get("last"), (job.rec or {}).get("report"), ""
                 return False
             if nxt == "owner":
-                raise Stop("needs-owner" if self.plane == "session" else "failed", r.get("why") or "the executor asked a question")
+                raise Stop(self.owner_status(), self.still_open(ids) + (r.get("why") or "the executor asked a question"))
             raise Stop("failed", r.get("why") or "%s returned nothing usable" % unit)
         job.on_line = on_line
         return job
@@ -1269,7 +1277,7 @@ class Run:
         self.note("wave %s CI fixer %s ended with no fix: the final gate decides" % (cur["wave"], unit))
         self.announce("wave-ci-uncured:%s" % cur["wave"], "[%s %s] wave %s CI not cured" % (os.path.basename(self.part), unit, cur["wave"]),
                       "The fixer of wave %s's red CI (%s) ended with no fix (%s). No round was spent and the run goes on; the final gate decides. In its words:\n\n%s\n"
-                      % (cur["wave"], ", ".join(cur.get("jobs") or []) or "?", UNCURED.get(r.get("next"), "it ended"), last.get("reason") or r.get("why") or "no reason given"),
+                      % (cur["wave"], ", ".join(cur.get("jobs") or []) or "?", UNCURED.get("retry" if last else r.get("next"), "it ended"), last.get("reason") or r.get("why") or "no reason given"),
                       best_effort=True)
 
     def wave_ci_tick(self, active):
@@ -1371,17 +1379,17 @@ class Run:
                 self.note(("gate %s: %s" % ("passed" if r.get("ok") is True else "failed", ran.get("line") or "no evidence line")) if ran.get("ran")
                          else "final merge failed before the gate: %s" % " ".join(str(r.get("why") or "no reason given").split())[:200])
             nxt = r.get("next")
+            if keep and (r.get("findings_check") or {}).get("ok") is True:
+                self.left = r["findings_check"]
             if r.get("ok") is True:
-                if nxt == "owner":
-                    raise Stop("needs-owner", r.get("why"))
                 return r
             if nxt == "owner":
-                raise Stop(self.owner_status(), r.get("why") or "the merge failed and says why in no field")
+                raise Stop(self.owner_status(), self.still_open(findings or ()) + (r.get("why") or "the merge failed and says why in no field"))
             if nxt not in ("fix", "resolve"):
                 raise Stop("failed", "wave merge was not ok and said so in no field: %s" % r.get("why"))
-            # A conflict, or a red gate while no finding is being fixed, is mechanical: it does not spend the review rounds.
-            self.spend(r.get("why"), findings or (), mechanical=nxt == "resolve" or (nxt == "fix" and not keep and not (r.get("findings_check") or {}).get("ok") is False))
-            job = self.executor(r["unit"], self.args["models"]["fixer"], r["brief"], self.head)
+            # A conflict or a red check or gate is mechanical, after a finding's fix too: only commits the findings check refused spend a review round.
+            self.spend(r.get("why"), findings or (), mechanical=(r.get("findings_check") or {}).get("ok") is not False)
+            job = self.executor(r["unit"], self.args["models"]["fixer"], r["brief"], self.head, ids=findings or ())
             self.run_jobs([job])
             if nxt == "resolve":
                 pending = [job.result] + list(r.get("remaining") or [])
@@ -1470,7 +1478,7 @@ class Run:
             self.spend(fix["why"], fix["ids"])
             before = self.head
             self.at("fix")
-            job = self.executor(fix["unit"], self.args["models"]["fixer"], fix["brief"], fix["head"])
+            job = self.executor(fix["unit"], self.args["models"]["fixer"], fix["brief"], fix["head"], ids=fix["ids"])
             self.run_jobs([job])
             self.merge([job.result], final=True, findings=fix["ids"])
             merged = True
@@ -1554,9 +1562,11 @@ class Run:
         elif args["fix"]:
             self.at("fix")
             ids = [f["id"] for f in args["fix"]["findings"]]
-            job = self.executor("fix", args["models"]["fixer"], args["fix"]["brief"], self.head)
+            job = self.executor("fix", args["models"]["fixer"], args["fix"]["brief"], self.head, ids=ids)
             self.run_jobs([job])
             self.merge([job.result], final=True, findings=ids)
+            if self.left.get("open"):  # a part has no re-check to judge the fixer's reason
+                raise Stop(self.owner_status(), "the gate passed on %s, and the fixer left findings unchanged, %s: %s" % (str(self.head)[:8], ", ".join(self.left["open"]), self.left["why"]))
         else:
             todo = [w for w in args["waves"] if any(t["id"] not in done for t in w["tasks"])]
             if not todo:

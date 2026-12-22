@@ -213,6 +213,22 @@ def case_gate_red(root, S):
         S.eq("gate: one round spent", len(w.steps(m.group(1), "fix-round")), 1)
 
 
+def case_no_commit(root, S):
+    """A fixer of a red gate that commits nothing ends the run needs-owner with its own reason: the head it left is not gated again and no other fixer starts.
+    Seen red while its empty branch was merged and the same head gated again:
+      FAIL: no commit (done): one fixer: got ['T1', 'fix-1', 'fix-2'], want ['T1', 'fix-1']
+      FAIL: no commit (failed-report): one fixer: got ['T1', 'fix-1', 'fix-1', 'fix-1', 'fix-1'], want ['T1', 'fix-1']"""
+    why = "the label of the pull request is the owner's to give"
+    for label, spec in (("done", {"mode": "ok", "files": {"BAD": "1\n"}, "reason": why}), ("failed-report", {"mode": "failed-report", "reason": why})):
+        w = world(tasks=[task("T1", 1, ["BAD"])], recipe=(BAD,), behave={"files": {"T1": {"BAD": "1\n"}}, "units": {"fix-1": spec}})
+        r = w.run(root=root)
+        m = line_of(r)
+        S.ok("no commit (%s): needs-owner, exit 3, with the fixer's reason" % label, bool(m) and m.group(2) == "needs-owner" and r.returncode == 3 and why in m.group(3), "got %r" % r.stdout[-300:])
+        S.eq("no commit (%s): one fixer" % label, units(w), ["T1", "fix-1"])
+        if m:
+            S.eq("no commit (%s): the head is gated once" % label, len([x for x in w.steps(m.group(1), "integrate") if x["args"]["final"]]), 1)
+
+
 def case_retry_reason(root, S):
     """F3.3 (DTC-397): a new attempt reads why the last one failed first and whole, however long, and where its whole report is kept (`reports/<unit>/report.json`).
     Seen red on the code before (the report quoted as JSON, cut at 1500 characters, no path):
@@ -359,6 +375,44 @@ def case_mechanical(root, S):
     S.ok("mechanical: the limit runs out: needs-owner, exit 3, naming the failure", bool(m) and m.group(2) == "needs-owner" and r.returncode == 3 and "mechanical" in m.group(3)
          and "gate failed" in m.group(3), "exit %d, got %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-300:]))
     S.eq("mechanical: two fixers, no third", [u for u in units(w) if u.startswith("fix")], ["fix-1", "fix-2"])
+
+
+def case_fix_open(root, S):
+    """A `--fix` run whose fixer leaves a finding with no commit merges the others, gates them, and ends needs-owner naming the finding and the fixer's reason: a part has no
+    re-check to judge it. Seen red while one finding with no commit refused them all:
+      FAIL: fix open: one fixer: got ['fix', 'fix-1', 'fix-2', 'fix-3'], want ['fix']"""
+    why = "F2 is a scope decision, not a code defect"
+    w = world(behave={"units": {"fix": {"mode": "ok", "files": {"src/a.py": "fixed "}, "findings": ["F1"], "reason": why}}})
+    path = helpers.write(w.dir, "fix.json", json.dumps([{"id": i, "file": "src/a.py", "line": 1, "claim": "wrong", "evidence": "seen", "severity": "high"} for i in ("F1", "F2")]))
+    r = w.run("--fix", path, root=root)
+    m = line_of(r)
+    S.ok("fix open: needs-owner, exit 3, naming F2 and the reason", bool(m) and m.group(2) == "needs-owner" and r.returncode == 3 and "F2: " + why in m.group(3), "got %r" % r.stdout[-400:])
+    S.eq("fix open: one fixer", units(w), ["fix"])
+    S.eq("fix open: F1 is on the phase branch", open(os.path.join(w.cwd, "src", "a.py")).read(), "fixed F1\n")
+    S.ok("fix open: the gate passed on it first", "gate passed" in r.stdout, r.stdout[-400:])
+    if m:  # seen red while the text said `left unchanged`: FAIL: fix open: executing.md quotes the words of that end
+        S.ok("fix open: executing.md quotes the words of that end", "left findings unchanged" in m.group(3) and "`left findings unchanged`" in open(os.path.join(ROOT, "skills", "execute", "references", "executing.md"), encoding="utf-8").read(), m.group(3)[:200])
+    # the gate stays red until the mechanical limit is spent: that end names the refused finding too, and not the one that merged. Seen red on the code before:
+    #   FAIL: fix open, the mechanical limit spent: the end names F2 alone: got '... needs-owner: mechanical limit exhausted (2/2), a merge conflict or a red check or gate: the gate failed on ...'
+    w = world(recipe=(BAD,), behave={"units": {"fix": {"mode": "ok", "files": {"BAD": "1 "}, "findings": ["F1"], "reason": why}, "fix-1": {"mode": "ok", "files": {"BAD": "2\n"}},
+                                               "fix-2": {"mode": "ok", "files": {"BAD": "3\n"}}}})
+    r = w.run("--fix", helpers.write(w.dir, "fix.json", open(path).read()), root=root)
+    m = line_of(r)
+    S.ok("fix open, the mechanical limit spent: the end names F2 alone", bool(m) and m.group(2) == "needs-owner" and "mechanical limit exhausted (2/2) (open: F2)" in m.group(3), "got %r" % r.stdout[-400:])
+    # an owner's stop after F1 merged names F2 alone too: a gate that could not run (HEAD moves under it), and a repair fixer that fails with no commit. Seen red on the code before:
+    #   FAIL: fix open, verify could not run: the end names F2 alone: got '... needs-owner: verify could not run (exit 2): evidence ...'
+    #   FAIL: fix open, a repair fixer that failed: the end names F2 alone: got '... needs-owner: open: F1, F2; fix-1 failed with no commit: could not do it'
+    move = "python3 -c \"import os,subprocess; os.path.exists('BAD') and subprocess.check_call(['git','commit','--allow-empty','-q','-m','moved'])\""
+    for label, recipe, said in (("verify could not run", move, "verify could not run"), ("a repair fixer that failed", BAD, "fix-1 failed with no commit")):
+        w = world(recipe=(recipe,), behave={"units": {"fix": {"mode": "ok", "files": {"BAD": "1 "}, "findings": ["F1"], "reason": why}, "fix-1": {"mode": "failed-report"}}})
+        r = w.run("--fix", helpers.write(w.dir, "fix.json", open(path).read()), root=root)
+        m = line_of(r)
+        S.ok("fix open, %s: the end names F2 alone" % label, bool(m) and m.group(2) == "needs-owner" and m.group(3).startswith("open: F2; ") and said in m.group(3), "got %r" % r.stdout[-300:])
+    # none got a commit: nothing to merge, and the end names every finding still open
+    w = world(behave={"units": {"fix": {"mode": "failed-report", "reason": why}}})
+    r = w.run("--fix", helpers.write(w.dir, "fix.json", open(path).read()), root=root)
+    m = line_of(r)
+    S.ok("fix open, no commit at all: needs-owner naming both findings and the reason", bool(m) and m.group(2) == "needs-owner" and "open: F1, F2" in m.group(3) and why in m.group(3), "got %r" % r.stdout[-400:])
 
 
 def case_fix(root, S):
@@ -581,7 +635,7 @@ def case_orca_missing(root, S):
     S.eq("orca missing: a resumed run is refused", (r.returncode, "install Orca" in r.stderr, w.calls()), (2, True, []))
 
 
-CASES = [case_loop, case_failure, case_end_row_shape, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_cure, case_spec_caps, case_beside_rule, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
+CASES = [case_loop, case_failure, case_end_row_shape, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_commit, case_fix_open, case_no_cure, case_spec_caps, case_beside_rule, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
 
 if __name__ == "__main__":
     try:

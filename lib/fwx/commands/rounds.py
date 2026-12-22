@@ -2,7 +2,7 @@
 
 `<dir>` is a job folder (`.fwx/factory/<KEY>/`) or a phase folder; the rounds come from its audit rows (core.rounds says
 what a round is). The cap is `rounds` in the configuration (default 3), per job and for every change the factory makes.
-`--use` spends a round without a red evidence row (a wave that would not merge, a real review finding);
+`--use` spends a round (a red check, a wave that would not merge, a real review finding: a red evidence row alone spends none);
 `--reset` restarts the count (a fix by the owner). Both write one `round` row through state.append_audit, need a motive and
 exclude each other. Each has a `-file` twin (`--use-file PATH`, `-` for stdin) that reads the motive from a file (lib/fwx/textopts.py). Prints `rounds <used>/<cap>` after any write. Exit 0 with a round left, 1 when the cap is spent, 2 for
 a usage error, a folder with nothing to count, a teammate's folder or a configuration that cannot be used.

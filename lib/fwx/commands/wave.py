@@ -48,13 +48,13 @@ object on stdout and also writes it, with the exit code and its arguments, to `<
 something that must stop it before it starts, exit 2 with a reason on stderr):
   wave merge --part-dir D --run R (--branches B... | --final) [--findings IDS] [--final]
       with no branch (only with --final) nothing is merged and the gate runs on the head as it is;
-      exit 0 merged and green, 1 a conflict or a red check, 2 refused (a live agent holds a branch, the commits are not one per
-      finding, the checkout is dirty, a usage error)
+      exit 0 merged and green, 1 a conflict or a red check, 2 refused (a live agent holds a branch, a commit carries two findings or
+      no finding has one, the checkout is dirty, a usage error)
   wave merge --part-dir D --run R --update
       merges only the default branch, when the phase branch is behind it (the run does this once before the work, so a conflict shows first);
       a branch that is not behind, or an unknown default branch, is exit 0 with nothing merged
   wave fix --part-dir D --why TEXT [--run R] [--mechanical]     (a file in the run only with --run; the factory's job has none)
-      exit 0 the failure may be fixed (a round spent, or the evidence already counted), 1 the
+      exit 0 the failure may be fixed (a round spent), 1 the
       rounds are spent and nothing was spent now, 2 usage
   wave revert --part-dir D --run R --findings IDS     exit 0, 1 a revert conflicted (aborted), 2 an id with no single commit
   wave remove --run R     exit 0. It reads the branches `wave merge` named and the worktrees `wave run` made from the run's files,
@@ -494,7 +494,7 @@ def do_step(step, argv):
         if step == "integrate":
             branches = got.get("--branches", [])
             args = {"part_dir": part, "run": run, "branches": branches, "findings": findings, "final": "--final" in got, "update": "--update" in got}
-            code, result = integrate.integrate(".", part, run, branches, findings, "--final" in got, say, "--update" in got)
+            code, result = integrate.integrate(".", part, run, branches, findings, "--final" in got, say, "--update" in got, run_mod.steps(top, run))
         elif step == "fix-round":
             args = {"part_dir": part, "why": got["--why"], "mechanical": "--mechanical" in got}
             closing = ((run_mod.load_state(top, run) or {}).get("args") or {}).get("from") == "close" if run else False  # a closing run counts its own rounds

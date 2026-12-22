@@ -531,6 +531,17 @@ def case_landed_after_ci_repair():
         s.eq("ci repair: record passes gate rules", record_mod.record_problems(rec, "medium", "H1", ["a.py"]), [])
         kept = int_mod._kept("/t", steps_ok, head="")
         s.eq("ci repair: integrate._kept records r1-F1 as fixed", [x["id"] for x in kept["findings"]["fixed"]], ["r1-F1"])
+        # a finding the fixer refused: the re-check judged it, so the row is dismissed with the reason, never `fixed`; with no concluded re-check it stays an open blocker.
+        # Seen red while a merge counted every finding it named: FAIL: refused finding: its row: got ('fix', ...), want ('dismiss', ...)
+        steps_ok[2]["result"]["findings_check"].update(open=["r1-F1"], why="the plan asks for it")
+        rec = close_mod.record_of_run("/t", st, "H1", {"severity": "medium"})
+        s.eq("refused finding: its row", (rec["findings"][0]["disposition"], rec["findings"][0]["why"], rec["findings"][0].get("rechecked_at")),
+             ("dismiss", "not fixed: dropped row; the fixer's reason: the plan asks for it; the re-check did not raise it again", None))
+        s.eq("refused finding: integrate._kept does not count it fixed", int_mod._kept("/t", steps_ok, head="")["findings"]["fixed"], [])
+        cut = steps_ok[:-1]
+        close_mod.run_mod.steps = lambda top, r: cut
+        rec = close_mod.record_of_run("/t", st, "H1", {"severity": "medium"})
+        s.ok("refused finding, no concluded re-check: the record does not pass", bool(record_mod.record_problems(rec, "medium", "H1", ["a.py"])) and rec["findings"][0]["disposition"] == "fix")
         # control 1: findings_check failed -> branch never merged, must not land
         steps_bad = make_steps(check_ok=False, repair_ok=True)
         close_mod.run_mod.steps = lambda top, r: steps_bad

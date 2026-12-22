@@ -310,7 +310,7 @@ def case_quick_base_brief(R, S):
     v = ok_json(S, "red quick with {base}", sc.integrate(R, b), code=1)
     text = open(v["brief"], encoding="utf-8").read() if v.get("brief") and os.path.exists(v["brief"]) else ""
     S.ok("red quick with {base}: the why says a leak already in the range cannot be removed by a new commit", "cannot be removed by a new commit" in (v.get("why") or ""), repr(v.get("why")))
-    S.ok("red quick with {base}: the why names the prefix of a failed report that goes to the owner", "reason that starts `no code change cures this:`" in (v.get("why") or ""), repr(v.get("why")))
+    S.ok("red quick with {base}: the why tells the fixer of such a leak to commit nothing and say so", "commit nothing and give that as the `reason`" in (v.get("why") or ""), repr(v.get("why")))
     S.ok("red quick with {base}: the why has no literal {base}", "{base}" not in (v.get("why") or "") and sc.base in (v.get("why") or ""), repr(v.get("why")))
     S.ok("red quick with {base}: the brief has no literal {base}", bool(text) and "{base}" not in text, text[-500:])
     S.eq("red quick with {base}: the result keeps the text as written", (v.get("quick") or {}).get("cmds"), ['python3 -c "import sys; sys.exit(3)" {base}'])
@@ -373,8 +373,30 @@ def case_integrate_findings(R, S):
 
     sm = Scene()
     b = sm.agent("fix", [("src/a.py", "a1\n", ["F1"])])
-    v = ok_json(S, "integrate, a finding no commit carries", sm.integrate(R, b, extra=("--findings", "F1,F9")), code=2)
-    S.eq("a finding no commit carries: refused, named", (v.get("ok"), any("F9" in p for p in (v.get("findings_check") or {}).get("problems", []))), (False, True))
+    # Seen red while one finding with no commit refused the others: FAIL: integrate, a finding no commit carries: exit: got (2, ...), want (0, '')
+    plant(sm, "report", {"unit": "fix"}, {"next": "merge", "branch": b, "reason": "F9 is a scope decision"})
+    v = ok_json(S, "integrate, a finding no commit carries", sm.integrate(R, b, extra=("--findings", "F1,F9")))
+    check = v.get("findings_check") or {}
+    S.eq("a finding no commit carries: the others merge, it stays open with the fixer's reason", (v.get("merged"), check.get("open"), check.get("why")), ([b], ["F9"], "F9 is a scope decision"))
+    fixed = ((J(summ(R, sm)) or {}).get("findings") or {}).get("fixed")
+    S.eq("a finding no commit carries: the part report does not count it fixed", [f.get("id") for f in fixed or []], ["F1"])
+    sz = Scene()
+    b = sz.agent("fix", [("src/a.py", "a1\n", None)])
+    before = sz.head()
+    plant(sz, "report", {"unit": "fix"}, {"next": "merge", "branch": b, "reason": "F1 and F9 are as the plan asks."})
+    v = ok_json(S, "integrate, no finding got a commit", sz.integrate(R, b, extra=("--findings", "F1,F9")), code=2)
+    S.eq("no finding got a commit: the owner's, nothing merged, both named", (v.get("next"), sz.head(), "F1, F9" in (v.get("why") or "")), ("owner", before, True))
+    # A finding with no commit that the fixer's reason does not name (a whole word: F10 is not F1) is a forgotten or mistyped trailer, not a refusal. Seen red while it counted as refused:
+    #   FAIL: integrate, a finding neither fixed nor named: exit: got (0, ''), want (2, '')
+    #   FAIL: a finding neither fixed nor named: a fixer's, nothing merged, the trailer it lacks: got ('wave', False, False), want ('fix', True, True)
+    for label, reason in (("neither fixed nor named", "F10 and r2-F1 are as the plan asks"), ("with no reason at all", None)):
+        su = Scene()
+        b = su.agent("fix", [("src/a.py", "a1\n", None), ("src/b.py", "b2\n", ["F2"])])
+        before = su.head()
+        plant(su, "report", {"unit": "fix"}, {"next": "merge", "branch": b, "reason": reason})
+        v = ok_json(S, "integrate, a finding %s" % label, su.integrate(R, b, extra=("--findings", "F1,F2")), code=2)
+        S.eq("a finding %s: a fixer's, nothing merged, the trailer it lacks" % label,
+             (v.get("next"), su.head() == before, "F1: no commit carries Fwx-Finding: F1" in (v.get("why") or "")), ("fix", True, True))
 
     s2 = Scene()
     b = s2.agent("fix", [("src/a.py", "a1\n", ["F1"]), ("src/b.py", "b2\n", ["F2"])])
@@ -456,8 +478,9 @@ def case_integrate_resume(R, S):
     s6 = Scene()
     b = s6.agent("fix", [("src/a.py", "a1\n", ["F1"])])
     merged_by_hand(s6, b)
-    v = ok_json(S, "resume with --findings, one nobody carries", s6.integrate(R, b, extra=("--findings", "F1,F9")), code=2)
-    S.ok("resume with --findings: F9 is still refused, named", any("F9" in p for p in (v.get("findings_check") or {}).get("problems", [])), repr(v.get("findings_check")))
+    plant(s6, "report", {"unit": "fix"}, {"next": "merge", "branch": b, "reason": "F9 is a scope decision"})
+    v = ok_json(S, "resume with --findings, one nobody carries", s6.integrate(R, b, extra=("--findings", "F1,F9")))
+    S.eq("resume with --findings: F9 is still open", (v.get("findings_check") or {}).get("open"), ["F9"])
     # the merge landed but the branch stayed (a worktree `cleanup.remove` keeps, or a death before it): already an ancestor of the phase branch
     s7 = Scene()
     b = s7.agent("fix", [("src/a.py", "a1\n", ["F1"]), ("src/b.py", "b2\n", ["F2"])])
@@ -510,7 +533,6 @@ def case_integrate_final(R, S):
     b1 = sc.agent("one", [(".github/workflows/ci.yml", "name: x\n", None), ("src/secret/k.py", "k\n", None)])
     v = ok_json(S, "integrate --final", sc.integrate(R, b1, extra=("--final",)))
     S.eq("final: verify ran green with its line", (v.get("verify", {}).get("rc"), (v.get("verify", {}).get("line") or "").startswith("evidence %s " % sc.head())), (0, True))
-    S.ok("final: a workflow edit is a trusted edit", bool(v.get("trusted")), repr(v.get("trusted")))
     S.eq("final: protected paths, the workflow and the configured one", sorted(v.get("protected") or []),
          [".github/workflows/ci.yml", "src/secret/k.py"])
     S.eq("final: verify wrote its evidence row in the part", [(r.get("kind"), r.get("rc")) for r in sc.audit()], [("evidence", "0")])
@@ -518,17 +540,17 @@ def case_integrate_final(R, S):
     sg = Scene()
     b = sg.agent("one", [("src/a.py", "a1\n", None)])
     v = ok_json(S, "integrate --final, a plain diff", sg.integrate(R, b, extra=("--final",)))
-    S.eq("final: nothing trusted, nothing protected", (v.get("trusted"), v.get("protected")), ([], []))
+    S.eq("final: nothing protected", v.get("protected"), [])
     sr = Scene(checks=["exit 1"])
     b = sr.agent("one", [(".github/workflows/ci.yml", "name: x\n", None)])
     v = ok_json(S, "integrate --final, a red gate", sr.integrate(R, b, extra=("--final",)), code=1)
-    S.eq("final, red gate: ok false and nothing said about trust", (v.get("ok"), v.get("verify", {}).get("rc"), v.get("trusted")), (False, 1, []))
+    S.eq("final, red gate: ok false", (v.get("ok"), v.get("verify", {}).get("rc")), (False, 1))
     sg.stop()
     sr.stop()
 
 
 def case_integrate_default_merge(R, S):
-    """The default branch merged into the phase branch after the run's base is not the part's work: the gate's trusted edits and
+    """The default branch merged into the phase branch after the run's base is not the part's work: the gate's
     protected paths read only the files that also differ from the merge-base with the default branch (run-failures finding (a): a
     Dependabot edit of `.github/workflows/` on master made a part look like it edited CI and went to the owner)."""
     sc = Scene(protected=["src/secret/**"])
@@ -539,7 +561,7 @@ def case_integrate_default_merge(R, S):
     helpers.git(sc.cwd, "merge", "-q", "--no-edit", "master")
     b = sc.agent("one", [("src/a.py", "a1\n", None)])
     v = ok_json(S, "final after the default branch was merged in", sc.integrate(R, b, extra=("--final",)))
-    S.eq("default merge: master's CI and protected edits are not the part's", (v.get("trusted"), v.get("protected")), ([], []))
+    S.eq("default merge: master's CI and protected edits are not the part's", v.get("protected"), [])
     sc.stop()
     sp = Scene()
     helpers.write(sp.repo, ".github/workflows/ci.yml", "name: bumped\n")
@@ -549,13 +571,13 @@ def case_integrate_default_merge(R, S):
     b = sp.agent("one", [(".github/workflows/ci.yml", "name: mine\n", None)])
     v = ok_json(S, "final, the part edits the file master also changed", sp.integrate(R, b, extra=("--final",)))
     S.eq("default merge, control: the part's own edit of that file still counts",
-         (bool(v.get("trusted")), v.get("protected")), (True, [".github/workflows/ci.yml"]))
+         v.get("protected"), [".github/workflows/ci.yml"])
     sp.stop()
 
 
 def case_integrate_gate_only(R, S):
     """3.4 align: `integrate --final` with no branch runs the gate on the head as it is (the re-entry at n_C7 once the tasks are
-    merged), and reports the trusted edits and protected paths of everything since the run's base."""
+    merged), and reports the protected paths of everything since the run's base."""
     sc = Scene(protected=["src/secret/**"])
     b1 = sc.agent("one", [(".github/workflows/ci.yml", "name: x\n", None), ("src/secret/k.py", "k\n", None)])
     ok_json(S, "gate only, the merge before", sc.integrate(R, b1))
@@ -563,7 +585,6 @@ def case_integrate_gate_only(R, S):
     v = ok_json(S, "integrate --final with no branch", r)
     S.eq("gate only: ok, nothing merged, verify ran green on the head", (v.get("ok"), v.get("merged"), v.get("verify", {}).get("ran"), v.get("verify", {}).get("rc")), (True, [], True, 0))
     S.eq("gate only: the head is unchanged", v.get("head"), sc.head())
-    S.ok("gate only: a workflow edit since the base is a trusted edit", bool(v.get("trusted")), repr(v.get("trusted")))
     S.eq("gate only: protected paths since the base", sorted(v.get("protected") or []), [".github/workflows/ci.yml", "src/secret/k.py"])
     S.eq("gate only: the evidence row is the head's", [(r.get("kind"), r.get("rc"), r.get("sha")) for r in sc.audit()], [("evidence", "0", sc.head())])
     r = sc.call(R, "integrate", "--part-dir", sc.part, "--run", sc.run)
@@ -587,7 +608,6 @@ def case_integrate_paths(R, S):
     """The paths the gate and a conflict report are the repo's paths: a rename shows its source, a path git would quote is not quoted.
     Seen red before `_diff_names` and the conflict lists ran with --no-renames and -z:
       FAIL: rename out of CI and a protected file: protected: got [], want ['.github/workflows/ci.yml', 'src/secret/k.py']
-      FAIL: rename out of CI: a trusted edit: got [], want a CI workflows reason
       FAIL: a non-ASCII workflow: protected: got [], want ['.github/workflows/é.yml']
       FAIL: a conflict on a non-ASCII path: files: got ['"src/\\303\\251.py"'], want ['src/é.py']
       FAIL: a revert conflict on a non-ASCII path: files: got ['"src/\\303\\251.py"'], want ['src/é.py']"""
@@ -600,14 +620,11 @@ def case_integrate_paths(R, S):
     helpers.git(wt, "commit", "-q", "-m", "move\n\nFwx-Task: 01-alpha/one\nFwx-Run: %s" % sc.run)
     v = ok_json(S, "rename out of CI and a protected file", sc.integrate(R, b, extra=("--final",)))
     S.eq("rename out of CI and a protected file: protected", sorted(v.get("protected") or []), [".github/workflows/ci.yml", "src/secret/k.py"])
-    S.ok("rename out of CI: a trusted edit", any("CI workflows" in t for t in v.get("trusted") or []),
-         "got %r, want a CI workflows reason" % (v.get("trusted"),))
     sc.stop()
     sq = Scene()
     b = sq.agent("one", [(".github/workflows/é.yml", "name: x\n", None)])
     v = ok_json(S, "a non-ASCII workflow", sq.integrate(R, b, extra=("--final",)))
     S.eq("a non-ASCII workflow: protected", v.get("protected"), [".github/workflows/é.yml"])
-    S.ok("a non-ASCII workflow: a trusted edit", any("é.yml" in t for t in v.get("trusted") or []), repr(v.get("trusted")))
     sq.stop()
     sk = Scene()
     rebase_scene(sk, {"src/é.py": "e\n"})
@@ -626,81 +643,6 @@ def case_integrate_paths(R, S):
     v = ok_json(S, "a revert conflict on a non-ASCII path", sr.call(R, "revert", "--part-dir", sr.part, "--run", sr.run, "--findings", "F1"), code=1)
     S.eq("a revert conflict on a non-ASCII path: files", (v.get("failed") or {}).get("files"), ["src/é.py"])
     sr.stop()
-
-
-def case_integrate_package_recipe(R, S):
-    """With no `project.checks` the gate runs the package.json scripts (evidence.plan_checks), and the trusted edits read that same
-    recipe, with package.json read at both ends: an edit of the script the gate runs hands the merge over; a dependency added is not.
-    Seen red before (the two symptoms the reviewers saw, each with its own recipe):
-      FAIL: no project.checks, scripts.test edited: trusted: got [], want a reason naming package.json scripts.test
-      FAIL: project.checks npm test, a dependency added: nothing trusted: got ["The pull request edits package.json, and its scripts
-            couldn't be compared with the base branch's."], want []"""
-    stub = helpers.mkdtemp("fwx-npm-stub-")
-    helpers.stub(stub, "npm", "import sys\nsys.exit(0)\n")
-    env = dict(IDENT, PATH=stub + os.pathsep + os.environ.get("PATH", ""))
-    pkg = lambda test, deps=None: json.dumps({"name": "toy", "scripts": {"test": test}, "dependencies": deps or {}}, indent=1) + "\n"
-    sc = Scene(checks=())
-    rebase_scene(sc, {"package.json": pkg("true")})
-    b = sc.agent("one", [("package.json", pkg("echo skipped"), None)])
-    r = R(sc.cwd, "wave", "merge", "--part-dir", sc.part, "--run", sc.run, "--branches", b, "--final", env=env)
-    v = ok_json(S, "no project.checks, scripts.test edited", r)
-    S.eq("no project.checks, scripts.test edited: the gate ran the package script", (v.get("verify") or {}).get("rc"), 0)
-    S.ok("no project.checks, scripts.test edited: trusted", any("package.json scripts.test" in t for t in v.get("trusted") or []),
-         "got %r, want a reason naming package.json scripts.test" % (v.get("trusted"),))
-    sc.stop()
-    sd = Scene(checks=())
-    rebase_scene(sd, {"package.json": pkg("true")})
-    b = sd.agent("one", [("package.json", pkg("true", {"left-pad": "1.0.0"}), None)])
-    r = R(sd.cwd, "wave", "merge", "--part-dir", sd.part, "--run", sd.run, "--branches", b, "--final", env=env)
-    v = ok_json(S, "no project.checks, a dependency added", r)
-    S.eq("no project.checks, a dependency added: nothing trusted", v.get("trusted"), [])
-    sd.stop()
-    sn = Scene(checks=("npm test",))
-    rebase_scene(sn, {"package.json": pkg("true")})
-    b = sn.agent("one", [("package.json", pkg("true", {"left-pad": "1.0.0"}), None)])
-    r = R(sn.cwd, "wave", "merge", "--part-dir", sn.part, "--run", sn.run, "--branches", b, "--final", env=env)
-    v = ok_json(S, "project.checks npm test, a dependency added", r)
-    S.eq("project.checks npm test, a dependency added: nothing trusted", v.get("trusted"), [])
-    sn.stop()
-    sx = Scene(checks=())  # a script the part deletes leaves the head's recipe, so the recipe is compared at both ends
-    two = lambda scripts: json.dumps({"name": "toy", "scripts": scripts}, indent=1) + "\n"
-    rebase_scene(sx, {"package.json": two({"test": "true", "lint": "true"})})
-    b = sx.agent("one", [("package.json", two({"lint": "true"}), None)])
-    r = R(sx.cwd, "wave", "merge", "--part-dir", sx.part, "--run", sx.run, "--branches", b, "--final", env=env)
-    v = ok_json(S, "no project.checks, scripts.test deleted", r)
-    S.ok("no project.checks, scripts.test deleted: trusted", any("package.json scripts.test" in t for t in v.get("trusted") or []),
-         "got %r, want a reason naming package.json scripts.test" % (v.get("trusted"),))
-    sx.stop()
-    # A recipe of blank commands is no recipe to the gate (it drops them and runs the package.json scripts), so the trusted edits must
-    # watch those scripts too. Seen red before (one `_commands` in trusted that kept blanks, one in evidence that dropped them):
-    #   FAIL: project.checks blank, scripts.test edited: trusted: got [], want a reason naming package.json scripts.test
-    sb = Scene(checks=("  ",))
-    rebase_scene(sb, {"package.json": pkg("true")})
-    b = sb.agent("one", [("package.json", pkg("echo skipped"), None)])
-    r = R(sb.cwd, "wave", "merge", "--part-dir", sb.part, "--run", sb.run, "--branches", b, "--final", env=env)
-    v = ok_json(S, "project.checks blank, scripts.test edited", r)
-    S.ok("project.checks blank, scripts.test edited: the gate ran the package script",
-         (v.get("verify") or {}).get("rc") == 0 and "npm run test=0" in (v.get("verify") or {}).get("line", ""), "got %r" % (v.get("verify"),))
-    S.ok("project.checks blank, scripts.test edited: trusted", any("package.json scripts.test" in t for t in v.get("trusted") or []),
-         "got %r, want a reason naming package.json scripts.test" % (v.get("trusted"),))
-    sb.stop()
-    # A recipe that is not the package scripts watches only its own files, not the default scripts (kills `recipe = None` in integrate):
-    sk = Scene(checks=("true",))
-    rebase_scene(sk, {"package.json": pkg("true")})
-    b = sk.agent("one", [("package.json", pkg("echo skipped"), None)])
-    r = R(sk.cwd, "wave", "merge", "--part-dir", sk.part, "--run", sk.run, "--branches", b, "--final", env=env)
-    v = ok_json(S, "project.checks true, scripts.test edited", r)
-    S.eq("project.checks true, scripts.test edited: nothing trusted", v.get("trusted"), [])
-    sk.stop()
-    # A command is segmented as written (kills a stripped recipe: an escaped space at the end would leave a dangling backslash):
-    se = Scene(checks=("echo hi;sh scripts/a.sh && echo \\ ",))
-    rebase_scene(se, {"scripts/a.sh": "exit 0\n"})
-    b = se.agent("one", [("scripts/a.sh", "exit 0\n# edit\n", None)])
-    r = R(se.cwd, "wave", "merge", "--part-dir", se.part, "--run", se.run, "--branches", b, "--final", env=env)
-    v = ok_json(S, "project.checks with an escaped trailing space, its script edited", r)
-    S.ok("project.checks with an escaped trailing space, its script edited: trusted",
-         any("scripts/a.sh" in t for t in v.get("trusted") or []), "got %r, verify %r" % (v.get("trusted"), v.get("verify")))
-    se.stop()
 
 
 def commit_on(sc, rel, text, trailers):
@@ -779,18 +721,18 @@ def case_fix_round(R, S):
     S.eq("fix-round: the call left its file in the run", a.step_files(), ["1-fix-round.json"])
     S.eq("fix-round: no stage row", a.stages(), 0)
 
+    # A red evidence row is no round, so the first round granted after one is 1 of 3, spent by its own row. Seen red while a red SHA was a round (each red gate of an
+    # earlier run was one, though its fixer was mechanical): FAIL: fix-round, three red gates before: the round is granted: got (1, 'rounds 3/3'), want (0, 'rounds 1/3')
     b = Scene()
-    b.evidence(1)
-    ok_json(S, "fix-round, red evidence of HEAD", fix(R, b))
-    got = b.rounds()
-    S.eq("fix-round, red evidence of HEAD: %s" % got, got, "rounds 1/3")
+    for sha in ("1" * 40, "2" * 40, "3" * 40):
+        b.evidence(1, sha=sha)
+    r = fix(R, b)
+    S.eq("fix-round, three red gates before: the round is granted", (r.returncode, b.rounds()), (0, "rounds 1/3"))
 
     c = Scene()
     c.use(2)
-    c.evidence(1)
     r = fix(R, c)
-    S.eq("fix-round, 2 used before: fix-round exit %d with 2 of 3 rounds used before this failure" % r.returncode, r.returncode, 0)
-    S.eq("fix-round, 2 used before: the failure is the third round", c.rounds(), "rounds 3/3")
+    S.eq("fix-round, 2 used before: the third round is granted", (r.returncode, c.rounds()), (0, "rounds 3/3"))
 
     d = Scene()
     d.use(3)
@@ -799,27 +741,7 @@ def case_fix_round(R, S):
     S.eq("fix-round, 3 used before: exit", r.returncode, 1)
     got = d.rounds()
     S.eq("fix-round, 3 used before: %s" % got, got, "rounds 3/3")
-    S.eq("fix-round, 3 used before: says it did not spend", (v.get("ok"), v.get("spent")), (False, False))
-
-    e = Scene()
-    e.use(3)
-    e.evidence(1)
-    r = fix(R, e)
-    S.eq("fix-round, red evidence of HEAD with 3 used before: the same failure after the last fix is the next one: exit", r.returncode, 1)
-
-    # a failed `wave run` appends a stage row (DTC-150) after the red evidence of HEAD; `wave fix` after it must still see that failure as counted.
-    # Seen red before the code: FAIL: fix-round, a stage row after the red evidence of HEAD: the failure is not counted twice: got 'rounds 2/3', want 'rounds 1/3'
-    g = Scene()
-    g.evidence(1)
-    state.append_audit(g.part, "stage", detail="executing run x failed: gate red", sha=g.head())
-    ok_json(S, "fix-round, a stage row after the red evidence of HEAD", fix(R, g))
-    got = g.rounds()
-    S.eq("fix-round, a stage row after the red evidence of HEAD: the failure is not counted twice: got %r, want 'rounds 1/3'" % got, got, "rounds 1/3")
-
-    f = Scene()
-    f.evidence(1, sha="0" * 40)
-    ok_json(S, "fix-round, red evidence of another sha", fix(R, f))
-    S.eq("fix-round, evidence of another sha is not this failure: it spends", f.rounds(), "rounds 2/3")
+    S.eq("fix-round, 3 used before: says no", v.get("ok"), False)
 
     # `--why=TEXT` is `--why TEXT`, as `fwx rounds --use=TEXT` takes it. Seen red on master:
     #   FAIL: fix-round, --why=TEXT: exit 0 and the round spent: got (2, ''), want (0, 'rounds 1/3')
@@ -839,7 +761,7 @@ def case_fix_round(R, S):
 
 
 def case_mechanical_round(R, S):
-    """`wave fix --mechanical` (a conflict, a red gate with no finding) spends the run's own mechanical limit of 2 and writes nothing to the audit: the review rounds stay.
+    """`wave fix --mechanical` (a conflict, a red check or gate) spends the failure's own mechanical limit of 2 and writes nothing to the audit: the review rounds stay.
     Seen red on the code before the change:
       FAIL: mechanical fix-round: two granted, the third refused: got [(2, None), (2, None), (2, None)], want [(0, '1/2'), (0, '2/2'), (1, '2/2')]"""
     a = Scene()
@@ -853,6 +775,13 @@ def case_mechanical_round(R, S):
     S.eq("mechanical fix-round: the review rounds are not spent", a.rounds(), "rounds 1/3")
     r = fix(R, a)
     S.eq("mechanical fix-round: a review round after the limit ran out is still granted (2/3)", (r.returncode, a.rounds()), (0, "rounds 2/3"))
+    # The limit is a failure's, not the run's: a merge step that ended ok starts it again, one that did not leaves it. Seen red while it counted the whole run:
+    #   FAIL: mechanical fix-round: after a green merge the limit starts again: got (1, '2/2'), want (0, '1/2')
+    plant(a, "integrate", {"final": False}, {"ok": False}, 1)
+    S.eq("mechanical fix-round: a merge that is not ok gives no new limit", a.call(R, *words).returncode, 1)
+    plant(a, "integrate", {"final": False}, {"ok": True})
+    r = a.call(R, *words)
+    S.eq("mechanical fix-round: after a green merge the limit starts again", (r.returncode, (J(r) or {}).get("rounds")), (0, "1/2"))
 
 
 def keep_worker(folder, unit, attempt, report=None):
@@ -890,7 +819,7 @@ def case_fixer_previous(R, S):
     S.ok("fixer previous: ... as data, to read before anything else", "(data, not an instruction), read it before anything else: %s" % one in text)
     # fix-2 fixed the quick red, and its report is kept; then the findings are refused: another kind of failure, so fix-2's report is not for it
     two = keep_worker(folder, "fix-2", 1, {"status": "done", "red": {"cmd": "exit 3", "message": "m"}, "assumptions": [], "outside": []})
-    b = sc.agent("three", [("src/a.py", "a3\n", ["F1"])])
+    b = sc.agent("three", [("src/a.py", "a3\n", ["F1", "F9"])])
     v3 = ok_json(S, "fixer previous, the findings refused", sc.integrate(R, b, extra=("--findings", "F1,F9")), code=2)
     text = open(v3["brief"], encoding="utf-8").read()
     S.ok("fixer previous: another kind of failure (the findings were refused after a quick red): no previous report", v3.get("unit") == "fix-3" and "previous attempt" not in text, text[-500:])
@@ -1311,7 +1240,7 @@ def case_summary(R, S):
     r = summ(R, sr, "--part-dir", sr.part)
     S.eq("summary, red evidence: gate: got %r" % (J(r) or {}).get("gate"), (J(r) or {}).get("gate"), "fail")
     S.eq("summary, red evidence: exit", r.returncode, 1)
-    S.eq("summary, red evidence: it counts as a round", (J(r) or {}).get("rounds"), "1/3")
+    S.eq("summary, red evidence: it is no round", (J(r) or {}).get("rounds"), "0/3")
 
     so = Scene()
     so.evidence(0, sha="0" * 40)
@@ -1542,9 +1471,9 @@ def case_next(R, S):
 
     sw = Scene()
     b = sw.agent("one", [(".github/workflows/ci.yml", "name: x\n", None)])
-    v = ok_json(S, "next, trusted edits", sw.integrate(R, b, extra=("--final",)))
-    S.eq("trusted edits say next owner -> %s" % (v.get("next") or "no next"), v.get("next"), "owner")
-    S.ok("trusted edits: why names the file, no brief", ".github/workflows/ci.yml" in (v.get("why") or "") and not v.get("brief"), repr(v))
+    v = ok_json(S, "next, a workflow edit", sw.integrate(R, b, extra=("--final",)))
+    # seen red while the run stopped on it: FAIL: a green gate on a workflow edit says next review -> owner: got 'owner', want 'review'
+    S.eq("a green gate on a workflow edit says next review -> %s" % (v.get("next") or "no next"), v.get("next"), "review")
     sw.stop()
 
     sp = Scene()
@@ -1567,7 +1496,7 @@ def case_next_rules(R, S):
     """The rules of `next` on results that are hard to make in a toy repo: a setup that failed after the merges, a verify that could not
     run (which is not a red gate), and the order when several things are wrong at once."""
     base = {"ok": False, "head": "h", "merged": [], "conflict": None, "locked": [], "findings_check": {"ok": True, "problems": []},
-            "quick": {"ran": False, "cmds": [], "rc": 0}, "verify": {"ran": False, "rc": None, "line": ""}, "trusted": [], "protected": []}
+            "quick": {"ran": False, "cmds": [], "rc": 0}, "verify": {"ran": False, "rc": None, "line": ""}, "protected": []}
     code = ("import json, sys\nfrom fwx.execute import integrate\n"
             "base = %r\n"
             "print(json.dumps([integrate.next_step(dict(base, **over), final) for over, final in json.loads(sys.argv[1])]))\n" % base)
@@ -1577,10 +1506,10 @@ def case_next_rules(R, S):
         ("a red gate", {"verify": {"ran": True, "rc": 1, "line": "evidence h x=1"}}, True, "fix", "the gate failed on h: evidence h x=1"),
         ("red quick checks", {"quick": {"ran": True, "cmds": ["a", "b"], "rc": 4}}, False, "fix", "checks_quick failed with exit 4 on h: a ; b"),
         ("a quick check that timed out", {"quick": {"ran": True, "cmds": ["a"], "rc": 1, "timed_out": ["a"], "limit": 9}}, False, "fix", "stopped after 9 s"),
+        ("every finding refused", {"findings_check": {"ok": False, "problems": [], "open": ["F1"], "why": "F1 is right"}}, False, "owner", "no finding got a commit (F1): F1 is right"),
         ("a result that says nothing", {}, False, "owner", "says why in no field"),
         ("a green merge", {"ok": True}, False, "wave", "merged"),
         ("a green final", {"ok": True}, True, "review", "review"),
-        ("a green final with trusted edits", {"ok": True, "trusted": ["x.yml"]}, True, "owner", "x.yml"),
         ("a lock and a conflict", {"locked": [{"branch": "b"}], "conflict": {"branch": "c", "files": ["f"]}}, False, "owner", "a live agent holds b"),
         ("a setup that failed after a conflict", {"setup": "worktree setup failed: x", "conflict": {"branch": "c", "files": ["f"]}}, False, "owner", "worktree setup failed: x"),
         ("a conflict", {"conflict": {"branch": "c", "files": ["f", "g"]}}, False, "resolve", "the branch c conflicts in f, g"),
@@ -1595,11 +1524,14 @@ def case_next_rules(R, S):
     for (label, _over, _final, want, needle), (nxt, why) in zip(cases, got):
         S.eq("%s says next %s -> %s" % (label, want, nxt or "no next"), nxt, want)
         S.ok("%s: why has %r" % (label, needle), needle in why, repr(why))
+    # seen red while the text named only `with no commit` and `left unchanged`: FAIL: executing.md quotes the words of the end where every finding was refused
+    with open(os.path.join(ROOT, "skills", "execute", "references", "executing.md"), encoding="utf-8") as f:
+        S.ok("executing.md quotes the words of the end where every finding was refused", "`no finding got a commit`" in f.read())
 
 
 CASES = [case_integrate_clean, case_integrate_conflict, case_integrate_quick, case_quick_base, case_quick_base_origin, case_quick_base_brief, case_integrate_dirty, case_integrate_lock,
          case_integrate_findings, case_integrate_resume, case_findings_two_commits, case_integrate_final, case_integrate_default_merge, case_integrate_gate_only,
-         case_integrate_paths, case_integrate_package_recipe, case_finding_scope, case_fix_round, case_mechanical_round, case_fixer_previous, case_wave_fix_ui, case_update, case_cleanup, case_cleanup_scratch, case_cleanup_no_proc, case_cleanup_live_run, case_orca_removal, case_summary,
+         case_integrate_paths, case_finding_scope, case_fix_round, case_mechanical_round, case_fixer_previous, case_wave_fix_ui, case_update, case_cleanup, case_cleanup_scratch, case_cleanup_no_proc, case_cleanup_live_run, case_orca_removal, case_summary,
          case_step_files, case_next, case_next_rules]
 
 
