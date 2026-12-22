@@ -214,6 +214,18 @@ s.ok("the index is behind HEAD", "c.md" in helpers.git(locked, "diff", "--cached
 r = locked_commit("again")
 s.eq("docs commit repairs an index behind HEAD", (r.returncode, helpers.git(locked, "diff", "--cached", "--name-only")), (0, ""))
 
+# A document staged, then renamed or deleted before any commit, is in neither HEAD nor the index that `git add` leaves: `commit --only` refuses its path.
+# Red on 7f70921: FAIL: docs commit after a staged document is renamed (stderr "git commit failed: error: pathspec '.fwx/w/draft.md' did not match any file(s) known to git")
+helpers.write(locked, ".fwx/w/draft.md", "d\n")
+helpers.write(locked, ".fwx/w/dropped.md", "x\n")
+helpers.git(locked, "add", ".fwx/w/draft.md", ".fwx/w/dropped.md")
+os.rename(os.path.join(locked, ".fwx", "w", "draft.md"), os.path.join(locked, ".fwx", "w", "final.md"))
+os.remove(os.path.join(locked, ".fwx", "w", "dropped.md"))
+r = locked_commit("docs: final")
+s.eq("docs commit after a staged document is renamed (stderr %r)" % r.stderr[-300:],
+     (r.returncode, helpers.git(locked, "show", "--name-status", "--format=", "HEAD").split(), helpers.git(locked, "status", "--porcelain")),
+     (0, ["A", ".fwx/w/final.md"], ""))
+
 # ---- the shell of a check --------------------------------------------------------------------------------------------
 py = sys.executable.replace("\\", "/")
 res = verify.run_check('"%s" -c "import sys; print(sys.argv[1])" /c/x' % py, repo)

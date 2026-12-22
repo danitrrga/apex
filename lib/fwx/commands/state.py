@@ -334,9 +334,12 @@ def _commit(repo, files, message):
             r = git("add", *listed, stdin=stdin, env=env)
             if r.returncode:
                 raise state.StateError("git add failed: %s" % r.stderr.strip())
-            changed = git("diff", "--cached", "--quiet", "--", *files, env=env).returncode != 0
+            r = git("diff", "--cached", "--name-only", "--no-renames", "-z", env=env)
+            if r.returncode:
+                raise state.StateError("git diff failed: %s" % r.stderr.strip())
+            changed = sorted(set(files) & set(r.stdout.split("\0")))  # not one staged and then removed, in neither HEAD nor the index: git refuses its path
             if changed:
-                r = git("commit", "-q", "-m", message, "--only", *listed, stdin=stdin, env=env)
+                r = git("commit", "-q", "-m", message, "--only", *listed, stdin="\0".join(changed), env=env)
                 if r.returncode:
                     raise state.StateError("git commit failed: %s" % (r.stderr.strip() or r.stdout.strip()))
             release = False  # HEAD holds the files: if the index cannot take them, the lock stays and stops the commit that would undo them
@@ -351,7 +354,7 @@ def _commit(repo, files, message):
     finally:
         if release:
             os.remove(lock)
-    return changed
+    return bool(changed)
 
 
 def cmd_commit_docs(a):
