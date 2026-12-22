@@ -548,12 +548,6 @@ class Run:
         """Forward each question of the run's inbox that was not forwarded yet, and tell of each escalation (see the module's text)."""
         if not self.orchestrator:
             return
-        done_before = self.st.get("forwarded") or {}
-        if done_before and "relay" not in self.st:  # a run from before the relay: a reply to what it forwarded cannot be matched
-            self.announce("oldforward", "[%s] questions to answer the old way" % os.path.basename(self.part),
-                          "Run %s forwarded these questions before it could relay a reply: a reply to those messages will not reach the worker. Answer each the old way, "
-                          "mail to its dispatch:\n\n%s\n" % (self.run, "\n".join("    orca orchestration send --to dispatch:%s --subject \"Answer\" --body \"...\"" % d
-                                                                               for d in sorted(set(done_before.values())))), best_effort=True)
         done = self.st.setdefault("forwarded", {})
         try:
             msgs = orca.peek_questions(self.st["terminal"], self.orca_run)
@@ -637,7 +631,7 @@ class Run:
                                                                             "the run's reply was refused" if relay[thread].get("refused") else "the worker already had one"))
                 self.save()
                 continue
-            if thread and thread not in relay:  # threaded on a message the run keeps no relay for (a status, or a question forwarded before the relay): said once
+            if thread and thread not in relay:  # threaded on a message the run keeps no relay for (a status): said once
                 stray = self.st.setdefault("relay_strays", [])
                 if m["id"] not in stray:
                     stray.append(m["id"])

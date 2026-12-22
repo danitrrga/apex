@@ -505,40 +505,7 @@ def case_relay_resume(root, S):
     S.eq("relay resume: the worker was not started again", units(w), ["T1"])
 
 
-def case_resume_old_steer_state(root, S):
-    """A run cut by the code before the relay holds `forwarded` only (no `relay`, no `qa`): resumed by this code it does not forward the question again and goes on;
-    the worker is answered the old way (mail to its dispatch) and the run is done (S8, review round 1 of PR 15).
-    Control, seen red with `relay()` reading `self.st["relay"]` instead of `.get`: FAIL: old state: the resumed run is done: ... KeyError: 'relay'"""
-    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": {"mode": "ask", "question": "which colour?"}}})
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
-
-    def forwarded():
-        try:
-            return bool(w.runs() and w.state(w.runs()[0]).get("forwarded"))
-        except (OSError, ValueError):
-            return False
-    wait_for(lambda: forwarded() or p.poll() is not None)
-    kill_group(p)
-    run = w.runs()[0] if w.runs() else ""
-    path = os.path.join(w.common, "fwx", "runs", run, "state.json")
-    st = sysutil.read_json(path)
-    for key in ("relay", "qa"):
-        st.pop(key, None)
-    helpers.write(os.path.dirname(path), "state.json", json.dumps(st))
-    q = start_run(w, root, "--resume", run, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
-    time.sleep(1.0 * T)
-    orchestra(w, "orchestration", "send", "--to", "dispatch:ctx_1", "--subject", "Answer", "--body", "blue")
-    res = finish_run(q, timeout=120 * T)
-    m = line_of(res)
-    S.ok("old state: the resumed run is done", bool(m) and m.group(2) == "done", "exit %r, got %r %r" % (res.returncode, res.stdout[-300:], res.stderr[-400:]))
-    asked = [c for c in w.calls() if c.get("send") and c["send"]["to"] == ORCH and "which colour?" in (c["send"]["subject"] or "")]
-    S.eq("old state: the question was forwarded once across the resume", len(asked), 1)
-    # R3, re-check of PR 15. Seen red on 31c9a54: FAIL: old state: the orchestrator is told those questions need the old way -> []
-    told = [x for x in sent(w, ORCH) if "the old way" in x["body"]]
-    S.ok("old state: the orchestrator is told those questions need the old way -> %s" % [x["subject"] for x in told], len(told) == 1 and "dispatch:ctx_1" in told[0]["body"])
-
-
-CASES = [case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume, case_resume_old_steer_state]
+CASES = [case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
 
 if __name__ == "__main__":
     try:
