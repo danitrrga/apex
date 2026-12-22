@@ -496,11 +496,13 @@ class Run:
     def spend(self, why, ids=(), mechanical=False):
         """A round for a failure (`wave fix`): ends the run when the rounds are spent. A `mechanical` one (a merge conflict, a red check or gate) spends the
         failure's own mechanical limit (`integrate.MECHANICAL_LIMIT`), never the review rounds, and its end is needs-owner naming the failure, never failed. A closing run counts its own rounds (`fix_round` reads the run's steps, not the
-        phase's audit log) and ends needs-owner with the ids still open: its fix is the owner's to judge, a part's is the plan's."""
+        phase's audit log) and ends needs-owner with the ids still open: its fix is the owner's to judge, a part's is the plan's. A part's
+        end names the findings its `--fix` fixer refused (`left`), if any."""
         rc, r = self.step("wave", "fix", "--part-dir", self.part, "--run", self.run, "--why", " ".join(str(why).split())[:400], *(["--mechanical"] if mechanical else []))
         if rc != 0 or r.get("ok") is not True:
             closing = self.args.get("from") == "close"
-            open_ids = (" (open: %s)" % ", ".join(ids)) if closing and ids else ""
+            ids = ids if closing else self.left.get("open")
+            open_ids = (" (open: %s)" % ", ".join(ids)) if ids else ""
             if mechanical:
                 raise Stop("needs-owner", "mechanical limit exhausted (%s)%s, a merge conflict or a red check or gate: %s" % (r.get("rounds"), open_ids, " ".join(str(why).split())[:200]))
             raise Stop("needs-owner" if closing else "failed", "rounds exhausted (%s)%s: %s" % (r.get("rounds"), open_ids, " ".join(str(why).split())[:200]))

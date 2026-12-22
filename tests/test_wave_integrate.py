@@ -1506,6 +1506,7 @@ def case_next_rules(R, S):
         ("a red gate", {"verify": {"ran": True, "rc": 1, "line": "evidence h x=1"}}, True, "fix", "the gate failed on h: evidence h x=1"),
         ("red quick checks", {"quick": {"ran": True, "cmds": ["a", "b"], "rc": 4}}, False, "fix", "checks_quick failed with exit 4 on h: a ; b"),
         ("a quick check that timed out", {"quick": {"ran": True, "cmds": ["a"], "rc": 1, "timed_out": ["a"], "limit": 9}}, False, "fix", "stopped after 9 s"),
+        ("every finding refused", {"findings_check": {"ok": False, "problems": [], "open": ["F1"], "why": "F1 is right"}}, False, "owner", "no finding got a commit (F1): F1 is right"),
         ("a result that says nothing", {}, False, "owner", "says why in no field"),
         ("a green merge", {"ok": True}, False, "wave", "merged"),
         ("a green final", {"ok": True}, True, "review", "review"),
@@ -1523,6 +1524,9 @@ def case_next_rules(R, S):
     for (label, _over, _final, want, needle), (nxt, why) in zip(cases, got):
         S.eq("%s says next %s -> %s" % (label, want, nxt or "no next"), nxt, want)
         S.ok("%s: why has %r" % (label, needle), needle in why, repr(why))
+    # seen red while the text named only `with no commit` and `left unchanged`: FAIL: executing.md quotes the words of the end where every finding was refused
+    with open(os.path.join(ROOT, "skills", "execute", "references", "executing.md"), encoding="utf-8") as f:
+        S.ok("executing.md quotes the words of the end where every finding was refused", "`no finding got a commit`" in f.read())
 
 
 CASES = [case_integrate_clean, case_integrate_conflict, case_integrate_quick, case_quick_base, case_quick_base_origin, case_quick_base_brief, case_integrate_dirty, case_integrate_lock,

@@ -390,6 +390,15 @@ def case_fix_open(root, S):
     S.eq("fix open: one fixer", units(w), ["fix"])
     S.eq("fix open: F1 is on the phase branch", open(os.path.join(w.cwd, "src", "a.py")).read(), "fixed F1\n")
     S.ok("fix open: the gate passed on it first", "gate passed" in r.stdout, r.stdout[-400:])
+    if m:  # seen red while the text said `left unchanged`: FAIL: fix open: executing.md quotes the words of that end
+        S.ok("fix open: executing.md quotes the words of that end", "left findings unchanged" in m.group(3) and "`left findings unchanged`" in open(os.path.join(ROOT, "skills", "execute", "references", "executing.md"), encoding="utf-8").read(), m.group(3)[:200])
+    # the gate stays red until the mechanical limit is spent: that end names the refused finding too, and not the one that merged. Seen red on the code before:
+    #   FAIL: fix open, the mechanical limit spent: the end names F2 alone: got '... needs-owner: mechanical limit exhausted (2/2), a merge conflict or a red check or gate: the gate failed on ...'
+    w = world(recipe=(BAD,), behave={"units": {"fix": {"mode": "ok", "files": {"BAD": "1 "}, "findings": ["F1"], "reason": why}, "fix-1": {"mode": "ok", "files": {"BAD": "2\n"}},
+                                               "fix-2": {"mode": "ok", "files": {"BAD": "3\n"}}}})
+    r = w.run("--fix", helpers.write(w.dir, "fix.json", open(path).read()), root=root)
+    m = line_of(r)
+    S.ok("fix open, the mechanical limit spent: the end names F2 alone", bool(m) and m.group(2) == "needs-owner" and "mechanical limit exhausted (2/2) (open: F2)" in m.group(3), "got %r" % r.stdout[-400:])
     # none got a commit: nothing to merge, and the end names every finding still open
     w = world(behave={"units": {"fix": {"mode": "failed-report", "reason": why}}})
     r = w.run("--fix", helpers.write(w.dir, "fix.json", open(path).read()), root=root)
