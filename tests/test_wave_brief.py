@@ -310,11 +310,9 @@ def case_fix(R, S):
         S.eq("fix: %s: exit" % label, r.returncode, 2)
         S.ok("fix: %s: says finding 1 and %r" % (label, needle), "--fix" in r.stderr and "finding 1" in r.stderr and needle in r.stderr, r.stderr)
     dup = findings_file([FINDING, FINDING])
-    r = sc.prepare(R, "--control-findings", dup)
-    S.eq("fix: a repeated id in --control-findings: exit", r.returncode, 2)
-    S.ok("fix: says --control-findings and the id", "--control-findings" in r.stderr and "F1" in r.stderr, r.stderr)
-    ok = wp.ok_args(S, "control findings", sc.prepare(R, "--control-findings", findings_file([FINDING])))
-    S.eq("fix: --control-findings alone keeps the plan's briefs", all(isinstance(t["brief"], str) for t in tasks_of(ok).values()), True)
+    r = sc.prepare(R, "--fix", dup)
+    S.eq("fix: a repeated id: exit", r.returncode, 2)
+    S.ok("fix: says --fix and the id", "--fix" in r.stderr and "F1" in r.stderr, r.stderr)
 
 
 def case_fix_walk_row(R, S):

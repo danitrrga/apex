@@ -19,7 +19,7 @@ lib/fwx/           the engine: routes, config, state, layout, plan, linear; comm
                    logic: tags, record, globs, trusted, evidence, verify, arm, ci_gate, gh), execute/ (waves: prepare, spawn, run,
                    integrate, review, close, cost)
 skills/<name>/     what the owner starts: SKILL.md and the references it loads
-playbooks/         rules the skills and agents read by path: orchestrating, principles, stage-commands, style
+playbooks/         rules the skills and agents read by path: orchestrating, principles, stage-commands
 agents/<role>.md   one agent each, the neutral source; agents/render.py writes agy's and Codex's forms from it
 data/              stages.json (the stage machine), tags.default.json (the tag catalogue), linear/ (labels and issue templates), executor-brief.md
 templates/         the files `phase new`, `heal new` and `milestone new` write
@@ -39,8 +39,7 @@ The pieces and who uses them:
   words (premortem is his sign-off, execute starts the code).
 - **Playbooks** are read by path from the skills and agents, never injected into every agent: `orchestrating` (what a session does
   after the discuss, whichever command started it), `principles` (where a fix goes and the rules of the system, each with what
-  enforces it), `stage-commands` (the command that continues each stage) and `style` (colour per role, the `### fwx ▸ <STAGE>`
-  banner).
+  enforces it) and `stage-commands` (the command that continues each stage).
 - **Agents** are the twelve roles in `agents/`: `planner`, `pre-mortem`, `post-mortem`, `executor`, `reviewer`,
   `security-reviewer`, `review-verifier`, `researcher`, `demo`, `ui-walker`, `ui-verifier`, `skill-proposer` (the fixer and the
   resolver are modes of the executor, chosen by the brief). Each agent gets, by path in its brief, only what its job needs; a critic
@@ -396,8 +395,9 @@ missing review, a stale head, one family where two are owed and an unread file, 
 
 **Arming.** Agents do not merge. `fwx tags arm --pr N` arms GitHub's auto-merge as the owner, only when the PR is open, not a draft,
 based on the default branch, the repository allows auto-merge and the default branch requires `Review gate`, its severity is below
-`owner_merges` with no `review` label, and a `Review gate` already on its head names that severity; otherwise it says why not. It
-never uses `--admin`. `wave close` runs label, record and arm in that order.
+`owner_merges` with no `review` label, and a `Review gate` already on its head names that severity; otherwise it says why not. A
+PR GitHub could merge at once cannot be armed ("clean status", or "unstable status" when a check that is not required did not pass):
+it is merged at that head when its `Review gate` is a success there. It never uses `--admin`. `wave close` runs label, record and arm in that order.
 
 **Reading a pending gate.** `fwx pr status N` prints the state, the checks that count (section 7), the gate's text and the head (`fwx
 pr wait` also keeps the PR's status comment, section 7). `pending` after a push means the record is for an older head; `owner merges`

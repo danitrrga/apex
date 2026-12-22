@@ -209,18 +209,18 @@ def _fresh(top, cfg, phase, data, tasks, criteria, base, head, say, orchestrator
     run = prepare._run_id(top, os.path.basename(phase) + "-close", head)
     args = {
         "run": run, "plane": "session", "unattended": False, "cap": prepare._cap(cfg, False), "linear": False, "part_dir": phase, "phase_dir": phase,
-        "checkout": top, "branch": branch, "base": base, "isolation": "native",
+        "checkout": top, "branch": branch, "base": base,
         "paths": {"context": str(paths["context"]), "plan": str(paths["plan"]), "postmortem": str(paths["postmortem"]), "config": os.path.join(config.main_checkout(top), config.FILE)},
-        "models": {"runner": prepare._model(cfg, "runner", "small"), "executor": {}, "fixer": prepare._model(cfg, "executor", size),
+        "models": {"executor": {}, "fixer": prepare._model(cfg, "executor", size),
                    "reviewer": prepare._apart(cfg, "reviewer", size, tasks), "council": prepare._model(cfg, "council", size),
                    "review_verifier": prepare._model(cfg, "review-verifier", "small"), "security_reviewer": prepare._apart(cfg, "security-reviewer", size, tasks)},
         "agents": {r: config.agent(cfg, r) for r in ("executor", "reviewer", "council", "review-verifier", "security-reviewer")},
-        "waves": [], "done": [], "plan_failures": [], "security": {"needed": bool(asked), "why": " and ".join(asked) or "not asked for"},
-        "criteria": criteria, "fix": None, "revert": [], "from": "close", "control_findings": [],
+        "waves": [], "done": [], "security": {"needed": bool(asked), "why": " and ".join(asked) or "not asked for"},
+        "criteria": criteria, "fix": None, "revert": [], "from": "close",
     }
     lock = run_mod.lock_branch(top, branch)  # held to the end of the process, as `wave run` holds it
     try:
-        status, line, kept = run_mod.drive(args, top, {"control": None, "orchestrator": orchestrator}, None)
+        status, line, kept = run_mod.drive(args, top, {"orchestrator": orchestrator}, None)
     finally:
         lock.close()
     for k in kept:

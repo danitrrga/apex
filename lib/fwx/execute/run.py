@@ -1425,7 +1425,7 @@ class Run:
             jobs.append(job)
         self.run_jobs(jobs)
 
-    def review_pass(self, frm, first):
+    def review_pass(self, frm):
         """One review of `frm..head`: the result of `wave findings` that asks for a fixer, or None when nothing is left to fix."""
         self.at("review")
         self.note("review started on %s..%s" % (str(frm)[:8], str(self.head)[:8]))
@@ -1439,13 +1439,12 @@ class Run:
         units = [{"role": x["role"], "unit": x["unit"], "brief": x["brief"], "seat": x.get("seat")} for x in r["reviewers"]]
         lines, verifier = {}, None
         self.reviewers(units, lines)
-        control = ["--control-findings", self.flags["control"]] if first and self.flags.get("control") else []
         while True:
             if verifier:
                 rc, r = self.wave("findings", "--verdicts", lines[verifier] or "no reply")
             else:
                 said = [(" " + lines[x["unit"]]) if lines[x["unit"]].startswith("-") else (lines[x["unit"]] or "no reply") for x in units]
-                rc, r = self.wave("findings", "--report", *said, *control)
+                rc, r = self.wave("findings", "--report", *said)
             nxt = r.get("next")
             self.note("review findings: %d found, %d to fix, next %s" % (len(r.get("items") or []), len(r.get("fix") or []), nxt))
             if nxt == "verify":
@@ -1467,10 +1466,9 @@ class Run:
 
     def review(self):
         """The part loop; whether a fix's final merge (the gate, which pushes) ran."""
-        frm, first, merged = self.args["base"], True, False
+        frm, merged = self.args["base"], False
         while True:
-            fix = self.review_pass(frm, first)
-            first = False
+            fix = self.review_pass(frm)
             if fix is None:
                 return merged
             self.spend(fix["why"], fix["ids"])

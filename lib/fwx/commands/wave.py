@@ -2,8 +2,8 @@
 fwx wave [new|run|close|cost|list|merge|fix|revert|remove|setup] ..., `fwx base`, `fwx scratch new`. `fwx wave` alone is the summary.
 The steps keep their old names inside: in the run's files (`<n>-<step>.json`), in the `step` of a call, in this file's functions.
 
-`wave new --part-dir D --plane session|factory --branch W [--unattended] [--security] [--fix F] [--revert IDS]
-[--control-findings F] [--from gate]` validates the part `D` from the integration checkout (the current folder, on branch `W`) and prints
+`wave new --part-dir D --plane session|factory --branch W [--unattended] [--fix F] [--revert IDS]
+[--from gate]` validates the part `D` from the integration checkout (the current folder, on branch `W`) and prints
 the `args` of `execute` as one JSON object (execute/prepare.py says what it checks and what it leaves out). Exit 0, 1 when
 the base fails its own checks (a needs-owner JSON line on stdout, `rounds <used>/<cap>` on stderr, no round spent), 77 when a
 base check ran out of time and none is red (`NOT RUN: ...` on stderr, nothing on stdout, no round spent: the machine was too slow,
@@ -65,7 +65,7 @@ something that must stop it before it starts, exit 2 with a reason on stderr):
   wave review --part-dir D --run R --from A --to B [--security]
       exit 0 with `next` launch: the briefs of the pass's reviewer, and of the security reviewer when `--security`, the post-mortem or a
       protected path of the run's last final merge asks for it (execute/review.py); 2 a ref that is no commit, an unreadable plan, a usage error
-  wave findings --run R (--report "<last line of a reviewer's reply>"... | --verdicts "<last line of the verifier's reply>") [--control-findings F]
+  wave findings --run R (--report "<last line of a reviewer's reply>"... | --verdicts "<last line of the verifier's reply>")
       exit 0 with `next` relaunch|stop|verify|fix|owner|done (execute/review.py says what each means): the findings numbered by the pass, the
       verifier only above three items, the verdicts routed; the part is the one the run's `wave review` named; 2 a call with no pass to read
   wave --part-dir D --facts  what the part left, in one short fixed shape (execute/facts.py says which lines), exit as `wave --run R` for the part's newest run
@@ -82,10 +82,10 @@ import sys
 from fwx import config, plan_step, routes, state, textopts
 from fwx.execute import base, cleanup, close, cost, facts, integrate, prepare as prep, relaunch, report, review, run as run_mod, worktree_setup
 
-PREPARE_USAGE = ("usage: fwx wave new --part-dir D --plane session|factory --branch W [--unattended] [--security] "
-                 "[--fix F] [--revert IDS] [--control-findings F] [--from gate]\n")
-RUN_USAGE = ("usage: fwx wave run --part-dir D --plane session|factory --branch W [--unattended] [--security] [--fix F] [--revert IDS] "
-             "[--control-findings F] [--from gate] [--orchestrator orca_session_id:<uuid>]   |   fwx wave run --resume R [--orchestrator orca_session_id:<uuid>]\n")
+PREPARE_USAGE = ("usage: fwx wave new --part-dir D --plane session|factory --branch W [--unattended] "
+                 "[--fix F] [--revert IDS] [--from gate]\n")
+RUN_USAGE = ("usage: fwx wave run --part-dir D --plane session|factory --branch W [--unattended] [--fix F] [--revert IDS] "
+             "[--from gate] [--orchestrator orca_session_id:<uuid>]   |   fwx wave run --resume R [--orchestrator orca_session_id:<uuid>]\n")
 LIST_USAGE = "usage: fwx wave list [--json]\n"
 CLOSE_USAGE = "usage: fwx wave close --phase D [--pr N] [--issue KEY] [--orchestrator orca_session_id:<uuid>]\n"
 COST_USAGE = "usage: fwx wave cost --phase D [--json]\n"
@@ -100,7 +100,7 @@ USAGES = {
     "summary": "usage: fwx wave --run R [--part-dir D] [--json]   |   fwx wave --part-dir D --facts\n",
     "report": "usage: fwx wave report --part-dir D --run R --unit U --line \"<last line of the reply>\" --plane session|factory\n",
     "review": "usage: fwx wave review --part-dir D --run R --from A --to B [--security]\n",
-    "findings": "usage: fwx wave findings --run R (--report \"<last line of a reviewer's reply>\"... | --verdicts \"<last line of the verifier's reply>\") [--control-findings F]\n",
+    "findings": "usage: fwx wave findings --run R (--report \"<last line of a reviewer's reply>\"... | --verdicts \"<last line of the verifier's reply>\")\n",
 }
 _RUN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 _ORCHESTRATOR = re.compile(r"orca_session_id:[0-9A-Za-z][0-9A-Za-z-]*\Z")
@@ -142,8 +142,8 @@ def prepared(got, say):
     reason is on stderr, a red base's JSON on stdout)."""
     revert = [i.strip() for i in got["--revert"].split(",") if i.strip()] if "--revert" in got else None
     try:
-        args = prep.prepare(".", got["--part-dir"], got["--plane"], got["--branch"], "--unattended" in got, "--security" in got,
-                            got.get("--fix"), revert, got.get("--control-findings"), got.get("--from"), say=say)
+        args = prep.prepare(".", got["--part-dir"], got["--plane"], got["--branch"], "--unattended" in got,
+                            got.get("--fix"), revert, got.get("--from"), say=say)
     except prep.RedBase as e:
         print(json.dumps(e.status))
         sys.stderr.write("fwx wave new: %s\n%s\nrounds %s\n" % (e, e.shown, e.status["rounds"]))
@@ -158,7 +158,7 @@ def prepared(got, say):
 
 
 def do_prepare(argv):
-    parsed = _parse(argv, ("--unattended", "--security"), ("--part-dir", "--plane", "--branch", "--fix", "--revert", "--control-findings", "--from"))
+    parsed = _parse(argv, ("--unattended",), ("--part-dir", "--plane", "--branch", "--fix", "--revert", "--from"))
     if parsed is None or parsed[1] or any(k not in parsed[0] for k in ("--part-dir", "--plane", "--branch")):
         sys.stderr.write(PREPARE_USAGE)
         return 2
@@ -176,7 +176,7 @@ def do_prepare(argv):
 def do_run(argv):
     """`wave run`: the flags of `wave new`, or `--resume R`. Exit 0 a run that ended done, 1 failed, 3 needs-owner (its line on stdout);
     before any worker: what `wave new` exits with (1 a red base, 77 a base check out of time, 2 a refusal), and 2 for a live run on the branch."""
-    parsed = _parse(argv, ("--unattended", "--security"), ("--part-dir", "--plane", "--branch", "--fix", "--revert", "--control-findings", "--from", "--resume", "--orchestrator"))
+    parsed = _parse(argv, ("--unattended",), ("--part-dir", "--plane", "--branch", "--fix", "--revert", "--from", "--resume", "--orchestrator"))
     if parsed is None or parsed[1] or ("--resume" not in parsed[0] and any(k not in parsed[0] for k in ("--part-dir", "--plane", "--branch"))):
         sys.stderr.write(RUN_USAGE)
         return 2
@@ -232,8 +232,7 @@ def do_run(argv):
                 return code
             if not args.get("from"):
                 run_mod.progress("base check passed at %s" % args["base"][:8])
-            ctrl = got.get("--control-findings")
-            flags = {"control": os.path.abspath(ctrl) if ctrl else None, "orchestrator": orch}
+            flags = {"orchestrator": orch}
         status, line, kept = run_mod.drive(args, top, flags, saved)
     except (base.WaveError, config.ConfigError, state.StateError) as e:
         sys.stderr.write("fwx wave run: %s\n" % e)
@@ -472,7 +471,7 @@ def do_step(step, argv):
     valued = {"integrate": ("--part-dir", "--run", "--findings"), "fix-round": ("--part-dir", "--why", "--run"),
               "revert": ("--part-dir", "--run", "--findings"), "cleanup": ("--run",), "summary": ("--run", "--part-dir"),
               "report": ("--part-dir", "--run", "--unit", "--line", "--plane"), "review": ("--part-dir", "--run", "--from", "--to"),
-              "findings": ("--run", "--verdicts", "--control-findings")}[step]
+              "findings": ("--run", "--verdicts")}[step]
     parsed = _parse(argv, flags, valued, many={"integrate": ("--branches",), "findings": ("--report",)}.get(step, ()))
     need = {"integrate": ("--part-dir", "--run") + (() if parsed and ("--final" in parsed[0] or "--update" in parsed[0]) else ("--branches",)), "fix-round": ("--part-dir", "--why"),
             "revert": ("--part-dir", "--run", "--findings"), "cleanup": ("--run",), "summary": ("--run",),
@@ -514,8 +513,8 @@ def do_step(step, argv):
             part = _part_of(top, run)
             if part is None:
                 raise base.WaveError("no call of run %s names a part: `fwx wave review` comes first" % run)
-            args = {"part_dir": part, "run": run, "report": got.get("--report"), "verdicts": got.get("--verdicts"), "control_findings": got.get("--control-findings")}
-            code, result = review.findings(".", part, run, got.get("--report"), got.get("--verdicts"), got.get("--control-findings"), run_mod.steps(top, run))
+            args = {"part_dir": part, "run": run, "report": got.get("--report"), "verdicts": got.get("--verdicts")}
+            code, result = review.findings(".", part, run, got.get("--report"), got.get("--verdicts"), run_mod.steps(top, run))
         elif step == "cleanup":
             args = {"run": run}
             where = ((run_mod.load_state(top, run) or {}).get("args") or {}).get("checkout")  # the run's own checkout: its repo may not be this one's
