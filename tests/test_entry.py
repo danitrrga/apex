@@ -244,6 +244,55 @@ s.eq("docs commit after a staged document is renamed (stderr %r)" % r.stderr[-30
      (r.returncode, helpers.git(locked, "show", "--name-status", "--format=", "HEAD").split(), helpers.git(locked, "status", "--porcelain")),
      (0, ["A", ".fwx/w/final.md"], ""))
 
+# The commit is made and the call that made it still ends badly: git exits non-zero after HEAD moved (a hook that takes away the lock git is about to rename: "repository has
+# been updated, but unable to write new index file"), or Ctrl-C comes in a slow post-commit hook. The interrupt is planted in this process, after the real commit: a real Ctrl-C
+# reaches a console's whole process group, which a test on Windows cannot do reliably; both ends share the code from there on.
+# Red on a25b9fa, where the lock went and the index lacked the document:
+#   FAIL: git commit ends non-zero after HEAD moved: the index holds the document, no lock left: got ('.fwx/w/late.md\\n', False), want ('', False)
+#   FAIL: docs commit interrupted after HEAD moved: the index holds the document, no lock left: got ('.fwx/w/cut.md\\n', False), want ('', False)
+def after():
+    return helpers.git(locked, "diff", "--cached", "--name-only"), os.path.exists(lock)
+
+
+helpers.write(locked, ".fwx/w/late.md", "l\n")
+hook = helpers.write(locked, ".git/hooks/reference-transaction", "#!/bin/sh\n[ \"$1\" = committed ] && [ -n \"$GIT_INDEX_FILE\" ] && rm -f \"$GIT_INDEX_FILE.lock\"\nexit 0\n", 0o755)
+r = locked_commit("docs: late")
+os.remove(hook)
+s.eq("git commit ends non-zero after HEAD moved: the commit is there", helpers.git(locked, "log", "-1", "--format=%s").strip(), "docs: late")
+s.eq("git commit ends non-zero after HEAD moved: the index holds the document, no lock left", after(), ("", False))
+s.ok("git commit ends non-zero after HEAD moved: exit 0, it says committed", r.returncode == 0 and "committed" in r.stdout, r.stdout + r.stderr)
+
+
+def cut(moved):
+    """`_commit` of a new document interrupted at its `git commit`, after the real call when `moved`, else before it: whether the interrupt came through."""
+    real, name = subprocess.run, ".fwx/w/cut.md" if moved else ".fwx/w/early.md"
+
+    def run(argv, *args, **kw):
+        if "commit" not in argv:
+            return real(argv, *args, **kw)
+        if moved:
+            real(argv, *args, **kw)
+        raise KeyboardInterrupt
+    helpers.write(locked, name, "c\n")
+    keep = dict(os.environ)
+    os.environ.update(WHO)
+    subprocess.run = run
+    try:
+        state_command._commit(locked, [name], "docs: cut")
+    except KeyboardInterrupt:
+        return True
+    finally:
+        subprocess.run = real
+        os.environ.clear()
+        os.environ.update(keep)
+    return False
+
+
+tip = helpers.git(locked, "rev-parse", "HEAD")
+s.eq("docs commit interrupted before HEAD moved: still an interrupt, nothing committed or staged, no lock left", (cut(False), helpers.git(locked, "rev-parse", "HEAD"), after()), (True, tip, ("", False)))
+s.eq("docs commit interrupted after HEAD moved: still an interrupt, the commit is there", (cut(True), helpers.git(locked, "log", "-1", "--format=%s").strip()), (True, "docs: cut"))
+s.eq("docs commit interrupted after HEAD moved: the index holds the document, no lock left", after(), ("", False))
+
 # ---- the shell of a check --------------------------------------------------------------------------------------------
 py = sys.executable.replace("\\", "/")
 res = verify.run_check('"%s" -c "import sys; print(sys.argv[1])" /c/x' % py, repo)
