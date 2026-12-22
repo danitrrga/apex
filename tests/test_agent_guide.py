@@ -192,7 +192,7 @@ for label, text, want in (
     ("a long Use block", ok_readme.replace("fwx help\n", "fwx help\n" * 40), "over %d" % USE_MAX),
     ("no Use section", ok_readme.replace("## Use", "## Using"), "no '## Use' section"),
     ("no config example", ok_readme.replace("\"schema\"", "\"other\""), "no minimal .claude/fwx.json"),
-    ("a config example of many keys", ok_readme.replace("\"rounds\": 3 }", "\"rounds\": 3, \"limits\": {}, \"paths\": {}, \"linear\": {}, \"agents\": {} }"), "minimal is at most 4"),
+    ("a config example of many keys", ok_readme.replace("\"rounds\": 3 }", "\"rounds\": 3, \"limits\": {}, \"paths\": {}, \"factory\": {}, \"agents\": {} }"), "minimal is at most 4"),
     ("no pointer to the guide", ok_readme.replace("docs/agent-guide.md", "elsewhere"), "does not point at"),
 ):
     probs = check_readme(text)
