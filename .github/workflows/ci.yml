@@ -2,10 +2,10 @@ name: CI
 
 # One workflow for every PR, from forge's repo kit. `all-checks` aggregates every result into
 # the single check a branch rule can require.
-# copied-from: forge repo-kit/files/common/.github/workflows/ci.yml @a10bd73b, with four changes: the default branch filled in (master);
+# copied-from: forge repo-kit/files/common/.github/workflows/ci.yml @a10bd73b, with five changes: the default branch filled in (master);
 # the action pins of forge's own ci.yml (harden-runner v2.24.0, zizmor-action v0.9.2); `--ignore-gitleaks-allow` on the new-commits
-# scan (an inline `gitleaks:allow` sits in the PR's own lines, so a PR could clear its own secret); and `All checks` fails
-# unless every needed job succeeded (a skipped job passed it).
+# scan (an inline `gitleaks:allow` sits in the PR's own lines, so a PR could clear its own secret);
+# `--text` on that scan, as forge's own ci.yml has it; and `All checks` fails unless every needed job succeeded (a skipped job passed it).
 # referent: trigger.dev .github/workflows/pr_checks.yml (the shape) and workflow-checks.yml (workflow security), Apache-2.0,
 # reimplemented in words of its own; NOTICE lists it.
 #
@@ -77,6 +77,7 @@ jobs:
       # alone left the checkout's .gitleaksignore in force (measured with this image).
       # A base without a config gets the default rules, passed explicitly. With no base there is
       # nothing to trust, and the head's own files are used.
+      # --text: every file of the range is read as text.
       - name: gitleaks, new commits
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -99,7 +100,7 @@ jobs:
           echo "commits in range: $(git rev-list --count "$range") ($range)"
           docker run --rm -v "$PWD/.git:/repo/.git:ro" -v "$trusted:/trusted:ro" -w /repo \
             ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
-            git --redact --verbose --no-banner --ignore-gitleaks-allow "${rules[@]}" --log-opts="$range" .
+            git --redact --verbose --no-banner --ignore-gitleaks-allow "${rules[@]}" --log-opts="--text $range" .
       # The whole history, every fetched ref, only when the range changes the baseline or a
       # gitleaks config: that is the change that can turn an old commit into a new finding.
       # A step and not a job of its own, because a small repo's history scans in seconds

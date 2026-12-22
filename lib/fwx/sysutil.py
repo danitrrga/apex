@@ -120,13 +120,18 @@ def pid_alive(pid):
         return False
     if WINDOWS:
         return _win_pid_alive(pid)
+    return _exists(pid) and not _zombie(pid)
+
+
+# copied-from: forge forge/sysutil.py (_exists, _zombie) @99fd5dc4
+def _exists(pid):
     try:
         os.kill(pid, 0)  # POSIX signal 0 checks existence only; never reached on Windows, where it terminates
     except ProcessLookupError:
         return False
     except PermissionError:
         pass
-    return not _zombie(pid)
+    return True
 
 
 def process_started(pid):
@@ -170,12 +175,13 @@ def _ps_started(pid):
 
 
 def _zombie(pid):
+    """Whether the process os.kill has just found has ended: a zombie, or one reaped since."""
     try:
         with open("/proc/%d/stat" % pid, "rb") as f:
             return f.read().rsplit(b")", 1)[1].split()[0] == b"Z"
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
         if os.path.isdir("/proc/self"):
-            return False  # gone between the two looks: not alive either way, and os.kill said it existed
+            return not _exists(pid)  # a /proc mounted with hidepid lacks another user's live process too
     except OSError:
         pass
     # macOS has no /proc. Without an answer the process is not called a zombie: pid_alive stays True, so nothing ends or forgets it
