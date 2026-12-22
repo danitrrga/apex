@@ -8,17 +8,15 @@ only as honest as the files it runs. A PR that edits any of them hands the merge
 
 - the recipe itself, `.claude/fwx.json`, and the CI workflows, `.github/workflows/**`, always;
 - `package.json`, when a check runs `npm|pnpm|yarn|bun [run] <script>` and the change touches that script, one a script it
-  calls, or one the head adds, or when there is nothing to compare (no patch and no versions);
+  calls, or one the head adds, or when there is nothing to compare (no patch);
 - the files of an executor named in a check (EXECUTORS: `make` and the Makefile, `pytest` or `tox` and their config and
   every `conftest.py`, `nox`, `ruff`, `mypy`, `eslint`, `tsc`, `vitest`, `jest`);
 - the first argument of a check when it is a path of the repo (`bin/fwx` of `python3 bin/fwx test`, `./scripts/x.sh`).
 
 Changed files are paths, or dicts `{"path", "previous_path", "patch"}`: a rename out of a trusted file counts through
 `previous_path`. Checks are commands, or dicts with a `command` (`project.checks`); None means the repo has no recipe and
-its checks are the package.json scripts `test`, `lint`, `typecheck` and `build`. `package_json=(base_text, head_text)` gives
-the two versions of package.json (None for one that could not be read) and compares the scripts exactly, following a script
-that calls another and reading the commands of the scripts a check runs for their executors. Without it, package.json is
-read from its patch alone, and a script is followed only through the lines the patch shows.
+its checks are the package.json scripts `test`, `lint`, `typecheck` and `build`. package.json is read from its patch alone, so a
+script is followed only through the lines the patch shows.
 
 Declared limit, as in marshal: what a script runs inside is not followed. A shell script, a Makefile target or a package.json
 script that calls another file is trusted as far as the name goes; the file it calls is not looked at. Settings kept in
@@ -29,8 +27,7 @@ manager in every worktree, and the package manager runs what the worktree under 
 install scripts of package.json (`preinstall`, `install`, `postinstall`, `prepare`). That happens before any person reads the diff,
 so an edit of those files is a handover too (SETUP_INPUTS, LIFECYCLE). Not followed, the same declared limit: what an install
 script of a dependency runs, a setup command that is not a package manager, and the manifests of other ecosystems than the
-lockfiles named in SETUP_INPUTS (a `pyproject.toml` build backend, a `Cargo.toml` build script). `manifest=(base_text,
-head_text)` gives the two versions of package.json for the install scripts; without it the patch of the entry is read.
+lockfiles named in SETUP_INPUTS (a `pyproject.toml` build backend, a `Cargo.toml` build script).
 
 Imports only `fwx.core.globs`.
 """
@@ -85,25 +82,6 @@ def scripts_of(package_json):
     if not isinstance(scripts, dict):
         return {}
     return {k: v for k, v in scripts.items() if isinstance(v, str)}
-
-
-def used_scripts(commands, *versions):
-    """The scripts the commands run in any of these versions, following one script calling another. A script only one
-    version has counts too, so adding one is as visible as changing one."""
-    used = set()
-    queue = list(commands)
-    while queue:
-        command = queue.pop()
-        for m in RUNS_SCRIPT.finditer(command):
-            name = m.group(1)
-            if name in used:
-                continue
-            bodies = [v[name] for v in versions if v and name in v]
-            if not bodies:
-                continue
-            used.add(name)
-            queue.extend(bodies)
-    return sorted(used)
 
 
 def _norm(path):
@@ -220,21 +198,15 @@ def _list(files):
     return "%s%s" % (", ".join(files[:3]), " and %d more" % (len(files) - 3) if len(files) > 3 else "")
 
 
-def _setup_reasons(touched, patch, setup, manifest):
+def _setup_reasons(touched, patch, setup):
     """The handovers for the files the worktree setup `setup` installs from."""
     reasons = []
     inputs = [f for f in touched if any(fnmatch.fnmatchcase(posixpath.basename(f), n) for n in SETUP_INPUTS)]
     if inputs:
         reasons.append("The pull request edits %s, which the worktree setup `%s` installs from and runs." % (_list(inputs), setup[0]))
     if PACKAGE_JSON in touched:
-        changed = None
-        if manifest is not None:
-            base, head = scripts_of(manifest[0]), scripts_of(manifest[1])
-            if base is not None and head is not None:
-                changed = [n for n in LIFECYCLE if base.get(n) != head.get(n)]
-        elif patch is not None:
-            changed = [n for n in sorted(_patch_view(patch)[1]) if n in LIFECYCLE]
-        if changed is None:
+        changed = [n for n in sorted(_patch_view(patch or "")[1]) if n in LIFECYCLE]
+        if patch is None:
             reasons.append("The pull request edits package.json, and the install scripts the worktree setup `%s` runs couldn't be compared "
                            "with the base branch's." % setup[0])
         elif changed:
@@ -243,9 +215,8 @@ def _setup_reasons(touched, patch, setup, manifest):
     return reasons
 
 
-def trusted_edits(changed_files, checks, package_json=None, setup=(), manifest=None):
-    """Why this PR edits what its checks trust, one reason each; empty when it doesn't. `setup` and `manifest` are in the module's
-    docstring: without a setup they change nothing."""
+def trusted_edits(changed_files, checks, setup=()):
+    """Why this PR edits what its checks trust, one reason each; empty when it doesn't. `setup` is in the module's docstring."""
     touched, patch = _touched(changed_files)
     recipe = _commands(checks)
     reasons = []
@@ -255,20 +226,8 @@ def trusted_edits(changed_files, checks, package_json=None, setup=(), manifest=N
     if workflows:
         reasons.append("The pull request edits CI workflows (%s)." % _list(workflows))
 
-    scan = list(recipe)
     if PACKAGE_JSON in touched and any(RUNS_SCRIPT.search(c) for c in recipe):
-        if package_json is not None:
-            base, head = scripts_of(package_json[0]), scripts_of(package_json[1])
-            if base is None or head is None:
-                reasons.append("The pull request edits package.json, and its scripts couldn't be compared with the base branch's.")
-            else:
-                used = used_scripts(recipe, base, head)
-                changed = [n for n in used if base.get(n) != head.get(n)]
-                scan += [v[n] for n in used for v in (base, head) if n in v]
-                if changed:
-                    reasons.append("The pull request edits the check scripts its checks run: %s." %
-                                   ", ".join("package.json scripts.%s" % n for n in changed))
-        elif patch is None:
+        if patch is None:
             reasons.append("The pull request edits package.json, and its scripts couldn't be compared with the base branch's.")
         else:
             seen, changed = _patch_view(patch)
@@ -284,7 +243,7 @@ def trusted_edits(changed_files, checks, package_json=None, setup=(), manifest=N
                                ", ".join("package.json scripts.%s" % n for n in hit))
 
     for name, words, files in EXECUTORS:
-        command = next((c for c in scan if any(_runs(c, w) for w in words)), None)
+        command = next((c for c in recipe if any(_runs(c, w) for w in words)), None)
         if command is None:
             continue
         edited = [f for f in touched if globs.matches_any(f, files)]
@@ -292,10 +251,10 @@ def trusted_edits(changed_files, checks, package_json=None, setup=(), manifest=N
             reasons.append("The pull request edits %s, which `%s` reads (%s)." % (_list(edited), command, name))
 
     if setup:
-        reasons += _setup_reasons(touched, patch, setup, manifest)
+        reasons += _setup_reasons(touched, patch, setup)
 
     paths = {}
-    for command in scan:
+    for command in recipe:
         for words in _segments(command):
             path = _script_path(words)
             if path is not None and path in touched and path not in paths:
