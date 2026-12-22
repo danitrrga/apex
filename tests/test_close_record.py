@@ -610,6 +610,16 @@ def case_text(S=s):
     s.ok("closing.md runs `fwx wave close --phase` with the PR number and puts its Parcel line at the top of the body",
          "fwx wave close --phase" in closing and "--pr <number>" in closing and "Parcel:" in closing, "missing in closing.md")
     s.ok("closing.md: the close is after the pull request exists", closing.find("gh pr create") >= 0 and closing.find("fwx wave close") > closing.find("gh pr create"), "")
+    # What the closing run left unfixed reaches the owner whole in the chat, on every way the close ends, for GitHub and for any other origin (so before the bullets).
+    # Seen red before the text: FAIL: closing.md step 1: the owner gets each unfixed security finding in the chat: got [], want one sentence before the bullets
+    # and: FAIL: closing.md: a record that waits for the owner is told in the chat: If the closing run's line says the record cannot pass without the owner, tell him in the PR body
+    lead = closing[closing.index("1. **Land.**"):].split("\n", 1)[0]
+    told = [x for x in lead.split(". ") if "security finding" in x and "in the chat" in x]
+    S.ok("closing.md step 1: the owner gets each unfixed security finding in the chat", len(told) == 1 and all(
+        k in told[0] for k in ("close command", "whatever its exit", "whole", "`findings.consider`", "`findings.note`", "`findings.outside`")),
+         "got %r, want one sentence before the bullets" % told)
+    waits = [x for x in closing.split(". ") if "cannot pass without the owner" in x]
+    S.ok("closing.md: a record that waits for the owner is told in the chat", len(waits) == 1 and "in the chat" in waits[0] and "PR body" not in waits[0], "; ".join(waits))
 
 
 if __name__ == "__main__":
