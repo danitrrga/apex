@@ -239,7 +239,10 @@ def do_run(argv):
             sys.stderr.write("fwx wave run: kept %s: %s\n" % (k["worktree"], k["why"]))
     except OSError:  # the terminal was closed, as in `progress`: the waiting process still gets the run's line and code
         pass
-    run_mod.progress(line)
+    try:
+        print(line, flush=True)  # as it is: `progress` would collapse its spaces
+    except OSError:
+        pass
     return {"done": 0, "failed": 1, "needs-owner": 3}[status]
 
 
