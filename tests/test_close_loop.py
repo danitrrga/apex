@@ -71,7 +71,7 @@ def case_open_finding(S):
     """A finding the fixer refused, with its reason, does not hold the others back: the re-check is told of it and judges it, and one it still holds is fixed in the next round.
     The record keeps the refused row, never as fixed. Seen red while the findings check refused all the commits:
       FAIL: a refused finding: the units: got ['r1', 'fix-1', 'fix-2', 'fix-3'], want ['r1', 'fix-1', 'r2-recheck', 'fix-2', 'r3-recheck']"""
-    why = "F2 is as the plan asks"
+    why = "r1-F2 is as the plan asks"
     w = close_world(units={"r1": {"mode": "ok", "findings": [FINDING, dict(FINDING, id="F2", claim="a.py keeps a stale row")]}, "fix-1": fixing(1, reason=why),
                            "r2-recheck": {"mode": "ok", "findings": [dict(FINDING, id="r1-F2", claim="a.py keeps a stale row")]},
                            "fix-2": fixing(2, findings=["r2-r1-F2"])})

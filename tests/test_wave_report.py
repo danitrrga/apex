@@ -400,6 +400,10 @@ def case_no_commit(R, S):
         S.eq("%s %s with no commit: why names the unit and holds its reason" % (unit, status), (unit in v.get("why", ""), reason in v.get("why", "")), (True, True))
     r, v = W.judge(R, "fix-1", run="r-nm-a", branch="worktree-agent-fix-1", assumptions=["read as a flake", "left alone"])
     S.ok("a done fixer with no `reason`: its assumptions are the reason -> %s" % v.get("why"), "read as a flake; left alone" in v.get("why", ""))
+    # a merged fixer's `reason` says which findings it refused (`wave merge`), so its assumptions never stand in for it. Seen red while they did:
+    #   FAIL: a merged fixer with no `reason`: got 'F1: read as a flake', want 'no reason given'
+    r, v = W.judge(R, "fix-5", run="r-nm-m", branch=W.agent("fix-5", {"src/a.py": "f5\n"}), assumptions=["F1: read as a flake"])
+    S.eq("a merged fixer with no `reason`", v.get("reason"), "no reason given")
     branch = W.agent("fix-3", {"src/a.py": "half\n"})
     W.record("fix-3", branch, run="r-nm-c")
     nxt(S, "a failed fixer that left a commit is tried again", W.judge(R, "fix-3", "failed", run="r-nm-c", branch=branch, reason=reason)[1], "retry")

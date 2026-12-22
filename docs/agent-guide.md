@@ -458,7 +458,7 @@ fault is an `outside` item is kept: each bad item is recorded as unreadable, wit
 owner. A `failed` report whose reason starts `no code change cures this:` goes to the owner without spending a round (the run stops
 needs-owner, on the factory's plane it ends) and stops every task beside it, so a worker uses it only when stopping the part is right;
 the report of a wave-CI fixer, which is best effort, stops nothing. A fixer that ends with no commit, done or failed, ends the run
-needs-owner with its own reason: the head did not move, so it is not gated again and no other fixer starts. A finding its fixer left with no commit stays open with the fixer's reason while the others merge: the close's
+needs-owner with its own reason: the head did not move, so it is not gated again and no other fixer starts. A finding with no commit that its fixer's `reason` names by id stays open with that reason while the others merge (one it does not name goes to a repair fixer): the close's
 re-check judges it, and a `--fix` run, which has none, ends needs-owner naming it after the gate. A task whose branch changed a file outside its own list whose floor
 in `.github/tags.json` is above the task's own severity (Principle 12) has failed its attempt as a scope breach: a round is spent, and
 the new attempt is told to drop the change and report the defect in `outside`.

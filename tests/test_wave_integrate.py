@@ -383,8 +383,20 @@ def case_integrate_findings(R, S):
     sz = Scene()
     b = sz.agent("fix", [("src/a.py", "a1\n", None)])
     before = sz.head()
+    plant(sz, "report", {"unit": "fix"}, {"next": "merge", "branch": b, "reason": "F1 and F9 are as the plan asks."})
     v = ok_json(S, "integrate, no finding got a commit", sz.integrate(R, b, extra=("--findings", "F1,F9")), code=2)
     S.eq("no finding got a commit: the owner's, nothing merged, both named", (v.get("next"), sz.head(), "F1, F9" in (v.get("why") or "")), ("owner", before, True))
+    # A finding with no commit that the fixer's reason does not name (a whole word: F10 is not F1) is a forgotten or mistyped trailer, not a refusal. Seen red while it counted as refused:
+    #   FAIL: integrate, a finding neither fixed nor named: exit: got (0, ''), want (2, '')
+    #   FAIL: a finding neither fixed nor named: a fixer's, nothing merged, the trailer it lacks: got ('wave', False, False), want ('fix', True, True)
+    for label, reason in (("neither fixed nor named", "F10 and r2-F1 are as the plan asks"), ("with no reason at all", None)):
+        su = Scene()
+        b = su.agent("fix", [("src/a.py", "a1\n", None), ("src/b.py", "b2\n", ["F2"])])
+        before = su.head()
+        plant(su, "report", {"unit": "fix"}, {"next": "merge", "branch": b, "reason": reason})
+        v = ok_json(S, "integrate, a finding %s" % label, su.integrate(R, b, extra=("--findings", "F1,F2")), code=2)
+        S.eq("a finding %s: a fixer's, nothing merged, the trailer it lacks" % label,
+             (v.get("next"), su.head() == before, "F1: no commit carries Fwx-Finding: F1" in (v.get("why") or "")), ("fix", True, True))
 
     s2 = Scene()
     b = s2.agent("fix", [("src/a.py", "a1\n", ["F1"]), ("src/b.py", "b2\n", ["F2"])])
@@ -466,6 +478,7 @@ def case_integrate_resume(R, S):
     s6 = Scene()
     b = s6.agent("fix", [("src/a.py", "a1\n", ["F1"])])
     merged_by_hand(s6, b)
+    plant(s6, "report", {"unit": "fix"}, {"next": "merge", "branch": b, "reason": "F9 is a scope decision"})
     v = ok_json(S, "resume with --findings, one nobody carries", s6.integrate(R, b, extra=("--findings", "F1,F9")))
     S.eq("resume with --findings: F9 is still open", (v.get("findings_check") or {}).get("open"), ["F9"])
     # the merge landed but the branch stayed (a worktree `cleanup.remove` keeps, or a death before it): already an ancestor of the phase branch

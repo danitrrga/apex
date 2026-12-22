@@ -7,7 +7,7 @@ round.
 `integrate(cwd, ...)` merges the branches of a wave into the branch the checkout `cwd` is on, with `--no-ff`, in the order
 given. It refuses (exit 2, nothing merged) a checkout with uncommitted changes, a branch whose worktree holds a live agent
 (`cleanup.lock_state`: the pid lives and its start time is the lock's; a dead agent's lock does not stop it), and, with
-`findings`, a set of branches in which no finding has a commit, or a commit carries two findings (a finding with no commit beside others that have one stays open: `_findings_check`). A branch already merged for this run and deleted (a resume) counts as merged and is not merged again. At the first conflict
+`findings`, a set of branches in which no finding has a commit, or a commit carries two findings (a finding with no commit that its fixer's reason names stays open: `_findings_check`). A branch already merged for this run and deleted (a resume) counts as merged and is not merged again. At the first conflict
 it aborts that merge and stops (the earlier ones stay). Then it runs the project's `worktree_setup` again in the checkout (a no-op unless a merge changed a dependency file; a failure
 stops here with `setup` in the result and exit 1) and then `project.checks_quick`, removes the
 worktrees of the branches it merged (only unlocked, clean ones: a stale lock is `cleanup`'s), and, with `final` and everything
@@ -78,9 +78,14 @@ def _commits(top, *rev):
     return rows
 
 
-def _findings_check(top, phase, branches, wanted, merged=None):
-    """{ok, problems, open}: no commit for two findings, and at least one finding with a commit. `open` are the findings no commit carries: they do not hold
-    the others back, the re-check of a close judges them and a part's `--fix` run ends naming them. A finding fixed in two commits is sound; `revert` takes them all. `merged` ({branch: merge commit}) names the branches a resumed merge found already merged
+def named(ident, text):
+    """Whether `text` holds the id as a whole word: `r1-F1` is not in `r1-F10` nor in `r2-r1-F1`."""
+    return re.search(r"(?<![\w.-])%s(?!\.?[\w-])" % re.escape(ident), text) is not None
+
+
+def _findings_check(top, phase, branches, wanted, why, merged=None):
+    """{ok, problems, open, why}: no commit for two findings, and at least one finding with a commit. `open` are the findings no commit carries and `why`, the fixer's reason,
+    names (one it does not name is a problem: its trailer was forgotten or mistyped): they do not hold the others back, the re-check of a close judges them and a part's `--fix` run ends naming them. A finding fixed in two commits is sound; `revert` takes them all. `merged` ({branch: merge commit}) names the branches a resumed merge found already merged
     and deleted: their commits are the ones that merge brought, `M^2 --not M^1`."""
     merged = merged or {}
     seen = {}
@@ -95,8 +100,10 @@ def _findings_check(top, phase, branches, wanted, merged=None):
             problems.append("commit %s carries %s: one commit per finding" % (sha[:8], " and ".join(ids)))
         if ids and not runs:  # `revert` and the part report find a finding's commit by its run
             problems.append("commit %s carries Fwx-Finding: %s and no Fwx-Run" % (sha[:8], ids[0]))
-    left = [i for i in wanted if not any(i in found for found, _runs in seen.values())]
-    return {"ok": not problems and len(left) < len(wanted), "problems": problems, "open": left}
+    bare = [i for i in wanted if not any(i in found for found, _runs in seen.values())]
+    left = [i for i in bare if named(i, why)]
+    problems += ["%s: no commit carries Fwx-Finding: %s" % (i, i) for i in bare if i not in left]
+    return {"ok": not problems and len(left) < len(wanted), "problems": problems, "open": left, "why": why}
 
 
 def _merged_before(top, run, branch):
@@ -211,7 +218,7 @@ def next_step(result, final):
     """(next, why) for a merge result. `next` is `wave` (merged: launch the next wave, or
     merge the last with --final), `review` (the gate is green: review the diff), `resolve` (a conflict: a resolver), `fix` (a red check, a red
     gate, commits that are not one per finding: a fixer) or `owner` (nothing an agent can fix: a verify that could not run, a fixer that
-    committed for no finding, a failed setup, a live lock, or a result that names no cause). For `resolve` and `fix`, `why` is the text for `fwx wave fix --why`."""
+    refused every finding, a failed setup, a live lock, or a result that names no cause). For `resolve` and `fix`, `why` is the text for `fwx wave fix --why`."""
     if result["ok"]:
         if not final:
             return "wave", "merged %s on %s: launch the next wave, or merge the last one with --final" % (", ".join(result["merged"]) or "nothing", result["head"])
@@ -269,7 +276,7 @@ def _findings_brief(folder, findings):
                 text = f.read()
         except OSError:
             continue
-        if all(re.search(r"(?<![\w.-])%s(?![\w.-])" % re.escape(i), text) for i in findings):
+        if all(named(i, text) for i in findings):
             return os.path.join(briefs, name)
     return None
 
@@ -524,8 +531,8 @@ def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda li
         say("a live agent holds %s: nothing merged" % ", ".join(x["branch"] for x in result["locked"]))
         return 2, result
     if findings:
-        result["findings_check"] = _findings_check(top, phase, branches, findings, gone)
-        result["findings_check"]["why"] = next((r["result"].get("reason") for r in reversed(steps) if r.get("step") == "report" and (r.get("result") or {}).get("branch") in branches), None) or "no reason given"
+        why = next((r["result"].get("reason") for r in reversed(steps) if r.get("step") == "report" and (r.get("result") or {}).get("branch") in branches), None) or "no reason given"
+        result["findings_check"] = _findings_check(top, phase, branches, findings, why, gone)
         if not result["findings_check"]["ok"]:
             say("%s: nothing merged" % ("the commits are not one per finding" if result["findings_check"]["problems"] else "no finding got a commit"))
             return 2, result

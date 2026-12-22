@@ -60,7 +60,7 @@ Before you hand in, when `orca status` answers: start your dev server on a free 
 
 ## Fixing findings
 
-When the brief lists findings, make one commit per finding with the trailers `Fwx-Finding: <id>` and `Fwx-Run: <run>`. A commit never carries two ids: `wave merge` refuses it and a revert undoes a finding by its commit. A finding that is wrong, or not yours to fix, gets no commit: name it in `reason` and say why, and it goes on, still open, to who judges it. The test goes in that same commit, seen failing first, and covers every site with the same defect, not only the one the finding names, except where the task is UI or the plan lists no tests: then write no test file and say in `could_not_run` that none was written and why. When the brief quotes a failure instead, the rules above hold with the trailers it gives.
+When the brief lists findings, make one commit per finding with the trailers `Fwx-Finding: <id>` and `Fwx-Run: <run>`. A commit never carries two ids: `wave merge` refuses it and a revert undoes a finding by its commit. A finding that is wrong, or not yours to fix, gets no commit: name its id, and no other id, in `reason` and say why, and it goes on, still open, to who judges it (one with no commit that `reason` does not name is sent back to a fixer). The test goes in that same commit, seen failing first, and covers every site with the same defect, not only the one the finding names, except where the task is UI or the plan lists no tests: then write no test file and say in `could_not_run` that none was written and why. When the brief quotes a failure instead, the rules above hold with the trailers it gives.
 
 ## Resolving a conflict
 
