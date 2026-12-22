@@ -464,6 +464,16 @@ def case_fixer_uncured(root, S):
     S.eq("uncured: wave 2 merged without the fixer", [re.search(r"-(T\d+|fix-\d+)'", x).group(1) for x in merges if x.startswith("Merge branch 'fwx-wt/")], ["T1", "T2"])
 
 
+def replayed(w, run):
+    """Whether the resumed run printed the fixer's end again: its report was replayed from the journal."""
+    try:
+        ev = w.state(run).get("events") or []
+        last = max([i for i, x in enumerate(ev) if " resumed: " in x] or [len(ev)])
+        return any("fix-1 ended with no fix" in x for x in ev[last:])
+    except (OSError, ValueError):
+        return False
+
+
 def case_resume_uncured(root, S):
     """A run cut after its wave fixer gave up, before wave 2 merged: the resumed run replays the fixer's report (it does not start it again, and the journal still
     matches), spends no round and is done.
@@ -484,17 +494,9 @@ def case_resume_uncured(root, S):
     steps = wait_for(steps_now) or []
     S.ok("resume uncured: the first run's fixer gave up with no round spent -> %s" % steps, p.poll() is None and ["wave", "fix"] not in steps and "fix-1" in journal_units(w))
     kill_group(p)
-
-    def replayed():  # the resumed run printed the fixer's end again: its report was replayed from the journal
-        try:
-            ev = w.state(run).get("events") or []
-            last = max([i for i, x in enumerate(ev) if " resumed: " in x] or [len(ev)])
-            return any("fix-1 ended with no fix" in x for x in ev[last:])
-        except (OSError, ValueError):
-            return False
     q = start_run(w, root, "--resume", run, FWX_RUN_LIMIT_S="120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
     # T2 ends only once the fixer's report was replayed: a fresh report that comes before a pending replay is refused by the journal, whatever the fixer did
-    wait_for(lambda: replayed() or q.poll() is not None, secs=90 * T)
+    wait_for(lambda: replayed(w, run) or q.poll() is not None, secs=90 * T)
     helpers.write(w.dir, "go-T2", "")
     r, m = finish(q)
     S.ok("resume uncured: the run goes on to done", bool(m) and m.group(2) == "done" and m.group(1) == run, "got %r %r" % (r.stdout[-400:], r.stderr[-300:]))
@@ -559,7 +561,85 @@ def case_fixer_unreleased(root, S):
          bool(m) and m.group(2) == "failed" and "fix-1" in m.group(3), "got %r" % r.stdout[-300:])
 
 
-CASES = [case_off, case_on, case_red, case_lost, case_resume_pending, case_resume_fixer, case_resume_three, case_resume_two_red, case_old_record_shape, case_settle_fixer, case_note_skips_asking, case_fixer_uncured, case_resume_uncured, case_fixer_gives_up, case_fixer_unreleased]
+def _gave_up(w):
+    """The `gave_up` of the wave fixer in the run's state, else "" (state.json is being replaced: Windows refuses the read)."""
+    try:
+        return w.state(w.runs()[0])["workers"]["fix-1/1"].get("gave_up") or ""
+    except (IndexError, KeyError, OSError, ValueError):
+        return ""
+
+
+def _uncured_to_done(S, label, c, p, run):
+    """The run goes on past the fixer that gave up: T2 ends, and the run is done with one fixer, no round spent, wave 1's CI carried and the fixer's worktree kept."""
+    from wave_run_world import units
+    w = c.w
+    wait_for(lambda: replayed(w, run) or p.poll() is not None, secs=90 * T)  # as in case_resume_uncured
+    helpers.write(w.dir, "go-T2", "")
+    r, m = finish(p)
+    S.ok("%s: the run is done" % label, bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-400:], r.stderr[-300:]))
+    st = w.state(run)
+    S.eq("%s: one fixer, started once" % label, sorted(units(w)), ["T1", "T2", "fix-1"])
+    S.eq("%s: no round spent, wave 1's CI carried" % label, (len(w.steps(run, "fix-round")), st["wave_ci"]["1"]["verdict"]), (0, "carried"))
+    S.ok("%s: the fixer's worktree is kept, since it may still be working there" % label,
+         any(k["worktree"] == st["workers"]["fix-1/1"]["worktree"] and "did not answer" in k["why"] for k in (st["result"] or {}).get("kept") or []), repr(st["result"]))
+
+
+def case_fixer_no_answer(root, S):
+    """Orca does not answer the follow-up that sends the wave fixer's rejected report back: the fixer is best effort, so it gives up as one Orca refused to start does, and the run
+    goes on; a run cut after that replays it. Seen red on the code before:
+      FAIL: no answer: the fixer gave up while T2 works: got '', the run ended ' needs-owner: Orca did not answer the follow-up that sends fix-1 on ...'
+    Control, red with the rejected line left out of `repaired_lines`: FAIL: no answer, resumed: the run is done: got '... the journal of run ... it cannot be resumed'"""
+    red = {"conclusion": "failure", "jobs": ["suite"]}
+    c = CiWorld(TWO, [red, GREEN], behave={"units": {"T2": "later", "fix-1": ["bad-report", "ok"]}, "send_timeout": ["fix-1"]})
+    w = c.w
+    p = c.start(root)
+    wait_for(lambda: _gave_up(w) or p.poll() is not None, secs=90 * T)
+    S.ok("no answer: the fixer gave up while T2 works", "did not answer" in _gave_up(w) and p.poll() is None, "got %r, the run ended %r" % (_gave_up(w), finish(p)[0].stdout[-300:] if p.poll() is not None else ""))
+    if p.poll() is not None:
+        return
+    time.sleep(0.5 * T)
+    kill_group(p)
+    run = w.runs()[0]
+    q = start_run(w, root, "--resume", run, FWX_RUN_LIMIT_S="120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
+    _uncured_to_done(S, "no answer, resumed", c, q, run)
+
+
+def case_fixer_no_answer_paused(root, S):
+    """The same for the follow-up that sends a paused fixer on when the run resumes; one Orca will not release either may still be running, so it still ends the run (the cap).
+    Seen red on the code before: FAIL: paused, no answer: the run is done: got '... needs-owner: Orca did not answer the follow-up that sends fix-1 on ...'"""
+    red = {"conclusion": "failure", "jobs": ["suite"]}
+    for label, extra in (("paused, no answer", {}), ("paused, no answer, not released", {"release_fail": ["fix-1"]})):
+        c = CiWorld(TWO, [red, GREEN], behave={"units": {"T2": "later", "fix-1": "later"}, "send_timeout": ["fix-1"]})
+        w = c.w
+        p = c.start(root)
+        wait_for(lambda: saved(w, "fix-1") or p.poll() is not None, secs=90 * T)
+        kill_group(p)
+        run = w.runs()[0]
+        st = w.state(run)  # as a pause leaves it: the worker stopped and marked
+        st["workers"]["fix-1/1"]["paused"] = True
+        helpers.write(os.path.join(w.common, "fwx", "runs", run), "state.json", json.dumps(st))
+        w.edit_fake_state(lambda d: [x.update(state="stopped") for x in d["dispatches"].values() if x["unit"] == "fix-1"])
+        w.behave.update(extra)
+        w.set_behave()
+        q = start_run(w, root, "--resume", run, FWX_RUN_LIMIT_S="120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
+        if not extra:
+            _uncured_to_done(S, label, c, q, run)
+            continue
+        r, m = finish(q)
+        S.ok("%s: the run ends failed naming the release" % label, bool(m) and m.group(2) == "failed" and "fix-1 could not be released" in m.group(3), "got %r" % r.stdout[-400:])
+
+
+def case_fixer_refused(root, S):
+    """A follow-up Orca refuses ends nothing either (it held before `case_fixer_no_answer`'s change too): the fixer starts again in a new worktree and its fix is merged."""
+    red = {"conclusion": "failure", "jobs": ["suite"]}
+    c = CiWorld(TWO, [red, GREEN], behave={"units": {"T2": "ok", "fix-1": ["bad-report", "ok"]}, "send_fail": ["fix-1"]})
+    r, m = finish(c.start(root))
+    from wave_run_world import units
+    S.ok("refused: the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-400:], r.stderr[-300:]))
+    S.eq("refused: the fixer started again", [u for u in units(c.w) if u == "fix-1"], ["fix-1", "fix-1"])
+
+
+CASES = [case_off, case_on, case_red, case_lost, case_resume_pending, case_resume_fixer, case_resume_three, case_resume_two_red, case_old_record_shape, case_settle_fixer, case_note_skips_asking, case_fixer_uncured, case_resume_uncured, case_fixer_gives_up, case_fixer_unreleased, case_fixer_no_answer, case_fixer_no_answer_paused, case_fixer_refused]
 
 
 if __name__ == "__main__":

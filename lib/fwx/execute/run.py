@@ -149,6 +149,10 @@ class Stop(Exception):
         self.status, self.reason = status, reason
 
 
+class NoAnswer(Stop):
+    """Orca did not answer a follow-up (`Run.send_on`): the run ends for the owner, or a best-effort job gives up (`Run.cut_off`)."""
+
+
 def alive(pid):
     try:
         return sysutil.pid_alive(int(pid))
@@ -841,7 +845,7 @@ class Run:
 
     def send_on(self, rec, name, subject, text):
         """`text` as a follow-up to the worker of `rec` (kept as `told/<name>`): its new dispatch. It names the whole task too: Orca may start a fresh session, which does not hold it.
-        An OrcaError is a refusal: with no answer the worker may have been reopened and be running, so no second one may start beside it and the owner looks (Stop)."""
+        An OrcaError is a refusal: with no answer the worker may have been reopened and be running, so no second one may start beside it and the owner looks (NoAnswer)."""
         path = os.path.join(self.folder, "told", name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="\n") as f:
@@ -854,8 +858,18 @@ class Run:
             self._check_sender()
             if orca.answered_no(e):
                 raise
-            raise Stop("needs-owner", "Orca did not answer the follow-up that sends %s on (%s): the owner looks at its worktree %s and its dispatch %s"
-                       % (rec["unit"], " ".join(str(e).split())[:150], rec["worktree"], rec["dispatch"]))
+            raise NoAnswer("needs-owner", "Orca did not answer the follow-up that sends %s on (%s): the owner looks at its worktree %s and its dispatch %s"
+                           % (rec["unit"], " ".join(str(e).split())[:150], rec["worktree"], rec["dispatch"]))
+
+    def cut_off(self, rec, e):
+        """The worker of a best-effort job whose follow-up Orca did not answer (`e`): the job gives up (`judge`), and a resume finds that in the record. Its dispatch is released first
+        (`settle`: one Orca will not release ends the run), and its worktree is kept, since the follow-up may have reopened it under a dispatch nobody knows."""
+        rec.update(released=False, paused=False)
+        self.settle(rec, rec["state"])
+        self.st.setdefault("held", {})[rec["worktree"]] = "Orca did not answer a follow-up to %s, which may still be working there" % rec["unit"]
+        rec.update(line="failed: " + e.reason, gave_up=e.reason)
+        self.save()
+        self.unhold()
 
     def unpause(self, rec):
         """A worker the run stopped when it paused (`pause`): told so in a follow-up to its dispatch (Orca reopens it in the same worktree, as `repair` does) and polled again under
@@ -1137,6 +1151,11 @@ class Run:
             for job, rec in list(active):
                 try:
                     line = self.poll(rec)
+                except NoAnswer as e:
+                    if not job.best_effort:
+                        raise
+                    self.cut_off(rec, e)
+                    line = rec["line"]
                 except Stop as e:  # past its limit or its question limit and released by `poll`: a best-effort job gives up instead (`judge`)
                     if not job.best_effort or e.status != "failed" or not rec["released"]:  # one Orca would not release may still run: the cap holds, the run ends
                         raise
@@ -1161,11 +1180,11 @@ class Run:
         """`job.on_line(line)`; False starts the job again: with the same worker when `on_line` sent its report back to it (`repair`: `rec` is polled again, under its new
         dispatch), else as a new worker."""
         job.rec, job.reopened = rec, False
-        if job.best_effort and rec.get("gave_up"):  # it ended before any report (`launch`, `run_jobs`): no `wave report` is made, so a resume replays the same way
+        if not rec.get("gave_up") and job.on_line(line):
+            return
+        if rec.get("gave_up"):  # a best-effort job that ended before any report (`launch`, `run_jobs`), so no `wave report` is made and a resume replays the same way, or in `repair` just now
             job.gave_up = True
             job.best_effort({"next": "failed", "why": rec["gave_up"], "last": {"status": "failed", "reason": rec["gave_up"]}})
-            return
-        if job.on_line(line):
             return
         if job.reopened:
             active.append((job, rec))
@@ -1175,7 +1194,8 @@ class Run:
     def repair(self, job, note):
         """A rejected executor report goes back to the worker that wrote it: `note` (what to rewrite) as a follow-up to its dispatch, which Orca reopens in the same session and
         worktree under a new dispatch id, recorded on the worker's record (its worktree, branch and unit stay); polled as before, its next line is judged again. One repair per
-        unit (`state["repaired"]`); True when the worker was reopened, False when Orca refused (the worker is gone) and the caller relaunches as it always did."""
+        unit (`state["repaired"]`); True when the worker was reopened, False when Orca refused (the worker is gone) and the caller relaunches as it always did, or when Orca did not
+        answer for a best-effort job, which gives up."""
         rec = job.rec
         done = self.st.setdefault("repaired", [])
         if job.replaying or rec is None or job.unit in done or not rec.get("dispatch"):
@@ -1184,6 +1204,12 @@ class Run:
         try:
             new = self.send_on(rec, "repair-%s.md" % job.unit, "Your report was rejected: rewrite it",
                                note.strip() + "\n\nRewrite your report.json now, send `worker_done` again as before, and end your turn with ONLY the reply line and nothing after it.")
+        except NoAnswer as e:
+            if not job.best_effort:
+                raise
+            rec.setdefault("repaired_lines", []).append(rec["line"])  # its rejection is in the journal: a resume replays that first
+            self.cut_off(rec, e)
+            return False
         except orca.OrcaDown:
             raise
         except orca.OrcaError as e:
