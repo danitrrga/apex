@@ -669,7 +669,7 @@ def case_usage(R, S):
     S.eq("usage: nothing was written for a refused call", W.files(), [])
     r = R(W.S.cwd, *base, env=dict(W.S.env, **IDENT))
     S.eq("usage: the good call runs", r.returncode, 0)
-    r = R(helpers.mkdtemp("fwx-nogit-"), *base, env=dict(W.S.env, **IDENT))
+    r = R(helpers.mkdtemp_nogit(), *base, env=dict(W.S.env, **IDENT))
     S.eq("outside a repository: exit 2", r.returncode, 2)
 
 
