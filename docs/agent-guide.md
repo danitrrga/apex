@@ -440,8 +440,9 @@ worker-release`. `fwx plan brief <dir> <step> --head` prints a `launch` line tha
 runs every wave and the gate, each agent an Orca worker; it prints `run <R> <done|failed|needs-owner>: <why>` and exits 0, 1 or 3
 (before any worker: 1 a red base the part did not make; 77 a base check out of time; 2 a refusal). `--fix F`, `--revert IDS`, `--from
 gate` and `--resume R` take a correction, a revert, the gate again and a cut run up. `--orchestrator orca_session_id:<uuid>` sends
-that chat each worker's question and escalation, a stall notice and one status line at the end. The chat answers a worker by
-replying to the run's forwarded message (`orca orchestration reply --id <its id> --body-file -`; the run's progress line prints the
+that chat each worker's question (or escalation), a stall notice and one status line at the end. Orca's own `escalation` about a worker (a usage
+limit, a prompt a person must answer) is told once and asks for no reply; the council seat at its usage limit is stopped and starts on
+Claude, any other worker waits. The chat answers a worker by replying to the run's forwarded message (`orca orchestration reply --id <its id> --body-file -`; the run's progress line prints the
 id): the run hands the reply to the worker as its coordinator, and the worker carries on in its worktree. Each question and its
 answer is kept per task in the run's `state.json`, and every later attempt of that task reads them in its prompt, the newest first
 and cut at a cap, with all of them in `state.json`. With an orchestrator, an executor is told to ask instead of ending `failed` when
@@ -460,9 +461,11 @@ in `.github/tags.json` is above the task's own severity (Principle 12) has faile
 the new attempt is told to drop the change and report the defect in `outside`.
 
 A needs-owner stop is a pause (state `active`, workers kept, `--resume` carries on) when Orca faulted past `FWX_ORCA_RETRY_S`
-(300 s), when the shared git setup changed while a batch ran, and when a read-only seat left changes in its worktree twice; open
+(300 s), when the shared git setup changed while a batch ran, and when a read-only seat changed tracked files (or HEAD) in its worktree twice; open
 review findings, a fixer with no commit, rounds or the mechanical limit (two fixers per failure) used up and a red base the part did not make are ends, and
-`--resume` refuses them. The review runs once at the close (`wave close`).
+`--resume` refuses them. An interrupt is a pause too: to pause a run, interrupt its own terminal (`orca terminal send --terminal <handle>
+--interrupt`). Its workers are stopped and kept, `--resume` sends each on from where it was, and `fwx wave remove --run R` drops the run
+instead. The review runs once at the close (`wave close`).
 
 **Worktrees.** With Orca on the `PATH` every worktree fwx makes is an Orca worktree under `~/orca/workspaces/<project>/`: the phase's
 (`fwx worktree phase`), each executor's, the UI walk's app (`<part>-ui-walk-r<K>`) and a second model's critique seat (`fwx worktree
