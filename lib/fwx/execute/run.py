@@ -473,7 +473,7 @@ class Run:
             if p.poll() is None:
                 try:
                     p.send_signal(signal.SIGINT)
-                except OSError:
+                except (OSError, ValueError):  # ValueError: Windows sends no SIGINT to a child; it has the terminal's own Ctrl-C, or is killed below
                     pass
                 try:
                     p.wait(timeout=3)

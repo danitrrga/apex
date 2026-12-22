@@ -189,6 +189,31 @@ def case_interrupt(root, S):
         S.eq("%s: the stopped worker gets one follow-up, which blames no git change" % label, (len(mail), any("setup had changed" in x for x in mail)), (0 if "stop_fail" in extra else 1, False))
 
 
+def case_interrupt_in_call(root, S):
+    """An interrupt while a `fwx` child runs ends the child and stays an interrupt. Seen red on Windows, where SIGINT cannot be sent to a child:
+      FAIL: interrupt in a call: the child is ended and the interrupt goes on: got ('ValueError', False), want ('KeyboardInterrupt', True)"""
+    from fwx.execute import run as run_mod
+    top = helpers.mkdtemp("fwx-call-")
+    r = object.__new__(run_mod.Run)
+    r.top, child, real, fwx = top, [], subprocess.Popen.communicate, run_mod.FWX
+
+    def cut(p, *a, **k):
+        child.append(p)
+        raise KeyboardInterrupt
+    helpers.write(top, "sleeper.py", "import time\ntime.sleep(60)\n")
+    subprocess.Popen.communicate, run_mod.FWX = cut, os.path.join(top, "sleeper.py")
+    try:
+        r.call(["wave"], None)
+        got = None
+    except BaseException as e:
+        got = type(e).__name__
+    finally:
+        subprocess.Popen.communicate, run_mod.FWX = real, fwx
+    S.eq("interrupt in a call: the child is ended and the interrupt goes on", (got, child[0].poll() is not None), ("KeyboardInterrupt", True))
+    _stop_child(child[0])
+    helpers.remove(top)
+
+
 def case_finish_signal_guard(root, S):
     """`drive()` ignores SIGTERM, SIGHUP, and SIGINT before `finish()`, or an interrupt's `pause()`, through `r.save()` on all exit
     paths (normal done, KeyboardInterrupt/second SIGINT, and fenced), then restores all previous handlers."""
@@ -283,6 +308,7 @@ if __name__ == "__main__":
     s = helpers.Suite()
     try:
         case_interrupt(ROOT, s)
+        case_interrupt_in_call(ROOT, s)
     finally:
         for world in list(twr.WORLDS):
             twr._cleanup_world(world)
