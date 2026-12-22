@@ -64,7 +64,7 @@ the run, before its terminal is closed; a wave's merge sends none (the panel not
 A worker Orca shows as `working` whose `lastActivity` (Orca's text, "20m ago") is STALL_S (15 minutes) old or older is reported to the orchestrator once, as one `status` message: the run does not stop it, its limit goes on, and a send that fails is dropped (the run is not ended for it).
 
 The guard (execute/guard.py) is read around every batch of workers (`run_jobs`): a snapshot of the shared git setup when it starts, a comparison as each worker settles, before its line is judged.
-A change fences the run (`Fenced`: needs-owner, state `active`, every worker and worktree kept, nothing released) naming it and the run's workers; a read-only seat that left its worktree dirty is started once more, the second time fences the run too.
+A change fences the run (`Fenced`: needs-owner, state `active`, every worker and worktree kept, nothing released) naming it and the run's workers; a read-only seat that changed a tracked file or moved its HEAD is started once more, the second time fences the run too.
 Both are pauses: the owner checks, then `--resume`: the git-setup stop first stops the run's live workers (`pause`: a worker that planted the change must not plant it again), the resume takes a new baseline (`batch_snap` dropped) and sends each stopped worker a follow-up, else starts it again; the seat stop keeps the paths it showed (`state["stray_seen"]`) and the resume judges that seat's report with exactly those, a path not among them is a new write and stops it again. An interrupt
 (SIGINT, SIGTERM, SIGHUP: an orchestrator interrupts the run's own terminal) is the same pause, asked of Orca once; `--resume` carries on, `fwx wave remove --run R` drops the run. The other needs-owner stops (review findings, rounds or the mechanical limit used up, a red base the part did not make) are ends: `--resume` refuses them.
 
@@ -1004,7 +1004,7 @@ class Run:
 
     def vet(self, job, rec, snap, batch):
         """Whether the line of the settled worker `rec` may be judged. A change to the shared git setup since `snap` fences the run (`Fenced`) naming it and every worker
-        of the batch, whose worktrees are kept; every live worker of the run is stopped first (`pause`; one that cannot be stopped ends the run needs-owner, through `finish`), and `--resume` sends each a follow-up (`unpause`; an answer that is no starts the job again, no answer ends needs-owner). A read-only seat that left its worktree dirty (or its HEAD moved) is False once, its review discarded and the job started
+        of the batch, whose worktrees are kept; every live worker of the run is stopped first (`pause`; one that cannot be stopped ends the run needs-owner, through `finish`), and `--resume` sends each a follow-up (`unpause`; an answer that is no starts the job again, no answer ends needs-owner). A read-only seat that changed a tracked file (or moved its HEAD) is False once, its review discarded and the job started
         again with a note; the second time it fences the run naming every path it left. The attempts are in the state: a resume keeps them."""
         changes = guard.compare(self.repo, snap)
         if changes:

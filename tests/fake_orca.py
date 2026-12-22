@@ -150,9 +150,12 @@ def tamper(behave, wt, acts):
             for i in range(8):
                 with open(os.path.join(wt, "stray%d.txt" % i), "w", encoding="utf-8") as f:
                     f.write("x\n")
-        elif act == "stray":
+            git(wt, "add", "-A")
+        elif act in ("stray", "untracked"):  # `stray` is a change git tracks (staged), `untracked` a file it does not
             with open(os.path.join(wt, "stray.txt"), "w", encoding="utf-8") as f:
                 f.write("x\n")
+            if act == "stray":
+                git(wt, "add", "-A")
 
 
 def play(behave, wt, marker, launch, force=None):
