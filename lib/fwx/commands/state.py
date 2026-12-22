@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 from fwx import config, docs_branch, plan_form, routes, state
 from fwx.core import stages
@@ -293,29 +294,63 @@ def _under(paths, files, root, strip):
     return sorted(kept)
 
 
+INDEX_WAIT_S = 5  # for another git to end; `git status` holds the lock for an instant
+
+
+def _while_busy(do):
+    """`do()`, again while another process has the index, for INDEX_WAIT_S at most (Windows says PermissionError for a file that is open)."""
+    end = time.monotonic() + INDEX_WAIT_S
+    while True:
+        try:
+            return do()
+        except (FileExistsError, PermissionError):
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.1)
+
+
 def _commit(repo, files, message):
     """Commit `files` as they are on disk; False when they are as in HEAD. It works on a copy of the index, so a commit git refuses (a hook)
-    leaves the checkout's own index, with what other sessions staged, as it was; `--only` keeps what they staged out of the commit."""
+    leaves the checkout's own index, with what other sessions staged, as it was; `--only` keeps what they staged out of the commit.
+    The checkout's index is locked from before the copy until the copy takes its place, as git does for its own commits: a commit made
+    in between, from an index without these files, would take them back out of HEAD."""
     def git(*args, stdin=None, env=None):
         return subprocess.run(["git", "-C", repo] + list(args), input=stdin, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
     listed, stdin = ("--pathspec-from-file=-", "--pathspec-file-nul"), "\0".join(files)
     index = state._git(repo, "rev-parse", "--path-format=absolute", "--git-path", "index").stdout.strip()
-    with tempfile.TemporaryDirectory(prefix="fwx-index-") as scratch:
-        env = dict(os.environ, GIT_INDEX_FILE=os.path.join(scratch, "index"))
-        if os.path.exists(index):
-            shutil.copy2(index, env["GIT_INDEX_FILE"])  # with its time: git reads a file changed after it again
-        r = git("add", *listed, stdin=stdin, env=env)
-        if r.returncode:
-            raise state.StateError("git add failed: %s" % r.stderr.strip())
-        changed = git("diff", "--cached", "--quiet", "--", *files, env=env).returncode != 0
-        if changed:
-            r = git("commit", "-q", "-m", message, "--only", *listed, stdin=stdin, env=env)
+    lock = index + ".lock"
+    repair = "delete %s when no git runs here, then run `fwx docs commit` before any other commit in this checkout" % lock
+    try:
+        os.close(_while_busy(lambda: os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)))
+    except OSError as e:
+        raise state.StateError("nothing was committed, the index is locked (%s): run this again; if it stays locked, %s" % (e.strerror, repair))
+    release = True
+    try:
+        with tempfile.TemporaryDirectory(prefix="fwx-index-") as scratch:
+            env = dict(os.environ, GIT_INDEX_FILE=os.path.join(scratch, "index"))
+            if os.path.exists(index):
+                shutil.copy2(index, env["GIT_INDEX_FILE"])  # with its time: git reads a file changed after it again
+            r = git("add", *listed, stdin=stdin, env=env)
             if r.returncode:
-                raise state.StateError("git commit failed: %s" % (r.stderr.strip() or r.stdout.strip()))
-    r = git("reset", "-q", *listed, stdin=stdin)  # the checkout's own index takes these files from HEAD, which now holds them
-    if r.returncode:
-        raise state.StateError("the documents are in HEAD, but the index could not take them: %s" % r.stderr.strip())
+                raise state.StateError("git add failed: %s" % r.stderr.strip())
+            changed = git("diff", "--cached", "--quiet", "--", *files, env=env).returncode != 0
+            if changed:
+                r = git("commit", "-q", "-m", message, "--only", *listed, stdin=stdin, env=env)
+                if r.returncode:
+                    raise state.StateError("git commit failed: %s" % (r.stderr.strip() or r.stdout.strip()))
+            release = False  # HEAD holds the files: if the index cannot take them, the lock stays and stops the commit that would undo them
+            r = git("reset", "-q", *listed, stdin=stdin, env=env)  # from HEAD: a hook may have changed what was committed
+            if r.returncode:
+                raise state.StateError("the documents are in HEAD, but the index could not take them (%s): %s" % (r.stderr.strip(), repair))
+            try:
+                shutil.copy2(env["GIT_INDEX_FILE"], lock)
+                _while_busy(lambda: os.replace(lock, index))
+            except OSError as e:
+                raise state.StateError("the documents are in HEAD, but the index could not take them (%s): %s" % (e.strerror, repair))
+    finally:
+        if release:
+            os.remove(lock)
     return changed
 
 

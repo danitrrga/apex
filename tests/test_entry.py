@@ -13,6 +13,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
@@ -164,6 +165,54 @@ s.eq("docs commit .fwx/mine: the other session's files are as they were, staged 
 r = docs_commit("other/new.md", os.path.join(shared, ".fwx", "other", "old.md"), cwd=os.path.join(shared, ".fwx"))
 s.eq("docs commit of a file from inside .fwx/ and an absolute deleted one", (r.returncode, helpers.git(shared, "show", "--name-status", "--format=", "HEAD").split()),
      (0, ["A", ".fwx/other/new.md", "D", ".fwx/other/old.md"]))
+
+# ---- the index of the checkout is locked from before the commit until it holds what was committed ------------------------------
+# Red on 7f70921, which committed on a copy of the index and then ran `git reset` on the real one:
+#   FAIL: another commit between the docs commit and the index: it takes the documents back out: got ['D', '.fwx/w/a.md'], want []
+#   FAIL: docs commit under another git's index.lock: no commit: got '21e56fa...', want '59b8b09...'
+# and with INDEX_WAIT_S = 0: FAIL: docs commit waits for an index.lock that goes away: got (1, 'docs: a'), want (0, 'docs: b')
+locked = helpers.toy_repo({"notes.txt": "n\n", ".fwx/w/old.md": "o\n"})
+lock = os.path.join(locked, ".git", "index.lock")
+
+
+def locked_commit(message):
+    return helpers.fwx(locked, "docs", "commit", "-m", message, env=WHO)
+
+
+helpers.write(locked, ".fwx/w/a.md", "a\n")
+hook = helpers.write(locked, ".git/hooks/post-commit", "#!/bin/sh\nunset GIT_INDEX_FILE GIT_DIR GIT_PREFIX\n[ -e .git/fired ] && exit 0\n: > .git/fired\n"
+                     "git commit -q --allow-empty -m between\nexit 0\n", 0o755)
+r = locked_commit("docs: a")
+s.ok("the post-commit hook fired", os.path.exists(os.path.join(locked, ".git", "fired")))
+s.eq("another commit between the docs commit and the index: it takes the documents back out",
+     [w for w in helpers.git(locked, "log", "--name-status", "--format=", "--diff-filter=D").split()], [])
+s.eq("docs commit with that hook: done, the index as in HEAD, no lock left",
+     (r.returncode, helpers.git(locked, "diff", "--cached", "--name-only"), os.path.exists(lock)), (0, "", False))
+os.remove(hook)
+
+helpers.write(locked, ".fwx/w/b.md", "b\n")
+helpers.write(locked, ".git/index.lock", "")
+tip = helpers.git(locked, "rev-parse", "HEAD")
+r = locked_commit("docs: b")
+s.eq("docs commit under another git's index.lock: no commit", helpers.git(locked, "rev-parse", "HEAD"), tip)
+s.ok("docs commit under another git's index.lock: exit 1, the line names it, and it is still there",
+     r.returncode == 1 and "index.lock" in r.stderr and os.path.exists(lock), r.stdout + r.stderr)
+release = threading.Timer(2, os.remove, [lock])  # the other git ends while this one waits
+release.start()
+r = locked_commit("docs: b")
+release.join()
+s.eq("docs commit waits for an index.lock that goes away", (r.returncode, helpers.git(locked, "log", "-1", "--format=%s").strip()), (0, "docs: b"))
+
+# an index left behind HEAD (a kill, then the lock deleted by hand): the next docs commit repairs it, as the message says
+with open(os.path.join(locked, ".git", "index"), "rb") as f:
+    behind = f.read()
+helpers.write(locked, ".fwx/w/c.md", "c\n")
+locked_commit("docs: c")
+with open(os.path.join(locked, ".git", "index"), "wb") as f:
+    f.write(behind)
+s.ok("the index is behind HEAD", "c.md" in helpers.git(locked, "diff", "--cached", "--name-only"))
+r = locked_commit("again")
+s.eq("docs commit repairs an index behind HEAD", (r.returncode, helpers.git(locked, "diff", "--cached", "--name-only")), (0, ""))
 
 # ---- the shell of a check --------------------------------------------------------------------------------------------
 py = sys.executable.replace("\\", "/")

@@ -566,7 +566,11 @@ problem); anything that would grow the system leaves as a phase or a milestone.
 
 `fwx docs commit -m MESSAGE [PATH...]` commits the `.md` and `.tsv` files and the `demo/` pages of `.fwx/` in the main checkout, and
 nothing else. Several sessions share that checkout: name your phase's or heal's folder, and only the documents under the PATHs are
-committed, deleted ones included. A commit that git refuses (a hook) leaves the index as it was. `fwx docs branch` sets a clone up to keep `.fwx/` on origin's `fwx-docs` branch, once per clone (section 4).
+committed, deleted ones included. A commit that git refuses (a hook) leaves the index as it was. It holds git's `index.lock` while it commits, so no other
+commit gets in between; a killed run can leave that file, which stops every commit there: delete it, then run `fwx docs commit` before
+any other commit, or the documents it had just committed may be taken back out.
+
+`fwx docs branch` sets a clone up to keep `.fwx/` on origin's `fwx-docs` branch, once per clone (section 4).
 
 ### fwx plan
 
