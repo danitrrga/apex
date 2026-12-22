@@ -820,16 +820,22 @@ class Run:
         self.note("worker %s started (%s, %s%s)" % (job.unit, job.role, model, ", attempt %d" % k if k > 1 else ""))
         return rec
 
+    def send_on(self, rec, name, subject, text):
+        """`text` as a follow-up to the worker of `rec` (kept as `told/<name>`): its new dispatch. It names the whole task too: Orca may start a fresh session, which does not hold it."""
+        path = os.path.join(self.folder, "told", name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write("%s\n\nIf you no longer have your task, it is in %s: skip its `fwx base` step, this worktree holds your work.\n" % (
+                text, os.path.join(self.folder, "specs", "%s-%d.md" % (rec["unit"], rec.get("attempt") or 1))))
+        return orca.follow_up(self.st["terminal"], rec["dispatch"], subject, path)
+
     def unpause(self, rec):
         """A worker the run stopped when it paused (`pause`): told so in a follow-up to its dispatch (Orca reopens it in the same worktree, as `repair` does) and polled again under
         the new dispatch; when Orca will not reopen it, its line says it failed and the job starts again as for any stopped worker."""
-        path = os.path.join(self.folder, "told", "resume-%s-%d.md" % (rec["unit"], rec.get("attempt") or 1))
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8", newline="\n") as f:
-            f.write("The run was paused and you were stopped. Carry on from where you were in this worktree, finish your work, "
-                    "and end as before with ONLY the reply line and nothing after it. Do not touch the repository's git configuration, hooks or other branches.\n")
         try:
-            new = orca.follow_up(self.st["terminal"], rec["dispatch"], "The run was paused: carry on", path)
+            new = self.send_on(rec, "resume-%s-%d.md" % (rec["unit"], rec.get("attempt") or 1), "The run was paused: carry on",
+                               "The run was paused and you were stopped. Carry on from where you were in this worktree, finish your work, "
+                               "and end as before with ONLY the reply line and nothing after it. Do not touch the repository's git configuration, hooks or other branches.")
         except orca.OrcaDown:
             raise
         except orca.OrcaError as e:
@@ -1139,12 +1145,9 @@ class Run:
         if job.replaying or rec is None or job.unit in done or not rec.get("dispatch"):
             return False
         done.append(job.unit)
-        path = os.path.join(self.folder, "told", "repair-%s.md" % job.unit)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8", newline="\n") as f:
-            f.write(note.strip() + "\n\nRewrite your report.json now, send `worker_done` again as before, and end your turn with ONLY the reply line and nothing after it.\n")
         try:
-            new = orca.follow_up(self.st["terminal"], rec["dispatch"], "Your report was rejected: rewrite it", path)
+            new = self.send_on(rec, "repair-%s.md" % job.unit, "Your report was rejected: rewrite it",
+                               note.strip() + "\n\nRewrite your report.json now, send `worker_done` again as before, and end your turn with ONLY the reply line and nothing after it.")
         except orca.OrcaDown:
             raise
         except orca.OrcaError as e:

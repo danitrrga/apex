@@ -132,18 +132,25 @@ def case_outside_kept(root, S):
 
 
 def case_repair_follow_up_delivery(root, S):
-    """Orca answers `delivery: follow_up` (a settled worker not yet released) with a new dispatch id: the repair takes it like `reopened`. Unit: follow_up accepts
-    both deliveries and raises for another delivery or an unchanged dispatch id (the run then relaunches).
-    Seen red on the code before it: FAIL: follow_up delivery: the repair, no second worker: got ['T1', 'T1'], want ['T1']"""
-    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "ok"]}, "delivery": "follow_up"})
-    r = w.run(root=root)
-    m = line_of(r)
-    S.ok("follow_up delivery: the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
-    S.eq("follow_up delivery: the repair, no second worker", units(w), ["T1"])
+    """Orca answers `delivery: follow_up` (a settled worker not yet released) or `started_fresh` (a new session in the same worktree, when the old conversation cannot be reopened)
+    with a new dispatch id: the repair takes it like `reopened`, and the message says where the whole task is, which a fresh session does not hold. Unit: follow_up accepts
+    the three deliveries and raises for another delivery or an unchanged dispatch id (the run then relaunches).
+    Seen red on the code before each: FAIL: follow_up delivery: the repair, no second worker: got ['T1', 'T1'], want ['T1']
+      FAIL: started_fresh delivery: the repair, no second worker: got ['T1', 'T1'], want ['T1']
+      FAIL: started_fresh delivery: the follow-up names the spec of the task: got [], want ['T1-1.md']"""
+    for how in ("follow_up", "started_fresh"):
+        w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "ok"]}, "delivery": how})
+        r = w.run(root=root)
+        m = line_of(r)
+        S.ok("%s delivery: the run is done" % how, bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
+        S.eq("%s delivery: the repair, no second worker" % how, units(w), ["T1"])
+        told = [c["send"]["body"] for c in w.calls() if c.get("send") and c["send"]["to"].startswith("dispatch:")]
+        specs = [x for b in told for x in re.findall(r"(\S+[/\\]specs[/\\]\S+\.md)", b)]
+        S.eq("%s delivery: the follow-up names the spec of the task" % how, [os.path.basename(x) for x in specs if os.path.isfile(x)], ["T1-1.md"])
     from fwx.execute import orca
     real = orca.result
     try:
-        for delivery, new, want in (("reopened", "ctx_2", "ctx_2"), ("follow_up", "ctx_2", "ctx_2"), ("queued", "ctx_2", None), ("follow_up", "ctx_1", None), ("follow_up", None, None)):
+        for delivery, new, want in (("reopened", "ctx_2", "ctx_2"), ("follow_up", "ctx_2", "ctx_2"), ("started_fresh", "ctx_2", "ctx_2"), ("queued", "ctx_2", None), ("follow_up", "ctx_1", None), ("follow_up", None, None)):
             orca.result = lambda *a, d=delivery, n=new: dict({"delivery": d}, **({"dispatchId": n} if n else {}))
             try:
                 got = orca.follow_up("t", "ctx_1", "s", "f")
