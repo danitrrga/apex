@@ -1,8 +1,7 @@
 """What a finished part left, in one short fixed shape: `fwx wave --part-dir D --facts`.
 
-The part report and the pull request body at the close read the same facts from the part's runs, the part's audit file and the
-project's configuration; this prints them once, in the order the report fills them, so nobody pipes `fwx wave --run R --json`
-through a one-liner of their own. Exit as `fwx wave --run R` does for the part's newest run: 0 the gate passes, 1 it fails, 2 there
+The part report and the pull request body at the close read the same facts from the part's runs and the part's audit file; this prints
+them once, in the order the report fills them, so nobody pipes `fwx wave --run R --json` through a one-liner of their own. Exit as `fwx wave --run R` does for the part's newest run: 0 the gate passes, 1 it fails, 2 there
 is nothing to say (no run of the part, or no evidence row).
 
 The lines, always all of them (`none` when empty):
@@ -10,27 +9,28 @@ The lines, always all of them (`none` when empty):
   gate: <pass|fail|none>[: <why>]: <the evidence line>
   runs: each counted run with its counts of findings, or `review: not run` when no review pass of it ended; the runs that only reverted are named and skipped (they carry no review)
   criteria: how many were checked, and each one not met or unproven with its evidence (`not run (no review)` when no counted run was reviewed;
-      the same for `consider` and `to file`, and `not run (no executor report)` for `outside` when no executor's report was merged: a count taken
+      the same for `consider` and `to file`, and `not run (no executor report)` for `outside` when no executor's report was read: a count taken
       from nothing is never printed as zero)
   consider: the reviewer's items that were not fixed
-  outside: the items the executors reported outside their task, each with its Linear key (the `issue` of the item), `none filed` when it
-      has none, `no Linear` when the project has no Linear project
-  to file: the reviewers' large items, each with the key of the `filed: <where> - <KEY>` entry of the part's `stage` rows
+  outside: the items the executors, fixers and resolvers reported outside their task, also when the attempt did not merge
+  to file: the reviewers' large items. Each item of both lists ends with the key of the `filed: <where> - <KEY>` entry of the part's `stage`
+      rows (entries are separated by `;`, a key is 42, #42, VIT-42 or owner/repo#42), or with `not filed`
   not run: what the runs say they could not do (their `gaps`), and what each merged executor or fixer lists in `could_not_run` of its kept report,
       as `<unit>: <item>`
   tried: one entry per fix round the runs spent (`<used>/<cap>: <why>`), `none` when no round ran
   protected: the protected paths the part's final merge changed, `none` when it changed none
-The facts of a run are `integrate._kept`'s: the same ones `fwx wave --run R --json` has. Imports the standard library, fwx.config,
-fwx.state, fwx.plan_step, execute.integrate and execute.report.
+The facts of a run are `integrate._kept`'s: the same ones `fwx wave --run R --json` has. Imports the standard library, fwx.state,
+fwx.plan_step, execute.integrate and execute.report.
 """
 import os
 import re
 
-from fwx import config, plan_step, state
+from fwx import plan_step, state
 from fwx.execute import integrate, report
 from fwx.execute.base import WaveError
 
-FILED = re.compile(r"filed: (\S.*?) - ([A-Z][A-Z0-9]*-\d+)")
+FILED = re.compile(r"filed: (\S.*) - (\S+)\s*\Z")  # one entry; `_filed` checks the key
+REPO = re.compile(r"[\w.-]+/[\w.-]+(?=#)")  # what a key in another repository has before its `#42`
 REVIEWED = ("fix", "owner", "done")  # the `wave findings` results that end a review pass, as `integrate._kept` counts them
 GROUPS = ("reported", "fixed", "consider", "note", "dismissed")
 
@@ -54,9 +54,20 @@ def _count(found, group):
     return v if isinstance(v, int) else len(v or [])
 
 
-def _keyed(o, linear, filed=None):
-    """`where - what - fix [KEY]` of one outside item: its own `issue`, else the key a stage row filed it under, else why there is none."""
-    key = o.get("issue") or (filed or {}).get(o.get("where")) or ("none filed" if linear else "no Linear")
+def _filed(rows):
+    """{where: key} of the `filed:` entries of the `stage` rows. An entry ends at `;`, at the next `filed:` or at the end of the text; one that cannot be read is skipped alone."""
+    found = {}
+    for r in rows:
+        for entry in re.split(r";|(?=\bfiled: )", r.get("detail", "")) if r.get("kind") == "stage" else ():
+            m = FILED.search(entry)
+            if m and state._ISSUE.match(REPO.sub("", m.group(2), count=1)):
+                found[m.group(1)] = m.group(2)
+    return found
+
+
+def _keyed(o, filed):
+    """`where - what - fix [KEY]` of one outside item: the key a stage row filed it under, or `not filed`."""
+    key = filed.get(o.get("where"), "not filed")
     return "%s - %s - %s [%s]" % (_line(o.get("where")), _line(o.get("what")), _line(o.get("fix")), key)
 
 
@@ -76,12 +87,7 @@ def build(top, part_dir, states, steps_of):
     counted = [st for st in mine if not (st.get("args") or {}).get("revert")]
     code, gate = integrate.run_summary(part_dir, newest["run"], steps_of(newest["run"]), newest)
     rows = state.read_rows(state.phase_paths(part_dir)["audit"])
-    linear = bool(config.load(top)["project"].get("linear_project"))
-    filed = {}
-    for r in rows:
-        if r.get("kind") == "stage":
-            for where, key in FILED.findall(r.get("detail", "")):
-                filed[where] = key
+    filed = _filed(rows)
     steps = {st["run"]: steps_of(st["run"]) for st in counted}
     kept = {st["run"]: integrate._kept(top, steps[st["run"]], gate["head"], st["run"]) for st in counted}
     result = newest.get("result") if isinstance(newest.get("result"), dict) else {}
@@ -93,7 +99,7 @@ def build(top, part_dir, states, steps_of):
     reviewed = [st for st in counted if any(r.get("step") == "findings" and (r.get("result") or {}).get("next") in REVIEWED for r in steps[st["run"]])]
     merged = {run: list(dict.fromkeys((r.get("args") or {}).get("unit") for r in calls if r.get("step") == "report" and (r.get("result") or {}).get("next") == "merge"))
               for run, calls in steps.items()}
-    reported = [st for st in counted if merged[st["run"]]]
+    read = any(r.get("step") == "report" and isinstance((r.get("result") or {}).get("outside"), list) for calls in steps.values() for r in calls)
     runs = ["%s (%s)" % (st["run"], ", ".join("%s %d" % (g, _count(kept[st["run"]]["findings"], g)) for g in GROUPS) if st in reviewed else "review: not run")
             for st in counted]
     skipped = [st["run"] for st in mine if st not in counted]
@@ -115,8 +121,8 @@ def build(top, part_dir, states, steps_of):
         out.append("criteria: not run (no review)")
     for label, items, text, ran, why in (("consider", consider, lambda f: "%s:%s [%s] %s" % (f.get("file"), f.get("line"), f.get("severity"), _line(f.get("claim"))),
                                           reviewed, "no review"),
-                                         ("outside", outside, lambda o: _keyed(o, linear), reported, "no executor report"),
-                                         ("to file", to_file, lambda o: _keyed(o, linear, filed), reviewed, "no review")):
+                                         ("outside", outside, lambda o: _keyed(o, filed), read, "no executor report"),
+                                         ("to file", to_file, lambda o: _keyed(o, filed), reviewed, "no review")):
         if not ran:
             out.append("%s: not run (%s)" % (label, why))
             continue

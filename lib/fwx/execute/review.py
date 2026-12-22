@@ -15,7 +15,7 @@ prints `next`:
   fix       `ids` are to be fixed: `why` is the text of `fwx wave fix --why`, `brief` the fixer's, `unit` its unit (what `wave report --unit` takes), `head` the BASE it
             starts from, `ids` the value of `wave merge --findings`
   owner     no brief could be written for the fixer (a protected path or a critical parcel no longer stops the run here: the PR it ends in waits for the owner's merge)
-  done      nothing to fix; `file` are the reviewer's large `outside` items, for the session to file as Linear issues
+  done      nothing to fix; `file` are the reviewer's large `outside` items, for the session to file
 Every result also carries `items` (the pass's findings with their ids), `outside_of` (the outside item each id came from), `reported`, `criteria`
 and the groups `fix`, `consider`, `note`, `dismissed`, `file` with `routes` (id -> group): what the part report reads.
 
@@ -240,8 +240,8 @@ def _read_review(top, line, run, unit, want=(), refused=()):
     for k, f in enumerate(rep["findings"], 1):
         if not _valid(f):
             return None, "finding %d needs `id`, `file`, `claim` and `evidence` as text, an integer `line` and a `severity` of %s" % (k, ", ".join(brief.SEVERITY))
-    # a defect nearby is an `outside` item with its fix; a reviewer fixes nothing and files nothing, so `issue` is null
-    why = outside_problem(rep, "reviewer", False)
+    # a defect nearby is an `outside` item with its fix; a reviewer fixes nothing and files nothing
+    why = outside_problem(rep)
     if why:
         return None, why
     rep["outside"] = rep.get("outside", [])
@@ -365,7 +365,7 @@ def _route(top, items, outside_of, by):
         severities[ident] = severity
         forced = _uncommittable(top, it, outside_of)
         if _large(outside_of, ident) and verdict == "fix" and not forced:
-            # too big for a fix round whatever its severity: returned for the session to file as a Linear issue
+            # too big for a fix round whatever its severity: returned for the session to file
             groups["file"].append(outside_of[ident])
             routes[ident] = "file"
             continue

@@ -859,7 +859,7 @@ def case_echoed_path(R, S):
     if made:
         try:
             exec_p = os.path.join(wt_junc, ".fwx-agent", run, "T1", "report.json")
-            rep, _, _ = report_mod._read(W.S.cwd, "done %s commits=1" % exec_p, run, "T1", False)
+            rep = report_mod._read(W.S.cwd, "done %s commits=1" % exec_p, run, "T1")[0]
             S.eq("SF3 junction/symlink escape refused in report._read", rep, None)
             rev_p = os.path.join(wt_junc, ".fwx-agent", run, "r1", "report.json")
             got_rev = review_mod._read_review(W.S.cwd, "reviewed %s looked_at=1 findings=0 criteria_no=0 criteria_unproven=0" % rev_p, run, "r1", ())

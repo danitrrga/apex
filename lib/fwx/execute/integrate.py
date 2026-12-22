@@ -28,8 +28,8 @@ allowed only when fewer than `rounds` were spent before it: the third round is f
 `revert(cwd, part_dir, finding_ids)` reverts the commits of each finding (one or more), the newest first, and then runs the setup again like `integrate`
 (`setup` in the result on a failure). `summary(...)` says whether the gate
 of the run passes, and carries what the part report reads, from the run's own recorded calls (`_kept`; 09.5 T54): `findings` ({reported, fix, consider, note, dismissed, fixed: [{id, commit, severity}], outside}: the passes `wave findings` ended,
-and the commits of the `Fwx-Finding` trailers of the findings a `wave merge --findings` merged), `criteria`, `outside` (the items of the reports
-that were merged, each with its `issue` key or null), `tried` (one line per round spent), `gaps` and `protected`. Imports the standard library, fwx.state, fwx.config, fwx.plan, fwx.plan_form, fwx.plan_step, fwx.core and execute.base, brief, cleanup and worktree_setup.
+and the commits of the `Fwx-Finding` trailers of the findings a `wave merge --findings` merged), `criteria`, `outside` (the items of every
+report that was read, merged or not), `tried` (one line per round spent), `gaps` and `protected`. Imports the standard library, fwx.state, fwx.config, fwx.plan, fwx.plan_form, fwx.plan_step, fwx.core and execute.base, brief, cleanup and worktree_setup.
 """
 import json
 import os
@@ -689,9 +689,9 @@ def _own_gate(run, steps):
 def _kept(top, steps, head="HEAD", run=None):
     """What the part report reads from the run's recorded calls, {findings, criteria, outside, tried, gaps, protected}. The commit
     of a fixed finding is the newest one that carries it and, with `run`, the trailer `Fwx-Run: <run>`.
-    Only what a call that stands leaves counts: the `outside` items of a report that was merged (not a retry's), each with its Linear `issue` key when the executor filed it, a pass `wave findings`
+    Only what a call that stands leaves counts: a pass `wave findings`
     ended (`fix`, `owner` or `done`: the `verify` call before it carries the same items), a round that was spent, and the findings of a
-    `wave merge --findings` that was ok."""
+    `wave merge --findings` that was ok. `outside` is what every report saw, merged or not (a defect outlives the attempt that met it), an item two attempts saw once."""
     found = {"reported": 0, "fix": 0, "consider": [], "note": [], "dismissed": [], "fixed": [], "outside": []}
     criteria, outside, tried, gaps, protected, severity, merged, carried = {}, [], [], [], [], {}, [], []
     report_gaps = {}
@@ -702,10 +702,13 @@ def _kept(top, steps, head="HEAD", run=None):
             gaps.append(res["gap"])
             if step == "report":
                 report_gaps[args.get("unit")] = res["gap"]
+        if step == "report":
+            for o in res.get("outside") or []:
+                if isinstance(o, dict) and o not in outside:
+                    outside.append(o)
         if step == "report" and res.get("next") == "merge":
             if report_gaps.get(args.get("unit")) in gaps:  # a rejection the unit's later merged report superseded (a repaired report rejected again, then a relaunch that was good) is no gap
                 gaps.remove(report_gaps.pop(args.get("unit")))
-            outside += [o for o in res.get("outside") or [] if isinstance(o, dict)]
         elif step == "findings":
             for c in res.get("criteria") or []:
                 if isinstance(c, dict) and "id" in c:
