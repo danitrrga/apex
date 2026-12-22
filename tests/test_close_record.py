@@ -120,7 +120,7 @@ def case_two_part(wr):
         s.eq("close: one fresh reviewer, a Claude Opus beside the Sonnet author", started, [("r1", "claude", "opus")])
         rec_path = os.path.join(w.part, "research", "close-record.json")
         s.ok("close: the record is in the phase's research folder", os.path.isfile(rec_path), r.stdout)
-        # where close writes it is a path the .fwx naming rule of `forge commit` accepts (it refused `<phase>/close-record.json`:
+        # where close writes it is a path the .fwx naming rule of lib/fwx/layout.py accepts (it refused `<phase>/close-record.json`:
         # "close-record.json is not a file of a phase; belongs in research/close-record.json of the phase")
         fwx_root = w.part[:w.part.index(os.sep + ".fwx" + os.sep) + 5]
         s.eq("close: the .fwx layout check accepts the record's path",
@@ -537,6 +537,9 @@ def case_landed_after_ci_repair():
         rec = close_mod.record_of_run("/t", st, "H1", {"severity": "medium"})
         s.eq("refused finding: its row", (rec["findings"][0]["disposition"], rec["findings"][0]["why"], rec["findings"][0].get("rechecked_at")),
              ("dismiss", "not fixed: dropped row; the fixer's reason: the plan asks for it; the re-check did not raise it again", None))
+        # the record is posted as one comment, whose size GitHub limits, and the reason stands in every refused row. Red before: got 9000, want 2000
+        steps_ok[2]["result"]["findings_check"]["why"] = "@" * 9000
+        s.eq("refused finding: a long reason is cut in the row", close_mod.record_of_run("/t", st, "H1", {"severity": "medium"})["findings"][0]["why"].count("@"), 2000)
         s.eq("refused finding: integrate._kept does not count it fixed", int_mod._kept("/t", steps_ok, head="")["findings"]["fixed"], [])
         cut = steps_ok[:-1]
         close_mod.run_mod.steps = lambda top, r: cut
