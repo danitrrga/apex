@@ -544,16 +544,16 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None, revert=No
     try:
         red = None if gating else _base_is_green(top, base, recipe, {part, phase}, say, cfg["project"]["check_timeout_s"], part, cfg)
     except ci_gate.CiStop as e:  # the project has CI and it does not show the base green: needs-owner, never the recipe here in its place
-        red, stopped = None, (str(e), e.detail, e.red, e.tails)
+        red, stopped = None, (str(e), e.detail, e.red)
     if red:
         reason = "base %s is red: %s" % (base[:8], ", ".join("%s=%s" % (r["cmd"], "none" if r["rc"] is None else r["rc"]) for r in red))
-        stopped = (reason, "\n".join("--- %s\n%s" % (r["cmd"], verify.tail(r["output"])) for r in red), True, {})
+        stopped = (reason, "\n".join("--- %s\n%s" % (r["cmd"], verify.tail(r["output"])) for r in red), True)
     base_fix = None
     if stopped:
-        reason, shown, is_red, tails = stopped
+        reason, shown, is_red = stopped
         if is_red and not gating and not revert and not fixing and _made_by_part(top, branch, name, cfg):
             unit, path = brief.next_unit(folder, "fix")
-            facts = brief.fixer_facts("%s\n%s" % (reason, shown), base, tasks, unit, dict(ctx, quick=quick, paths=dict(ctx["paths"], config=os.path.join(main, config.FILE))), tails=tails)
+            facts = brief.fixer_facts("%s\n%s" % (reason, shown), base, tasks, unit, dict(ctx, quick=quick, paths=dict(ctx["paths"], config=os.path.join(main, config.FILE))))
             problems = brief.agent_missing(facts)
             if problems:
                 raise WaveError("; ".join(problems))

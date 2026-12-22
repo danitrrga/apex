@@ -36,7 +36,7 @@ import test_wave_prepare as wp  # noqa: E402
 
 ROOT = helpers.ROOT
 s = helpers.Suite()
-FIELDS = ["GOAL", "SCOPE", "CONTEXT", "ACCEPTANCE", "VERIFY", "TIMEBOX", "FORBIDDEN", "REPORT", "STANDING"]
+FIELDS = ["GOAL", "SCOPE", "CONTEXT", "ACCEPTANCE", "VERIFY", "TIMEBOX", "STANDING"]
 PHASE = wp.PHASE
 FINDING = {"id": "F1", "file": "src/a.py", "line": 3, "claim": "a is wrong", "evidence": "line 3 prints it", "severity": "medium"}
 
@@ -116,18 +116,18 @@ def case_briefs(R, S):
     S.eq("briefs: one file per task, nothing else", sorted(os.listdir(os.path.join(folder, "briefs"))) if os.path.isdir(folder) else None,
          ["T1.md", "T2.md", "T3.md"])
     _, order = sections(t1)
-    S.eq("briefs: the nine fields in the order of the template", order, FIELDS)
+    S.eq("briefs: the seven fields in the order of the template", order, FIELDS)
     S.ok("briefs: GOAL names the task, the part and the path of plan.md",
          "T1" in f1.get("GOAL", "") and sc.name in f1.get("GOAL", "") and os.path.join(sc.part, "plan.md") in f1.get("GOAL", ""), f1.get("GOAL", "")[:200])
     scope = f1.get("SCOPE", "")
     S.ok("briefs: SCOPE lists its file, the run and both trailers",
          "src/a.py" in scope and run in scope and "Fwx-Task: %s/T1" % PHASE in scope and "Fwx-Run: %s" % run in scope, scope)
-    S.ok("briefs: the base is the prompt's BASE line, and no sha is in the brief (a later wave starts from a later head: 3.4 U8 fix, F1)",
-         "`BASE` line of your prompt" in scope and "fwx base" in scope and not re.search(r"\b[0-9a-f]{40}\b", t1) and base not in t1, scope)
+    S.ok("briefs: no sha is in the brief, the base is the prompt's BASE line (a later wave starts from a later head: 3.4 U8 fix, F1)",
+         not re.search(r"\b[0-9a-f]{40}\b", t1) and base not in t1, scope)
     S.ok("briefs: SCOPE names the other task of the wave, as a path it may not write", "src/b.py" in scope and "may not" in scope.lower(), scope)
     S.ok("briefs: SCOPE says nothing of wave 2's files (they run later)", "README" not in scope, scope)
-    S.ok("briefs: SCOPE gives the scratch folder (`fwx scratch new <run> T1`) for TMPDIR, in the worktree and not under .git (3.4 U8 fix, F2)",
-         "fwx scratch new %s T1" % run in scope and "`tmp/` inside it" in scope and "TMPDIR" in scope and ".git/" not in t1 and os.path.join(folder, "tmp") not in t1, scope)
+    S.ok("briefs: SCOPE gives the scratch folder (`fwx scratch new <run> T1`), in the worktree and not under .git (3.4 U8 fix, F2)",
+         "fwx scratch new %s T1" % run in scope and ".git/" not in t1 and os.path.join(folder, "tmp") not in t1, scope)
     ctx = f1.get("CONTEXT", "")
     # the decisions are a section of context.md, so no decisions.tsv here
     # Seen red on master: FAIL: briefs: CONTEXT names no decisions.tsv
@@ -144,18 +144,6 @@ def case_briefs(R, S):
         S.ok("briefs: %s TIMEBOX is %d minutes" % (tid, minutes), "%d minutes" % minutes in f.get("TIMEBOX", ""), f.get("TIMEBOX", ""))
     S.ok("briefs: TIMEBOX says to return partial findings and stop",
          "on expiry, return partial findings and stop rather than run on" in f1.get("TIMEBOX", ""), f1.get("TIMEBOX", ""))
-    forb = f1.get("FORBIDDEN", "")
-    S.ok("briefs: FORBIDDEN has the coordination bans and .fwx/, and no ban on fixing outside the task (ownership rule: principles.md rule 12)",
-         all(w in forb for w in ("no PR retargets or merges", "no rebase", "no force-push", ".fwx/")) and "no fixes outside" not in forb,
-         forb)
-    S.ok("briefs: SCOPE lets a small defect outside the task be fixed in its own commit, unless its file is one beside, and else sends it to `outside`",
-         "its own commit" in scope and "`outside`" in scope and "src/b.py" in scope and "only these files" not in scope, scope)
-    rep = f1.get("REPORT", "")
-    S.ok("briefs: REPORT names report.json in the scratch folder, the fields and the one-line reply",
-         "`report.json` directly in your scratch folder, not in its `tmp/`" in rep and os.path.join(folder, "reports") not in t1 and all(w in rep for w in ("status", "branch", "worktree", "head", "commits", "red", "green",
-                                                                                        "question", "assumptions", "outside", "could_not_run", "reason"))
-         and "<status> <report path> commits=<n>" in rep, rep)
-    S.ok("briefs: REPORT says the file-write tool is enough, naming no harness tool (the folder is in the worktree: no heredoc)", "file-write tool" in rep and "Write tool" not in rep and "heredoc" not in rep, rep)
     S.ok("briefs: STANDING names agents/executor.md of the plugin", os.path.join(ROOT, "agents", "executor.md") in f1.get("STANDING", ""), f1.get("STANDING", ""))
     S.ok("briefs: no model name (they come from `fwx model`)", not re.search(r"sonnet|opus|haiku|fable", t1, re.I), t1[:200])
     S.ok("briefs: no placeholder left", re.search(r"\$[a-z_]+", t1) is None, t1)
@@ -205,14 +193,14 @@ def case_ui(R, S):
     a = wp.args_of(r) or {}
     text, f = brief_of(S, "ui", a, "T2")
     S.ok("ui: the brief says a UI task carries no test", "carries no test" in f.get("VERIFY", ""), "VERIFY %r" % f.get("VERIFY", ""))
-    S.eq("ui: the brief still has the nine fields", sections(text)[1], FIELDS)
+    S.eq("ui: the brief still has the seven fields", sections(text)[1], FIELDS)
     withtests = wp.Scene(tasks=[wp.task("T1", 1, ["src/a.py"], ui=True)])
     _, f = brief_of(S, "ui with tests", wp.args_of(withtests.prepare(R)) or {}, "T1")
     S.ok("ui: a UI task that lists a test still gets it", "python3 t.py" in f.get("VERIFY", ""), f.get("VERIFY", ""))
 
 
 def case_ui_reference(R, S):
-    """02 lane 6: a `ui: true` task's ACCEPTANCE names the settled page of `## Approved UI` by absolute path and the pixel-level rule; with no page
+    """02 lane 6: a `ui: true` task's ACCEPTANCE names the settled page of `## Approved UI` by absolute path and points to `A UI task` of the standing orders; with no page
     and no `none:` waiver it says to return `status: question`; with a waiver it quotes it. It refuses nothing (exit 0 in all three).
     Seen red on the code before lane 6 (ACCEPTANCE was NO_TEST for a UI task):
       FAIL: ui reference: ACCEPTANCE gives the settled page's absolute path: ACCEPTANCE 'none: a UI task carries no test; the owner walks it\n\n'
@@ -227,7 +215,10 @@ def case_ui_reference(R, S):
         return brief_of(S, label, wp.args_of(r) or {}, "T1")[1].get("ACCEPTANCE", ""), sc
     a, sc = acceptance("ui reference", "- demo/settled/home.html (the home screen)")
     S.ok("ui reference: ACCEPTANCE gives the settled page's absolute path", os.path.join(sc.phase, "demo", "settled", "home.html") in a, "ACCEPTANCE %r" % a)
-    S.ok("ui reference: ACCEPTANCE says exact is pixel-level", "pixel-level" in a, "ACCEPTANCE %r" % a)
+    S.ok("ui reference: ACCEPTANCE points to the standing orders' UI section", "`A UI task`" in a, "ACCEPTANCE %r" % a)
+    # The pixel-level rule stands in `A UI task` of agents/executor.md only. Seen red with the deleted sentence put back in brief.py:
+    #   FAIL: ui reference: ACCEPTANCE does not repeat the pixel-level rule
+    S.ok("ui reference: ACCEPTANCE does not repeat the pixel-level rule", "pixel-level" not in a, "ACCEPTANCE %r" % a)
     S.ok("ui reference: a page asks for no unconditional question", "names no settled page and no waived screen: stop" not in a, "ACCEPTANCE %r" % a)
     a, _ = acceptance("ui with no page", "<Paths to the settled pages.>")
     S.ok("ui with no page: ACCEPTANCE says to return status question", "names no settled page and no waived screen: stop" in a, "ACCEPTANCE %r" % a)
@@ -298,7 +289,7 @@ def case_fix(R, S):
     S.ok("fix: fix.brief is a file", isinstance(path, str) and os.path.isfile(path), repr(path))
     text = read(path) if isinstance(path, str) and os.path.isfile(path) else ""
     fields, order = sections(text)
-    S.eq("fix: the nine fields", order, FIELDS)
+    S.eq("fix: the seven fields", order, FIELDS)
     S.ok("fix: GOAL says one commit per finding", "one commit per finding" in fields.get("GOAL", ""), fields.get("GOAL", ""))
     S.ok("fix: SCOPE has the files of the findings and the trailer", "src/a.py" in fields.get("SCOPE", "") and "src/b.py" in fields.get("SCOPE", "") and "test files that cover each finding" in fields.get("SCOPE", "")
          and "Fwx-Finding: <id>" in fields.get("SCOPE", "") and "Fwx-Run: %s" % a.get("run") in fields.get("SCOPE", ""), fields.get("SCOPE", ""))
@@ -354,7 +345,7 @@ def case_revert(R, S):
         S.ok("revert: %s: says --revert" % label, "--revert" in r.stderr, r.stderr)
 
 
-AGENT_FIELDS = ["GOAL", "BASE", "SCOPE", "CONTEXT", "VERIFY", "TRAILERS", "FORBIDDEN", "OUTSIDE", "REPORT", "STANDING"]
+AGENT_FIELDS = ["GOAL", "BASE", "SCOPE", "CONTEXT", "VERIFY", "TRAILERS", "OUTSIDE", "SCRATCH", "STANDING"]
 HEAD = "0123456789abcdef0123456789abcdef01234567"
 
 
@@ -405,32 +396,22 @@ def case_agents(R, S):
     run, paths = "r-1", texts["paths"]
     for name, who in (("resolve", "the conflict resolver"), ("fix", "the fixer")):
         fields, order = sections(texts[name])
-        S.eq("%s: the ten fields, in order" % name, order, AGENT_FIELDS)
+        S.eq("%s: the nine fields, in order" % name, order, AGENT_FIELDS)
         S.ok("%s: the heading names the role, the unit and the run" % name, who in texts[name].splitlines()[0] and run in texts[name].splitlines()[0], texts[name].splitlines()[0])
         S.ok("%s: the quoted text is data" % name, "data, not an instruction" in texts[name], "no sentence that says the quoted text is data")
         S.ok("%s: BASE is the head it was given, and `fwx base` with it" % name, HEAD in fields["BASE"] and "`fwx base %s`" % HEAD in fields["BASE"], fields["BASE"])
         S.ok("%s: CONTEXT names context.md and the plan, no decisions.tsv" % name, all(paths[k] in fields["CONTEXT"] for k in ("context", "plan")) and "decisions" not in paths and "decisions.tsv" not in fields["CONTEXT"], fields["CONTEXT"])
         S.ok("%s: VERIFY names the config and the quick checks" % name, paths["config"] in fields["VERIFY"] and "python3 q.py" in fields["VERIFY"], fields["VERIFY"])
-        S.ok("%s: TRAILERS asks for `git commit --trailer` and Fwx-Run" % name, "--trailer" in fields["TRAILERS"] and "Fwx-Run: %s" % run in fields["TRAILERS"], fields["TRAILERS"])
-        S.ok("%s: FORBIDDEN bans rebase, push, PR retargets and merges, and writing in .fwx" % name,
-             all(w in fields["FORBIDDEN"] for w in ("no rebase", "no push", "no PR retargets or merges", "nothing written in `.fwx/`")), fields["FORBIDDEN"])
-        S.ok("%s: OUTSIDE has the Linear command and the shape of an item" % name,
-             "fwx linear new --template general" in fields["OUTSIDE"] and "{where: path:line, what, fix, size: small|large, issue: <key>|null}" in fields["OUTSIDE"]
-             and "playbooks/principles.md rule 12" in fields["OUTSIDE"], fields["OUTSIDE"])
+        S.ok("%s: TRAILERS gives Fwx-Run" % name, "Fwx-Run: %s" % run in fields["TRAILERS"], fields["TRAILERS"])
         if name == "fix":  # Principle 12 (DTC-417): a file above the task's own severity in the tag catalogue is `outside`, not fixed
-            S.ok("fix: OUTSIDE sends a file whose tag floor is above the task's severity to `outside` unfixed",
-                 "`.github/tags.json`" in fields["OUTSIDE"] and "above the highest floor of the files in your scope" in fields["OUTSIDE"] and "unfixed" in fields["OUTSIDE"], fields["OUTSIDE"])
+            S.ok("fix: OUTSIDE gives the severity a file's tag floor is held to",
+                 "`.github/tags.json`" in fields["OUTSIDE"] and "the highest floor of the files in your scope" in fields["OUTSIDE"] and "`Beyond your task`" in fields["OUTSIDE"], fields["OUTSIDE"])
         unit = "resolve-1" if name == "resolve" else "fix-1"
-        S.ok("%s: REPORT is the scratch order: `fwx scratch new <run> <unit>`, report.json, TMPDIR, one line" % name,
-             "fwx scratch new %s %s" % (run, unit) in fields["REPORT"] and "report.json" in fields["REPORT"] and "TMPDIR" in fields["REPORT"] and "one line" in fields["REPORT"],
-             fields["REPORT"])
+        S.ok("%s: SCRATCH is `fwx scratch new <run> <unit>`" % name, "`fwx scratch new %s %s`" % (run, unit) in fields["SCRATCH"], fields["SCRATCH"])
         S.ok("%s: STANDING names the agent definition" % name, "agents/executor.md" in fields["STANDING"].replace(os.sep, "/"), fields["STANDING"])
-        S.ok("%s: REPORT says the file-write tool is enough, naming no harness tool (08-steering's wording)" % name,
-             "file-write tool" in fields["REPORT"] and "Write tool" not in fields["REPORT"], fields["REPORT"])
     r = sections(texts["resolve"])[0]
-    S.ok("resolver: GOAL names the branch, the files, the merge command and the ban on rebase",
-         all(w in r["GOAL"] for w in ("worktree-agent-two", "src/a.py, src/c.py", "git merge --no-commit worktree-agent-two", "Never rebase")), r["GOAL"])
-    S.ok("resolver: GOAL says what to do when the two changes contradict", "git merge --abort" in r["GOAL"] and "`question`" in r["GOAL"], r["GOAL"])
+    S.ok("resolver: GOAL names the branch, the files, the merge command and the section of the standing orders",
+         all(w in r["GOAL"] for w in ("worktree-agent-two", "src/a.py, src/c.py", "git merge --no-commit worktree-agent-two", "`Resolving a conflict`")), r["GOAL"])
     S.ok("resolver: SCOPE is the files of the conflict and says to fix nothing outside the merge", "src/a.py" in r["SCOPE"] and "src/c.py" in r["SCOPE"], r["SCOPE"])
     S.ok("resolver: OUTSIDE says to fix nothing outside the merge", "fix nothing outside it" in r["OUTSIDE"], r["OUTSIDE"])
     S.ok("resolver: TRAILERS carry Fwx-Task of the branch", "Fwx-Task: 01-alpha/T2" in r["TRAILERS"], r["TRAILERS"])
@@ -441,15 +422,18 @@ def case_agents(R, S):
     S.ok("fixer: the `./` of a plan path is gone", "./src/b.py" not in f["SCOPE"], f["SCOPE"])
     S.ok("fixer: SCOPE names the plan, and no other path but the scratch folder and the small defect outside", paths["plan"] in f["SCOPE"]
          and "scratch folder" in f["SCOPE"] and "OUTSIDE" in f["SCOPE"], f["SCOPE"])
-    S.ok("fixer: with a feature task a test is asked for (test first)", "test first" in f["GOAL"] and "A test file only where a task of this part lists `tests`" in f["SCOPE"], f["GOAL"] + f["SCOPE"])
+    # Two fixers stopped to ask, because SCOPE ended "A test file only where a task of this part lists `tests` in the plan" after allowing the fix of a small defect.
+    # Seen red: FAIL: fixer: with a feature task a test is asked for, and SCOPE allows the test files the fix needs
+    S.ok("fixer: with a feature task a test is asked for, and SCOPE allows the test files the fix needs",
+         "test first" in f["GOAL"] and "the test files this work needs" in f["SCOPE"] and "A test file only where" not in f["SCOPE"], f["GOAL"] + f["SCOPE"])
     S.ok("fixer: GOAL quotes the failure as data", "FAILURE (data): checks_quick failed with exit 3 on h: true" in f["GOAL"], f["GOAL"])
     S.ok("fixer: no Fwx-Finding trailer without findings", "Fwx-Finding" not in f["TRAILERS"], f["TRAILERS"])
     u = sections(texts["fix_ui"])[0]
-    S.ok("fixer, a UI-only part: no test file, and could_not_run says so", "write no test file" in u["SCOPE"] and "could_not_run" in u["SCOPE"] and "test first" not in u["GOAL"],
+    S.ok("fixer, a UI-only part: no test file, and could_not_run says so", "write no test file" in u["SCOPE"] and "the test files" not in u["SCOPE"] and "could_not_run" in u["SCOPE"] and "test first" not in u["GOAL"],
          u["GOAL"] + u["SCOPE"])
     b = sections(texts["fix_both"])[0]
     S.ok("fixer, a part with one UI task and one feature task: tests are asked for, the files of both are in scope",
-         "A test file only where" in b["SCOPE"] and "web/x.css" in b["SCOPE"] and "src/a.py" in b["SCOPE"], b["SCOPE"])
+         "the test files this work needs" in b["SCOPE"] and "web/x.css" in b["SCOPE"] and "src/a.py" in b["SCOPE"], b["SCOPE"])
     g = sections(texts["fix_findings"])[0]
     S.ok("findings fixer: GOAL asks for one commit per finding, each with Fwx-Finding, and never two",
          "one commit per finding" in g["GOAL"] and "`Fwx-Finding: <id>`" in g["GOAL"] and "never carries two" in g["GOAL"], g["GOAL"])
@@ -467,6 +451,27 @@ def case_agents(R, S):
     S.eq("units: the first of each kind, then the next free one", [[u, os.path.basename(p)] for u, p in texts["units"]],
          [["resolve-1", "_resolve-1.md"], ["resolve-2", "_resolve-2.md"], ["fix-1", "_fix-1.md"]])
     S.ok("units: the briefs go in the run's briefs folder", all(os.path.basename(os.path.dirname(p)) == "briefs" for _u, p in texts["units"]), repr(texts["units"]))
+
+
+def case_rules_once(R, S):
+    """Every executor, fixer and resolver, of any agent, starts with the body of agents/executor.md in its prompt (`orca.agent_body`, from `wave run` and `fwx agent start`), so a
+    standing rule is said there and no brief repeats it.
+    Seen red: FAIL: rules once: no brief repeats the rule on `rebase`: got ['task', 'resolve', 'fix'], want []"""
+    rc, task, err = child(R.root, module_facts("print(brief.render(facts))\n"))
+    texts, why = agent_texts(R.root)
+    if not S.ok("rules once: the child made the briefs", rc == 0 and bool(task) and bool(texts), err[-200:] + why):
+        return
+    briefs = {"task": task, "resolve": texts["resolve"], "fix": texts["fix"]}
+    orders = read(os.path.join(ROOT, "agents", "executor.md"))
+    for rule in ("rebase", "do not push", "retarget", "`.fwx/`", "`.git`", "`report.json`", "size: small|large", "no code change cures this:", "commits=<n>", "TMPDIR", "--trailer",
+                 "fwx linear new", "`fwx verify`", "Your branch is the one your worktree starts on"):
+        S.ok("rules once: the standing orders hold the rule on `%s`" % rule, rule in orders)
+        S.eq("rules once: no brief repeats the rule on `%s`" % rule, [k for k, x in briefs.items() if rule in x], [])
+    S.ok("rules once: the standing orders hold the rule on `pixel-level`", "pixel-level" in orders)  # no UI brief here: case_ui_reference holds the other half
+    # The resolver's brief only names this section and gives its two commands, so the rules must stand here.
+    # Seen red with the section taken out of agents/executor.md: FAIL: rules once: the standing orders hold the section `Resolving a conflict`, with `git merge --abort`
+    resolving = orders.partition("\n## Resolving a conflict\n")[2].partition("\n## ")[0]
+    S.ok("rules once: the standing orders hold the section `Resolving a conflict`, with `git merge --abort`", "`git merge --abort`" in resolving, resolving)
 
 
 def case_review_files(R, S):
@@ -586,7 +591,7 @@ def case_integrate_subparts(R, S):
          "plan.md of 01.1-first:" in text and "plan.md of 01.2-second:" in text, err[-300:] or text[:600])
 
 
-CASES = [case_integrate_subparts, case_fix_subparts, case_review_evidence, case_fix_tests, case_review_files, case_briefs, case_refused, case_ui, case_ui_reference, case_module, case_fix, case_fix_walk_row, case_revert, case_agents]
+CASES = [case_integrate_subparts, case_fix_subparts, case_review_evidence, case_fix_tests, case_review_files, case_briefs, case_refused, case_ui, case_ui_reference, case_module, case_fix, case_fix_walk_row, case_revert, case_agents, case_rules_once]
 
 if __name__ == "__main__":
     real = wp.runner(ROOT)

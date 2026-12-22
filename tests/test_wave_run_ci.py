@@ -79,11 +79,6 @@ def entry(k):
     return entries[min(k, len(entries) - 1)]
 
 
-if args[:2] == ["run", "view"]:
-    k = int(args[2]) - 100
-    unlock()
-    print("\\n".join("suite\\ttest step\\t20" + "00-01-01T10:00:00.0000000Z " + x for x in entry(k).get("log", [])))
-    sys.exit(0)
 if args[:1] != ["api"]:
     fail("unexpected: " + " ".join(args))
 method, path, rest = "GET", None, args[1:]
@@ -245,10 +240,10 @@ def case_on(root, S):
 
 
 def case_red(root, S):
-    """Red on wave 1: a fixer scoped to wave 1's files, with the log tail, starts beside wave 2 and its branch merges before wave 2's; the running wave 2
+    """Red on wave 1: a fixer scoped to wave 1's files, with the command that reads the log, starts beside wave 2 and its branch merges before wave 2's; the running wave 2
     executors get one note; a job red again after its wave fixer gets no second one (wave 2's CI is red on the same job: wave 3 has no `fix-2`)."""
     three = [task("T1", 1, ["src/a.py"]), task("T2", 2, ["src/b.py"]), task("T3", 3, ["src/c.py"])]
-    red = {"conclusion": "failure", "jobs": ["suite"], "log": ["AssertionError: expected 3"]}
+    red = {"conclusion": "failure", "jobs": ["suite"]}
     c = CiWorld(three, [red, red, GREEN], cap=2, behave={"units": {"T2": "later"}, "files": {"T1": {"src/a.py": "a1\n"}, "T2": {"src/b.py": "b1\n"}, "T3": {"src/c.py": "c1\n"}, "fix-1": {"src/a.py": "a2\n"}}})
     w = c.w
     p = c.start(root)
@@ -260,7 +255,8 @@ def case_red(root, S):
     folder = os.path.join(w.common, "fwx", "runs")
     briefs = [os.path.join(d, f) for d, _, fs in os.walk(folder) for f in fs if f.startswith("_fix") and f.endswith(".md")]
     text = open(briefs[0], encoding="utf-8").read() if briefs else ""
-    S.ok("red: the fixer's brief holds the log tail", "AssertionError: expected 3" in text, text[-400:])
+    # Seen red: FAIL: red: the fixer's brief gives the command that reads the log of the red run
+    S.ok("red: the fixer's brief gives the command that reads the log of the red run", "`gh run view 100 -R example/toy --log-failed`" in text, text[-400:])
     S.ok("red: the fixer's scope is wave 1's file, not wave 2's", "\n- src/a.py" in text and "\n- src/b.py" not in text and "\n- src/c.py" not in text, text[:600])
     # Seen red: FAIL: red: the brief says wave 2's executors run beside the fixer, with their files: 'nothing else runs beside you' and no src/b.py
     S.ok("red: the brief says wave 2's executors run beside the fixer, with their files", "run beside you, in these files: src/b.py" in text and "nothing else runs beside you" not in text, text[-1500:])
@@ -313,7 +309,7 @@ def case_resume_pending(root, S):
 
 def case_resume_fixer(root, S):
     """A run cut while wave 1's fixer runs: the resumed run starts no second fixer, merges the first one's branch before wave 2's, and goes on to done."""
-    red = {"conclusion": "failure", "jobs": ["suite"], "log": ["AssertionError: expected 3"]}
+    red = {"conclusion": "failure", "jobs": ["suite"]}
     c = CiWorld(TWO, [red, GREEN], behave={"units": {"T2": "later", "fix-1": "later"}, "files": {"fix-1": {"src/a.py": "a2\n"}}})
     w = c.w
     p = c.start(root)
@@ -338,7 +334,7 @@ def case_resume_three(root, S):
     second fixer starts, and the run is done.
     Seen red: FAIL: resume three waves: the run goes on to done: ... run <id> failed: the journal of run <id> has `wave merge` at step ... the run now makes `wave merge`"""
     three = [task("T1", 1, ["src/a.py"]), task("T2", 2, ["src/b.py"]), task("T3", 3, ["src/c.py"])]
-    red = {"conclusion": "failure", "jobs": ["suite"], "log": ["AssertionError: expected 3"]}
+    red = {"conclusion": "failure", "jobs": ["suite"]}
     c = CiWorld(three, [red, GREEN, GREEN], behave={"units": {"T3": "later"}, "files": {"T1": {"src/a.py": "a1\n"}, "T2": {"src/b.py": "b1\n"}, "T3": {"src/c.py": "c1\n"}, "fix-1": {"src/a.py": "a2\n"}}})
     w = c.w
     p = c.start(root)
@@ -361,7 +357,7 @@ def case_note_skips_asking(root, S):
     then turns red, the fixer starts, and the asking worker gets no note.
     Seen red: FAIL: note: the asking executor got no note: got 1, want 0
     The waits are on the conditions the run records (the forwarded question in its state, the fixer's start), with generous bounds: a pause and a 20 s bound flaked once under load."""
-    red = {"hold": True, "conclusion": "failure", "jobs": ["suite"], "log": ["AssertionError: expected 3"]}
+    red = {"hold": True, "conclusion": "failure", "jobs": ["suite"]}
     c = CiWorld(TWO, [red, GREEN], behave={"units": {"T2": {"mode": "ask", "question": "which colour?"}}, "files": {"fix-1": {"src/a.py": "a2\n"}}})
     w = c.w
     p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S="120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
@@ -384,7 +380,7 @@ def case_note_skips_asking(root, S):
 def case_settle_fixer(root, S):
     """A wave fixer started after wave 2's executors finished (the verdict came late, at the settle) is not told that wave 2's executors run beside it: none does.
     Seen red: FAIL: settle fixer: the brief does not say executors run beside it: ... 'run beside you, in these files: src/b.py'"""
-    red = {"hold": True, "conclusion": "failure", "jobs": ["suite"], "log": ["AssertionError: expected 3"]}
+    red = {"hold": True, "conclusion": "failure", "jobs": ["suite"]}
     c = CiWorld(TWO, [red, GREEN], behave={"files": {"fix-1": {"src/a.py": "a2\n"}}})
     w = c.w
     p = c.start(root)
@@ -414,8 +410,8 @@ def case_resume_two_red(root, S):
     must not leave wave 1's fixer job in `ci_job`, or wave 3 never queues wave 2's fixer. Both fixers merge once, in order, no extra push.
     Seen red: FAIL: resume two red: the run goes on to done: ... failed: the journal of run <id> has ... (the wave 3 tick returned no fixer)"""
     three = [task("T1", 1, ["src/a.py"]), task("T2", 2, ["src/b.py"]), task("T3", 3, ["src/c.py"])]
-    red1 = {"conclusion": "failure", "jobs": ["suite"], "log": ["AssertionError: expected 3"]}
-    red2 = {"conclusion": "failure", "jobs": ["lint"], "log": ["unused import os"]}
+    red1 = {"conclusion": "failure", "jobs": ["suite"]}
+    red2 = {"conclusion": "failure", "jobs": ["lint"]}
     files = {"T1": {"src/a.py": "a1\n"}, "T2": {"src/b.py": "b1\n"}, "T3": {"src/c.py": "c1\n"}, "fix-1": {"src/a.py": "a2\n"}, "fix-2": {"src/b.py": "b2\n"}}
     c = CiWorld(three, [red1, red2, GREEN], behave={"units": {"T3": "later", "fix-2": "later"}, "files": files})
     w = c.w
@@ -448,7 +444,7 @@ def case_fixer_uncured(root, S):
       FAIL: uncured: one fixer, started once: got ['T1', 'T2', 'fix-1', 'fix-1'], want ['T1', 'T2', 'fix-1']
       FAIL: uncured: no round spent: got 1, want 0
       FAIL: uncured: the orchestrator got one status naming the wave, with the fixer's own words -> []"""
-    red = {"conclusion": "failure", "jobs": ["suite"], "log": ["AssertionError: expected 3"]}
+    red = {"conclusion": "failure", "jobs": ["suite"]}
     c = CiWorld(TWO, [red, GREEN], behave={"units": {"T2": "later", "fix-1": {"mode": "failed-report", "reason": UNCURED}}})
     w = c.w
     p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S="120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
@@ -472,7 +468,7 @@ def case_resume_uncured(root, S):
     """A run cut after its wave fixer gave up, before wave 2 merged: the resumed run replays the fixer's report (it does not start it again, and the journal still
     matches), spends no round and is done.
     Seen red on the code before: FAIL: resume uncured: the first run's fixer gave up with no round spent -> ... fix-round"""
-    red = {"conclusion": "failure", "jobs": ["suite"], "log": ["AssertionError: expected 3"]}
+    red = {"conclusion": "failure", "jobs": ["suite"]}
     c = CiWorld(TWO, [red, GREEN], behave={"units": {"T2": "later", "fix-1": {"mode": "failed-report", "reason": UNCURED}}})
     w = c.w
     p = c.start(root)
@@ -519,7 +515,7 @@ def case_fixer_gives_up(root, S):
       FAIL: gives up (question): the fixer's prompt says a failed costs nothing and stops nothing
       FAIL: gives up (settle): the orchestrator is told how it ended -> ["... ended failed with no fix ..."]
     Control, red on a mutant (`wave_ci_settle` running again a fixer that gave up beside the executors): FAIL: gives up (question): one fixer, started once: got ['fix-1', 'fix-1'], want ['fix-1']"""
-    red = {"conclusion": "failure", "jobs": ["suite"], "log": ["AssertionError: expected 3"]}
+    red = {"conclusion": "failure", "jobs": ["suite"]}
     held = dict(red, hold=True)
     kinds = (("question", red, {"fix-1": "question"}, None, "it asked a question"),
              ("no usable report", red, {"fix-1": "garbled"}, None, "no usable report"),
@@ -555,7 +551,7 @@ def case_fixer_gives_up(root, S):
 def case_fixer_unreleased(root, S):
     """A wave fixer past its limit that Orca will not release may still be running: it does not give up quietly (its slot would be used again), the run ends failed as
     for any worker (the cap). Seen red on the first best-effort catch: FAIL: unreleased: the run ends failed naming the release -> done"""
-    red = {"conclusion": "failure", "jobs": ["suite"], "log": ["AssertionError: expected 3"]}
+    red = {"conclusion": "failure", "jobs": ["suite"]}
     c = CiWorld(TWO, [red, GREEN], behave={"units": {"T2": "ok", "fix-1": "hang"}, "release_fail": ["fix-1"]})
     p = start_run(c.w, root, FWX_RUN_LIMIT_S=str(8 * T), FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
     r, m = finish(p)

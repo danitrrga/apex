@@ -44,6 +44,15 @@ class Scene:
         helpers.write(os.path.join(self.runs, run), "%d-%s.json" % (self.n[run], step), json.dumps(
             {"step": step, "exit": code, "args": dict(args or {}, part_dir=self.part, run=run), "result": result}))
 
+    def report(self, run, unit, could_not_run, attempt=1):
+        """The kept report of a worker of the run, where `wave run` copies it, and the worker in the run's state."""
+        folder = os.path.join(self.runs, run)
+        st = json.load(open(os.path.join(folder, "state.json"), encoding="utf-8"))
+        st["workers"]["%s/%d" % (unit, attempt)] = {"unit": unit, "worktree": os.path.join(self.repo, "gone"), "attempt": attempt}
+        helpers.write(folder, "state.json", json.dumps(st))
+        helpers.write(os.path.join(folder, "reports", unit if attempt == 1 else "%s-%d" % (unit, attempt)), "report.json",
+                      json.dumps({"status": "done", "could_not_run": could_not_run}))
+
     def evidence(self, rc=0):
         ev = {"sha": self.head, "clean": True, "source": "profile", "commands": [{"cmd": "true", "rc": rc}], "rc": rc}
         state.append_audit(self.part, "evidence", detail=json.dumps(ev), rc=rc, sha=self.head)
@@ -92,6 +101,7 @@ sn.call(rn, "report", {"next": "merge", "outside": [item("src/c.py:5", "another 
 sn.call(rn, "integrate", {"ok": True, "verify": {"rc": 0}}, {"final": True})
 sn.evidence(0)
 out = sn.facts().stdout
+s.ok("facts, a merged unit with no kept report: `not run` says so, never `none`", "\nnot run: T1: its report was not kept\n" in out, out)
 s.ok("facts, no Linear project: the item says so", "src/c.py:5 - another one - the fix [no Linear]" in out, out)
 
 # the gate: red evidence, and a run that merged and never ran its gate (green evidence of the head from elsewhere)
@@ -118,6 +128,30 @@ sv.call(rv, "report", {"next": "merge", "outside": [item("src/c.py:5", "another 
 sv.evidence(0)
 out = sv.facts().stdout
 s.ok("facts, a run with no review: its executor's outside item still shows", "src/c.py:5 - another one - the fix [none filed]" in out, out)
+
+# what the merged executors and fixers could not run is shown, with the run's own gaps. Seen red:
+#   FAIL: facts, not run: each merged unit's own list, the newest attempt's, and no unmerged one: got 'not run: a gap of the run'
+sk = Scene()
+rk = sk.run("01-alpha-1111111-1", 1)
+sk.call(rk, "report", {"next": "relaunch", "gap": "a gap of the run"}, {"unit": "T9"})
+for unit, nxt in (("T1", "merge"), ("T2", "merge"), ("T3", "retry"), ("fix-1", "merge")):
+    sk.call(rk, "report", {"next": nxt}, {"unit": unit})
+sk.report(rk, "T1", ["from the first attempt"])
+sk.report(rk, "T1", ["tests/test_a.py: Linux only", "x" * 300], attempt=2)
+sk.report(rk, "T2", [])
+sk.report(rk, "T3", ["from an unmerged report"])
+sk.report(rk, "fix-1", "a string, not a list")
+sk.evidence(0)
+out = sk.facts().stdout
+s.eq("facts, not run: each merged unit's own list, the newest attempt's, and no unmerged one",
+     next((x for x in out.splitlines() if x.startswith("not run:")), out),
+     "not run: a gap of the run; T1: tests/test_a.py: Linux only; T1: %s...; fix-1: a string, not a list" % ("x" * 153))
+sk2 = Scene()
+rk2 = sk2.run("01-alpha-2222222-1", 1)
+sk2.call(rk2, "report", {"next": "merge"}, {"unit": "T1"})
+sk2.report(rk2, "T1", [])
+sk2.evidence(0)
+s.ok("facts, not run: nothing listed is `none`", "\nnot run: none\n" in sk2.facts().stdout, sk2.facts().stdout)
 
 # no run, no evidence: exit 2 and a reason
 se = Scene()

@@ -156,14 +156,14 @@ The `project` table:
   already holds of the phase branch (`refs/remotes/origin/<branch>`), else the merge-base with the default branch, else the head
   before this merge: the range the next push sends, so a check can scan only the commits about to be pushed
   (`gitleaks git --log-opts={base}..HEAD`); every brief and a red check's `why` show the command with the sha filled in. A red CI
-  run puts the end of each failed job's log (`gh run view --log-failed`, redacted, the last 40 lines, 4000 characters) in the brief of
-  the fixer; a `gh` that cannot give it leaves the job names, and the verdict is the same.
+  run puts its failed jobs and the command that reads their log (`gh run view <id> -R <owner/repo> --log-failed`) in the brief of the
+  fixer.
 - `project.wave_ci` (`false`): CI after every wave, not only at the end of the part (a run of CI costs minutes, so it is opt-in). With
   it on, a project with CI, and a wave that is not the last, `fwx wave run` pushes the phase branch (never forced) once the wave is
   merged and its quick checks passed, and starts the next wave's executors at once, from that head, while CI runs. The next wave's
   merge first waits for that verdict, by the head's sha. Green: it goes on. Red: a fixer scoped to the files of that wave's tasks, with
-  the log tails, starts beside the next wave's executors inside the cap of workers; its branch merges before the wave's own at that
-  merge. The wave fixer is best effort: one that ends with no fix (it failed, asked, left no usable report, ran out of
+  the command that reads the log, starts beside the next wave's executors inside the cap of workers; its branch merges before the
+  wave's own at that merge. The wave fixer is best effort: one that ends with no fix (it failed, asked, left no usable report, ran out of
   time or could not be started) spends no round and stops nothing, and when the run has an orchestrator, that chat gets one message
   with the fixer's own reason. A job still red after a wave fixer, one that fixed or not, gets no second one: it stays for the
   final gate, which decides. A CI that cannot be asked or shows no run is no stop either: the run
