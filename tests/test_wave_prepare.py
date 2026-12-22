@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
-"""`fwx wave new` and `fwx base` (3.4 U2): lib/fwx/commands/wave.py, lib/fwx/execute/prepare.py, base.py.
+"""`apex wave new` and `apex base` (3.4 U2): lib/apex/commands/wave.py, lib/apex/execute/prepare.py, base.py.
 
 The run builds toy repos (tests/helpers.py `toy_repo`, with a linked worktree on the phase branch as the session has) and
-asks the command through `bin/fwx`. The user's Claude Code folder is a toy one (`CLAUDE_CONFIG_DIR`), so no real setting
+asks the command through `bin/apex`. The user's Claude Code folder is a toy one (`CLAUDE_CONFIG_DIR`), so no real setting
 reaches a case. Nothing here reads the real HOME, the real configuration or a real project.
 
-Seen red before the code existed (python3 tests/test_wave_prepare.py, first lines; `fwx wave` was not a command):
-  FAIL: prepare, the base case: exit: got (2, "fwx: unknown command: wave\n\nusage: fwx <command> [args]\n\ncommands:\n  budget ...
+Seen red before the code existed (python3 tests/test_wave_prepare.py, first lines; `apex wave` was not a command):
+  FAIL: prepare, the base case: exit: got (2, "apex: unknown command: wave\n\nusage: apex <command> [args]\n\ncommands:\n  budget ...
   FAIL: prepare, the base case: stdout is the args: got <not JSON: ''>, want an object
   FAIL: args: run: got None, want '01-alpha-fe27f07-1'
 
 Red before `--from gate` existed (3.4 align):
-  FAIL: from gate: exit: got (2, 'usage: fwx wave new --part-dir D --plane session|factory --branch W [--unattended] [--security] [--fix F] [--revert IDS] [--control-findings F]'), want (0, '')
-  FAIL: run_dir: a normal run has from null and run_dir above its briefs: got (None, '.../.git/fwx/runs/01-alpha-b93c090-1'), want (None, None)
+  FAIL: from gate: exit: got (2, 'usage: apex wave new --part-dir D --plane session|factory --branch W [--unattended] [--security] [--fix F] [--revert IDS] [--control-findings F]'), want (0, '')
+  FAIL: run_dir: a normal run has from null and run_dir above its briefs: got (None, '.../.git/apex/runs/01-alpha-b93c090-1'), want (None, None)
 
-Red before `fwx scratch new` existed (3.4 U8 fix, F2; `case_scratch`):
-  FAIL: scratch: exit, stderr: got (2, 'usage: fwx wave <prepare|check-base|integrate|fix-round|revert|cleanup|summary> ...\n'), want (0, '')
-  FAIL: scratch: with a report and a TMPDIR file in it the worktree is clean: got '?? .fwx-agent/\n', want ''
+Red before `apex scratch new` existed (3.4 U8 fix, F2; `case_scratch`):
+  FAIL: scratch: exit, stderr: got (2, 'usage: apex wave <prepare|check-base|integrate|fix-round|revert|cleanup|summary> ...\n'), want (0, '')
+  FAIL: scratch: with a report and a TMPDIR file in it the worktree is clean: got '?? .apex-agent/\n', want ''
 Red before `prepare` read a subphase's postmortem.md from the phase folder (the post-mortem step writes it there; the contract
 keeps a subphase's own plan.md, state.md, report and audit.tsv only; `case_subphase`; the toy post-mortem is written where
-`fwx plan brief <phase> postmortem` says, not where the reader looks):
-  FAIL: subphase: exit: got (2, 'fwx wave new: .../phases/03-alpha/03.1-beta/postmortem.md: file: cannot be read (No such file or directory)'), want (0, '')
-  FAIL: subphase security: exit: got (2, 'fwx wave new: .../phases/03-alpha/03.1-beta/postmortem.md: file: cannot be read ...
+`apex plan brief <phase> postmortem` says, not where the reader looks):
+  FAIL: subphase: exit: got (2, 'apex wave new: .../phases/03-alpha/03.1-beta/postmortem.md: file: cannot be read (No such file or directory)'), want (0, '')
+  FAIL: subphase security: exit: got (2, 'apex wave new: .../phases/03-alpha/03.1-beta/postmortem.md: file: cannot be read ...
 Control: a subphase with no postmortem.md anywhere is still refused, and the refusal names the phase's file.
 
 Red before `wave new` recorded its green base (DTC-77; `case_base_reuse`):
@@ -30,8 +30,8 @@ Red before `wave new` recorded its green base (DTC-77; `case_base_reuse`):
 
 Red before a small plan could skip the post-mortem (08.3 T31; `case_small_plan`), on 6e4e54c, then with plan.md's `security_review` accepted
 and `prepare` still loading postmortem.md:
-  FAIL: small, no postmortem, security_review true: exit: got (2, 'fwx wave new: plan.md: security_review: unknown field'), want (0, '')
-  FAIL: small, no postmortem, security_review true: exit: got (2, 'fwx wave new: .../phases/01-alpha/postmortem.md: file: cannot be read (No such file or directory)'), want (0, '')
+  FAIL: small, no postmortem, security_review true: exit: got (2, 'apex wave new: plan.md: security_review: unknown field'), want (0, '')
+  FAIL: small, no postmortem, security_review true: exit: got (2, 'apex wave new: .../phases/01-alpha/postmortem.md: file: cannot be read (No such file or directory)'), want (0, '')
 """
 import json
 import os
@@ -46,7 +46,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx import state, sysutil  # noqa: E402
+from apex import state, sysutil  # noqa: E402
 
 ROOT = helpers.ROOT
 s = helpers.Suite()
@@ -56,7 +56,7 @@ CRIT = [{"id": "C1", "text": "it works", "measure": "m1"}, {"id": "C2", "text": 
 
 def runner(root):
     def run(cwd, *args, env=None):
-        return subprocess.run([sys.executable, os.path.join(root, "bin", "fwx")] + list(args), cwd=cwd,
+        return subprocess.run([sys.executable, os.path.join(root, "bin", "apex")] + list(args), cwd=cwd,
                               env=helpers.clean_env(**(env or {})), capture_output=True, text=True)
     run.root = root  # the tree a mutant control runs on
     return run
@@ -74,21 +74,21 @@ def front(obj):
 def orca_dir():
     """A folder holding an `orca` that does nothing: `wave new` on the session plane only asks that `orca` is on PATH, so a case that is not about
     Orca gets one and passes on a machine that has none (CI)."""
-    d = helpers.mkdtemp("fwx-orca-stub-")
+    d = helpers.mkdtemp("apex-orca-stub-")
     helpers.stub(d, "orca", "import sys\nsys.exit(0)\n")
     return d
 
 
 class Scene:
     """A main checkout on master, a linked worktree on `phase` (or, with wt=False, the main one on `phase`), the part's
-    folder in the main checkout's `.fwx/`, the project's configuration and settings in its ignored `.claude/`."""
+    folder in the main checkout's `.apex/`, the project's configuration and settings in its ignored `.claude/`."""
 
     def __init__(self, tasks=None, recipe=("true",), base_ref="head", security=False, wt=True, config=None, size="normal",
                  sub=False, settings=None, user=None, plan_extra=None, postmortem=True, nested=None, part_repo="first"):
         """`nested` is {repo name: its checks}: git repositories inside the workspace's folder, ignored by it, each declared in
         `project.repos`; the part works in `part_repo` (the first one unless told, None for the workspace itself) and `cwd` is that
         repo's phase worktree under the workspace's `.claude/worktrees/`."""
-        ignore = ".fwx/\n.claude/\nconfig/forge.json\n" + "".join("%s/\n" % n for n in nested or {})
+        ignore = ".apex/\n.claude/\nconfig/plasma.json\n" + "".join("%s/\n" % n for n in nested or {})
         self.repo = helpers.toy_repo({"README": "toy\n", ".gitignore": ignore, "src/a.py": "a\n", "src/b.py": "b\n"})
         self.nested = {n: self.nested_repo(n) for n in nested or {}}
         self.part_repo = next(iter(self.nested), None) if part_repo == "first" else part_repo
@@ -97,11 +97,11 @@ class Scene:
         if nested:
             cfg["project"]["repos"] = {n: {"path": n, "checks": list(c)} for n, c in nested.items()}
         cfg.update(config or {})
-        helpers.write(self.repo, ".claude/fwx.json", json.dumps(cfg))
+        helpers.write(self.repo, ".claude/apex.json", json.dumps(cfg))
         local = settings if settings is not None else ({"worktree": {"baseRef": base_ref}} if base_ref else None)
         if local is not None:
             helpers.write(self.repo, ".claude/settings.local.json", json.dumps(local))
-        self.conf = helpers.mkdtemp("fwx-claude-")
+        self.conf = helpers.mkdtemp("apex-claude-")
         if user is not None:
             helpers.write(self.conf, "settings.json", json.dumps(user))
         self.env = {"CLAUDE_CONFIG_DIR": self.conf, "PATH": orca_dir() + os.pathsep + os.environ["PATH"]}
@@ -112,7 +112,7 @@ class Scene:
         else:
             helpers.git(self.repo, "checkout", "-q", "-b", "phase")
             self.cwd = self.repo
-        phases = os.path.join(self.repo, ".fwx", "milestones", "v1", "phases")
+        phases = os.path.join(self.repo, ".apex", "milestones", "v1", "phases")
         self.phase = os.path.join(phases, "03-alpha" if sub else PHASE)
         self.part = os.path.join(self.phase, "03.1-beta") if sub else self.phase
         plan = {"size": {"tag": size, "parts": 1, "agents": 2}, "criteria": CRIT,
@@ -142,7 +142,7 @@ class Scene:
         return os.path.realpath(d)
 
     def worktree(self, repo, branch="phase"):
-        """A linked worktree on `branch` of nested repo `repo` (the workspace when None), where fwx makes its own: under the workspace's `.claude/worktrees/`."""
+        """A linked worktree on `branch` of nested repo `repo` (the workspace when None), where apex makes its own: under the workspace's `.claude/worktrees/`."""
         code = self.nested[repo] if repo else self.repo
         wt = os.path.join(self.repo, ".claude", "worktrees", "%s-%s" % (repo or "ws", branch))
         helpers.git(code, "worktree", "add", "-q", "-b", branch, wt)
@@ -150,11 +150,11 @@ class Scene:
 
     def write_postmortem_as_the_step(self, plan, post):
         """The post-mortem of a phase with subphases, written where the step writes it: the phase has its own plan.md and a
-        `postmortem` stage row, and the file goes to the path the step's brief names under `## Write` (`fwx plan brief`), not to a
+        `postmortem` stage row, and the file goes to the path the step's brief names under `## Write` (`apex plan brief`), not to a
         place this test picks."""
         helpers.write(self.phase, "plan.md", front(plan))
         state.append_audit(self.phase, "stage", detail="postmortem", cwd=self.repo)
-        r = helpers.fwx(self.repo, "plan", "brief", self.phase, "postmortem")
+        r = helpers.apex(self.repo, "plan", "brief", self.phase, "postmortem")
         m = re.search(r"## Write\n(.+?)(?:,|\n)", r.stdout)
         assert r.returncode == 0 and m, "no `## Write` path in the post-mortem brief: rc=%s %r %r" % (r.returncode, r.stdout[-200:], r.stderr[:200])
         self.post_path = m.group(1)
@@ -213,7 +213,7 @@ def case_base(R, S):
     S.eq("args: checkout is the worktree", a.get("checkout"), sc.cwd)
     S.eq("args: part_dir and phase_dir", (a.get("part_dir"), a.get("phase_dir")), (sc.part, sc.phase))
     S.eq("args: paths", a.get("paths"), {"context": os.path.join(sc.phase, "context.md"), "plan": os.path.join(sc.part, "plan.md"), "postmortem": os.path.join(sc.part, "postmortem.md"),
-                                         "config": os.path.join(sc.repo, ".claude", "fwx.json")})
+                                         "config": os.path.join(sc.repo, ".claude", "apex.json")})
     S.eq("args: criteria", a.get("criteria"), CRIT)
     S.eq("args: no fix, no revert", (a.get("fix"), a.get("revert")), (None, []))
     S.eq("args: nothing done", a.get("done"), [])
@@ -271,7 +271,7 @@ def case_red_base(R, S):
     ok = Scene(recipe=["false"])
     sha = ok.head()
     sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from fwx import state, sysutil  # noqa: E402
+    from apex import state, sysutil  # noqa: E402
     state.append_audit(ok.part, "evidence", sha=sha, rc="0", detail=json.dumps({"commands": [{"cmd": "false", "rc": 0}]}))
     ev = ok.prepare(R)
     S.eq("red base: a green evidence row for the sha and the checks stands in for the run: exit", ev.returncode, 0)
@@ -286,28 +286,28 @@ def case_red_base(R, S):
 
 
 def case_ignored(R, S):
-    sc = Scene(tasks=[task("T1", 1, ["src/a.py"]), task("T2", 1, ["config/forge.json"])])
+    sc = Scene(tasks=[task("T1", 1, ["src/a.py"]), task("T2", 1, ["config/plasma.json"])])
     r = sc.prepare(R)
-    S.eq("ignored: prepare exit %d with ignored config/forge.json" % r.returncode, r.returncode, 2)
-    refused(S, "ignored", sc, r, "config/forge.json")
+    S.eq("ignored: prepare exit %d with ignored config/plasma.json" % r.returncode, r.returncode, 2)
+    refused(S, "ignored", sc, r, "config/plasma.json")
     # DTC-346: a task that lists the `.gitignore` of the path's folder (or a parent) edits the rule itself, so the path is allowed when
     # that task or one of an earlier wave lists it. Red before the code: `prepare exit 2 ... refused: a task writes a file git ignores`
     # for the first three cases below (the last three must stay refused).
     def tried(label, tasks, want):
         r = Scene(tasks=tasks).prepare(R)
         S.eq("ignored: %s: exit %d" % (label, r.returncode), r.returncode, want)
-    tried("the same task lists the .gitignore", [task("T1", 1, ["config/forge.json", ".gitignore"])], 0)
-    tried("a task of an earlier wave lists it", [task("T1", 1, [".gitignore"]), task("T2", 2, ["config/forge.json"], deps=["T1"])], 0)
-    tried("a .gitignore in a parent folder of the path", [task("T1", 1, ["config/.gitignore", "config/forge.json"])], 0)
-    tried("control: a later wave lists it", [task("T1", 1, ["config/forge.json"]), task("T2", 2, [".gitignore"], deps=["T1"])], 2)
-    tried("control: a .gitignore of another folder", [task("T1", 1, ["config/forge.json", "src/.gitignore"])], 2)
+    tried("the same task lists the .gitignore", [task("T1", 1, ["config/plasma.json", ".gitignore"])], 0)
+    tried("a task of an earlier wave lists it", [task("T1", 1, [".gitignore"]), task("T2", 2, ["config/plasma.json"], deps=["T1"])], 0)
+    tried("a .gitignore in a parent folder of the path", [task("T1", 1, ["config/.gitignore", "config/plasma.json"])], 0)
+    tried("control: a later wave lists it", [task("T1", 1, ["config/plasma.json"]), task("T2", 2, [".gitignore"], deps=["T1"])], 2)
+    tried("control: a .gitignore of another folder", [task("T1", 1, ["config/plasma.json", "src/.gitignore"])], 2)
     # G-F8: every task that lists the path needs the edit, not only one of them. Red before the fix:
     #   FAIL: ignored: the first task lists the path before any .gitignore: exit 0: got 0, want 2
-    tried("the first task lists the path before any .gitignore", [task("T1", 1, ["config/forge.json"]),
-          task("T2", 2, ["config/forge.json", ".gitignore"], deps=["T1"])], 2)
-    tried("control: .gitignore in wave 1 covers a later task and its own", [task("T1", 1, [".gitignore", "config/forge.json"]),
-          task("T2", 2, ["config/forge.json"], deps=["T1"])], 0)
-    tried("control: no .gitignore listed", [task("T1", 1, ["config/forge.json", "src/a.py"])], 2)
+    tried("the first task lists the path before any .gitignore", [task("T1", 1, ["config/plasma.json"]),
+          task("T2", 2, ["config/plasma.json", ".gitignore"], deps=["T1"])], 2)
+    tried("control: .gitignore in wave 1 covers a later task and its own", [task("T1", 1, [".gitignore", "config/plasma.json"]),
+          task("T2", 2, ["config/plasma.json"], deps=["T1"])], 0)
+    tried("control: no .gitignore listed", [task("T1", 1, ["config/plasma.json", "src/a.py"])], 2)
 
 
 def case_ignored_not_launching(R, S):
@@ -315,68 +315,68 @@ def case_ignored_not_launching(R, S):
     findings are asked; a path whose every listing task is already done is not refused (so neither is `--from gate`, which needs every task done);
     a normal run still is refused, and after the branch checks. A done task's `.gitignore` edit is already in HEAD, so only a task still to run
     can cover a later task's path (O1). Red before the fix (python3 tests/test_wave_prepare.py):
-      FAIL: ignored, --fix: exit: got (2, 'fwx wave new: a task writes a file git ignores, so its commit would not hold it: config/forge.json'), want (0, '')
-      FAIL: ignored, --revert: exit: got (2, 'fwx wave new: a task writes a file git ignores, so its commit would not hold it: config/forge.json'), want (0, '')
-      FAIL: ignored, --from gate: exit: got (2, 'fwx wave new: a task writes a file git ignores, so its commit would not hold it: config/forge.json'), want (0, '')
-      FAIL: ignored, every task listing the path is done: exit: got (2, 'fwx wave new: a task writes a file git ignores, so its commit would not hold it: config/forge.json'), want (0, '')
-      FAIL: ignored, the wrong branch is refused for the branch, not the file: the refusal says 'elsewhere': stderr 'fwx wave new: a task writes a file git ignores, so its commit would not hold it: config/forge.json\n'
+      FAIL: ignored, --fix: exit: got (2, 'apex wave new: a task writes a file git ignores, so its commit would not hold it: config/plasma.json'), want (0, '')
+      FAIL: ignored, --revert: exit: got (2, 'apex wave new: a task writes a file git ignores, so its commit would not hold it: config/plasma.json'), want (0, '')
+      FAIL: ignored, --from gate: exit: got (2, 'apex wave new: a task writes a file git ignores, so its commit would not hold it: config/plasma.json'), want (0, '')
+      FAIL: ignored, every task listing the path is done: exit: got (2, 'apex wave new: a task writes a file git ignores, so its commit would not hold it: config/plasma.json'), want (0, '')
+      FAIL: ignored, the wrong branch is refused for the branch, not the file: the refusal says 'elsewhere': stderr 'apex wave new: a task writes a file git ignores, so its commit would not hold it: config/plasma.json\n'
     The `.gitignore` case (DTC-346, `tasks` kept whole) and the controls were green before and stay green.
     Red before fix round 1 (PR 9):
-      FAIL: ignored, a done task's .gitignore edit is in HEAD, so config/forge.json still ignored there is refused: exit: got 0, want 2
+      FAIL: ignored, a done task's .gitignore edit is in HEAD, so config/plasma.json still ignored there is refused: exit: got 0, want 2
     Red before fix round 2 (PR 9):
-      FAIL: ignored, --fix with a finding on an ignored file: the refusal says 'a finding of --fix names a file git ignores': stderr 'fwx wave new: a task writes a file git ignores, ...'
-      FAIL: ignored, --fix with a finding on a relative path out of the checkout: the refusal says 'outside the checkout': stderr 'fwx wave new: git check-ignore failed in ...: fatal: ...: is outside repository'
-      FAIL: ignored, --from gate with a task not done gets the gate's own refusal: the refusal says 'needs every task on phase': stderr 'fwx wave new: a task writes a file git ignores, ...'
+      FAIL: ignored, --fix with a finding on an ignored file: the refusal says 'a finding of --fix names a file git ignores': stderr 'apex wave new: a task writes a file git ignores, ...'
+      FAIL: ignored, --fix with a finding on a relative path out of the checkout: the refusal says 'outside the checkout': stderr 'apex wave new: git check-ignore failed in ...: fatal: ...: is outside repository'
+      FAIL: ignored, --from gate with a task not done gets the gate's own refusal: the refusal says 'needs every task on phase': stderr 'apex wave new: a task writes a file git ignores, ...'
       FAIL: ignored, --fix with a finding on an ignored file: exit: got 0, want 2
     """
-    listing = [task("T1", 1, ["src/a.py"]), task("T2", 1, ["config/forge.json"])]
-    f = os.path.join(helpers.mkdtemp("fwx-find-"), "f.json")
+    listing = [task("T1", 1, ["src/a.py"]), task("T2", 1, ["config/plasma.json"])]
+    f = os.path.join(helpers.mkdtemp("apex-find-"), "f.json")
     helpers.write(os.path.dirname(f), "f.json", json.dumps([{"id": "F1", "file": "src/a.py", "line": 1, "claim": "c", "evidence": "e", "severity": "low"}]))
     for label, extra in (("--fix", ("--fix", f)), ("--revert", ("--revert", "F1"))):
         sc = Scene(tasks=listing)
         ok_args(S, "ignored, %s" % label, sc.prepare(R, *extra))
     # controls: the same part on a normal run is refused, so the two runs above passed because of the flag (the finding of --fix is on src/a.py)
     plain = Scene(tasks=listing)
-    refused(S, "ignored, control: the same part without a flag", plain, plain.prepare(R), "config/forge.json")
+    refused(S, "ignored, control: the same part without a flag", plain, plain.prepare(R), "config/plasma.json")
     gate = Scene(tasks=listing)
     for t in ("T1", "T2"):
-        gate.commit(t + ".txt", "feat: %s\n\nFwx-Task: %s/%s\nFwx-Run: %s-%s-1" % (t, PHASE, t, PHASE, gate.head()[:7]))
+        gate.commit(t + ".txt", "feat: %s\n\nApex-Task: %s/%s\nApex-Run: %s-%s-1" % (t, PHASE, t, PHASE, gate.head()[:7]))
     ok_args(S, "ignored, --from gate (every task is done, so no path is left to ask)", gate.prepare(R, "--from", "gate"))
-    bad = os.path.join(helpers.mkdtemp("fwx-find-"), "f.json")
-    helpers.write(os.path.dirname(bad), "f.json", json.dumps([{"id": "F1", "file": "config/forge.json", "line": 1, "claim": "c", "evidence": "e", "severity": "low"}]))
+    bad = os.path.join(helpers.mkdtemp("apex-find-"), "f.json")
+    helpers.write(os.path.dirname(bad), "f.json", json.dumps([{"id": "F1", "file": "config/plasma.json", "line": 1, "claim": "c", "evidence": "e", "severity": "low"}]))
     fixing = Scene(tasks=listing)
     r = fixing.prepare(R, "--fix", bad)
     refused(S, "ignored, --fix with a finding on an ignored file", fixing, r, "a finding of --fix names a file git ignores")
-    S.ok("ignored, --fix: the refusal names the file and not the task wording", "config/forge.json" in r.stderr and "a task writes" not in r.stderr, r.stderr[:300])
-    for odd, where in (("../outside.py", "a relative path out of the checkout"), (os.path.join(helpers.mkdtemp("fwx-out-"), "x.py"), "an absolute path out of it")):
-        out_of = os.path.join(helpers.mkdtemp("fwx-find-"), "f.json")
+    S.ok("ignored, --fix: the refusal names the file and not the task wording", "config/plasma.json" in r.stderr and "a task writes" not in r.stderr, r.stderr[:300])
+    for odd, where in (("../outside.py", "a relative path out of the checkout"), (os.path.join(helpers.mkdtemp("apex-out-"), "x.py"), "an absolute path out of it")):
+        out_of = os.path.join(helpers.mkdtemp("apex-find-"), "f.json")
         helpers.write(os.path.dirname(out_of), "f.json", json.dumps([{"id": "F7", "file": odd, "line": 1, "claim": "c", "evidence": "e", "severity": "low"}]))
         outside = Scene(tasks=listing)
         r = outside.prepare(R, "--fix", out_of)
         refused(S, "ignored, --fix with a finding on %s" % where, outside, r, "outside the checkout")
         S.ok("ignored, --fix, %s: the refusal names the finding and no git fatal" % where, "F7" in r.stderr and "fatal" not in r.stderr, r.stderr[:300])
-    late = Scene(tasks=[task("T1", 1, ["src/a.py"]), task("T2", 2, ["config/forge.json"], deps=["T1"])])
-    late.commit("one.txt", "feat: one\n\nFwx-Task: %s/T1\nFwx-Run: %s-%s-1" % (PHASE, PHASE, late.head()[:7]))
+    late = Scene(tasks=[task("T1", 1, ["src/a.py"]), task("T2", 2, ["config/plasma.json"], deps=["T1"])])
+    late.commit("one.txt", "feat: one\n\nApex-Task: %s/T1\nApex-Run: %s-%s-1" % (PHASE, PHASE, late.head()[:7]))
     refused(S, "ignored, --from gate with a task not done gets the gate's own refusal", late, late.prepare(R, "--from", "gate"), "needs every task on phase")
     # a normal run: only a path whose every listing task is done is dropped, and `tasks` stays whole for the `.gitignore` rule (DTC-346)
     def normal(label, tasks, done, want):
         sc = Scene(tasks=tasks)
         for t in done:
-            sc.commit(t + ".txt", "feat: %s\n\nFwx-Task: %s/%s" % (t, PHASE, t))
+            sc.commit(t + ".txt", "feat: %s\n\nApex-Task: %s/%s" % (t, PHASE, t))
         r = sc.prepare(R)
         if want == 0:
             ok_args(S, "ignored, %s" % label, r)
         else:
-            refused(S, "ignored, %s" % label, sc, r, "config/forge.json")
+            refused(S, "ignored, %s" % label, sc, r, "config/plasma.json")
     normal("every task listing the path is done", listing, ["T2"], 0)
     normal("control: the task listing the path is not done", listing, ["T1"], 2)
-    normal("control: one of two tasks listing the path is done", [task("T1", 1, ["config/forge.json"]), task("T2", 2, ["config/forge.json"], deps=["T1"])], ["T1"], 2)
-    normal("a done task's .gitignore edit is in HEAD, so config/forge.json still ignored there is refused",
-           [task("T1", 1, [".gitignore"]), task("T2", 2, ["config/forge.json"], deps=["T1"])], ["T1"], 2)
-    unignored = Scene(tasks=[task("T1", 1, [".gitignore"]), task("T2", 2, ["config/forge.json"], deps=["T1"])])
-    helpers.write(unignored.cwd, ".gitignore", ".fwx/\n.claude/\n")  # T1's commit really drops the rule
+    normal("control: one of two tasks listing the path is done", [task("T1", 1, ["config/plasma.json"]), task("T2", 2, ["config/plasma.json"], deps=["T1"])], ["T1"], 2)
+    normal("a done task's .gitignore edit is in HEAD, so config/plasma.json still ignored there is refused",
+           [task("T1", 1, [".gitignore"]), task("T2", 2, ["config/plasma.json"], deps=["T1"])], ["T1"], 2)
+    unignored = Scene(tasks=[task("T1", 1, [".gitignore"]), task("T2", 2, ["config/plasma.json"], deps=["T1"])])
+    helpers.write(unignored.cwd, ".gitignore", ".apex/\n.claude/\n")  # T1's commit really drops the rule
     helpers.git(unignored.cwd, "add", "-A")
-    helpers.git(unignored.cwd, "commit", "-q", "-m", "feat: t1\n\nFwx-Task: %s/T1" % PHASE)
+    helpers.git(unignored.cwd, "commit", "-q", "-m", "feat: t1\n\nApex-Task: %s/T1" % PHASE)
     ok_args(S, "ignored, control: a done task's commit really un-ignores the path", unignored.prepare(R))
     wrong = Scene(tasks=listing)
     refused(S, "ignored, the wrong branch is refused for the branch, not the file", wrong, wrong.prepare(R, branch="elsewhere"), "elsewhere")
@@ -439,7 +439,7 @@ def case_cap(R, S):
     of the run's kind (`supervised` 3, `unattended` 4: --unattended and the factory plane). Nothing measured. The execute workflow reads
     only this number.
 
-    Red on master (no `cap` in the args: the workflow asked `fwx capacity`):
+    Red on master (no `cap` in the args: the workflow asked `apex capacity`):
       FAIL: cap: no limits in the file: 3 with the owner present, 4 with nobody: got (None, None, None), want (3, 4, 4)
     """
     sc = Scene()
@@ -500,11 +500,11 @@ def case_small_plan(R, S):
 
 def case_done(R, S):
     sc = Scene(tasks=[task("T1", 1, ["src/a.py"]), task("T2", 1, ["src/b.py"]), task("T3", 2, ["README"])])
-    sc.commit("one.txt", "feat: one\n\nFwx-Task: %s/T1\nFwx-Run: r" % PHASE)
-    sc.commit("two.txt", "mention Fwx-Task: %s/T2 in the subject" % PHASE)
+    sc.commit("one.txt", "feat: one\n\nApex-Task: %s/T1\nApex-Run: r" % PHASE)
+    sc.commit("two.txt", "mention Apex-Task: %s/T2 in the subject" % PHASE)
     helpers.git(sc.cwd, "branch", "other")
     helpers.git(sc.cwd, "checkout", "-q", "other")
-    sc.commit("three.txt", "feat: three\n\nFwx-Task: %s/T3" % PHASE)
+    sc.commit("three.txt", "feat: three\n\nApex-Task: %s/T3" % PHASE)
     helpers.git(sc.cwd, "checkout", "-q", "phase")
     a = ok_args(S, "done", sc.prepare(R))
     S.eq("done: a trailer on another branch is not done", a.get("done"), ["T1"])
@@ -515,8 +515,8 @@ def case_worktree_checks(R, S):
     sc = Scene(recipe=["touch ran-in-checkout"])
     a = ok_args(S, "from a worktree", sc.prepare(R))
     S.ok("from a worktree: the checks are the main checkout's, run in the worktree", os.path.exists(os.path.join(sc.cwd, "ran-in-checkout")))
-    S.ok("from a worktree: the worktree has no fwx.json of its own", not os.path.exists(os.path.join(sc.cwd, ".claude", "fwx.json")))
-    S.eq("from a worktree: config path is the main's", (a.get("paths") or {}).get("config"), os.path.join(sc.repo, ".claude", "fwx.json"))
+    S.ok("from a worktree: the worktree has no apex.json of its own", not os.path.exists(os.path.join(sc.cwd, ".claude", "apex.json")))
+    S.eq("from a worktree: config path is the main's", (a.get("paths") or {}).get("config"), os.path.join(sc.repo, ".claude", "apex.json"))
 
 
 def case_subphase(R, S):
@@ -541,7 +541,7 @@ def case_subphase(R, S):
 
 def case_fix_options(R, S):
     sc = Scene()
-    f = os.path.join(helpers.mkdtemp("fwx-find-"), "f.json")
+    f = os.path.join(helpers.mkdtemp("apex-find-"), "f.json")
     findings = [{"id": "F1", "file": "src/a.py", "line": 1, "claim": "c", "evidence": "e", "severity": "low"}]
     helpers.write(os.path.dirname(f), "f.json", json.dumps(findings))
     a = ok_args(S, "options", sc.prepare(R, "--fix", f, "--revert", "F1,F2"))
@@ -557,33 +557,33 @@ def case_from_gate(R, S):
     sc = Scene(tasks=[task("T1", 1, ["src/a.py"]), task("T2", 2, ["src/b.py"])], recipe=["false"])
     base0 = sc.head()
     run0 = "%s-%s-1" % (PHASE, base0[:7])
-    os.makedirs(os.path.join(sc.repo, ".git", "fwx", "runs", run0))  # the folder the first run's prepare made
-    sc.commit("one.txt", "feat: one\n\nFwx-Task: %s/T1\nFwx-Run: %s" % (PHASE, run0))
-    sc.commit("two.txt", "feat: two\n\nFwx-Task: %s/T2\nFwx-Run: %s" % (PHASE, run0))
+    os.makedirs(os.path.join(sc.repo, ".git", "apex", "runs", run0))  # the folder the first run's prepare made
+    sc.commit("one.txt", "feat: one\n\nApex-Task: %s/T1\nApex-Run: %s" % (PHASE, run0))
+    sc.commit("two.txt", "feat: two\n\nApex-Task: %s/T2\nApex-Run: %s" % (PHASE, run0))
     a = ok_args(S, "from gate", sc.prepare(R, "--from", "gate"))
     S.eq("from gate: from, done", (a.get("from"), a.get("done")), ("gate", ["T1", "T2"]))
     S.eq("from gate: the base is where the part's first run started, not the head (the review and the trusted-edit report diff from it)",
          a.get("base"), base0)
     S.eq("from gate: the run id is the part's, the next number", a.get("run"), "%s-%s-2" % (PHASE, base0[:7]))
     S.ok("from gate: no brief for any task, no fix", all(t.get("brief") is None for w in a.get("waves") or [] for t in w["tasks"]) and a.get("fix") is None, repr(a.get("waves")))
-    folder = os.path.join(sc.repo, ".git", "fwx", "runs", a.get("run") or "?")
+    folder = os.path.join(sc.repo, ".git", "apex", "runs", a.get("run") or "?")
     S.ok("from gate: the run's folder is made, so the next run of the base gets the next number, and it holds no reports/ (an agent writes in its own worktree, 3.4 U8 fix)",
          os.path.isdir(folder) and not os.path.exists(os.path.join(folder, "reports")) and "run_dir" not in a, folder)
     plain = Scene()
     a2 = ok_args(S, "plain", plain.prepare(R))
-    S.eq("a normal run has from null, and no run_dir or reports/ either", (a2.get("from"), "run_dir" in a2, os.path.exists(os.path.join(plain.repo, ".git", "fwx", "runs", a2.get("run") or "?", "reports"))),
+    S.eq("a normal run has from null, and no run_dir or reports/ either", (a2.get("from"), "run_dir" in a2, os.path.exists(os.path.join(plain.repo, ".git", "apex", "runs", a2.get("run") or "?", "reports"))),
          (None, False, False))
     part = Scene(tasks=[task("T1", 1, ["src/a.py"]), task("T2", 2, ["src/b.py"])])
-    part.commit("one.txt", "feat: one\n\nFwx-Task: %s/T1\nFwx-Run: %s-%s-1" % (PHASE, PHASE, part.head()[:7]))
+    part.commit("one.txt", "feat: one\n\nApex-Task: %s/T1\nApex-Run: %s-%s-1" % (PHASE, PHASE, part.head()[:7]))
     refused(S, "from gate, a task not done", part, part.prepare(R, "--from", "gate"), "T2")
     alld = Scene(tasks=[task("T1", 1, ["src/a.py"])])
-    alld.commit("one.txt", "feat: one\n\nFwx-Task: %s/T1\nFwx-Run: %s-%s-1" % (PHASE, PHASE, alld.head()[:7]))
+    alld.commit("one.txt", "feat: one\n\nApex-Task: %s/T1\nApex-Run: %s-%s-1" % (PHASE, PHASE, alld.head()[:7]))
     r = alld.prepare(R)
     S.ok("all done without --from: prepare still exits 0 and says on stderr what goes on (the orchestrator loads no playbook): exit %d, stderr %r" % (r.returncode, r.stderr[:200]),
          r.returncode == 0 and "wave new --part-dir %s --plane session --branch phase --from gate" % shlex.quote(alld.part) in r.stderr)
     nrun = Scene(tasks=[task("T1", 1, ["src/a.py"])])
-    nrun.commit("one.txt", "feat: one\n\nFwx-Task: %s/T1" % PHASE)
-    refused(S, "from gate, no Fwx-Run on the branch", nrun, nrun.prepare(R, "--from", "gate"), "Fwx-Run")
+    nrun.commit("one.txt", "feat: one\n\nApex-Task: %s/T1" % PHASE)
+    refused(S, "from gate, no Apex-Run on the branch", nrun, nrun.prepare(R, "--from", "gate"), "Apex-Run")
     for extra, needle in ((("--from", "elsewhere"), "--from"), (("--from", "gate", "--revert", "F1"), "--from gate"), (("--from", "gate", "--fix", "/nonexistent"), "--from gate")):
         refused(S, "from gate with %s" % " ".join(extra), sc, sc.prepare(R, *extra), needle)
 
@@ -617,8 +617,8 @@ def case_check_base(R, S):
 
 
 def case_check_base_moves_fresh(R, S):
-    """DTC-74: `isolation: worktree` makes each agent's worktree at the main checkout's HEAD, not at the wave's BASE, so `fwx base`
-    moves a FRESH worktree to BASE instead of refusing. Fresh = the tree and index clean (the ignored `.fwx-agent` aside), on a
+    """DTC-74: `isolation: worktree` makes each agent's worktree at the main checkout's HEAD, not at the wave's BASE, so `apex base`
+    moves a FRESH worktree to BASE instead of refusing. Fresh = the tree and index clean (the ignored `.apex-agent` aside), on a
     branch that is not a default branch, whose reflog is the one `branch: Created from` entry (a commit, a reset, a merge or a
     checkout of it adds another), and BASE is a commit of the repository. Anything else keeps exit 42 and is not touched."""
     sc = Scene()
@@ -684,14 +684,14 @@ def case_check_base_moves_fresh(R, S):
 
 
 def case_scratch(R, S):
-    """3.4 U8 fix, F2: an agent writes its report and its TMPDIR in `<worktree>/.fwx-agent/<run>/<unit>/`, a folder of its own
+    """3.4 U8 fix, F2: an agent writes its report and its TMPDIR in `<worktree>/.apex-agent/<run>/<unit>/`, a folder of its own
     worktree that git ignores (it holds its own `.gitignore`), never under `.git`: Claude Code asks permission for `.git` and
-    refuses an isolated agent's write outside its worktree. `fwx scratch new RUN UNIT` makes it and prints it."""
+    refuses an isolated agent's write outside its worktree. `apex scratch new RUN UNIT` makes it and prints it."""
     sc = Scene()
     run = "%s-%s-1" % (PHASE, sc.head()[:7])
     sc2 = lambda *a, cwd=None: R(cwd or sc.cwd, "scratch", "new", *a, env=sc.env)  # noqa: E731
     r = sc2(run, "T1")
-    want = os.path.join(os.path.realpath(sc.cwd), ".fwx-agent", run, "T1")
+    want = os.path.join(os.path.realpath(sc.cwd), ".apex-agent", run, "T1")
     S.eq("scratch: exit, stderr", (r.returncode, r.stderr), (0, ""))
     S.eq("scratch: it prints the folder, inside the worktree", r.stdout.strip(), want)
     S.ok("scratch: its tmp/ is made", os.path.isdir(os.path.join(want, "tmp")), want)
@@ -701,8 +701,8 @@ def case_scratch(R, S):
     helpers.git(sc.cwd, "add", "-A")
     S.eq("scratch: `git add -A` stages none of it", helpers.git(sc.cwd, "diff", "--cached", "--name-only"), "")
     common = os.path.realpath(helpers.git(sc.cwd, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
-    S.ok("scratch: nothing is written under .git", not os.path.exists(os.path.join(common, "fwx")) and not any(
-        ".fwx-agent" in d for _, ds, fs in os.walk(common) for d in ds + fs), common)
+    S.ok("scratch: nothing is written under .git", not os.path.exists(os.path.join(common, "apex")) and not any(
+        ".apex-agent" in d for _, ds, fs in os.walk(common) for d in ds + fs), common)
     r = sc2(run, "T1")
     S.eq("scratch: a second call keeps the report", (r.returncode, open(os.path.join(want, "report.json")).read()), (0, '{"status": "done"}\n'))
     S.ok("scratch: another unit is another folder", sc2(run, "T2").stdout.strip() == os.path.join(os.path.dirname(want), "T2"))
@@ -719,7 +719,7 @@ def case_scratch(R, S):
     for label, argv in (("no unit", [run]), ("a run with a slash", ["a/b", "T1"]), ("a unit that climbs", [run, ".."]), ("a unit with a slash", [run, "a/b"]),
                         ("an empty unit", [run, ""]), ("a third word", [run, "T1", "x"])):
         r = sc2(*argv)
-        S.eq("scratch: %s: usage error, nothing printed" % label, (r.returncode, r.stdout, "usage: fwx scratch new" in r.stderr), (2, "", True))
+        S.eq("scratch: %s: usage error, nothing printed" % label, (r.returncode, r.stdout, "usage: apex scratch new" in r.stderr), (2, "", True))
     outside = helpers.mkdtemp_nogit()
     r = sc2(run, "T1", cwd=outside)
     S.eq("scratch: outside a repository: exit 2, nothing made", (r.returncode, r.stdout, os.listdir(outside)), (2, "", []))
@@ -730,14 +730,14 @@ def case_dispatch(R, S):
     for words in (("wave", "merge"), ("wave", "fix"), ("wave", "revert"), ("wave", "remove"), ("wave",), ("scratch", "new")):
         name = " ".join(words)
         r = R(sc.cwd, *words, env=sc.env)
-        S.eq("%s: built in U3, no options is a usage error" % name, (r.returncode, "usage: fwx %s" % name in r.stderr, r.stdout), (2, True, ""))
+        S.eq("%s: built in U3, no options is a usage error" % name, (r.returncode, "usage: apex %s" % name in r.stderr, r.stdout), (2, True, ""))
     for argv in ([], ["bogus"]):
         r = R(sc.cwd, "wave", *argv, env=sc.env)
-        S.ok("wave %s: usage, exit 2" % (argv or "(none)"), r.returncode == 2 and "usage: fwx wave" in r.stderr, r.stderr)
+        S.ok("wave %s: usage, exit 2" % (argv or "(none)"), r.returncode == 2 and "usage: apex wave" in r.stderr, r.stderr)
     r = R(sc.cwd, "wave", "new", env=sc.env)
-    S.ok("wave new with no options: usage, exit 2", r.returncode == 2 and "usage: fwx wave new" in r.stderr, r.stderr)
+    S.ok("wave new with no options: usage, exit 2", r.returncode == 2 and "usage: apex wave new" in r.stderr, r.stderr)
     h = R(sc.cwd, "help")
-    S.ok("`fwx help` lists wave", "wave" in h.stdout, h.stdout)
+    S.ok("`apex help` lists wave", "wave" in h.stdout, h.stdout)
 
 
 def counting(runs, mark="x"):
@@ -754,7 +754,7 @@ def evidence_rows(sc):
 
 
 def case_base_reuse(R, S):
-    runs = os.path.join(helpers.mkdtemp("fwx-runs-"), "runs")
+    runs = os.path.join(helpers.mkdtemp("apex-runs-"), "runs")
     sc = Scene(recipe=[counting(runs)])
     base = sc.head()
     r1 = sc.prepare(R)
@@ -769,7 +769,7 @@ def case_base_reuse(R, S):
     sc.commit("more.txt", "another commit")
     r3 = sc.prepare(R)
     S.eq("reuse: stale record, a record of an older sha stands in for nothing: the checks run again", (r3.returncode, ran(runs)), (0, 2))
-    helpers.write(sc.repo, ".claude/fwx.json", json.dumps({"schema": 1, "project": {"checks": [counting(runs, "y")]}}))
+    helpers.write(sc.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"checks": [counting(runs, "y")]}}))
     r4 = sc.prepare(R)
     S.eq("reuse: a record of other checks on the same sha stands in for nothing: the checks run again", (r4.returncode, ran(runs)), (0, 3))
     r5 = sc.prepare(R)
@@ -783,7 +783,7 @@ def case_base_reuse_sibling(R, S):
     """A phase with several part folders on one base: a green record in a sibling part's audit.tsv stands in for the run, as one in the
     part's own does (DTC-117). Seen failing before the fix: "sibling: a green record in another part of the phase is reused, no check
     runs: got (0, 2), want (0, 1)" (the part ran the checks again). A record of another sha in a sibling stands in for nothing."""
-    runs = os.path.join(helpers.mkdtemp("fwx-runs-"), "runs")
+    runs = os.path.join(helpers.mkdtemp("apex-runs-"), "runs")
     sc = Scene(recipe=[counting(runs)], sub=True)
     other = os.path.join(sc.phase, "03.2-gamma")
     os.makedirs(other)
@@ -804,7 +804,7 @@ def case_base_reuse_sibling_edges(R, S):
     """DTC-117 review. Seen failing before the fix: "sibling bytes: another part's audit.tsv that is not UTF-8 does not block this part:
     got (1, ...UnicodeDecodeError..." and the same for a directory named audit.tsv (IsADirectoryError): `wave new` crashed on a file of
     another part. A sibling record on the same sha for other commands stands in for nothing."""
-    runs = os.path.join(helpers.mkdtemp("fwx-runs-"), "runs")
+    runs = os.path.join(helpers.mkdtemp("apex-runs-"), "runs")
 
     def sibling(sc, name):
         folder = os.path.join(sc.phase, name)
@@ -836,8 +836,8 @@ def case_base_reuse_sibling_edges(R, S):
 
 def case_base_moved(R, S):
     """A base check that commits (HEAD moves) proves nothing about the sha it started at, so no green row of that sha may be written
-    for a later `fwx wave new` to reuse. Seen failing before the fix (DTC-77, CodeRabbit on PR 222): "moved: a check that commits: exit:
-    got (0, 1), want (2, 0)" (it exited 0 and wrote one evidence row of the old sha). A check that only leaves a file is not a move: `fwx
+    for a later `apex wave new` to reuse. Seen failing before the fix (DTC-77, CodeRabbit on PR 222): "moved: a check that commits: exit:
+    got (0, 1), want (2, 0)" (it exited 0 and wrote one evidence row of the old sha). A check that only leaves a file is not a move: `apex
     verify` counts `clean` as `HEAD == sha` too (case_worktree_checks leaves one and passes)."""
     sc = Scene(recipe=["git -c user.name=t -c user.email=t@example.test commit -q --allow-empty -m moved"])
     r = sc.prepare(R)
@@ -848,7 +848,7 @@ def case_base_moved(R, S):
 
 
 def timeout_run(recipe, seconds, R):
-    """`fwx wave new` as the command runs it, on a project whose `check_timeout_s` is `seconds` (DTC-113; the limit used to be patched into
+    """`apex wave new` as the command runs it, on a project whose `check_timeout_s` is `seconds` (DTC-113; the limit used to be patched into
     `run_check`'s default, which the configured limit replaced): (scene, exit code, stdout, stderr)."""
     sc = Scene(recipe=recipe, config={"project": {"checks": list(recipe), "check_timeout_s": seconds}})
     r = sc.prepare(R)
@@ -858,7 +858,7 @@ def timeout_run(recipe, seconds, R):
 def tool_dir(gh=None, orca=True):
     """A PATH of its own: git and the shells, an `orca` that does nothing unless `orca` is False, and `gh` only when `gh` is given (the shell text of a
     fake: it logs its arguments to `calls`, next to it, and then runs `gh`). Without one, no gh exists for the run, whatever this machine has installed."""
-    d = helpers.mkdtemp("fwx-tools-")
+    d = helpers.mkdtemp("apex-tools-")
     if orca:
         helpers.stub(d, "orca", "import sys\nsys.exit(0)\n")
     path = helpers.git_tools(d)
@@ -877,12 +877,12 @@ def case_base_ci(R, S):
     A CI answer writes no evidence row (no check ran here); anything but a lone green answer runs the checks as before.
     Seen failing against the first version of this fix (the check-runs query, an ancestry test, a row with source ci; no origin/master in the toy):
       FAIL: ci green: the checks are not run here: got (0, 1), want (0, 0)
-      FAIL: ci green: says CI passed: got 'fwx wave new: base checks: CI not used (there is no origin/master here); running the checks here\\n'
+      FAIL: ci green: says CI passed: got 'apex wave new: base checks: CI not used (there is no origin/master here); running the checks here\\n'
       FAIL: ci green: no evidence row: got ['profile'], want []
       FAIL: ci green: runs of other workflows are ignored: got (0, 1, False), want (0, 0, True)
     The fall-back cases hold at that head too (it never trusted the push query)."""
     url = "https://github.com/example/toy.git"
-    runs = os.path.join(helpers.mkdtemp("fwx-runs-"), "runs")
+    runs = os.path.join(helpers.mkdtemp("apex-runs-"), "runs")
     CI = ".github/workflows/ci.yml"
 
     def scene(origin=url, branch="master"):
@@ -970,15 +970,15 @@ def case_base_ci_retry(R, S):
     (core/gh.py `retry`): an `HTTP 502` once and then the green run is CI passed, with the checks not run here. The fake counts its tries in a
     file. A gh that fails on every try ends as before (3 tries, then `CI not used` and the checks run here), and an HTTP 404 is one try.
     The fake counts its tries with shell builtins: the PATH of a run holds git, bash and sh only (helpers.git_tools), so a `wc` is found on
-    Windows (Git's bin) and not on Linux, where the count was empty and the fake answered green at once (CI, fwx tests 3/3):
+    Windows (Git's bin) and not on Linux, where the count was empty and the fake answered green at once (CI, apex tests 3/3):
       FAIL: a transient gh failure is retried: two tries: got 1, want 2
       FAIL: an HTTP 404 is one try: got ('CI passed', 0, 1), want ('CI not used', 1, 1)
     Seen failing on the code before this change (the first failure ended the check):
       FAIL: a transient gh failure is retried: got 'CI not used', want 'CI passed'
       FAIL: a transient gh failure is retried: the checks are not run here: got (0, 1), want (0, 0)
     """
-    runs = os.path.join(helpers.mkdtemp("fwx-runs-"), "runs")
-    count = os.path.join(helpers.mkdtemp("fwx-count-"), "count").replace("\\", "/")
+    runs = os.path.join(helpers.mkdtemp("apex-runs-"), "runs")
+    count = os.path.join(helpers.mkdtemp("apex-count-"), "count").replace("\\", "/")
     CI = ".github/workflows/ci.yml"
 
     def go(fails, msg):
@@ -991,7 +991,7 @@ def case_base_ci_retry(R, S):
         if os.path.exists(count):
             os.remove(count)
         before = ran(runs)
-        r = sc.prepare(R, env={"PATH": tool_dir(gh), "FWX_GH_BACKOFF_S": "0"})
+        r = sc.prepare(R, env={"PATH": tool_dir(gh), "APEX_GH_BACKOFF_S": "0"})
         tries = len(open(count).read().splitlines()) if os.path.exists(count) else 0
         what = "CI passed" if "CI passed" in r.stderr else "CI not used" if "CI not used" in r.stderr else r.stderr
         return r, what, ran(runs) - before, tries
@@ -1011,7 +1011,7 @@ def case_base_ci_retry(R, S):
 def case_base_ci_stops(R, S):
     """DTC-324: a project that has CI (a GitHub origin and `.github/workflows/ci.yml` at the base sha) never runs the recipe here as a fallback for
     the base check. The recipe is a sentinel (`counting`): a run of it is a line in `runs`. A run of the base that is queued or in progress is
-    waited for (`FWX_CI_POLL_S`, bounded by `project.check_timeout_s`) and then judged; a run that completed red, no run, a gh that is missing or
+    waited for (`APEX_CI_POLL_S`, bounded by `project.check_timeout_s`) and then judged; a run that completed red, no run, a gh that is missing or
     that does not answer, a run still going at the limit: `RedBase` (exit 1, needs-owner, the reason on stderr, no row, no round). Without
     ci.yml at the sha the recipe runs as before (the negative control).
     Seen failing on the code before this change (the fallback ran the recipe at every one of these):
@@ -1021,7 +1021,7 @@ def case_base_ci_stops(R, S):
       FAIL: ci gh not installed: needs-owner, exit 1, the recipe is not run: got (0, 1), want (1, 0)
       FAIL: ci still in progress at the limit: needs-owner, exit 1, the recipe is not run: got (0, 1), want (1, 0)"""
     url = "https://github.com/example/toy.git"
-    runs = os.path.join(helpers.mkdtemp("fwx-runs-"), "runs")
+    runs = os.path.join(helpers.mkdtemp("apex-runs-"), "runs")
     CI = ".github/workflows/ci.yml"
     RUN = "https://github.com/example/toy/actions/runs/55"
 
@@ -1040,7 +1040,7 @@ def case_base_ci_stops(R, S):
     def stub(rows, jobs="", other=(), commit=False):
         """The fake gh: the push query answers `rows` in turn (one list of (status, conclusion) per call, the last one for every later call), the
         jobs query answers `jobs`, the query of the sha in any event (the push query found nothing) answers `other`, anything else is an error."""
-        count = os.path.join(helpers.mkdtemp("fwx-count-"), "n").replace("\\", "/")
+        count = os.path.join(helpers.mkdtemp("apex-count-"), "n").replace("\\", "/")
         text = ""
         for i, row in enumerate(rows, 1):
             text += 'if [ "$n" -ge %d ]; then out=\'%s\'; fi\n' % (i, "".join("%s\\t%s\\t%s\\t55\\t%s\\n" % (CI, st, co, RUN) for st, co in row))
@@ -1052,7 +1052,7 @@ def case_base_ci_stops(R, S):
     def go(sc, gh, **env):
         before = ran(runs)
         tools = tool_dir(gh)
-        r = sc.prepare(R, env=dict({"PATH": tools, "FWX_CI_POLL_S": "0.05"}, **env))
+        r = sc.prepare(R, env=dict({"PATH": tools, "APEX_CI_POLL_S": "0.05"}, **env))
         return r, ran(runs) - before
 
     sc = scene()
@@ -1093,10 +1093,10 @@ def case_base_ci_stops(R, S):
     sc = scene(ci=False)  # the negative control: no ci.yml at the base sha, so the project has no CI to wait for
     r, n = go(sc, stub([[("completed", "failure")]], jobs))
     S.eq("no ci.yml at the sha: a red push run does not stop it, the recipe runs here", (r.returncode, n), (0, 1))
-    # A red CI run on a base that carries this part's own commit (its `Fwx-Task: <part>/` trailer) is the part's to fix: `base_fix` in the args, no stop. A CI answer that is not
+    # A red CI run on a base that carries this part's own commit (its `Apex-Task: <part>/` trailer) is the part's to fix: `base_fix` in the args, no stop. A CI answer that is not
     # red (no run) still stops, trailer or not (lane L1b; test_wave_run_redbase.py has the run). Seen failing before: FAIL: ci red, own commit: base_fix, exit 0: got (1, None), want (0, True)
     sc = scene()
-    sc.commit("own.txt", "a wave\n\nFwx-Task: %s/T0" % os.path.basename(sc.part))
+    sc.commit("own.txt", "a wave\n\nApex-Task: %s/T0" % os.path.basename(sc.part))
     r, n = go(sc, stub([[("completed", "failure")]], jobs))
     got = args_of(r) or {}
     S.eq("ci red, own commit: base_fix, exit 0", (r.returncode, bool((got.get("base_fix") or {}).get("brief"))), (0, True))
@@ -1107,14 +1107,14 @@ def case_base_ci_stops(R, S):
     S.ok("ci red, own commit: the fixer's brief names the failed job and the command that reads its log",
          "failed jobs: suite" in text and "`gh run view 55 -R example/toy --log-failed`" in text, text[-400:])
     sc = scene()
-    sc.commit("own.txt", "a wave\n\nFwx-Task: %s/T0" % os.path.basename(sc.part))
+    sc.commit("own.txt", "a wave\n\nApex-Task: %s/T0" % os.path.basename(sc.part))
     r, n = go(sc, stub([[]]))
     S.eq("ci no run, own commit: still needs-owner, exit 1", (r.returncode, "base_fix" in r.stdout), (1, False))
     # A base run that was cancelled (ci.yml cancels in-progress runs) or skipped proves nothing: only `failure` is red (review G-F3). Seen failing before:
     # FAIL: ci cancelled, own commit: still needs-owner, no fixer: got (0, True), want (1, False)
     for conclusion in ("cancelled", "skipped"):
         sc = scene()
-        sc.commit("own.txt", "a wave\n\nFwx-Task: %s/T0" % os.path.basename(sc.part))
+        sc.commit("own.txt", "a wave\n\nApex-Task: %s/T0" % os.path.basename(sc.part))
         r, n = go(sc, stub([[("completed", conclusion)]], jobs))
         S.eq("ci %s, own commit: still needs-owner, no fixer" % conclusion, (r.returncode, "base_fix" in r.stdout), (1, False))
     sc = scene()
@@ -1127,7 +1127,7 @@ def case_quick_base(R, S):
     the literal text. Seen red: FAIL: quick {base}: the executor's brief has no literal {base}: ... python3 -c ... {base}"""
     cmd = 'echo {base}'
     sc = Scene(config={"project": {"checks": ["true"], "checks_quick": [cmd]}})
-    f = os.path.join(helpers.mkdtemp("fwx-find-"), "f.json")
+    f = os.path.join(helpers.mkdtemp("apex-find-"), "f.json")
     helpers.write(os.path.dirname(f), "f.json", json.dumps([{"id": "F1", "file": "src/a.py", "line": 1, "claim": "c", "evidence": "e", "severity": "low"}]))
     a = ok_args(S, "quick {base}", sc.prepare(R, "--fix", f))
     path = (a.get("fix") or {}).get("brief") or os.devnull
@@ -1154,12 +1154,12 @@ def case_nested(R, S):
     refused(S, "nested: a part of the workspace from a worktree of repo a", ws, ws.prepare(R, cwd=ws.worktree("a")), "workspace")
     a = ok_args(S, "nested: part of repo a from a's worktree", sc.prepare(R))
     S.eq("nested: the checkout is a's worktree", a.get("checkout"), sc.cwd)
-    S.eq("nested: the configuration is the workspace's file", (a.get("paths") or {}).get("config"), os.path.join(sc.repo, ".claude", "fwx.json"))
+    S.eq("nested: the configuration is the workspace's file", (a.get("paths") or {}).get("config"), os.path.join(sc.repo, ".claude", "apex.json"))
     S.eq("nested: the briefs are in the workspace's state folder", os.path.dirname(os.path.dirname(os.path.dirname(((a.get("waves") or [{}])[0].get("tasks") or [{}])[0].get("brief") or ""))),
-         os.path.join(sc.repo, ".git", "fwx", "runs"))
+         os.path.join(sc.repo, ".git", "apex", "runs"))
     rows = [x for x in state.read_rows(os.path.join(sc.part, "audit.tsv")) if x.get("kind") == "evidence"]
     S.eq("nested: the base ran a's checks, not the workspace's", [c["cmd"] for c in json.loads(rows[0]["detail"])["commands"]] if rows else None, checks["a"])
-    S.ok("nested: nothing of fwx's is made in a's own .git", not os.path.exists(os.path.join(sc.nested["a"], ".git", "fwx")))
+    S.ok("nested: nothing of apex's is made in a's own .git", not os.path.exists(os.path.join(sc.nested["a"], ".git", "apex")))
 
 
 def case_orca_missing(R, S):
@@ -1169,8 +1169,8 @@ def case_orca_missing(R, S):
     Seen failing on the code before the preflight:
       FAIL: orca missing: exit: got 0, want 2
       FAIL: orca missing: the base checks did not run: got 1, want 0
-      FAIL: orca missing: the refusal names orca and what to install: stderr 'fwx wave new: base checks: CI not used (project.default_branch is not set); running the checks here\\n'"""
-    runs = os.path.join(helpers.mkdtemp("fwx-runs-"), "runs")
+      FAIL: orca missing: the refusal names orca and what to install: stderr 'apex wave new: base checks: CI not used (project.default_branch is not set); running the checks here\\n'"""
+    runs = os.path.join(helpers.mkdtemp("apex-runs-"), "runs")
     sc = Scene(recipe=[counting(runs)])
     r = sc.prepare(R, env={"PATH": tool_dir(orca=False)})
     S.eq("orca missing: exit", r.returncode, 2)
@@ -1185,13 +1185,13 @@ def case_orca_missing(R, S):
 
 def start(R, sc):
     """`wave new` of `sc` started and not waited for: a Popen with both pipes, in the toy's environment."""
-    return subprocess.Popen([sys.executable, os.path.join(R.root, "bin", "fwx"), "wave", "new", "--part-dir", sc.part, "--plane", "session",
+    return subprocess.Popen([sys.executable, os.path.join(R.root, "bin", "apex"), "wave", "new", "--part-dir", sc.part, "--plane", "session",
                              "--branch", "phase"], cwd=sc.cwd, env=helpers.clean_env(**sc.env), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
 
 def hold_gate(sc):
     """The project's gate lock, held by the test: the open file (close it to let go)."""
-    folder = os.path.join(sc.repo, ".git", "fwx")
+    folder = os.path.join(sc.repo, ".git", "apex")
     os.makedirs(folder, exist_ok=True)
     held = open(os.path.join(folder, "gate.lock"), "a+b")
     sysutil.wait_lock(held)
@@ -1229,12 +1229,12 @@ def case_run_id_claimed(R, S):
     runs = sorted(a["run"] for a in (args_of(type("r", (), {"stdout": o})) for o, _ in done) if a)
     want = ["%s-%s-%d" % (PHASE, sc.head()[:7], n) for n in (1, 2)]
     S.eq("run id: two wave new on one part and base", ([p.returncode for p in procs], runs), ([0, 0], want))
-    folders = sorted(os.listdir(os.path.join(sc.repo, ".git", "fwx", "runs")))
-    S.eq("run id: each run has its folder, with its briefs", (folders, all(os.listdir(os.path.join(sc.repo, ".git", "fwx", "runs", f)) for f in folders)),
+    folders = sorted(os.listdir(os.path.join(sc.repo, ".git", "apex", "runs")))
+    S.eq("run id: each run has its folder, with its briefs", (folders, all(os.listdir(os.path.join(sc.repo, ".git", "apex", "runs", f)) for f in folders)),
          (want, True))
     bad = Scene(recipe=["false"])
     r = bad.prepare(R)
-    left = os.listdir(os.path.join(bad.repo, ".git", "fwx", "runs")) if os.path.isdir(os.path.join(bad.repo, ".git", "fwx", "runs")) else []
+    left = os.listdir(os.path.join(bad.repo, ".git", "apex", "runs")) if os.path.isdir(os.path.join(bad.repo, ".git", "apex", "runs")) else []
     S.eq("run id: a red base is refused and leaves no empty run folder", (r.returncode, left), (1, []))
 
 

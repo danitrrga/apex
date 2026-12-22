@@ -1,7 +1,7 @@
 <!-- referent: none, own text: the stage -> command table that `discuss`, `recap`, `premortem` and `execute` share -->
 # Stage to command
 
-A command here is the name of a skill: in Claude Code the owner types it as `/fwx:<skill>`; Codex and agy have no plugin commands, so he asks for the skill by name. The command that continues a phase, from the last `stage` row of its `audit.tsv` (`stage` of `fwx session --json`). It has one row per stage of the `session` machine of `data/stages.json`.
+A command here is the name of a skill: in Claude Code the owner types it as `/apex:<skill>`; Codex and agy have no plugin commands, so he asks for the skill by name. The command that continues a phase, from the last `stage` row of its `audit.tsv` (`stage` of `apex session --json`). It has one row per stage of the `session` machine of `data/stages.json`.
 
 | Stage | Command |
 |---|---|
@@ -11,7 +11,7 @@ A command here is the name of a skill: in Claude Code the owner types it as `/fw
 | `executing`, `reviewing`, `phase-review` | `execute` |
 | `closed`, `cancelled` | nothing: say it is closed or cancelled |
 
-**The chain is finished** (the checks ran and the phase waits at the stop for `execute`): read it with `fwx plan status <phase folder>` and no step. Its first line is `chain: finished (stage postmortem)`, or `chain: finished (stage planning)` for a small plan whose post-mortem is skipped; the lines after it give each step's word (`not run`, `done`, `objections`, `failed: <reason>`), the size and each part's tag, tasks, `ui` and `review blocking`.
+**The chain is finished** (the checks ran and the phase waits at the stop for `execute`): read it with `apex plan status <phase folder>` and no step. Its first line is `chain: finished (stage postmortem)`, or `chain: finished (stage planning)` for a small plan whose post-mortem is skipped; the lines after it give each step's word (`not run`, `done`, `objections`, `failed: <reason>`), the size and each part's tag, tasks, `ui` and `review blocking`.
 
 Anything else (`chain: not finished: <why>`) is not finished: `premortem` continues it. `chain: passed (stage <stage>)` means the checks are behind the phase and the plan still lints; `chain: past the chain (stage <stage>), but the plan is <word>` means the phase is past them but `plan.md` no longer passes its lint (the `plan:` line says why).
 

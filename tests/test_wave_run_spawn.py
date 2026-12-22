@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`fwx wave run`, part spawn of test_wave_run.py: the run's terminals, the own terminal, a fenced consumer, nested runs, the workers' worktrees (lib/fwx/commands/wave.py, execute/run.py, execute/orca.py, execute/cleanup.py).
+"""`apex wave run`, part spawn of test_wave_run.py: the run's terminals, the own terminal, a fenced consumer, nested runs, the workers' worktrees (lib/apex/commands/wave.py, execute/run.py, execute/orca.py, execute/cleanup.py).
 
 The toy world, its fake `orca` and the helpers are wave_run_world.py's; the rest of what the former single file said:
 
@@ -8,15 +8,15 @@ carried, refuses `worker-release` of a dispatch that is not settled (`dispatch_i
 `--worktree path:`, and plays each worker at `worker-start`: it commits in the worktree and writes its report as an executor does. The
 toy repos are test_wave_prepare.py's. Nothing here reads the real HOME, the real Orca or a real project.
 
-Seen red before the code existed (python3 tests/test_wave_run.py, first lines; `fwx wave run` was not a verb):
-  FAIL: loop: exit: got 2, want 0 (stderr 'fwx wave: unknown verb: run' ...)
+Seen red before the code existed (python3 tests/test_wave_run.py, first lines; `apex wave run` was not a verb):
+  FAIL: loop: exit: got 2, want 0 (stderr 'apex wave: unknown verb: run' ...)
   FAIL: loop: stdout is the result line: got '', want 'run <id> done: ...'
 
 Orchestrator steering (`--orchestrator`; case_steer*; Orca 1.4.273 live probe), seen red on the code before it, each case's docstring has its lines:
   FAIL: a question reaches the orchestrator once -> 0 sends over many ticks: got 0, want 1
-  FAIL: lines: the run is done -> usage: fwx wave run --part-dir D ...
+  FAIL: lines: the run is done -> usage: apex wave run --part-dir D ...
   FAIL: unreachable: needs-owner naming the address, exit 3 -> exit 2, got ''
-  FAIL: refusals: --plane factory: stderr names the orchestrator: stderr 'usage: fwx wave run ...'
+  FAIL: refusals: --plane factory: stderr names the orchestrator: stderr 'usage: apex wave run ...'
 
 Visible runs (case_own_terminal, case_fenced), seen red on the code before them (the first lines):
   FAIL: own terminal (success): no terminal was created -> got ['term_8']: got ['term_8'], want []
@@ -35,15 +35,15 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 from test_wave_prepare import task  # noqa: E402
 from wave_run_world import (ORCH, ROOT, T, WORLDS, WORLDS_LOCK, creates, flag_of, kill_group, line_of, seed_phase_row, start_run, units, wait_for, world)  # noqa: E402
-from fwx import sysutil  # noqa: E402
-from fwx.execute import orca as orca_mod  # noqa: E402
+from apex import sysutil  # noqa: E402
+from apex.execute import orca as orca_mod  # noqa: E402
 
 s = helpers.Suite()
 
 
 def case_nested(root, S):
     """A workspace whose code lives in nested repos (DTC-64): a part runs in the repo it names, with that repo's worktrees, branch and checks,
-    and everything fwx keeps is the workspace's. Seen red on the code before it (python3 tests/test_wave_run.py):
+    and everything apex keeps is the workspace's. Seen red on the code before it (python3 tests/test_wave_run.py):
       FAIL: nested: the run is done: got 'run <id> failed: git worktree add <ws>/.claude/worktrees/<id>-T1 failed: fatal: invalid reference: <sha>'
       FAIL: nested: `wave remove` from a worktree of repo b removes repo a's leftover worktree: exit 2, 'run <id> does not end in -<sha>-<n> of a commit of this repository'
     `wave --run R` from the workspace root (resolved the run's branch in the workspace, not in repo a), seen red before it read the run's checkout:
@@ -62,12 +62,12 @@ def case_nested(root, S):
     run = m.group(1)
     S.ok("nested: the task commit is on a's phase branch", "work T1" in helpers.git(a, "log", "--format=%s", "phase"), helpers.git(a, "log", "--format=%s", "phase"))
     S.eq("nested: the workspace has no branch but its own", helpers.git(ws, "branch", "--format=%(refname:short)").split(), ["master"])
-    S.eq("nested: the run's files are under the workspace's .git/fwx/runs", sorted(w.runs()), [run])
-    S.ok("nested: nothing of fwx's is in a's own .git", not os.path.exists(os.path.join(a, ".git", "fwx")))
+    S.eq("nested: the run's files are under the workspace's .git/apex/runs", sorted(w.runs()), [run])
+    S.ok("nested: nothing of apex's is in a's own .git", not os.path.exists(os.path.join(a, ".git", "apex")))
     S.eq("nested: `orca repo add` named a", w.state_json().get("repos"), [a])
     S.eq("nested: no worktree of the run is left in a", [p for p in w.worktrees() if os.path.realpath(p) not in (a, sc.cwd)], [])
-    # `fwx wave --run R` from the workspace root: the run's branch is repo a's, so the gate reads a's head (the run's own checkout, as `wave remove` does)
-    got = subprocess.run([sys.executable, os.path.join(root, "bin", "fwx"), "wave", "--run", run], cwd=ws, env=helpers.clean_env(CLAUDE_CONFIG_DIR=sc.conf),
+    # `apex wave --run R` from the workspace root: the run's branch is repo a's, so the gate reads a's head (the run's own checkout, as `wave remove` does)
+    got = subprocess.run([sys.executable, os.path.join(root, "bin", "apex"), "wave", "--run", run], cwd=ws, env=helpers.clean_env(CLAUDE_CONFIG_DIR=sc.conf),
                          capture_output=True, text=True)
     try:
         gate = json.loads(got.stdout)
@@ -76,7 +76,7 @@ def case_nested(root, S):
     S.eq("nested: `wave --run R` from the workspace root reads the gate of repo a's branch: gate %r, why %r" % (gate.get("gate"), gate.get("why")),
          (got.returncode, gate.get("gate")), (0, "pass"))
     # the run's checkout is gone: the gate fails closed and names it; it never reads the workspace repo, which may hold a branch of the same name
-    sj = os.path.join(w.common, "fwx", "runs", run, "state.json")
+    sj = os.path.join(w.common, "apex", "runs", run, "state.json")
     with open(sj, encoding="utf-8") as f:
         saved = f.read()
     gone = a + "-gone"
@@ -84,7 +84,7 @@ def case_nested(root, S):
     kept["args"]["checkout"] = gone
     with open(sj, "w", encoding="utf-8") as f:
         json.dump(kept, f)
-    got = subprocess.run([sys.executable, os.path.join(root, "bin", "fwx"), "wave", "--run", run], cwd=ws, env=helpers.clean_env(CLAUDE_CONFIG_DIR=sc.conf),
+    got = subprocess.run([sys.executable, os.path.join(root, "bin", "apex"), "wave", "--run", run], cwd=ws, env=helpers.clean_env(CLAUDE_CONFIG_DIR=sc.conf),
                          capture_output=True, text=True)
     try:
         gate = json.loads(got.stdout)
@@ -120,7 +120,7 @@ def case_nested(root, S):
     S.eq("nested: the worker's worktree is a worktree of a, in the folder Orca chose (its workspaces folder for a)", (common, os.path.realpath(reviewer).startswith(os.path.join(os.path.realpath(left.dir), "workspaces", os.path.basename(lsc.nested["a"])) + os.sep)),
          (os.path.realpath(os.path.join(lsc.nested["a"], ".git")), True))
     away = lsc.worktree("b")
-    rr = subprocess.run([sys.executable, os.path.join(root, "bin", "fwx"), "wave", "remove", "--run", ml.group(1)], cwd=away,
+    rr = subprocess.run([sys.executable, os.path.join(root, "bin", "apex"), "wave", "remove", "--run", ml.group(1)], cwd=away,
                         env=left.env(), capture_output=True, text=True)  # the fake orca on PATH: the worktree is Orca's, so Orca removes it
     S.eq("nested: `wave remove` from a worktree of repo b removes repo a's leftover worktree: exit", (rr.returncode, rr.stderr.strip()[-200:]), (0, ""))
     S.ok("nested: the leftover worktree is gone", not os.path.exists(reviewer), "still there")
@@ -133,7 +133,7 @@ def case_nested_resume(root, S):
     w = world(nested={"a": ["true"], "b": ["true"]}, tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": "later"}})
     sc = w.scene
     a, b = sc.nested["a"], sc.nested["b"]
-    p = start_run(w, root, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, APEX_RUN_LIMIT_S=str(60 * T))
     end = time.time() + 20 * T
     while time.time() < end and not (w.runs() and any(x.get("dispatch") for x in w.state(w.runs()[0])["workers"].values())):
         time.sleep(0.1)
@@ -151,11 +151,11 @@ def case_nested_resume(root, S):
 
 def case_terminal(root, S):
     """Orca 1.4.273 refuses `orchestration run-create` with no sender terminal once the session variables are stripped (`no_active_sender_terminal`), so
-    the run makes one terminal (`fwx run <R>`, in the phase worktree it runs from: a terminal in the main checkout would put a tab in the owner's own workspace), names it
+    the run makes one terminal (`apex run <R>`, in the phase worktree it runs from: a terminal in the main checkout would put a tab in the owner's own workspace), names it
     with `--from` and closes it however the run ends.
     Seen red on the code that made it in the main checkout (`self.main`): FAIL: terminal (success): one made, titled for the run, in the phase worktree ->
-    got [('fwx run <id>', 'path:<main checkout>')], want [('fwx run <id>', 'path:<phase worktree>')]. The Orca run's objective names the part and the run:
-    FAIL: terminal (success): run-create objective -> got 'fwx wave run <id>', want 'fwx 01-alpha (<id>)'.
+    got [('apex run <id>', 'path:<main checkout>')], want [('apex run <id>', 'path:<phase worktree>')]. The Orca run's objective names the part and the run:
+    FAIL: terminal (success): run-create objective -> got 'apex wave run <id>', want 'apex 01-alpha (<id>)'.
     Seen red on the code before the fix (every case that runs a part): FAIL: loop: exit, stderr -> got (1, 'orca: orca orchestration run-create failed
     (exit 1): no_active_sender_terminal: Could not determine the calling terminal ...'), want (0, '').
     The same for `worker-start` (live, Orca 1.4.273, run 10-nested-repos-0c34fbb-1: `orca orchestration worker-start failed (exit 1):
@@ -169,9 +169,9 @@ def case_terminal(root, S):
         S.ok("terminal: the %s ends %s" % (name, status), bool(m) and m.group(2) == status, "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
         terms = w.terminals()
         S.eq("terminal (%s): one made, titled for the run, in the phase worktree" % name, [(t["title"], t["worktree"]) for t in terms.values()],
-             [("fwx run " + m.group(1), "path:" + os.path.realpath(w.cwd))] if m else [])
+             [("apex run " + m.group(1), "path:" + os.path.realpath(w.cwd))] if m else [])
         objectives = [c["objective"] for c in w.calls() if c["argv"][:2] == ["orchestration", "run-create"] and "objective" in c]
-        S.eq("terminal (%s): run-create objective names the part and the run" % name, objectives, ["fwx %s (%s)" % (os.path.basename(w.part), m.group(1))] if m else [])
+        S.eq("terminal (%s): run-create objective names the part and the run" % name, objectives, ["apex %s (%s)" % (os.path.basename(w.part), m.group(1))] if m else [])
         S.ok("the terminal is closed after a %s -> open" % name, bool(terms) and not any(t["open"] for t in terms.values()), "terminals %r" % terms)
         sent = [c["sender"] for c in w.calls() if c["argv"][:2] == ["orchestration", "run-create"] and "sender" in c]
         S.eq("terminal (%s): run-create names that terminal" % name, sent, list(terms)[:1])
@@ -186,14 +186,14 @@ def case_terminal_resume(root, S):
     """A resumed run uses the terminal its state names while it is live, makes a new one when Orca lost it, and closes it at the end.
     Orca answers `terminal show` of a closed handle ok with `terminal.orphaned: true`, not an error. Seen red on code that read only an error as gone:
     FAIL: terminal resume (gone): terminals made: got 1, want 2.
-    The same FAIL came on CI (PR 252, shard 3/3) from a race older than that PR: `p.kill()` killed only fwx, and a fake orca call of its poll still in flight
+    The same FAIL came on CI (PR 252, shard 3/3) from a race older than that PR: `p.kill()` killed only apex, and a fake orca call of its poll still in flight
     saved the `state.json` it had read before the `open: False` edit below, so the resumed run found its terminal open again. With a fake whose `worker-show`
     sleeps 0.25 s before it saves, on master f97847b: FAIL: terminal resume (gone): terminals made: got 1, want 2 (2 runs of 4, and 6 of 6 clean with the group kill). Killing the process group
-    ends the in-flight fake with fwx. A kill is not an ending, though: a fake still dying (a signal that waits on the kernel) can write after the edit,
+    ends the in-flight fake with apex. A kill is not an ending, though: a fake still dying (a signal that waits on the kernel) can write after the edit,
     so the edit takes `state.lock` as every fake call does (DTC-340: the same FAIL on CI at a head that does not touch this path; case_edit_fake_state)."""
     for name, lose in (("live", False), ("gone", True)):
         w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": "later"}})
-        p = sysutil.spawn_group(w.argv(root), cwd=w.cwd, env=w.env(FWX_RUN_LIMIT_S="60"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        p = sysutil.spawn_group(w.argv(root), cwd=w.cwd, env=w.env(APEX_RUN_LIMIT_S="60"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         w.procs.append(p)
         end = time.time() + 20
         while time.time() < end and not (w.runs() and any(x.get("dispatch") for x in w.state(w.runs()[0])["workers"].values())):
@@ -226,7 +226,7 @@ def case_edit_fake_state(root, S):
     Seen red: AttributeError: 'World' object has no attribute 'edit_fake_state' (before the helper); the control shows the race itself: an edit without the lock is lost."""
     writer = ("import json, os, sys, time\n"
               "sys.path.insert(0, %r)\n"
-              "from fwx import sysutil\n"
+              "from apex import sysutil\n"
               "d = sys.argv[1]\n"
               "f = open(os.path.join(d, 'state.lock'), 'a+b')\n"
               "sysutil.wait_lock(f)\n"
@@ -259,7 +259,7 @@ def case_terminal_discover(root, S):
     Seen red on the code before the retry (the fake refuses the first 2 `terminal create` calls):
       FAIL: terminal discover: the run is done -> run <id> failed: orca: orca terminal create failed (exit 1): selector_not_found: No workspace matches --worktree path:...
       FAIL: terminal discover: the terminal was asked for 3 times (2 refused, then made): got 1, want 3"""
-    fast = {"FWX_ORCA_DISCOVER_POLL_S": "0.05"}
+    fast = {"APEX_ORCA_DISCOVER_POLL_S": "0.05"}
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"terminal_discover_after": 2})
     r = w.run(root=root, **fast)
     m = line_of(r)
@@ -268,7 +268,7 @@ def case_terminal_discover(root, S):
     S.eq("terminal discover: the terminal was asked for 3 times (2 refused, then made)", len(tries), 3)
     S.eq("terminal discover: the one terminal made is in the phase worktree", [t["worktree"] for t in w.terminals().values()], ["path:" + os.path.realpath(w.cwd)])
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"terminal_discover_after": 10 ** 6})
-    r = w.run(root=root, FWX_ORCA_DISCOVER_POLL_S="0.05", FWX_ORCA_DISCOVER_S=str(0.4 * T))
+    r = w.run(root=root, APEX_ORCA_DISCOVER_POLL_S="0.05", APEX_ORCA_DISCOVER_S=str(0.4 * T))
     m = line_of(r)
     S.ok("terminal discover: a worktree Orca never knows ends the run failed, naming it", bool(m) and m.group(2) == "failed" and "never discovered" in m.group(3)
          and os.path.realpath(w.cwd) in m.group(3), "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
@@ -276,7 +276,7 @@ def case_terminal_discover(root, S):
 
 
 def case_own_terminal(root, S):
-    """Run inside an Orca terminal (ORCA_TERMINAL_HANDLE set), `fwx wave run` uses that terminal as the sender and creates none; the run never closes
+    """Run inside an Orca terminal (ORCA_TERMINAL_HANDLE set), `apex wave run` uses that terminal as the sender and creates none; the run never closes
     a terminal it did not create, however it ends. Without the variable it makes and closes its own, as before (case_terminal).
     Seen red on the code before it:
       FAIL: own terminal (success): no terminal was created -> got ['term_1'] ... """
@@ -332,7 +332,7 @@ def case_fenced(root, S):
     for label, extra in (("plain", ()), ("orchestrator", ("--orchestrator", ORCH))):
         w = world(tasks=[task("T1", 1, ["src/a.py"]), task("T2", 2, ["src/b.py"])], behave={"close_sender_after": 1})
         r = w.run(*extra, root=root)
-        m = re.search(r"run (\S+) needs-owner: the run's terminal (\S+) was closed; resume with `fwx wave run --resume (\S+)`\Z", r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "")
+        m = re.search(r"run (\S+) needs-owner: the run's terminal (\S+) was closed; resume with `apex wave run --resume (\S+)`\Z", r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "")
         S.ok("fenced (%s): the run stops needs-owner naming its closed terminal" % label, bool(m) and m.group(1) == m.group(3) and m.group(2) in w.terminals(), "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
         S.eq("fenced (%s): exit 3 -> exit %d" % (label, r.returncode), r.returncode, 3)
         S.ok("fenced (%s): no raw consumer_fenced in the output" % label, "consumer_fenced" not in r.stdout + r.stderr, "got %r" % (r.stdout[-300:] + r.stderr[-300:]))
@@ -373,7 +373,7 @@ def case_terminal_alive(root, S):
             ("legacy 1.4.273 closed terminal (orphaned=True, no connected)",
              {"terminal": {"handle": "term_1", "orphaned": True}}, False),
             ("legacy 1.4.273 live terminal (no orphaned, no connected)",
-             {"terminal": {"handle": "term_1", "title": "fwx run r-1"}}, True),
+             {"terminal": {"handle": "term_1", "title": "apex run r-1"}}, True),
         ):
             payload[0] = resp
             S.eq("terminal_alive: %s" % label, orca_mod.terminal_alive("term_1"), want)
@@ -383,7 +383,7 @@ def case_terminal_alive(root, S):
 
 def case_spawn_worktrees(root, S):
     """Each worker's worktree is made by Orca (execute/spawn.py), a child row of the phase worktree: `--parent-worktree path:<phase worktree>` when `worktree list` shows it,
-    `--no-parent` when it does not, `--name <part>-<unit>[-a<k>]`, `--branch fwx-wt/<run>-<unit>[-a<k>]`, `--base-branch <the job's head>`, `--setup skip` and a comment
+    `--no-parent` when it does not, `--name <part>-<unit>[-a<k>]`, `--branch apex-wt/<run>-<unit>[-a<k>]`, `--base-branch <the job's head>`, `--setup skip` and a comment
     naming role, agent and model. A report is copied to `reports/<unit>[-<k>]/` whatever folder Orca chose; a start cut after the record fails closed on resume
     with no second `worktree create`. Seen red on the code before the change (launch made its worktree with git):
       FAIL: child rows: orca was asked no 'worktree create' (calls: ['repo list', 'terminal create', ..., 'worktree show', 'orchestration worker-start'])
@@ -398,13 +398,13 @@ def case_spawn_worktrees(root, S):
     made = creates(w)
     S.ok("child rows: orca was asked a 'worktree create' per worker (T1, T1 again) -> %d (calls: %r)" % (len(made), [c["argv"][:2] for c in w.calls()][:12]), len(made) == 2)
     S.eq("child rows: the names", [flag_of(a, "--name") for a in made], ["01-T1", "01-T1-a2"])
-    S.eq("child rows: the branches", [flag_of(a, "--branch") for a in made], ["fwx-wt/%s-T1" % run, "fwx-wt/%s-T1-a2" % run])
+    S.eq("child rows: the branches", [flag_of(a, "--branch") for a in made], ["apex-wt/%s-T1" % run, "apex-wt/%s-T1-a2" % run])
     S.eq("child rows: the parent is the phase worktree", {flag_of(a, "--parent-worktree") for a in made}, {"path:" + os.path.realpath(w.cwd)})
     S.ok("child rows: the first is based on the job's head, setup is skipped", bool(made) and flag_of(made[0], "--base-branch") == base and flag_of(made[0], "--setup") == "skip", "got %r" % made[:1])
     comment = flag_of(made[0], "--comment") if made else ""
     S.ok("child rows: the comment names role, agent and model -> %r" % comment, all(x in (comment or "") for x in ("executor", "claude")) and any(x in (comment or "") for x in ("sonnet", "opus")))
-    kept = sorted(os.path.relpath(os.path.join(d, f), os.path.join(w.common, "fwx", "runs", run)).replace(os.sep, "/")
-                  for d, _, fs in os.walk(os.path.join(w.common, "fwx", "runs", run, "reports")) for f in fs)
+    kept = sorted(os.path.relpath(os.path.join(d, f), os.path.join(w.common, "apex", "runs", run)).replace(os.sep, "/")
+                  for d, _, fs in os.walk(os.path.join(w.common, "apex", "runs", run, "reports")) for f in fs)
     S.eq("report kept as reports/T1/report.json, whatever folder Orca chose (the second attempt reports/T1-2)", kept, ["reports/T1-2/report.json", "reports/T1/report.json"])
 
     w = world(tasks=[task("T1", 1, ["src/a.py"])])
@@ -414,12 +414,12 @@ def case_spawn_worktrees(root, S):
 
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {}, "start_hang": ["T1"]})
     seed_phase_row(w)
-    p = start_run(w, root, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: os.path.exists(os.path.join(w.dir, "hung-T1")) or p.poll() is not None)
     kill_group(p)
     run = w.runs()[0] if w.runs() else ""
     before = len(creates(w))
-    r = w.run("--resume", run, root=root, FWX_RUN_LIMIT_S=str(60 * T))
+    r = w.run("--resume", run, root=root, APEX_RUN_LIMIT_S=str(60 * T))
     m = line_of(r)
     S.ok("cut start: the resume fails closed on T1's recorded worktree", bool(m) and m.group(2) == "failed" and "T1" in m.group(3) and "no worker" in m.group(3), "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
     S.eq("cut start: no second `worktree create`, no worker", (len(creates(w)) - before, units(w)), (0, []))

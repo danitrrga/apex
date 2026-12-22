@@ -6,11 +6,11 @@ author {model, session}, reviewers [{model, session, lens, looked_at}], findings
 stand for a two-family council. Each rule below has its negative control: a valid record with one property broken, named by
 its problem. Moved from 20f9bdf:.github/scripts/review_gate.py with severity in place of R0-R3 and these fixes: the fallback
 counts only one Claude Opus and one Claude Sonnet (Haiku never counts for a council); the newest record at the head decides;
-looked_at owes every changed file, one GitHub shows no patch for (binary, or too large) included; models are named by id, fwx's aliases mapped once; a reviewer of the
+looked_at owes every changed file, one GitHub shows no patch for (binary, or too large) included; models are named by id, apex's aliases mapped once; a reviewer of the
 author's own model is refused only when no reviewer of another model is there (a Claude plus Gemini 4 Neon council whose Claude
 seat is the executor's model passes, and so does an Opus plus Sonnet fallback over a Sonnet executor).
 
-Seen red before the module existed: FAIL: import fwx.core.record. Then each fix reverted to 20f9bdf's behaviour in a copy of
+Seen red before the module existed: FAIL: import apex.core.record. Then each fix reverted to 20f9bdf's behaviour in a copy of
 core/record.py, seen red (first FAIL line):
   - Haiku counted and any two Claude models standing in with `fallback` (20f9bdf:review_gate.py:170-177):
       FAIL: high: Haiku + Sonnet with fallback fails: got [], want a problem naming Opus and Sonnet
@@ -31,9 +31,9 @@ import helpers  # noqa: E402
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
 s = helpers.Suite()
 try:
-    from fwx.core import record
+    from apex.core import record
 except ImportError as e:
-    s.ok("import fwx.core.record", False, str(e))
+    s.ok("import apex.core.record", False, str(e))
     s.done()
 
 HEAD = "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0"

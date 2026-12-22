@@ -140,7 +140,7 @@ s.ok("an empty skills folder fails", n == 0 and any("0 skills read" in p for p i
 # Seen red before the fix:
 #   FAIL: wayfinder: does not size the phase the session is bound to: skills/wayfinder/SKILL.md reads bound.phase_dir
 #   FAIL: wayfinder: handles a call with no phase (from a heal): no 'no phase named' rule in skills/wayfinder/SKILL.md
-#   FAIL: discuss: cancel of a phase holding premortem.md or plan.md goes by stage cancelled: no `fwx stage <phase> cancelled` in skills/discuss/SKILL.md
+#   FAIL: discuss: cancel of a phase holding premortem.md or plan.md goes by stage cancelled: no `apex stage <phase> cancelled` in skills/discuss/SKILL.md
 def skill(name):
     with open(os.path.join(helpers.ROOT, "skills", name, "SKILL.md"), encoding="utf-8", newline="") as f:
         return f.read()
@@ -155,7 +155,7 @@ def has_no_phase_rule(text):
 
 
 def cancels_by_stage(text):
-    return "fwx stage <phase> cancelled" in text and "session attach --root" in text
+    return "apex stage <phase> cancelled" in text and "session attach --root" in text
 
 
 s.ok("negative control: a Start that reads the binding is caught", reads_binding("take the phase from `bound.phase_dir`"))
@@ -190,11 +190,11 @@ s.ok("wayfinder: no heal text says a heal never adds a feature", not says_never_
 s.ok("negative control: the old wording is caught", says_never_adds("a heal never adds a feature"))
 s.ok("negative control: the old second wording is caught", says_never_adds("It is maintenance only."))
 s.ok("negative control: the new wording is not flagged", not says_never_adds("a heal fixes problems, small fixing features included"))
-with open(os.path.join(helpers.ROOT, "lib", "fwx", "routes.py"), encoding="utf-8") as f_:
+with open(os.path.join(helpers.ROOT, "lib", "apex", "routes.py"), encoding="utf-8") as f_:
     routes_text = f_.read()
 s.ok("routes: heal new is no longer 'maintenance and optimization only'", not says_maintenance_only(routes_text))
 # The routes check above passes on an empty or wrong file too; this one says it read the table with the heal entry in it.
-s.ok("routes: the file read holds the 'heal new' entry", '("heal new"' in routes_text, "no ('heal new' entry in lib/fwx/routes.py")
+s.ok("routes: the file read holds the 'heal new' entry", '("heal new"' in routes_text, "no ('heal new' entry in lib/apex/routes.py")
 s.ok("negative control: the old routes wording is caught", says_maintenance_only("heal new: maintenance and optimization only"))
 # heal 14 L1 (heal 13's leftover): the project.md template's pointer line said the same; red before the template changed:
 #   FAIL: template project.md: a heal session is not described as 'maintenance and optimization only'
@@ -208,12 +208,12 @@ s.ok("template project.md: a heal session is not described as 'maintenance and o
 s.ok("template project.md: a heal session is described as fixing problems", "fixes problems" in template)
 s.ok("negative control: the old template wording is caught", says_maintenance_only("a heal session (maintenance and optimization only) in"))
 s.ok("negative control: the new template wording is not flagged", not says_maintenance_only("a heal session (fixes problems) in"))
-# Wayfinder offers one phase cut into parts, naming the real command (the planner's `fwx subphase new`), and recommends
+# Wayfinder offers one phase cut into parts, naming the real command (the planner's `apex subphase new`), and recommends
 # (the owner decides). Seen red against the text before the change (git show HEAD~:skills/wayfinder/SKILL.md):
-#   FAIL: wayfinder: offers a phase with parts: no 'with parts' option naming `fwx subphase new` in skills/wayfinder/SKILL.md
+#   FAIL: wayfinder: offers a phase with parts: no 'with parts' option naming `apex subphase new` in skills/wayfinder/SKILL.md
 #   FAIL: wayfinder: recommends one option with its reason: still 'State no pick line' in skills/wayfinder/SKILL.md
 def offers_parts(text):
-    return re.search(r"with parts[^\n]*`fwx subphase new", text) is not None
+    return re.search(r"with parts[^\n]*`apex subphase new", text) is not None
 
 
 def recommends(text):
@@ -223,42 +223,42 @@ def recommends(text):
 s.ok("negative control: a Size without the parts option is caught", not offers_parts("3. **This phase.** One phase holds it."))
 s.ok("negative control: a Size that forbids a pick line is caught", not recommends("State no pick line and no ranking; the owner decides:"))
 s.ok("wayfinder: offers a phase with parts", offers_parts(skill("wayfinder")),
-     "no 'with parts' option naming `fwx subphase new` in skills/wayfinder/SKILL.md")
+     "no 'with parts' option naming `apex subphase new` in skills/wayfinder/SKILL.md")
 s.ok("wayfinder: recommends one option with its reason", recommends(skill("wayfinder")),
      "still 'State no pick line' in skills/wayfinder/SKILL.md")
-s.ok("negative control: a cancel by phase remove alone is caught", not cancels_by_stage("then `fwx phase remove <phase>`"))
+s.ok("negative control: a cancel by phase remove alone is caught", not cancels_by_stage("then `apex phase remove <phase>`"))
 s.ok("discuss: cancel of a phase holding premortem.md or plan.md goes by stage cancelled", cancels_by_stage(skill("discuss")),
-     "no `fwx stage <phase> cancelled` in skills/discuss/SKILL.md")
+     "no `apex stage <phase> cancelled` in skills/discuss/SKILL.md")
 
 # o3-2: re-entry calls Wayfinder with the phase folder beside the reason, since Wayfinder takes its phase only from its
 # arguments and a call without one is a heal's (nothing to cancel).
 # Seen red before the fix:
 #   FAIL: reentry: passes the phase folder to wayfinder: no 'with the phase folder' on the wayfinder line of skills/discuss/references/reentry.md
 def passes_folder(text):
-    return any("fwx:wayfinder" in ln and "phase folder" in ln for ln in text.splitlines())
+    return any("apex:wayfinder" in ln and "phase folder" in ln for ln in text.splitlines())
 
 
 with open(os.path.join(helpers.ROOT, "skills", "discuss", "references", "reentry.md"), encoding="utf-8", newline="") as f:
     reentry = f.read()
 s.ok("negative control: a wayfinder call with only the reason is caught",
-     not passes_folder("runs the `fwx:wayfinder` skill with that reason before the rounds"))
+     not passes_folder("runs the `apex:wayfinder` skill with that reason before the rounds"))
 s.ok("reentry: passes the phase folder to wayfinder", passes_folder(reentry),
      "no 'phase folder' on the wayfinder line of skills/discuss/references/reentry.md")
 # o3-3: from a heal's growth step the new phase is opened for a later discuss, the session stays with the heal.
 # Seen red before the fix:
 #   FAIL: wayfinder: from a heal does not attach the session: no 'from a heal ... do not attach' rule in skills/wayfinder/SKILL.md
-# `fwx phase new` binds the session by itself, so "do not attach" alone leaves the heal bound to the new phase; the rule
-# must hand the session back with `fwx session attach --root`. Seen red against the wording-only rule:
+# `apex phase new` binds the session by itself, so "do not attach" alone leaves the heal bound to the new phase; the rule
+# must hand the session back with `apex session attach --root`. Seen red against the wording-only rule:
 #   FAIL: wayfinder: from a heal gives the session back: no 'from a heal ... session attach --root' line in skills/wayfinder/SKILL.md
 def heal_keeps_session(text):
     return re.search(r"from a heal[^\n]*(do not|never) attach", text, re.I) is not None
 
 
 def heal_gives_session_back(text):
-    return re.search(r"from a heal[^\n]*fwx session attach --root", text, re.I) is not None
+    return re.search(r"from a heal[^\n]*apex session attach --root", text, re.I) is not None
 
 
-s.ok("negative control: a Make it that attaches from a heal is caught", not heal_keeps_session("then `fwx session attach <phase>`"))
+s.ok("negative control: a Make it that attaches from a heal is caught", not heal_keeps_session("then `apex session attach <phase>`"))
 s.ok("wayfinder: from a heal does not attach the session", heal_keeps_session(skill("wayfinder")),
      "no 'from a heal ... do not attach' rule in skills/wayfinder/SKILL.md")
 s.ok("negative control: a heal rule that only says do not attach is caught",
@@ -268,9 +268,9 @@ s.ok("wayfinder: from a heal gives the session back", heal_gives_session_back(sk
 
 
 s.ok("negative control: the typed-only premortem description is caught",
-     not on_his_words("Closes the discussion and runs the checks before any code. Use only when the owner types /fwx:premortem."))
+     not on_his_words("Closes the discussion and runs the checks before any code. Use only when the owner types /apex:premortem."))
 s.ok("negative control: a premortem description without 'only' is caught",
-     not on_his_words("Closes the discussion. Use when the owner says 'premortem' or types /fwx:premortem.", only=True))
+     not on_his_words("Closes the discussion. Use when the owner says 'premortem' or types /apex:premortem.", only=True))
 for name in ON_HIS_WORDS:
     only = name in ONLY_ON_HIS_WORDS
     if not os.path.isfile(os.path.join(helpers.ROOT, "skills", name, "SKILL.md")):

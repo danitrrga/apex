@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""lib/fwx/config.py: the one reader of the generated .claude/fwx.json.
+"""lib/apex/config.py: the one reader of the generated .claude/apex.json.
 
 A worktree finds the main checkout's file, defaults apply when the file is missing (one stderr line per
-process), a bad file is a ConfigError that names the fix, and a key fwx no longer has is ignored.
+process), a bad file is a ConfigError that names the fix, and a key apex no longer has is ignored.
 
 Seen red before config.py existed (the file was not there):
-  Traceback ...: ImportError: cannot import name 'config' from 'fwx' (lib/fwx/__init__.py)
+  Traceback ...: ImportError: cannot import name 'config' from 'apex' (lib/apex/__init__.py)
 
 Controls seen red, each on a copy of config.py changed in one place (78 checks each):
   - the file read from the cwd instead of the main checkout (the plan's control), 9 failed:
       FAIL: load from a worktree subfolder: the file's rounds: got 3, want 7
-      FAIL: load from a worktree subfolder: _source is the main checkout's file: got None, want '<main>/.claude/fwx.json'
+      FAIL: load from a worktree subfolder: _source is the main checkout's file: got None, want '<main>/.claude/apex.json'
       FAIL: the file's model: got 'sonnet', want 'haiku'
   - no alias check on a model (the plan's control: the full id is accepted):
       FAIL: a full model id is a ConfigError: load accepted it
@@ -20,7 +20,7 @@ Controls seen red, each on a copy of config.py changed in one place (78 checks e
     1 failed; "seed: planner is opus" (normal size) still passed, as it must:
       FAIL: seed: planner is opus at every size
   - the missing-file line printed on every call:
-      FAIL: no file, second call: no more lines: got 'fwx: no .claude/fwx.json at <main>/.claude/fwx.json; using defaults\\n', want ''
+      FAIL: no file, second call: no more lines: got 'apex: no .claude/apex.json at <main>/.claude/apex.json; using defaults\\n', want ''
 """
 import contextlib
 import io
@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx import config  # noqa: E402
+from apex import config  # noqa: E402
 
 for k in [k for k in os.environ if k.startswith("GIT_")]:  # a hook run exports GIT_DIR: not for these toy repos
     del os.environ[k]
@@ -42,7 +42,7 @@ s = helpers.Suite()
 
 def put(main, data):
     text = data if isinstance(data, str) else json.dumps(data)
-    return helpers.write(main, ".claude/fwx.json", text)
+    return helpers.write(main, ".claude/apex.json", text)
 
 
 def load(cwd):
@@ -61,7 +61,7 @@ def refuses(label, cwd, needle):
     if not s.ok("%s is a ConfigError" % label, isinstance(cfg, config.ConfigError), "load accepted it"):
         return
     s.ok("%s: the message names %r" % (label, needle), needle in str(cfg), "message: %s" % cfg)
-    s.ok("%s: the message names the fix" % label, "forge sync --apply --all" in str(cfg), "message: %s" % cfg)
+    s.ok("%s: the message names the fix" % label, "plasma sync --apply --all" in str(cfg), "message: %s" % cfg)
 
 
 # --- the file of the main checkout, found from a worktree
@@ -89,7 +89,7 @@ s.eq("main_checkout from the main checkout", config.main_checkout(main), main)
 cfg2, _ = load(main)
 s.eq("load from the main checkout: the same file", cfg2.get("_source") if isinstance(cfg2, dict) else cfg2, path)
 
-# --- a generated file that still carries a key fwx no longer has (`project.surface_context`, dropped by the owner's decision)
+# --- a generated file that still carries a key apex no longer has (`project.surface_context`, dropped by the owner's decision)
 # loads: an unknown key under `project` is ignored. The default table has no such key either.
 # Seen red on the code before the key was removed from DEFAULTS:
 #   FAIL: DEFAULTS.project has no surface_context key: present: {}
@@ -121,7 +121,7 @@ bare = helpers.toy_repo()
 bare_wt = helpers.add_worktree(bare, "side")
 config._warned = False
 cfg, err = load(bare_wt)
-want_line = "fwx: no .claude/fwx.json at %s; using defaults\n" % os.path.join(bare, ".claude", "fwx.json")
+want_line = "apex: no .claude/apex.json at %s; using defaults\n" % os.path.join(bare, ".claude", "apex.json")
 s.eq("no file: one stderr line", err, want_line)
 cfg3, err3 = load(bare_wt)
 s.eq("no file, second call: no more lines", err3, "")
@@ -147,37 +147,37 @@ refuses("a full model id", bad, "claude-sonnet-5-5")
 put(bad, {"schema": 1, "models": {"executor": "sonnet"}})
 refuses("a role that is not a table of sizes", bad, "executor")
 put(bad, "{not json")
-refuses("a file that is not JSON", bad, "fwx.json")
+refuses("a file that is not JSON", bad, "apex.json")
 put(bad, "[1, 2]")
-refuses("a file that is not an object", bad, "fwx.json")
+refuses("a file that is not an object", bad, "apex.json")
 put(bad, {"schema": 1, "models": {"executor": {"small": "fable"}}})
 cfg, _ = load(bad)
 s.ok("an alias the engine knows is accepted (fable)", isinstance(cfg, dict), str(cfg))
 for alias in ("sonnet", "opus", "haiku", "fable"):
     s.ok("%s is an alias" % alias, alias in config.ALIASES)
 
-# --- _bad() suggests `forge sync --apply --all` (plain `forge sync` is a dry-run, and `--apply` alone exits 2)
+# --- _bad() suggests `plasma sync --apply --all` (plain `plasma sync` is a dry-run, and `--apply` alone exits 2)
 # Seen red on origin/master (b919211, 23 of 282 checks failed):
-#   FAIL: schema 2: the message names the fix: message: <tmp>/.claude/fwx.json: schema is 2, this fwx reads schema 1; run `forge sync`, or edit the file by hand to the schema in README.md
-#   FAIL: _bad(path, ...): names `forge sync --apply --all`: message: toy/.claude/fwx.json: schema is 2; run `forge sync`, or edit the file by hand to the schema in README.md
-#   FAIL: _bad(None, ...): names `forge sync --apply --all`: message: configuration: limits is 'many'; run `forge sync`
-bad_with_path = config._bad("toy/.claude/fwx.json", "schema is 2")
+#   FAIL: schema 2: the message names the fix: message: <tmp>/.claude/apex.json: schema is 2, this apex reads schema 1; run `plasma sync`, or edit the file by hand to the schema in README.md
+#   FAIL: _bad(path, ...): names `plasma sync --apply --all`: message: toy/.claude/apex.json: schema is 2; run `plasma sync`, or edit the file by hand to the schema in README.md
+#   FAIL: _bad(None, ...): names `plasma sync --apply --all`: message: configuration: limits is 'many'; run `plasma sync`
+bad_with_path = config._bad("toy/.claude/apex.json", "schema is 2")
 s.ok("_bad(path, ...): returns ConfigError", isinstance(bad_with_path, config.ConfigError), repr(bad_with_path))
-s.ok("_bad(path, ...): names the path", "toy/.claude/fwx.json" in str(bad_with_path), "message: %s" % bad_with_path)
-s.ok("_bad(path, ...): names `forge sync --apply --all`",
-     "forge sync --apply --all" in str(bad_with_path), "message: %s" % bad_with_path)
-s.ok("_bad(path, ...): names the place of the schema", "section 3 of fwx's docs/agent-guide.md" in str(bad_with_path), "message: %s" % bad_with_path)
+s.ok("_bad(path, ...): names the path", "toy/.claude/apex.json" in str(bad_with_path), "message: %s" % bad_with_path)
+s.ok("_bad(path, ...): names `plasma sync --apply --all`",
+     "plasma sync --apply --all" in str(bad_with_path), "message: %s" % bad_with_path)
+s.ok("_bad(path, ...): names the place of the schema", "section 3 of apex's docs/agent-guide.md" in str(bad_with_path), "message: %s" % bad_with_path)
 bad_no_path = config._bad(None, "limits is 'many'")
 s.ok("_bad(None, ...): returns ConfigError", isinstance(bad_no_path, config.ConfigError), repr(bad_no_path))
 s.ok("_bad(None, ...): starts with configuration", str(bad_no_path).startswith("configuration:"), "message: %s" % bad_no_path)
-s.ok("_bad(None, ...): names `forge sync --apply --all`",
-     "forge sync --apply --all" in str(bad_no_path), "message: %s" % bad_no_path)
+s.ok("_bad(None, ...): names `plasma sync --apply --all`",
+     "plasma sync --apply --all" in str(bad_no_path), "message: %s" % bad_no_path)
 s.ok("_bad(None, ...): does not send the reader to the schema", "agent-guide.md" not in str(bad_no_path), "message: %s" % bad_no_path)
 
-# --- a file that still names a role fwx dropped (state, decisions, the six reserved ones, ui-walker, ui-verifier) is refused, as any
-# unknown role is. fwx used to drop those roles on read (RETIRED_ROLES, _drop_retired) so that the files forge had written before
-# kept loading; forge no longer writes them, so the list and the dropping are gone and a stale file fails loudly, naming the role
-# and the fix (`forge sync --apply --all` after the role is out of config/forge.json's plugin_settings.fwx.models).
+# --- a file that still names a role apex dropped (state, decisions, the six reserved ones, ui-walker, ui-verifier) is refused, as any
+# unknown role is. apex used to drop those roles on read (RETIRED_ROLES, _drop_retired) so that the files plasma had written before
+# kept loading; plasma no longer writes them, so the list and the dropping are gone and a stale file fails loudly, naming the role
+# and the fix (`plasma sync --apply --all` after the role is out of config/plasma.json's plugin_settings.apex.models).
 # Seen red on master (the role was dropped on read): for each of the roles below
 #   FAIL: a file whose models hold the retired `state` role is refused naming it: load returned a configuration
 #   FAIL: RETIRED_ROLES and _drop_retired are gone: still there: ['RETIRED_ROLES', '_drop_retired']
@@ -191,22 +191,22 @@ for role in GONE_ROLES:
     got, _ = load(old)
     s.ok("a file whose models hold the retired `%s` role is refused naming it" % role,
          isinstance(got, config.ConfigError) and "unknown role %r in models" % role in str(got)
-         and "forge sync --apply --all" in str(got), "load returned %s" % (str(got)[:200] if isinstance(got, Exception) else "a configuration"))
+         and "plasma sync --apply --all" in str(got), "load returned %s" % (str(got)[:200] if isinstance(got, Exception) else "a configuration"))
     s.ok("`%s` is no role" % role, role not in config.ROLES)
-    # the message names the place forge generates the role from: a hand edit of .claude/fwx.json is overwritten at the next session
+    # the message names the place plasma generates the role from: a hand edit of .claude/apex.json is overwritten at the next session
     # start, so "edit the file by hand" alone sends the user nowhere. Seen red before the fix (the generic fix text):
-    #   FAIL: the retired `state` role: the message names config/forge.json framework.models: message: <tmp>/.claude/fwx.json: unknown role 'state' in models (roles: ...); run `forge sync --apply --all`, or edit the file by hand to the schema in README.md
-    s.ok("the retired `%s` role: the message names config/forge.json plugin_settings.fwx.models" % role,
+    #   FAIL: the retired `state` role: the message names config/plasma.json framework.models: message: <tmp>/.claude/apex.json: unknown role 'state' in models (roles: ...); run `plasma sync --apply --all`, or edit the file by hand to the schema in README.md
+    s.ok("the retired `%s` role: the message names config/plasma.json plugin_settings.apex.models" % role,
          isinstance(got, config.ConfigError)
-         and "remove the role from config/forge.json plugin_settings.fwx.models, then run `forge sync --apply --all`" in str(got)
+         and "remove the role from config/plasma.json plugin_settings.apex.models, then run `plasma sync --apply --all`" in str(got)
          and "overwritten at the next session start" in str(got), "message: %s" % got)
 # the same file without the role loads, so the refusal above is the role's and not the file's (negative control)
 ok_repo = helpers.toy_repo()
 put(ok_repo, {"schema": 1, "models": {"executor": {"small": "haiku"}}})
 got, _ = load(ok_repo)
 s.ok("control: the file without the retired role loads", isinstance(got, dict) and config.model(got, "executor", "small") == "haiku", repr(got)[:200])
-r = helpers.fwx(old, "model", "planner", "normal")
-s.ok("fwx model on a stale file exits 2 naming the unknown role", r.returncode == 2 and "unknown role 'ui-verifier' in models" in r.stderr,
+r = helpers.apex(old, "model", "planner", "normal")
+s.ok("apex model on a stale file exits 2 naming the unknown role", r.returncode == 2 and "unknown role 'ui-verifier' in models" in r.stderr,
      repr((r.returncode, r.stderr[:300])))
 
 # --- outside a git repo
@@ -252,7 +252,7 @@ for role, size, what in (("nosuch", "small", "role"), ("executor", "huge", "size
 
 # --- the cap of agents at once: a number in the configuration, nothing measured (D90)
 # Seen red on master (no config.cap, and `limits` still carrying the two RAM keys and `on`):
-#   Traceback ...: AttributeError: module 'fwx.config' has no attribute 'cap'
+#   Traceback ...: AttributeError: module 'apex.config' has no attribute 'cap'
 #   FAIL: limits keeps no RAM key: got ['default_cap', 'on', 'per_project', 'ram_min_free_gb', 'ram_per_agent_mb'], want ['default_cap', 'per_project']
 capdir = helpers.toy_repo()
 cfg, _ = load(capdir)
@@ -359,9 +359,9 @@ for label, value in (("a string", "x"), ("a list", [1]), ("an empty list", []), 
 
 # --- a workspace whose code lives in nested repos (DTC-64): `project.repos` names them, and a command run in one of them, or in
 # a linked worktree of one, finds the workspace's file, the workspace's state folder and that repo's own checks and setup.
-# Seen red on the code before `repos` existed (config.py with no repo_checkout and no fwx_dir):
+# Seen red on the code before `repos` existed (config.py with no repo_checkout and no apex_dir):
 #   FAIL: home of a declared repo's worktree: got '<tmp>/ws/a', want '<tmp>/ws'
-#   AttributeError: module 'fwx.config' has no attribute 'repo_checkout'   (the next case)
+#   AttributeError: module 'apex.config' has no attribute 'repo_checkout'   (the next case)
 #   FAIL: setup of repo a: got [], want ['echo a-setup']   (setup_commands read the plugin's own missing file)
 # Controls seen red, each on config.py changed in one place:
 #   - `_home` never walks up:                  FAIL: main_checkout from repo a is the workspace: got '<tmp>/ws/a', want '<tmp>/ws'
@@ -383,7 +383,7 @@ def missing(name):
     return lambda cwd: "no config.%s" % name  # a case reads the answer, so the first absent function does not end the run
 
 
-fwx_dir = getattr(config, "fwx_dir", missing("fwx_dir"))
+apex_dir = getattr(config, "apex_dir", missing("apex_dir"))
 repo_checkout = getattr(config, "repo_checkout", missing("repo_checkout"))
 ws = os.path.realpath(helpers.toy_repo())
 a, b, c = (nested(ws, n) for n in ("a", "b", "c"))
@@ -399,14 +399,14 @@ ws_file = put(ws, {"schema": 1, "project": {
               "c": {"path": "c"}}}})
 for label, cwd in (("repo a", a), ("a folder of repo a", a_sub), ("a linked worktree of repo a", a_wt)):
     s.eq("main_checkout from %s is the workspace" % label, config.main_checkout(cwd), ws)
-    s.eq("fwx_dir from %s is the workspace's" % label, fwx_dir(cwd), os.path.join(ws, ".git", "fwx"))
+    s.eq("apex_dir from %s is the workspace's" % label, apex_dir(cwd), os.path.join(ws, ".git", "apex"))
 s.eq("main_checkout from the workspace", config.main_checkout(ws), ws)
 s.eq("main_checkout from a worktree of the workspace", config.main_checkout(ws_wt), ws)
-s.eq("fwx_dir from the workspace", fwx_dir(ws), os.path.join(ws, ".git", "fwx"))
-s.eq("fwx_dir from a worktree of the workspace", fwx_dir(ws_wt), os.path.join(ws, ".git", "fwx"))
+s.eq("apex_dir from the workspace", apex_dir(ws), os.path.join(ws, ".git", "apex"))
+s.eq("apex_dir from a worktree of the workspace", apex_dir(ws_wt), os.path.join(ws, ".git", "apex"))
 s.eq("home of a repo the file does not declare is itself", config.main_checkout(b), b)
-s.eq("fwx_dir of a repo the file does not declare is its own", fwx_dir(b), os.path.join(b, ".git", "fwx"))
-s.ok("fwx_dir makes nothing", not os.path.exists(os.path.join(ws, ".git", "fwx")) and not os.path.exists(os.path.join(a, ".git", "fwx")),
+s.eq("apex_dir of a repo the file does not declare is its own", apex_dir(b), os.path.join(b, ".git", "apex"))
+s.ok("apex_dir makes nothing", not os.path.exists(os.path.join(ws, ".git", "apex")) and not os.path.exists(os.path.join(a, ".git", "apex")),
      "a folder exists")
 s.eq("repo_checkout from a linked worktree of a declared repo", repo_checkout(a_wt), a)
 s.eq("repo_checkout from a folder of a declared repo", repo_checkout(a_sub), a)
@@ -428,7 +428,7 @@ for label, cwd in (("a linked worktree of a", a_wt), ("a", a)):
         s.eq("load from %s: main_checkout is the workspace" % label, p["main_checkout"], ws)
         s.eq("load from %s: the workspace's Linear project" % label, p["linear_project"], "ws-linear")
 cfg, _ = load(c)
-if isinstance(cfg, dict):  # an entry that leaves a key out gets fwx's default, never the workspace's value
+if isinstance(cfg, dict):  # an entry that leaves a key out gets apex's default, never the workspace's value
     for key in ("checks", "checks_quick", "worktree_setup", "protected_paths"):
         s.eq("repo c leaves %s out: the default, not the workspace's" % key, cfg["project"][key], [])
     s.eq("repo c leaves default_branch out: the default", cfg["project"]["default_branch"], config.DEFAULTS["project"]["default_branch"])
@@ -455,12 +455,12 @@ for label, cwd, want in (("a worktree of repo a", a_wt, ["echo a-setup"]), ("rep
         got = e
     s.eq("setup_commands from %s" % label, got, want)
 # a repo that has a file of its own is its own project: never re-homed, even when the workspace declares it
-helpers.write(a, ".claude/fwx.json", json.dumps({"schema": 1, "project": {"name": "own", "checks": ["echo own"]}}))
+helpers.write(a, ".claude/apex.json", json.dumps({"schema": 1, "project": {"name": "own", "checks": ["echo own"]}}))
 s.eq("a repo with its own file is its own home", config.main_checkout(a), a)
-s.eq("a repo with its own file keeps its own state folder", fwx_dir(a), os.path.join(a, ".git", "fwx"))
+s.eq("a repo with its own file keeps its own state folder", apex_dir(a), os.path.join(a, ".git", "apex"))
 cfg, _ = load(a)
 s.eq("a repo with its own file: its own checks", cfg["project"]["checks"] if isinstance(cfg, dict) else cfg, ["echo own"])
-os.remove(os.path.join(a, ".claude", "fwx.json"))
+os.remove(os.path.join(a, ".claude", "apex.json"))
 
 # a `repos` entry is checked where it is read, and the message names the key
 for label, entry, needle in (("a path outside the workspace", {"path": "../elsewhere"}, "project.repos.a.path"),
@@ -489,7 +489,7 @@ put(ws, {"schema": 1, "project": {"repos": {"a": {"path": "a", "checks": ["x"]}}
 s.eq("a file that declares nothing named a: the repo b is still its own home", config.main_checkout(b), b)
 s.ok("repos is part of the defaults", config.DEFAULTS["project"].get("repos") == {}, "got %r" % config.DEFAULTS["project"].get("repos"))
 
-# A file that is not UTF-8 is an UnreadableFile (it raised UnicodeDecodeError, a traceback in `fwx session --json`), and an explicit
+# A file that is not UTF-8 is an UnreadableFile (it raised UnicodeDecodeError, a traceback in `apex session --json`), and an explicit
 # `"repos": null` reads as no repos (it reached plan_form as None).
 # Seen red before the fix:
 #   FAIL: a non-UTF-8 file: load raises UnreadableFile: UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte
@@ -497,7 +497,7 @@ s.ok("repos is part of the defaults", config.DEFAULTS["project"].get("repos") ==
 #   FAIL: "repos": null is normalized to {}: got None, want {}
 ws2 = os.path.realpath(helpers.toy_repo())
 os.makedirs(os.path.join(ws2, ".claude"), exist_ok=True)
-with open(os.path.join(ws2, ".claude", "fwx.json"), "wb") as f:
+with open(os.path.join(ws2, ".claude", "apex.json"), "wb") as f:
     f.write(b"\xff\xfe{}")
 for label, call in (("load", lambda: config.load(cwd=ws2)), ("setup_commands", lambda: config.setup_commands(ws2))):
     try:
@@ -523,7 +523,7 @@ cfg, _ = load(tdir)
 s.eq("a file's project.app_run is loaded unchanged", cfg["project"].get("app_run", "missing") if isinstance(cfg, dict) else cfg, APP)
 
 # --- config.team(): only project.team is read, so a bad value elsewhere (check_timeout_s 0) or an unreadable file never stops `phase new`.
-# Seen red before config.team existed: FAIL: team(): AttributeError: module 'fwx.config' has no attribute 'team' (each case below)
+# Seen red before config.team existed: FAIL: team(): AttributeError: module 'apex.config' has no attribute 'team' (each case below)
 def team_of(ws):
     try:
         return config.team(ws)
@@ -538,7 +538,7 @@ put(tdir, {"schema": 1, "project": {"team": True, "check_timeout_s": 0}})
 s.eq("team(): a bad check_timeout_s does not stop it", team_of(tdir), True)
 put(tdir, {"schema": 1, "project": {"team": "yes"}})
 s.ok("team(): a non-boolean team is a ConfigError naming project.team", "project.team" in str(team_of(tdir)) and "ConfigError" in str(team_of(tdir)), team_of(tdir))
-with open(os.path.join(tdir, ".claude", "fwx.json"), "w") as f:
+with open(os.path.join(tdir, ".claude", "apex.json"), "w") as f:
     f.write("{not json")
 s.eq("team(): a file that is no JSON is False, as before the key existed", team_of(tdir), False)
 
@@ -565,7 +565,7 @@ cfg, _ = load(tdir)
 s.eq("docs_branch false beside default_branch_protected is fine", cfg["project"].get("docs_branch", "missing") if isinstance(cfg, dict) else cfg, False)
 
 # --- config.docs_branch(): only docs_branch and team are read, so a bad check_timeout_s never stops it.
-# Seen red before it existed: FAIL: docs_branch(): AttributeError: module 'fwx.config' has no attribute 'docs_branch' (each case below)
+# Seen red before it existed: FAIL: docs_branch(): AttributeError: module 'apex.config' has no attribute 'docs_branch' (each case below)
 def docs_branch_of(ws):
     try:
         return config.docs_branch(ws)
@@ -586,7 +586,7 @@ put(tdir, {"schema": 1, "project": {"docs_branch": True}})
 s.ok("docs_branch(): true without team is a ConfigError naming project.team", "project.team" in str(docs_branch_of(tdir)) and "ConfigError" in str(docs_branch_of(tdir)), docs_branch_of(tdir))
 put(tdir, {"schema": 1, "project": {"team": True, "docs_branch": True, "default_branch_protected": True}})
 s.ok("docs_branch(): beside default_branch_protected is a ConfigError naming both", all(x in str(docs_branch_of(tdir)) for x in ("default_branch_protected", "project.docs_branch", "ConfigError")), docs_branch_of(tdir))
-with open(os.path.join(tdir, ".claude", "fwx.json"), "w") as f:
+with open(os.path.join(tdir, ".claude", "apex.json"), "w") as f:
     f.write("{not json")
 s.eq("docs_branch(): a file that is no JSON is False", docs_branch_of(tdir), False)
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The form of an fwx role for each harness, from the one source file `agents/<role>.md`.
+"""The form of an apex role for each harness, from the one source file `agents/<role>.md`.
 
 The source is Claude Code's own file: frontmatter `name`, `description`, `tools` (a comma list of Claude's tool names, which is the
 vocabulary the other forms map from) and `color`, then the role's prompt, which names no harness. A harness gets:
@@ -8,8 +8,8 @@ vocabulary the other forms map from) and `color`, then the role's prompt, which 
           `inheritCustomizations: true`, then the managed marker and the prompt
   codex   a TOML file for `.codex/agents/`: `name`, `description` and the prompt as `developer_instructions`
 
-    python3 "$(fwx path agents/render.py)" HARNESS ROLE        print one role's form
-    python3 "$(fwx path agents/render.py)" HARNESS --out DIR   write every role to DIR/<role>.md (.toml for codex)
+    python3 "$(apex path agents/render.py)" HARNESS ROLE        print one role's form
+    python3 "$(apex path agents/render.py)" HARNESS --out DIR   write every role to DIR/<role>.md (.toml for codex)
 """
 import json
 import os
@@ -18,7 +18,7 @@ import sys
 
 HARNESSES = ("claude", "agy", "codex")
 AGY_TOOLS = {"Read": "read_file", "Write": "write_file", "Edit": "edit_file", "Bash": "run_command", "WebSearch": "search_web"}
-AGY_MARKER = "<!-- forge-managed: agy-fwx-agent"  # what forge's agy adapter recognises as its own file
+AGY_MARKER = "<!-- plasma-managed: agy-apex-agent"  # what plasma's agy adapter recognises as its own file
 FRONT = re.compile(r"---\r?\n(.*?)\r?\n---\r?\n", re.S)
 
 

@@ -1,0 +1,103 @@
+#!/bin/sh
+"exec" "sh" "-c" 'for c in python3 python "py -3"; do $c -P -c "import sys" >/dev/null 2>&1 && exec $c -P "$0" "$@"; $c -c "import sys" >/dev/null 2>&1 && exec $c "$0" "$@"; done; echo "apex needs Python 3: install it from https://www.python.org/downloads/" >&2; exit 127' "$0" "$@"
+# sh runs line 2 and finds the first candidate that really runs (the Windows Store's `python` stub exits 9009 and is skipped), with `-P`
+# (3.11+: the script's folder is not put on sys.path) when it knows it; Python reads the same line as a string expression, so
+# `python3 bin/apex` works as before.
+"""apex: the framework's command line. `apex <object> [<verb>] [args]` runs the handler lib/apex/routes.py names for it.
+
+A command is a name of the grammar (tool, object, verb: `apex phase new`); lib/apex/routes.py is the one table that says which file
+of lib/apex/commands/ runs it, what its help line is, and what each old name is now called. An old name is refused with one line
+that names the new one. An object alone runs its default verb where the table gives it one (`apex wave`).
+
+Dispatch imports only the module asked for, never its neighbours: a
+neighbour that fails to import must not break the command that was asked. The listing reads the table and imports nothing.
+"""
+import sys
+
+if __name__ == "__main__" and not getattr(sys.flags, "safe_path", False):
+    sys.path.pop(0)  # the script's own folder: a bin/re.py there would be imported in place of the standard library's
+import importlib.util
+import os
+import re
+
+LIB = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")
+NAME = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*\Z")
+
+
+def bind_package():
+    """`apex` is the package beside this file, found by its path: neither bin/ nor lib/ goes on sys.path, so no module of either
+    shadows the standard library, and an `apex` in site-packages or on PYTHONPATH is never the one imported."""
+    if "apex" in sys.modules:  # a test that already loaded it in this process
+        return
+    folder = os.path.join(LIB, "apex")
+    spec = importlib.util.spec_from_file_location("apex", os.path.join(folder, "__init__.py"), submodule_search_locations=[folder])
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["apex"] = module
+    spec.loader.exec_module(module)
+
+
+bind_package()
+
+
+def usage(out, only=None):
+    from apex import routes
+    if only:
+        out.write("usage: apex %s <verb> [args]\n\n" % only)
+        groups = {only: routes.objects()[only]}
+    else:
+        out.write("usage: apex <object> [<verb>] [args]   (apex <object> --help lists the verbs of an object)\n\n")
+        groups = routes.objects()
+    names = [r[0] for rows in groups.values() for r in rows]
+    width = max(map(len, names), default=0) + 4  # "apex " is not in the name
+    single = True  # one-row objects (budget, model, ...) share a block; an object with verbs has its own
+    for obj, rows in groups.items():
+        if only is None and (len(rows) > 1 or not single):
+            out.write("\n")
+        single = len(rows) == 1
+        for r in rows:
+            out.write("  apex %s  %s\n" % (r[0].ljust(width - 4), r[4]))
+
+
+def text_streams():
+    """The one place apex sets the encoding of its streams: every command prints through them, so none guards a write of its own."""
+    for stream in (sys.stdout, sys.stderr):  # a pipe on Windows is the locale code page: a path outside it would reach a reader as mojibake
+        stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
+def main(argv):
+    text_streams()
+    if not argv or argv[0] in ("help", "-h", "--help"):
+        usage(sys.stdout)
+        return 0
+    from apex import routes
+    old = routes.refusal(argv)
+    if old:
+        sys.stderr.write(old + "\n")
+        return 2
+    got = routes.route(argv) if NAME.match(argv[0]) else None
+    if got is None:
+        sys.stderr.write("apex: unknown command: %s\n\n" % argv[0])
+        usage(sys.stderr)
+        return 2
+    if got[0] == "help":
+        usage(sys.stdout, got[1])
+        return 0
+    if got[0] == "verb?":
+        verbs = sorted({r[0].split()[1] for r in routes.objects()[got[1]] if len(r[0].split()) > 1})
+        sys.stderr.write("apex %s: %s (%s)\n" % (got[1], "unknown verb: %s" % argv[1] if len(argv) > 1 else "needs a verb", "|".join(verbs)))
+        return 2
+    if routes.about_plans(*got) and not {"-h", "--help"} & set(got[1]):
+        from apex import config, state
+        try:
+            state.check_moved()
+        except state.StateError as e:
+            sys.stderr.write("apex: %s\n" % e)
+            return 1
+        except config.ConfigError:
+            pass  # no repository, or a file that cannot be read: the command says that in its own words
+    module = importlib.import_module("apex.commands." + got[0])
+    return module.main(got[1]) or 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

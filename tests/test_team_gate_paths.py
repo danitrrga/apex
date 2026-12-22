@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The team gate at the three entry points that take a phase folder by path: `fwx subphase new`, `fwx stage` and `fwx rounds`.
+"""The team gate at the three entry points that take a phase folder by path: `apex subphase new`, `apex stage` and `apex rounds`.
 
 A phase made by A is refused to B wherever B runs the command from; before the fix `state.new_subphase` read the team switch from the
-process folder (`team_gate(None, ...)`), so run from a folder outside the team's clone the gate was off, and `fwx stage` and
-`fwx rounds` never called it. Seen red:
+process folder (`team_gate(None, ...)`), so run from a folder outside the team's clone the gate was off, and `apex stage` and
+`apex rounds` never called it. Seen red:
   FAIL: B, subphase new from outside the clone: exit code: got 0, want 1
   FAIL: B, stage: exit code: got 0, want 2
   FAIL: B, rounds --use: exit code: got 0, want 2
@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import helpers  # noqa: E402
-from fwx import state  # noqa: E402
+from apex import state  # noqa: E402
 
 s = helpers.Suite()
 A, B = "a@example.test", "b@example.test"
@@ -27,7 +27,7 @@ ENV = {k: "" for k in helpers.SESSION_VARS}
 
 
 def run(cwd, *args):
-    return helpers.fwx(cwd, *args, env=ENV)
+    return helpers.apex(cwd, *args, env=ENV)
 
 
 def who(repo, email):
@@ -36,7 +36,7 @@ def who(repo, email):
 
 
 def world(team):
-    repo = helpers.toy_repo({"README": "toy\n", ".claude/fwx.json": json.dumps({"schema": 1, "project": {"team": True} if team else {}}) + "\n"})
+    repo = helpers.toy_repo({"README": "toy\n", ".claude/apex.json": json.dumps({"schema": 1, "project": {"team": True} if team else {}}) + "\n"})
     who(repo, A)
     r = run(repo, "phase", "new", "auth", "--issue", "VIT-42") if team else run(repo, "phase", "new", "auth")
     assert r.returncode == 0, r.stderr

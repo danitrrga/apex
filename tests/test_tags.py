@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """core.tags: a repository's tag catalogue, read from its base ref, and the parcel (severity and tags) of a change.
 
-The catalogue is `.github/tags.json` at the ref fwx is given (`git show <ref>:...`, never the working tree), fwx's
+The catalogue is `.github/tags.json` at the ref apex is given (`git show <ref>:...`, never the working tree), apex's
 data/tags.default.json when the ref has none, and an error naming the field when it is malformed. A parcel's severity is the
 highest of: each changed path's highest floor (both names of a rename), the planner's tags, a person's `sev:` label and catalogue
 tag labels, `protected_paths` (area:protected) and a non-empty trusted_edits (area:gate). Nothing lowers it, and the gate's own
 files are critical whatever the catalogue says.
 
-Seen red before the code existed (lib/fwx/core/tags.py absent; the test stops at the import):
-  FAIL: import fwx.core.tags: cannot import name 'tags' from 'fwx.core'
+Seen red before the code existed (lib/apex/core/tags.py absent; the test stops at the import):
+  FAIL: import apex.core.tags: cannot import name 'tags' from 'apex.core'
 Controls, each a copy of core/tags.py changed in one place, seen red (first FAIL line):
   - classify keeping the last path's floor instead of the highest:
       FAIL: hooks/a.py + README.md: want critical, got: got 'low', want 'critical'
@@ -27,9 +27,9 @@ import helpers  # noqa: E402
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
 s = helpers.Suite()
 try:
-    from fwx.core import tags
+    from apex.core import tags
 except ImportError as e:
-    s.ok("import fwx.core.tags", False, str(e))
+    s.ok("import apex.core.tags", False, str(e))
     s.done()
 
 CAT = {
@@ -80,7 +80,7 @@ s.eq("an unknown label is ignored", sev(["README.md"], labels=["wontfix", "sev:u
 p = tags.classify(["src/x.py"], cat(), protected=["src/**"])
 s.eq("a protected_paths match adds area:protected, critical", (p["severity"], "area:protected" in p["tags"]), ("critical", True))
 s.eq("a protected glob that matches nothing adds nothing", sev(["src/x.py"], protected=["db/**"]), "medium")
-p = tags.classify(["README.md"], cat(), trusted=["the recipe .claude/fwx.json"])
+p = tags.classify(["README.md"], cat(), trusted=["the recipe .claude/apex.json"])
 s.eq("a non-empty trusted_edits adds area:gate, critical", (p["severity"], "area:gate" in p["tags"]), ("critical", True))
 p = tags.classify(["README.md"], cat(), ui=True)
 s.eq("a ui task adds surface:ui at its floor", (p["severity"], "surface:ui" in p["tags"]), ("medium", True))
@@ -242,7 +242,7 @@ s.eq("a nested repo reads its own catalogue", (source, sorted(c["tags"])), ("mas
 #   FAIL: default: .mcp.json is critical: got 'medium', want 'critical'
 #   FAIL: default: .ENV is critical: got 'medium', want 'critical'
 #   FAIL: a custom catalogue cannot set area:hooks to low (hooks/a.py): got 'low', want 'critical'
-#   FAIL: a custom catalogue without fwx.json in any tag: .claude/fwx.json is still critical: got 'medium', want 'critical'
+#   FAIL: a custom catalogue without apex.json in any tag: .claude/apex.json is still critical: got 'medium', want 'critical'
 # and with it: TagsError: nocase: tags.area:secrets: unknown field 'nocase' (known: floor, paths, description)
 D = tags.default()[0]
 for path in ("requirements.txt", "CMakeLists.txt", "src/notes.txt"):
@@ -258,11 +258,11 @@ for path in (".claude/settings.local.json", ".claude/hooks/pre.sh", ".mcp.json",
     s.eq("default: %s is critical" % path, tags.classify([path], D)["severity"], "critical")
 custom = tags.validate({"schema": 1, "unmatched": "low", "tags": {
     "area:hooks": {"floor": "low", "paths": ["hooks/**"]}, "area:secrets": {"floor": "low", "paths": ["**/.env"]},
-    "area:gate": {"floor": "low", "paths": [".claude/fwx.json"]}}}, "custom")
-for path, why in (("hooks/a.py", "area:hooks"), (".env", "area:secrets"), (".claude/fwx.json", "area:gate")):
+    "area:gate": {"floor": "low", "paths": [".claude/apex.json"]}}}, "custom")
+for path, why in (("hooks/a.py", "area:hooks"), (".env", "area:secrets"), (".claude/apex.json", "area:gate")):
     s.eq("a custom catalogue cannot set %s to low (%s)" % (why, path), tags.classify([path], custom)["severity"], "critical")
-s.eq("a custom catalogue without fwx.json in any tag: .claude/fwx.json is still critical",
-     tags.classify([".claude/fwx.json"], cat())["severity"], "critical")
+s.eq("a custom catalogue without apex.json in any tag: .claude/apex.json is still critical",
+     tags.classify([".claude/apex.json"], cat())["severity"], "critical")
 any_case = tags.validate({"schema": 1, "unmatched": "low", "tags": {
     "area:secrets": {"floor": "critical", "paths": ["**/.env"]}, "area:docs": {"floor": "low", "paths": ["**/*.md"]}}}, "any-case")
 s.eq("every catalogue glob ignores case: **/.env matches .ENV", tags.classify([".ENV"], any_case)["severity"], "critical")
@@ -280,7 +280,7 @@ CLASS = [
     ("skills/x/skill.md", "medium", "area:agent-config"), ("skills/x/SKILL.md", "medium", "area:agent-config"),
     (".Claude/agents/evil.md", "medium", "area:agent-config"), ("pkg/.claude/agents/a.md", "medium", "area:agent-config"),
     (".codex/instructions.md", "medium", "area:agent-config"), (".codex/AGENTS.md", "medium", "area:agent-config"),
-    (".CLAUDE/fwx.json", "critical", "area:gate"), (".claude/fwx.json", "critical", "area:gate"),
+    (".CLAUDE/apex.json", "critical", "area:gate"), (".claude/apex.json", "critical", "area:gate"),
     (".GITHUB/workflows/ci.yml", "critical", "area:gate"), (".github/workflows/ci.yml", "critical", "area:gate"),
     ("sub/.github/workflows/ci.yml", "critical", "area:gate"),
     (".mcp.json", "critical", "area:hooks"), ("sub/.mcp.json", "critical", "area:hooks"), (".MCP.json", "critical", "area:hooks"),
@@ -299,7 +299,7 @@ for path, want, tag in CLASS:
     s.ok("default class of %s: want %s%s" % (path, want, " with " + tag if tag else ""),
          p["severity"] == want and (tag is None or tag in p["tags"]), "got %r" % ((p["severity"], p["tags"]),))
 custom = tags.validate({"schema": 1, "unmatched": "low", "tags": {}}, "empty")
-for path in (".CLAUDE/fwx.json", ".GITHUB/workflows/ci.yml", ".github/TAGS.json", "sub/.github/scripts/gate.py"):
+for path in (".CLAUDE/apex.json", ".GITHUB/workflows/ci.yml", ".github/TAGS.json", "sub/.github/scripts/gate.py"):
     s.eq("an empty catalogue: the gate path %s is critical" % path, tags.classify([path], custom)["severity"], "critical")
 
 # round 3: schema true is not 1, and composite actions are gate files. Red on e85eef3:
@@ -329,7 +329,7 @@ for how in ("labels",):
     s.eq("%s phase:to-place on hooks/a.py: severity stays critical" % how, p["severity"], "critical")
 s.eq("a phase label raises nothing: the why is the path's", tags.classify(["README.md"], cat(), labels=["phase:v2-14"])["why"],
      "README.md is area:docs")
-# review fix (PR 400): a plan cannot carry a phase tag (plan lint and `fwx tags label` refuse it; a plan's phase is its folder), so the
+# review fix (PR 400): a plan cannot carry a phase tag (plan lint and `apex tags label` refuse it; a plan's phase is its folder), so the
 # planner-tag branch is gone. Red before: FAIL: planner tag phase:v2-14 is refused: no TagsError
 for bad in ("phase:v2-14", "phase:oops"):
     try:

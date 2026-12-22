@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""`fwx wave --part-dir D --facts` (lib/fwx/execute/facts.py): what a finished part left, in one short fixed shape, so no agent pipes
-`fwx wave --run R --json` through a one-liner of its own (research/context-helpers.md, candidate 1; owner decision D36).
+"""`apex wave --part-dir D --facts` (lib/apex/execute/facts.py): what a finished part left, in one short fixed shape, so no agent pipes
+`apex wave --run R --json` through a one-liner of its own (research/context-helpers.md, candidate 1; owner decision D36).
 
-A toy repo on master with a part folder in `.fwx/`, an `evidence` row and a `stage` row with `filed:` entries written with
-`state.append_audit`, and the files of the part's runs written by hand where `wave run` writes them (`<git common dir>/fwx/runs/<R>/`):
-`state.json` and one `<n>-<step>.json` per call. The real `bin/fwx` runs every case.
+A toy repo on master with a part folder in `.apex/`, an `evidence` row and a `stage` row with `filed:` entries written with
+`state.append_audit`, and the files of the part's runs written by hand where `wave run` writes them (`<git common dir>/apex/runs/<R>/`):
+`state.json` and one `<n>-<step>.json` per call. The real `bin/apex` runs every case.
 """
 import json
 import os
@@ -15,19 +15,19 @@ import helpers  # noqa: E402
 
 ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
-from fwx import state  # noqa: E402
+from apex import state  # noqa: E402
 
 s = helpers.Suite()
 
 
 class Scene:
     def __init__(self):
-        self.repo = helpers.toy_repo({"README": "toy\n", ".gitignore": ".fwx/\n.claude/\n"})
-        helpers.write(self.repo, ".claude/fwx.json", json.dumps({"schema": 1, "project": {"checks": ["true"]}}))
-        self.part = os.path.join(self.repo, ".fwx", "milestones", "v1", "phases", "01-alpha")
+        self.repo = helpers.toy_repo({"README": "toy\n", ".gitignore": ".apex/\n.claude/\n"})
+        helpers.write(self.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"checks": ["true"]}}))
+        self.part = os.path.join(self.repo, ".apex", "milestones", "v1", "phases", "01-alpha")
         os.makedirs(self.part)
         self.head = helpers.git(self.repo, "rev-parse", "HEAD").strip()
-        self.runs = os.path.join(self.repo, ".git", "fwx", "runs")
+        self.runs = os.path.join(self.repo, ".git", "apex", "runs")
         self.n = {}
 
     def run(self, name, started, run_state="done", revert=None, why="the gate and the review passed"):
@@ -58,7 +58,7 @@ class Scene:
         state.append_audit(self.part, "evidence", detail=json.dumps(ev), rc=rc, sha=self.head)
 
     def facts(self, *extra, cwd=None):
-        return helpers.fwx(cwd or self.repo, "wave", "--part-dir", self.part, "--facts", *extra)
+        return helpers.apex(cwd or self.repo, "wave", "--part-dir", self.part, "--facts", *extra)
 
 
 def item(where, what, size="small"):
@@ -197,11 +197,11 @@ s.ok("facts, a part with no run: the reason on stderr, nothing on stdout", r.std
 for label, args in (("with --run", ("--run", "R")), ("with --json", ("--json",))):
     r = sc.facts(*args)
     s.eq("facts %s: exit" % label, r.returncode, 2)
-    s.ok("facts %s: usage on stderr" % label, "fwx wave --part-dir D --facts" in r.stderr, r.stderr)
-r = helpers.fwx(sc.repo, "wave", "--facts")
+    s.ok("facts %s: usage on stderr" % label, "apex wave --part-dir D --facts" in r.stderr, r.stderr)
+r = helpers.apex(sc.repo, "wave", "--facts")
 s.eq("facts with no --part-dir: exit", r.returncode, 2)
 # the old form is untouched
-r = helpers.fwx(sc.repo, "wave", "--run", r1, "--part-dir", sc.part, "--json")
+r = helpers.apex(sc.repo, "wave", "--run", r1, "--part-dir", sc.part, "--json")
 s.ok("`wave --run R --json` is still there", json.loads(r.stdout).get("gate") in ("pass", "fail"), r.stdout + r.stderr)
 
 s.done()

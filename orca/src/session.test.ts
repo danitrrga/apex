@@ -1,10 +1,10 @@
-// The chip, the tooltip and the panel's data, from what `fwx session --json` and `fwx phase list --json` print. No host.
+// The chip, the tooltip and the panel's data, from what `apex session --json` and `apex phase list --json` print. No host.
 import { assert, test } from 'orca/testing'
 import { bar, chipText, flowRows, parsePhases, parseSession, parseWaves, snapshot, tooltip } from './session'
 
 const SESSION = {
-  project: 'atlas', phase_dir: '/srv/atlas/.fwx/milestones/v1/phases/03-billing', milestone: 'v1', subproject: null,
-  stage: 'executing', part: 1, parts: 2, branch: 'fwx/billing', progress: 0.667
+  project: 'atlas', phase_dir: '/srv/atlas/.apex/milestones/v1/phases/03-billing', milestone: 'v1', subproject: null,
+  stage: 'executing', part: 1, parts: 2, branch: 'apex/billing', progress: 0.667
 }
 const PHASES = JSON.stringify({
   milestones: [{ name: 'v1', phases: [
@@ -32,7 +32,7 @@ test('no phase: `<project> · no phase`, and the bar is not drawn', () => {
   assert.equal(tooltip(v), 'No phase open')
 })
 
-test('a folder with no .claude/fwx.json (project null), an fwx without the keys and garbage show nothing', () => {
+test('a folder with no .claude/apex.json (project null), an apex without the keys and garbage show nothing', () => {
   assert.equal(snap({ ...SESSION, project: null }), null)
   assert.equal(snapshot(parseSession(JSON.stringify({ phase_dir: null })), parsePhases('')), null)
   assert.equal(snapshot(parseSession('not json'), parsePhases('')), null)
@@ -57,7 +57,7 @@ test('the roadmap: phases done, current, next; the parts of the current phase by
 })
 
 test('the tooltip is one line: the milestone, the phases with the current stage, the parts, the branch', () => {
-  assert.equal(tooltip(snap()!), 'Milestone v1 · ✓ 01-login · ✓ 02-search · ▶ 03-billing (executing) · Parts ▶1 ○2 · Branch fwx/billing')
+  assert.equal(tooltip(snap()!), 'Milestone v1 · ✓ 01-login · ✓ 02-search · ▶ 03-billing (executing) · Parts ▶1 ○2 · Branch apex/billing')
 })
 
 test('a long milestone is cut to two phases each side of the current one', () => {
@@ -71,16 +71,16 @@ test('without the phase list the chip and the current phase still show', () => {
   const v = snap(SESSION, 'broken')!
   assert.equal(chipText(v), 'atlas · 03-billing · executing · ▰▰▰▰▰▱▱▱')
   assert.deepEqual(v.phases, [])
-  assert.equal(tooltip(v), 'Milestone v1 · Branch fwx/billing')
+  assert.equal(tooltip(v), 'Milestone v1 · Branch apex/billing')
 })
 
-// ---- the live workflow: `fwx wave list --json` -----------------------------------------------------------------------------------
+// ---- the live workflow: `apex wave list --json` -----------------------------------------------------------------------------------
 const RUN = {
-  run: '01-billing-abc1234-1', part: '03.1-invoices', branch: 'fwx/billing', state: 'active', pid: 4242, alive: true, step: 'wave 1', started: 100, orca_run: 'run_1',
+  run: '01-billing-abc1234-1', part: '03.1-invoices', branch: 'apex/billing', state: 'active', pid: 4242, alive: true, step: 'wave 1', started: 100, orca_run: 'run_1',
   waves: [{ n: 1, tasks: ['T1', 'T2'] }, { n: 2, tasks: ['T3'] }],
   workers: [
     { unit: 'T1', role: 'executor', state: 'running', released: false, line: null },
-    { unit: 'T2', role: 'executor', state: 'succeeded', released: true, line: 'done /w/.fwx-agent/T2/report.json commits=1' }
+    { unit: 'T2', role: 'executor', state: 'succeeded', released: true, line: 'done /w/.apex-agent/T2/report.json commits=1' }
   ],
   events: ['worker T1 started (executor, m)', 'worker T2 done'], result: null
 }
@@ -88,10 +88,10 @@ const runs = (...r: object[]) => JSON.stringify({ runs: r })
 const withRuns = (waves: string, s: object = SESSION) => snapshot(parseSession(JSON.stringify(s)), parsePhases(PHASES), parseWaves(waves))!
 const NO_PHASE = { ...SESSION, phase_dir: null, stage: null, part: null, parts: null, branch: null, progress: null }
 
-test('parseWaves reads the runs and never throws on what an older or broken fwx prints', () => {
+test('parseWaves reads the runs and never throws on what an older or broken apex prints', () => {
   assert.equal(parseWaves(runs(RUN)).length, 1)
   assert.equal(parseWaves(runs(RUN))[0].workers[0].unit, 'T1')
-  for (const bad of ['', 'not json', 'null', '[]', '{}', '{"runs": 3}', 'usage: fwx wave list\n']) assert.deepEqual(parseWaves(bad), [], bad)
+  for (const bad of ['', 'not json', 'null', '[]', '{}', '{"runs": 3}', 'usage: apex wave list\n']) assert.deepEqual(parseWaves(bad), [], bad)
   assert.deepEqual(parseWaves(runs({ nope: 1 }, 'x', null, RUN)).map((r) => r.run), [RUN.run])
   const thin = parseWaves(runs({ run: 'r1' }))[0]
   assert.deepEqual([thin.part, thin.state, thin.alive, thin.waves, thin.workers, thin.events, thin.step], ['', '', false, [], [], [], null])
@@ -111,7 +111,7 @@ test('the active run is the newest one that is active and alive; a dead or finis
 test('with no live run the chip and the tooltip are what they were', () => {
   for (const v of [snap()!, withRuns(runs({ ...RUN, alive: false })), withRuns('')]) {
     assert.equal(chipText(v), 'atlas · 03-billing · executing · ▰▰▰▰▰▱▱▱')
-    assert.equal(tooltip(v), 'Milestone v1 · ✓ 01-login · ✓ 02-search · ▶ 03-billing (executing) · Parts ▶1 ○2 · Branch fwx/billing')
+    assert.equal(tooltip(v), 'Milestone v1 · ✓ 01-login · ✓ 02-search · ▶ 03-billing (executing) · Parts ▶1 ○2 · Branch apex/billing')
   }
   assert.equal(chipText(withRuns(runs({ ...RUN, alive: false }), NO_PHASE)), 'atlas · no phase')
 })
@@ -131,7 +131,7 @@ test('a live run shows with no phase bound too, in the chip and the tooltip', ()
 
 test('the tooltip leads with the live run, then the roadmap', () => {
   assert.equal(tooltip(withRuns(runs(RUN))),
-    'Workflow 03.1-invoices (wave 1) · Milestone v1 · ✓ 01-login · ✓ 02-search · ▶ 03-billing (executing) · Parts ▶1 ○2 · Branch fwx/billing')
+    'Workflow 03.1-invoices (wave 1) · Milestone v1 · ✓ 01-login · ✓ 02-search · ▶ 03-billing (executing) · Parts ▶1 ○2 · Branch apex/billing')
   assert.equal(tooltip(withRuns(runs({ ...RUN, step: null }), NO_PHASE)), 'Workflow 03.1-invoices (running)')
 })
 
@@ -141,7 +141,7 @@ test('the workflow rows: each planned task by its last worker, then the workers 
     workers: [
       { unit: 'T1', role: 'executor', state: 'failed', released: true, line: 'failed /w/report.json commits=0' },
       { unit: 'T1', role: 'executor', state: 'running', released: false, line: null },
-      { unit: 'T2', role: 'executor', state: 'succeeded', released: true, line: 'done /w/.fwx-agent/T2/report.json commits=1' },
+      { unit: 'T2', role: 'executor', state: 'succeeded', released: true, line: 'done /w/.apex-agent/T2/report.json commits=1' },
       { unit: 'r1', role: 'reviewer', state: 'succeeded', released: true, line: 'reviewed /w/report.json looked_at=3 findings=0 criteria_no=0 criteria_unproven=0' },
       { unit: 'fix-1', role: 'executor', state: 'failed', released: true, line: null }
     ]

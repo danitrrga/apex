@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""The closing run's loop (`fwx wave close`, lib/fwx/execute/run.py `close_review` and `spend`, execute/integrate.py `fix_round`, commands/wave.py): the one review of a phase
+r"""The closing run's loop (`apex wave close`, lib/apex/execute/run.py `close_review` and `spend`, execute/integrate.py `fix_round`, commands/wave.py): the one review of a phase
 reviews, fixes, runs the CI gate (which pushes), re-checks, bounded by `rounds` counted from the close run's own steps; a council seat that ends failed is relaunched once on Claude.
 
 The toy world and its fake `orca` are wave_run_world.py's. A part run ends after its gate (test_wave_run_core.py), so each case first runs the part, then closes the phase.
@@ -24,7 +24,7 @@ import wave_run_world as wr  # noqa: E402
 
 ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
-from fwx.core import rounds  # noqa: E402
+from apex.core import rounds  # noqa: E402
 
 for k in [k for k in os.environ if k.startswith("GIT_")]:
     del os.environ[k]
@@ -48,7 +48,7 @@ def close_world(recipe=("true",), units=None, tasks=None, files=None):
 
 
 def close(w, *flags):
-    r = helpers.fwx(w.cwd, "wave", "close", "--phase", w.part, *flags, env=w.env())
+    r = helpers.apex(w.cwd, "wave", "close", "--phase", w.part, *flags, env=w.env())
     runs = [x for x in w.runs() if (w.state(x).get("args") or {}).get("from") == "close"]
     st = w.state(runs[-1]) if runs else {}
     return r, st
@@ -81,7 +81,7 @@ def case_open_finding(S):
         S.eq("a refused finding: the close run is done", (st.get("result") or {}).get("status"), "done")
         S.eq("a refused finding: the units", [x["unit"] for x in w.starts()][before:], ["r1", "fix-1", "r2-recheck", "fix-2", "r3-recheck"])
         read = lambda *path: open(os.path.join(*path), encoding="utf-8").read() if os.path.exists(os.path.join(*path)) else ""
-        text = read(w.common, "fwx", "runs", st["run"], "briefs", "_review-r2-recheck.md")
+        text = read(w.common, "apex", "runs", st["run"], "briefs", "_review-r2-recheck.md")
         fixed, _, left = text.partition("The fixer changed nothing for the findings below")
         S.ok("a refused finding: the re-check's brief lists it apart, with the reason", "r1-F1" in fixed and "r1-F2" not in fixed and "r1-F2" in left and why in left, text[:900])
         rows = {f["id"]: f for f in json.loads(read(w.part, "research", "close-record.json") or '{"findings": []}')["findings"]}
@@ -117,7 +117,7 @@ def case_low_after_fix(S):
             r, st = close(w)
             S.eq("low after the fix, refusal %s: the close run is done" % label, (st.get("result") or {}).get("status"), "done")
             S.eq("low after the fix, refusal %s: the units" % label, [x["unit"] for x in w.starts()][before:], want)
-            with open(os.path.join(w.common, "fwx", "runs", st["run"], "briefs", "_review-r2-recheck.md"), encoding="utf-8") as f:
+            with open(os.path.join(w.common, "apex", "runs", st["run"], "briefs", "_review-r2-recheck.md"), encoding="utf-8") as f:
                 diff = f.read().split("\n## DIFF\n")[1].split("\n## ")[0]
             S.ok("low after the fix, refusal %s: the re-check's brief names the removed file -> %s" % (label, " ".join(diff.split())[:300]), "\n- src/new.py\n" in diff + "\n" and "The default branch was merged in" not in diff)
             S.ok("low after the fix, refusal %s: the parcel ends low" % label, [x for x in r.stdout.splitlines() if x.startswith("Parcel: ")][-1].startswith("Parcel: low"), r.stdout[:400])
@@ -192,8 +192,8 @@ def case_ci_red(S):
 def case_resolved_update_base(S):
     """The close reviews from the default branch's merge-base after the pre-merge, also when that merge conflicted and a resolver's branch brought the default branch in
     (that merge's result has no `base`). Red before: FAIL: a resolved pre-merge: the close reviews from the new merge-base -> got the first commit, want the default branch's tip"""
-    from fwx.execute import run as run_mod
-    repo = helpers.mkdtemp("fwx-closebase-")
+    from apex.execute import run as run_mod
+    repo = helpers.mkdtemp("apex-closebase-")
     helpers.git(repo, "init", "-q")
     helpers.write(repo, "a.txt", "1\n")
     helpers.git(repo, "add", "a.txt")
@@ -236,7 +236,7 @@ def case_update_cut(S):
     """A close cut inside `wave merge --update` holds the head it started from, so the resume, with HEAD already past the update, gates the merged head before the review.
     Seen red while the step was saved before `close_before`:
       FAIL: a close cut in its update, resumed: got [{'update': True}, 'review'], want [{'update': True}, {'final': True}, 'review']"""
-    from fwx.execute import run as run_mod
+    from apex.execute import run as run_mod
     repo = helpers.toy_repo()
     disk, calls = {}, []
 
@@ -267,8 +267,8 @@ def case_update_cut(S):
 def case_update_pushed(S):
     """The update moved HEAD and the review found nothing to fix: the gate runs on the merged head, which pushes it; with no move, or when a fix's final merge already ran, no
     merge is added. Red before: FAIL: an update with nothing to fix runs the gate: got [{'update': True}], want [{'update': True}, {'final': True}]"""
-    from fwx.execute import run as run_mod
-    repo = helpers.mkdtemp("fwx-closepush-")
+    from apex.execute import run as run_mod
+    repo = helpers.mkdtemp("apex-closepush-")
     helpers.git(repo, "init", "-q")
     helpers.write(repo, "a.txt", "1\n")
     helpers.git(repo, "add", "a.txt")
@@ -319,7 +319,7 @@ def case_end_mail(S):
             st.setdefault("terminals", {})["term_ext"] = {"title": "the owner's shell", "worktree": "path:elsewhere", "open": True}
             helpers.write(w.dir, "state.json", json.dumps(st))
             before = len(wr.sent(w, wr.ORCH))
-            r = helpers.fwx(w.cwd, "wave", "close", "--phase", w.part, "--orchestrator", wr.ORCH, env=w.env(ORCA_TERMINAL_HANDLE="term_ext"))
+            r = helpers.apex(w.cwd, "wave", "close", "--phase", w.part, "--orchestrator", wr.ORCH, env=w.env(ORCA_TERMINAL_HANDLE="term_ext"))
             got = wr.sent(w, wr.ORCH)[before:]
             phase = os.path.basename(w.part)
             last = [x for x in r.stdout.splitlines() if x.strip()][-1] if r.stdout.strip() else ""
@@ -373,7 +373,7 @@ def case_council_usage_limit(S):
 def case_council_fallback_resume(S):
     """F10: on --resume after fallback, replaying the failed antigravity attempt returns False to advance to the Claude attempt rather than raising Stop;
     and a configured-Claude council failure (no fallback) does not trigger fall_back."""
-    from fwx.execute import run as run_mod
+    from apex.execute import run as run_mod
 
     def probe(agent, fb):
         r = object.__new__(run_mod.Run)
@@ -424,7 +424,7 @@ def case_three_part_high(S):
         w.behave["criteria"] += ["%s/%s" % (n, c) for n in ("01.1", "01.2", "01.3") for c in ("C1", "C2")]
         w.set_behave()
         for sub in sub_dirs:
-            r = helpers.fwx(w.cwd, "wave", "run", "--part-dir", sub, "--plane", "session", "--branch", "phase", env=w.env())
+            r = helpers.apex(w.cwd, "wave", "run", "--part-dir", sub, "--plane", "session", "--branch", "phase", env=w.env())
             S.eq("three-part high: part %s done" % os.path.basename(sub), r.returncode, 0)
         part_starts = w.starts()
         S.eq("three-part high: zero reviewers or antigravity seats during parts",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`fwx wave run`, part steer of test_wave_run.py: orchestrator steering (`--orchestrator`: questions, replies, stall notices) (lib/fwx/commands/wave.py, execute/run.py, execute/orca.py, execute/cleanup.py).
+"""`apex wave run`, part steer of test_wave_run.py: orchestrator steering (`--orchestrator`: questions, replies, stall notices) (lib/apex/commands/wave.py, execute/run.py, execute/orca.py, execute/cleanup.py).
 
 The toy world, its fake `orca` and the helpers are wave_run_world.py's; the rest of what the former single file said:
 
@@ -8,15 +8,15 @@ carried, refuses `worker-release` of a dispatch that is not settled (`dispatch_i
 `--worktree path:`, and plays each worker at `worker-start`: it commits in the worktree and writes its report as an executor does. The
 toy repos are test_wave_prepare.py's. Nothing here reads the real HOME, the real Orca or a real project.
 
-Seen red before the code existed (python3 tests/test_wave_run.py, first lines; `fwx wave run` was not a verb):
-  FAIL: loop: exit: got 2, want 0 (stderr 'fwx wave: unknown verb: run' ...)
+Seen red before the code existed (python3 tests/test_wave_run.py, first lines; `apex wave run` was not a verb):
+  FAIL: loop: exit: got 2, want 0 (stderr 'apex wave: unknown verb: run' ...)
   FAIL: loop: stdout is the result line: got '', want 'run <id> done: ...'
 
 Orchestrator steering (`--orchestrator`; case_steer*; Orca 1.4.273 live probe), seen red on the code before it, each case's docstring has its lines:
   FAIL: a question reaches the orchestrator once -> 0 sends over many ticks: got 0, want 1
-  FAIL: lines: the run is done -> usage: fwx wave run --part-dir D ...
+  FAIL: lines: the run is done -> usage: apex wave run --part-dir D ...
   FAIL: unreachable: needs-owner naming the address, exit 3 -> exit 2, got ''
-  FAIL: refusals: --plane factory: stderr names the orchestrator: stderr 'usage: fwx wave run ...'
+  FAIL: refusals: --plane factory: stderr names the orchestrator: stderr 'usage: apex wave run ...'
 
 Visible runs (case_own_terminal, case_fenced), seen red on the code before them (the first lines):
   FAIL: own terminal (success): no terminal was created -> got ['term_8']: got ['term_8'], want []
@@ -34,8 +34,8 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 from test_wave_prepare import task  # noqa: E402
 from wave_run_world import (NEW_ORCH, ORCH, ROOT, STEER_LIMIT, T, WORLDS, WORLDS_LOCK, finish_run, kill_group, line_of, orchestra, sent, start_run, units, wait_for, world)  # noqa: E402
-from fwx import sysutil  # noqa: E402
-from fwx.execute import orca as orca_mod  # noqa: E402
+from apex import sysutil  # noqa: E402
+from apex.execute import orca as orca_mod  # noqa: E402
 
 s = helpers.Suite()
 
@@ -67,7 +67,7 @@ def case_reply_retried(root, S):
     (S1, O2: review round 1 of PR 15). Orca answers the first reply `runtime_unavailable` (nothing delivered) and loses the answer of the second (delivered).
     Seen red on the code before (one attempt, no retry id): FAIL: retried: the worker got the answer once -> []"""
     w = ask_world({"T1": {"mode": "ask", "question": "which colour?"}}, reply_down=1, reply_lost=1)
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
     orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "blue")
     r = finish_run(p, timeout=120 * T)
@@ -85,7 +85,7 @@ def case_reply_refused(root, S):
     """A reply Orca refuses for good leaves the question unanswered in the state and is told to the orchestrator, never a silent park (S7, O7).
     Seen red on the code before: FAIL: refused: the orchestrator is told the answer was not given -> []"""
     w = ask_world({"T1": {"mode": "ask", "question": "which colour?"}}, reply_fail="the question is gone")
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
     orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "blue")
     told = wait_for(lambda: [x for x in sent(w, ORCH) if "answer not given" in x["subject"]] or p.poll() is not None)
@@ -103,7 +103,7 @@ def case_answer_matching(root, S):
     orchestrator answers T2 first and T1 after. Each worker gets its own answer once (O1, S9, O3: review round 1 of PR 15).
     Seen red on the code before (the subject alone matched): FAIL: matching: each worker got its own answer -> {'T1': 'stray\n', 'T2': 'green\n'}"""
     w = ask_world({"T1": {"mode": "ask", "question": "which colour for one?"}, "T2": {"mode": "ask", "question": "which colour for two?"}})
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: (status_id(w, "for one?") and status_id(w, "for two?")) or p.poll() is not None)
     one = next((c["send"]["subject"] for c in w.calls() if c.get("send") and "for one?" in (c["send"]["subject"] or "")), "")
     run = w.runs()[0] if w.runs() else ""
@@ -126,7 +126,7 @@ def case_answer_unknown_dispatch(root, S):
     """A question that names no dispatch while two workers run (`dispatch:unknown`): the answer still goes to the question, which Orca routes to its asker, and is not kept under
     the unit `?` (S6, O11). Seen red on the code before: FAIL: unknown: the answer reached the asker through its question -> (None, [])"""
     w = ask_world({"T1": {"mode": "ask", "question": "which colour?", "no_payload": True}, "T2": "later"})
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
     orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "blue")
     wait_for(lambda: run_replies(w) or p.poll() is not None, secs=10 * T)
@@ -142,7 +142,7 @@ def case_answer_unknown_dispatch(root, S):
 
 def bare_run(folder, **st):
     """A Run with only what `relay`, `announce`, `worker_ended` and `spec` read, its state `st` (no Orca, no process)."""
-    from fwx.execute import run as run_mod
+    from apex.execute import run as run_mod
     r = object.__new__(run_mod.Run)
     r.st = dict({"workers": {}, "terminal": "term_1", "announced": []}, **st)
     r.folder, r.run, r.orca_run, r.orchestrator, r.ending = folder, "r-1", "run_1", ORCH, False
@@ -156,10 +156,10 @@ def case_relay_direct(root, S):
       FAIL: direct: a second reply to a refused question says it was refused -> ['a second answer to T1 ctx_1 was not given: the worker already had one']
       FAIL: direct: a notice whose send got no answer is not marked sent, so it is tried again -> ['k']
       FAIL: direct: an oversize question keeps its whole answer, the question cut with a marker"""
-    from fwx.execute import orca as orca_m, run as run_mod
+    from apex.execute import orca as orca_m, run as run_mod
     saved = {k: getattr(orca_m, k) for k in ("peek_answers", "show", "reply", "send_status", "terminal_alive")}
     try:
-        folder = helpers.mkdtemp("fwx-relay-")
+        folder = helpers.mkdtemp("apex-relay-")
         entry = {"question": "q_1", "dispatch": "ctx_1", "unit": "T1", "subject": "[p T1 dispatch:ctx_1] which?", "text": "which?", "answer": None}
         orca_m.peek_answers = lambda term, run: [{"id": "a_1", "type": "status", "subject": "Re: x", "body": "blue", "thread_id": "s_1"}]
         orca_m.show = lambda d, retry=True: {"state": "running"}
@@ -217,7 +217,7 @@ def case_second_answer(root, S):
     worker that asked still runs, not only while a question waits.
     Seen red on 31c9a54 (with no question waiting the inbox was not read, so a second reply went unsaid): FAIL: second answer: noted once -> []"""
     w = ask_world({"T1": {"mode": "ask", "question": "which colour?", "after_answer": "later"}})
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
     orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "blue")
     wait_for(lambda: run_replies(w) or p.poll() is not None)
@@ -236,7 +236,7 @@ def case_unknown_thread(root, S):
     would have) is noted once and given to nobody, while the other question is answered (R3, R5).
     Seen red on 31c9a54: FAIL: unknown thread: noted once -> []"""
     w = ask_world({"T1": {"mode": "ask", "question": "for one?"}, "T2": {"mode": "ask", "question": "for two?"}})
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     def both():
         try:
             return len(w.state(w.runs()[0]).get("relay") or {}) == 2
@@ -245,12 +245,12 @@ def case_unknown_thread(root, S):
     wait_for(lambda: both() or p.poll() is not None)
     kill_group(p)
     run = w.runs()[0]
-    path = os.path.join(w.common, "fwx", "runs", run, "state.json")
+    path = os.path.join(w.common, "apex", "runs", run, "state.json")
     st = sysutil.read_json(path)
     two = status_id(w, "for two?")
     st["relay"].pop(two, None)
     helpers.write(os.path.dirname(path), "state.json", json.dumps(st))
-    q = start_run(w, root, "--resume", run, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    q = start_run(w, root, "--resume", run, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     orchestra(w, "orchestration", "reply", "--id", str(two), "--body", "green")
     wait_for(lambda: [e for e in events(w) if "no forwarded question" in e] or q.poll() is not None)
     orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "for one?")), "--body", "red")
@@ -269,7 +269,7 @@ def case_answer_after_end(root, S):
     """The answer comes after the worker that asked has ended (stopped, its unit started again): it is not given to anyone (no worker is reopened for it), only kept for
     the unit. Control, seen red with `worker_ended` answering False: FAIL: after end: nothing was delivered: got [{...}], want []"""
     w = ask_world({"T1": [{"mode": "ask", "question": "which colour?"}, "later"]})
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
     orchestra(w, "orchestration", "worker-stop", "--dispatch", "ctx_1")
     wait_for(lambda: len(w.starts()) == 2 or p.poll() is not None)
@@ -288,7 +288,7 @@ def case_no_message_id(root, S):
     """Orca names no id for the message that forwards a question: the run says the answer cannot be relayed, to the orchestrator and in its progress (O8).
     Seen red on the code before: FAIL: no id: the orchestrator is told the answer cannot be relayed -> []"""
     w = ask_world({"T1": {"mode": "ask", "question": "which colour?"}}, no_ids=True)
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: [x for x in sent(w, ORCH) if "cannot be relayed" in x["subject"]] or p.poll() is not None)
     told = [x for x in sent(w, ORCH) if "cannot be relayed" in x["subject"]]
     S.ok("no id: the orchestrator is told the answer cannot be relayed -> %s" % [x["subject"] for x in told], len(told) == 1)
@@ -309,7 +309,7 @@ def case_steer(root, S):
       FAIL: relay: the run gave the answer once, as its reply to the worker's question, from its terminal -> []"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": {"mode": "ask", "question": "which colour?\nblue or red"}}})
     limit = STEER_LIMIT
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(limit))
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(limit))
     wait_for(lambda: sent(w, ORCH) or p.poll() is not None)
     S.ok("steer: the run started and sent the question -> %s" % (sent(w, ORCH) or "no send to %s, exit %r" % (ORCH, p.poll())), bool(sent(w, ORCH)))
     time.sleep(limit + 0.7)
@@ -347,7 +347,7 @@ def case_steer(root, S):
              [(sid, question, "ctx_1", True)])
         S.eq("relay: the question and its answer are kept for the unit", st.get("qa"), {"T1": [{"q": "Question\n\nwhich colour?\nblue or red", "a": "blue"}]})
         S.ok("relay: the answer is written in the run's told/ folder",
-             os.path.isfile(os.path.join(w.common, "fwx", "runs", m.group(1), "told", "answer-%s.md" % sid)))
+             os.path.isfile(os.path.join(w.common, "apex", "runs", m.group(1), "told", "answer-%s.md" % sid)))
         S.ok("relay: the progress line prints the command with the message's id", any("orca orchestration reply --id %s --body-file -" % sid in e for e in st.get("events") or [])
              or "reply --id %s" % sid in r.stdout, r.stdout[-400:])
     S.ok("steer: every dispatch is released", all(d["released"] for d in w.dispatches().values()))
@@ -358,7 +358,7 @@ def case_answers_kept(root, S):
     reads the question and the answer in its prompt. The first attempt's prompt holds none.
     Seen red on the code before (`spec` read no answers): FAIL: answers kept: the second attempt's prompt holds the question and its answer -> ... 'This is a new attempt ...'"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": [{"mode": "ask", "question": "which colour?", "after_answer": "failed-report"}, "ok"]}})
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
     orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "blue, the darker one")
     r = finish_run(p, timeout=120 * T)
@@ -377,13 +377,13 @@ def case_steer_resume(root, S):
     """A question forwarded before the run was cut is not forwarded again when the run is resumed, and `--resume R --orchestrator NEW` refreshes the address the
     rest goes to. Seen red on the code before `--orchestrator` existed: FAIL: steer resume: the first run forwarded the question"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": {"mode": "ask", "question": "which colour?"}}})
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S="60")
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S="60")
     # the id is recorded just after the send exits 0 (at-least-once: a kill in between would send again), so the cut waits for the record
     S.ok("steer resume: the first run forwarded the question and recorded it", bool(wait_for(lambda: (w.runs() and w.state(w.runs()[0]).get("forwarded")) or p.poll() is not None)
                                                                                    and sent(w, ORCH)))
     kill_group(p)
     run = w.runs()[0] if w.runs() else ""
-    r = sysutil.spawn_group(w.argv(root, "--resume", run, "--orchestrator", NEW_ORCH), cwd=w.cwd, env=w.env(FWX_RUN_LIMIT_S="60"), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    r = sysutil.spawn_group(w.argv(root, "--resume", run, "--orchestrator", NEW_ORCH), cwd=w.cwd, env=w.env(APEX_RUN_LIMIT_S="60"), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True)
     w.procs.append(r)
     time.sleep(1.0 * T)  # ticks of the resumed run: its peek sees the same unread question again
@@ -401,7 +401,7 @@ def case_steer_lines(root, S):
     """Routine `worker_done` mail never reaches the orchestrator (the peek asks for `question,escalation` only and Orca keeps the rest unread); it gets no line for a
     wave's merge (routine: heal 09, item 5; the panel still notes it) and one final line sent before the run's terminal is closed; executors are told to `ask`,
     reviewers are not. A stall still mails: case_stall_notice.
-    Seen red before the code: FAIL: lines: the run is done -> got 'usage: fwx wave run ...'
+    Seen red before the code: FAIL: lines: the run is done -> got 'usage: apex wave run ...'
     Seen red while each wave's merge mailed: FAIL: lines: the orchestrator got the final line, nothing else: got [('[01-alpha] wave 1/2 merged', ...), ...]
     Control, seen red when written (its MUTANTS row is cut: only security and data-loss mutants are kept): the peek types read
     `question,escalation,worker_done`: FAIL: routine worker_done never reaches the orchestrator -> ['done T1', ...]"""
@@ -415,7 +415,7 @@ def case_steer_lines(root, S):
     heads = [x["result"]["head"][:8] for x in w.steps(run, "integrate")]
     got = sent(w, ORCH)
     S.eq("lines: the orchestrator got the final line, nothing else", [(x["subject"], (x["body"] or "").rstrip("\n")) for x in got],
-         [("[%s] run %s done" % (part, run), "the gate passed on %s\n\nDetails: fwx wave --run %s --json" % (heads[-1], run))])
+         [("[%s] run %s done" % (part, run), "the gate passed on %s\n\nDetails: apex wave --run %s --json" % (heads[-1], run))])
     dup = [x["subject"] for x in got if (x["body"] or "").strip() == x["subject"].strip() or x["subject"] in (x["body"] or "")]
     S.ok("lines: no status mail repeats its subject in its body (Orca shows both as one duplicated card) -> %s" % dup, not dup)
     S.ok("lines: no subject is a long dump (at most 80 characters) -> %s" % [len(x["subject"]) for x in got], all(len(x["subject"]) <= 80 for x in got))
@@ -453,7 +453,7 @@ def case_steer_off(root, S):
     """Without `--orchestrator` nothing is peeked or sent and executors are not told to ask; with `--plane factory`, `--unattended` or a malformed address the flag is refused (exit 2,
     no Orca call), on a resumed factory run too. The `off:` checks describe today's behaviour and passed on the old code; the refusals passed on exit code alone there (a usage
     error is exit 2 too), and went red on what they say, seen on the code before `--orchestrator` existed:
-      FAIL: refusals: --plane factory: stderr names the orchestrator: stderr 'usage: fwx wave run --part-dir D --plane session|factory ...'
+      FAIL: refusals: --plane factory: stderr names the orchestrator: stderr 'usage: apex wave run --part-dir D --plane session|factory ...'
     Control, seen red when written (its MUTANTS row is cut: only security and data-loss mutants are kept): the ask line is added whether
     or not there is an orchestrator: FAIL: off: no executor is told to ask -> 4 starts"""
     w = world()
@@ -475,7 +475,7 @@ def case_steer_off(root, S):
              "usage:" not in r.stderr and "orchestrator" in r.stderr and expect in r.stderr, "stderr %r" % r.stderr[-300:])
     w = world()
     name = "01-alpha-0000000-8"
-    helpers.write(os.path.join(w.common, "fwx", "runs", name), "state.json", json.dumps({
+    helpers.write(os.path.join(w.common, "apex", "runs", name), "state.json", json.dumps({
         "run": name, "branch": "phase", "part_dir": w.part, "pid": 2 ** 22 + 1, "state": "active", "step": "wave 1", "workers": {}, "worktrees": [], "steps": [],
         "flags": {}, "args": {"plane": "factory", "unattended": True}}))
     r = subprocess.run(w.argv(root, "--resume", name, "--orchestrator", ORCH), cwd=w.cwd, env=w.env(), capture_output=True, text=True, timeout=60)
@@ -496,12 +496,12 @@ def case_steer_unreachable(root, S):
 
 
 def case_reply_line(root, S):
-    """A worker that echoes its report path relative to its own worktree (no folder before `.fwx-agent/`) or with Windows backslashes still ends with a reply line."""
-    for line in ("done .fwx-agent/r/T1/report.json commits=2", "reviewed .fwx-agent/r/r1/report.json looked_at=1 findings=0 criteria_no=0 criteria_unproven=0",
-                 "verdicts .fwx-agent/r/r1-verifier/report.json",
-                 r"done C:\wt\.fwx-agent\r\T1\report.json commits=1",
-                 r"reviewed C:\wt\.fwx-agent\r\r1\report.json looked_at=1 findings=0 criteria_no=0 criteria_unproven=0",
-                 r"verdicts C:\wt\.fwx-agent\r\r1-verifier\report.json"):
+    """A worker that echoes its report path relative to its own worktree (no folder before `.apex-agent/`) or with Windows backslashes still ends with a reply line."""
+    for line in ("done .apex-agent/r/T1/report.json commits=2", "reviewed .apex-agent/r/r1/report.json looked_at=1 findings=0 criteria_no=0 criteria_unproven=0",
+                 "verdicts .apex-agent/r/r1-verifier/report.json",
+                 r"done C:\wt\.apex-agent\r\T1\report.json commits=1",
+                 r"reviewed C:\wt\.apex-agent\r\r1\report.json looked_at=1 findings=0 criteria_no=0 criteria_unproven=0",
+                 r"verdicts C:\wt\.apex-agent\r\r1-verifier\report.json"):
         S.ok("a reply line matches REPLY_LINE: %s" % line.split()[0], bool(orca_mod.REPLY_LINE.match(line)), "no match for %r" % line)
 
 
@@ -515,7 +515,7 @@ def case_stall_notice(root, S):
       no `activity` test:       FAIL: stall control: a worker that is not working (waiting on its background task) sends no stall notice: got 1, want 0"""
     def drive(age, *flags, unit=None, **behave):
         w = world(tasks=[task("T1", 1, ["src/a.py"])], behave=dict({"units": {"T1": dict({"mode": "later", "last_activity": age}, **(unit or {}))}}, **behave))
-        p = start_run(w, root, *flags, FWX_RUN_LIMIT_S=str(60 * T))  # the suite's own limit (2 s) would end the worker before a dozen ticks
+        p = start_run(w, root, *flags, APEX_RUN_LIMIT_S=str(60 * T))  # the suite's own limit (2 s) would end the worker before a dozen ticks
         wait_for(lambda: (w.dispatches().get("ctx_1") or {}).get("shows", 0) >= 12 or p.poll() is not None)  # a dozen ticks of 0.05 s
         alive = p.poll() is None
         got = [x for x in sent(w, ORCH) if "no activity" in x["subject"]]
@@ -555,7 +555,7 @@ def case_stall_notice(root, S):
 
 def limit_stop(agent, unit, role, stop=None):
     """What `steer` does with Orca's usage-limit escalation about one worker: (the dispatches it stopped, the notes, the ids handled, the OrcaError it let through or None)."""
-    from fwx.execute import run as run_mod
+    from apex.execute import run as run_mod
     r = object.__new__(run_mod.Run)
     r.st = {"terminal": "term_1", "workers": {unit + "/1": {"unit": unit, "role": role, "agent": agent, "dispatch": "ctx_1", "released": False}}}
     r.orchestrator, r.orca_run, r.part, r.run = ORCH, "run_1", "01-a", "R"
@@ -598,7 +598,7 @@ def case_worker_escalation(root, S):
     each of Orca's own reports adds a fact, `handle` or `failureKind`), is a question: the orchestrator answers it and the worker carries on. Seen red while each escalation was only told:
       FAIL: escalation: the orchestrator is asked for a reply -> ['Blocked: no key\\n\\nwho has it?\\n']"""
     w = ask_world({"T1": {"mode": "ask", "type": "escalation", "subject": "Blocked: no key", "question": "who has it?", "payload": {"taskId": "task_1"}}})
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: status_id(w, "who has it?") or p.poll() is not None)
     told = [x["body"] for x in sent(w, ORCH)]
     S.ok("escalation: the orchestrator is asked for a reply -> %s" % told, len(told) == 1 and "Blocked: no key" in told[0] and "orca orchestration reply" in told[0])
@@ -617,8 +617,8 @@ def case_pause_open_question(root, S):
     yet, and T1's late one is noted. Seen red while the follow-up said nothing of it:
       FAIL: open question: each follow-up says where the answers are and to ask again: got [False, False], want [True, True]"""
     w = ask_world({"T1": [{"mode": "ask", "question": "for one?"}, "later"], "T2": [{"mode": "ask", "question": "for two?"}, "ok"]})
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
-    path = lambda: os.path.join(w.common, "fwx", "runs", w.runs()[0], "state.json")
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
+    path = lambda: os.path.join(w.common, "apex", "runs", w.runs()[0], "state.json")
     wait_for(lambda: p.poll() is not None or (w.runs() and len((sysutil.read_json(path()) or {}).get("relay") or {}) == 2))
     kill_group(p)
     run, st = w.runs()[0], sysutil.read_json(path())
@@ -627,7 +627,7 @@ def case_pause_open_question(root, S):
         rec["paused"] = True
     helpers.write(os.path.dirname(path()), "state.json", json.dumps(st))
     orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "for two?")), "--body", "green")
-    q = start_run(w, root, "--resume", run, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    q = start_run(w, root, "--resume", run, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     mail = lambda: [c["send"]["body"] for c in w.calls() if c.get("send") and c["send"]["to"].startswith("dispatch:")]
     wait_for(lambda: len(mail()) == 2 or q.poll() is not None)
     S.eq("open question: each follow-up says where the answers are and to ask again", ["ask it again" in b and "state.json" in b for b in mail()], [True, True])
@@ -648,15 +648,15 @@ def case_steer_other_terminal(root, S):
     w = ask_world({"T1": {"mode": "ask", "question": "for one?"}, "T2": {"mode": "ask", "question": "for two?"}})
     terms = {"term_%s" % x: {"title": x, "worktree": "path:elsewhere", "open": True} for x in "ab"}
     helpers.write(w.dir, "state.json", json.dumps({"repos": [], "runs": 0, "n": 0, "dispatches": {}, "launches": {}, "terminals": terms, "n_terms": 7}))
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T), ORCA_TERMINAL_HANDLE="term_a")
-    path = lambda: os.path.join(w.common, "fwx", "runs", w.runs()[0], "state.json")
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T), ORCA_TERMINAL_HANDLE="term_a")
+    path = lambda: os.path.join(w.common, "apex", "runs", w.runs()[0], "state.json")
     wait_for(lambda: p.poll() is not None or (w.runs() and len((sysutil.read_json(path()) or {}).get("relay") or {}) == 2))
     kill_group(p)
     run, st = w.runs()[0], sysutil.read_json(path())
     one, two = status_id(w, "for one?"), status_id(w, "for two?")
     del st["forwarded"][st["relay"].pop(two)["question"]]  # as if the run had been cut before it forwarded T2's
     helpers.write(os.path.dirname(path()), "state.json", json.dumps(st))
-    q = start_run(w, root, "--resume", run, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T), ORCA_TERMINAL_HANDLE="term_b")
+    q = start_run(w, root, "--resume", run, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T), ORCA_TERMINAL_HANDLE="term_b")
     from_b = lambda words: [c.get("message") for c in w.calls() if c.get("send") and c.get("sender") == "term_b" and words in (c["send"]["subject"] or "")]
     wait_for(lambda: from_b("for two?") or q.poll() is not None)
     S.ok("other terminal: T2's question is forwarded after the resume -> %s" % from_b("for two?"), len(from_b("for two?")) == 1)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""lib/fwx/sysutil.py: what fwx does differently on Linux, Windows and macOS, in one module that imports nothing of forge.
+"""lib/apex/sysutil.py: what apex does differently on Linux, Windows and macOS, in one module that imports nothing of plasma.
 
 Checks, each on the host it runs on (CI runs this file on the three systems): the lock (a second taker times out while a first
 process holds it), open_append (LF bytes on every system), pid_alive (asks without signalling: the child is still running after),
@@ -23,17 +23,17 @@ import helpers  # noqa: E402
 
 LIB = os.path.join(helpers.ROOT, "lib")
 sys.path.insert(0, LIB)
-from fwx import sysutil  # noqa: E402
+from apex import sysutil  # noqa: E402
 
 s = helpers.Suite()
-tmp = helpers.mkdtemp("fwx-sysutil-")
+tmp = helpers.mkdtemp("apex-sysutil-")
 
 
 def t_lock():
     path = os.path.join(tmp, "lock")
     holder = subprocess.Popen([sys.executable, "-c", (
         "import sys, time; sys.path.insert(0, %r)\n"
-        "from fwx import sysutil\n"
+        "from apex import sysutil\n"
         "with sysutil.lock(%r, timeout=5):\n"
         "    print('held', flush=True)\n"
         "    time.sleep(3)\n") % (LIB, path)], stdout=subprocess.PIPE, text=True)
@@ -360,7 +360,7 @@ def t_private():
 def t_read_json():
     import builtins
     import json
-    from fwx.execute import run
+    from apex.execute import run
     path = os.path.join(tmp, "read.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump({"a": 1}, f)

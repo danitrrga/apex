@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The fwx CLI serves Claude Code, Codex and agy alike: a role's worker runs the agent `.claude/fwx.json` names for it (`agents`,
+"""The apex CLI serves Claude Code, Codex and agy alike: a role's worker runs the agent `.claude/apex.json` names for it (`agents`,
 default `claude`, so a file without the key behaves as before), its model is checked against that agent's names, `wave run` passes the
 agent to `orca worker-start`, and the session id is read from the harness's own variable (agy: ANTIGRAVITY_CONVERSATION_ID, probed live;
 Codex: CODEX_THREAD_ID, from its docs, unproven live; Claude Code: CLAUDE_CODE_SESSION_ID) or the explicit argument.
 
-Orca is faked at its one seam, `orca.call` (every `orca` command fwx runs goes through it): the argv is recorded and a JSON envelope
+Orca is faked at its one seam, `orca.call` (every `orca` command apex runs goes through it): the argv is recorded and a JSON envelope
 answered, as the real `orca` prints it.
 
 Seen red before the change:
@@ -16,20 +16,20 @@ Seen red before the change:
 
 Delivery per harness (14.3 T1), seen red before the change:
   FAIL: no text of skills, playbooks, agents or templates names ${CLAUDE_PLUGIN_ROOT}: 30 lines in 14 files name it: agents/demo.md:36, ...
-  FAIL: fwx path playbooks/orchestrating.md: exit code: got 2, want 0   (`fwx path` is an unknown verb)
+  FAIL: apex path playbooks/orchestrating.md: exit code: got 2, want 0   (`apex path` is an unknown verb)
   FAIL: agents/render.py exists
-  FAIL: `/fwx:` appears in skills, playbooks, agents and templates only on a line that says `Claude Code`: 28 lines, first ['playbooks/orchestrating.md:1', ...]
+  FAIL: `/apex:` appears in skills, playbooks, agents and templates only on a line that says `Claude Code`: 28 lines, first ['playbooks/orchestrating.md:1', ...]
   FAIL: the manifest's harness lists claude, codex and agy: got ['agy', 'claude'], want ['agy', 'claude', 'codex']
-  FAIL: bin/fwx --help with a planted bin/re.py: it was not imported: got ['bin-re'], want []   (and bin/importlib.py, bin/json.py)
-  FAIL: bin/fwx phase list with a planted lib/argparse.py: it was not imported: got ['lib-argparse'], want []   (and lib/json.py)
-  FAIL: the shim runs bin/fwx with -P under a python3 that accepts it: [['.../bin/fwx', '--help']]
-Not red on the head, kept as a guard: a shadowing `fwx` on PYTHONPATH (the head's insert(0, LIB) wins over it; an append would not).
+  FAIL: bin/apex --help with a planted bin/re.py: it was not imported: got ['bin-re'], want []   (and bin/importlib.py, bin/json.py)
+  FAIL: bin/apex phase list with a planted lib/argparse.py: it was not imported: got ['lib-argparse'], want []   (and lib/json.py)
+  FAIL: the shim runs bin/apex with -P under a python3 that accepts it: [['.../bin/apex', '--help']]
+Not red on the head, kept as a guard: a shadowing `apex` on PYTHONPATH (the head's insert(0, LIB) wins over it; an append would not).
 Orchestrating from any harness (14.3 T2), seen red before the change (the worker checks sit under `if agent_cmd:` and ran only after it):
-  FAIL: agent is a known object: fwx.commands.agent loads: No module named 'fwx.commands.agent'
+  FAIL: agent is a known object: apex.commands.agent loads: No module named 'apex.commands.agent'
   FAIL: agent is a row of routes
   FAIL: head's launch line in Claude Code names the Agent tool and the agent type: got ''   (and Codex, agy, agy inside Claude Code, no variable: got '')
-Controls in this file: every planted module runs when its folder is on sys.path; the variable scan and the `/fwx:` scan flag a fixture;
-the renderer refuses an unknown harness and a source with no description; `fwx path` refuses a missing file, an escape, an absolute path.
+Controls in this file: every planted module runs when its folder is on sys.path; the variable scan and the `/apex:` scan flag a fixture;
+the renderer refuses an unknown harness and a source with no description; `apex path` refuses a missing file, an escape, an absolute path.
 """
 import json
 import os
@@ -40,8 +40,8 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx import config, state  # noqa: E402
-from fwx.execute import orca, run as run_mod, spawn  # noqa: E402
+from apex import config, state  # noqa: E402
+from apex.execute import orca, run as run_mod, spawn  # noqa: E402
 
 s = helpers.Suite()
 for k in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "ANTIGRAVITY_CONVERSATION_ID"):
@@ -124,7 +124,7 @@ try:
         del calls[:]
         r = run_mod.Run.__new__(run_mod.Run)
         r.args, r.counts, r.st = args, {}, {"workers": {}, "worktrees": [], "terminal": "term-1"}
-        r.top = r.main = r.repo = helpers.mkdtemp("fwx-launch-")
+        r.top = r.main = r.repo = helpers.mkdtemp("apex-launch-")
         r.run, r.part, r.orca_run = "run-1", "/p/10.6-x", "orca-run-1"
         r._check_sender = r.save = lambda *a: None
         r.note = lambda *a: None
@@ -142,7 +142,7 @@ finally:
     orca.call = real_call
 
 # ---- prepare puts each launched role's agent in the run's arguments --------------------------------------------------
-src = open(os.path.join(helpers.ROOT, "lib", "fwx", "execute", "prepare.py"), encoding="utf-8").read()
+src = open(os.path.join(helpers.ROOT, "lib", "apex", "execute", "prepare.py"), encoding="utf-8").read()
 s.ok("prepare writes `agents` beside `models` in the run's arguments", '"agents": {' in src and "config.agent(cfg" in src)
 
 # ---- the session id --------------------------------------------------------------------------------------------------
@@ -167,7 +167,7 @@ except state.StateError as e:
     msg = str(e)
     s.ok("the no-session error names every harness, not Claude Code alone", all(w in msg for w in ("Claude Code", "Codex", "agy")), "got %r" % msg)
 
-# ---- delivery per harness (14.3 T1): no Claude-only variable, `fwx path`, one neutral agent source, the `/fwx:` text, the manifest ------
+# ---- delivery per harness (14.3 T1): no Claude-only variable, `apex path`, one neutral agent source, the `/apex:` text, the manifest ------
 import importlib.util  # noqa: E402
 import re  # noqa: E402
 import shutil  # noqa: E402
@@ -202,34 +202,34 @@ s.ok("no text of skills, playbooks, agents or templates names ${CLAUDE_PLUGIN_RO
      "%d lines in %d files name it: %s" % (len(named), len(files_named), ", ".join(named[:3])))
 s.ok("control: the same scan finds the variable in a fixture text", lines_with({"a.md": "x ${CLAUDE_PLUGIN_ROOT}/y\n"}, lambda ln: "CLAUDE_PLUGIN_ROOT" in ln) == ["a.md:1"])
 
-# `fwx path FILE` prints where a plugin file is, with no harness variable set (cwd is another folder, as in a project's session)
+# `apex path FILE` prints where a plugin file is, with no harness variable set (cwd is another folder, as in a project's session)
 run = helpers.inproc_runner()
-elsewhere = helpers.mkdtemp("fwx-path-")
+elsewhere = helpers.mkdtemp("apex-path-")
 r = run(elsewhere, "path", "playbooks/orchestrating.md")
-s.eq("fwx path playbooks/orchestrating.md: exit code (stderr %r)" % r.stderr[-200:], r.returncode, 0)
+s.eq("apex path playbooks/orchestrating.md: exit code (stderr %r)" % r.stderr[-200:], r.returncode, 0)
 printed = r.stdout.strip()
-s.ok("fwx path prints the absolute path of a file that exists", os.path.isabs(printed) and os.path.isfile(printed), "printed %r" % printed)
-s.ok("fwx path prints the plugin's own file", printed and os.path.samefile(printed, os.path.join(helpers.ROOT, "playbooks", "orchestrating.md")))
-for label, args, code in (("a file the plugin lacks", ["playbooks/nosuch.md"], 1), ("a path out of the plugin", ["../lib/fwx/__init__.py"], 2),
+s.ok("apex path prints the absolute path of a file that exists", os.path.isabs(printed) and os.path.isfile(printed), "printed %r" % printed)
+s.ok("apex path prints the plugin's own file", printed and os.path.samefile(printed, os.path.join(helpers.ROOT, "playbooks", "orchestrating.md")))
+for label, args, code in (("a file the plugin lacks", ["playbooks/nosuch.md"], 1), ("a path out of the plugin", ["../lib/apex/__init__.py"], 2),
                           ("an absolute path", [os.path.join(helpers.ROOT, "NOTICE")], 2), ("no argument", [], 2), ("two arguments", ["NOTICE", "README.md"], 2)):
     r = run(elsewhere, "path", *args)
-    s.eq("fwx path with %s: exit code (stdout %r)" % (label, r.stdout[:80]), r.returncode, code)
-    s.ok("fwx path with %s prints no path" % label, not r.stdout.strip())
-# every path a text tells the agent to resolve with `fwx path` exists in the plugin
+    s.eq("apex path with %s: exit code (stdout %r)" % (label, r.stdout[:80]), r.returncode, code)
+    s.ok("apex path with %s prints no path" % label, not r.stdout.strip())
+# every path a text tells the agent to resolve with `apex path` exists in the plugin
 asked = set()
 for rel, t in texts.items():
-    asked.update(re.findall(r"fwx path ([A-Za-z0-9_./-]+)", t))
+    asked.update(re.findall(r"apex path ([A-Za-z0-9_./-]+)", t))
 asked = {a for a in asked if "/" in a or "." in a}
-s.ok("the texts ask `fwx path` for files (%d distinct)" % len(asked), len(asked) >= 10, "found %d" % len(asked))
+s.ok("the texts ask `apex path` for files (%d distinct)" % len(asked), len(asked) >= 10, "found %d" % len(asked))
 for a in sorted(asked):
     r = run(elsewhere, "path", a)
-    s.ok("`fwx path %s` of a text resolves" % a, r.returncode == 0 and os.path.isfile(r.stdout.strip()), "rc %d, stderr %r" % (r.returncode, r.stderr[-120:]))
+    s.ok("`apex path %s` of a text resolves" % a, r.returncode == 0 and os.path.isfile(r.stdout.strip()), "rc %d, stderr %r" % (r.returncode, r.stderr[-120:]))
 
 # the 12 agents: one neutral source each, rendered for Claude Code, agy and Codex
 render_py = os.path.join(helpers.ROOT, "agents", "render.py")
 s.ok("agents/render.py exists", os.path.isfile(render_py))
 if os.path.isfile(render_py):
-    spec = importlib.util.spec_from_file_location("fwx_agents_render", render_py)
+    spec = importlib.util.spec_from_file_location("apex_agents_render", render_py)
     render = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(render)
     roles = sorted(f[:-3] for f in os.listdir(os.path.join(helpers.ROOT, "agents")) if f.endswith(".md"))
@@ -256,34 +256,34 @@ if os.path.isfile(render_py):
         except ValueError as e:
             s.ok("control: %s is refused with a ValueError" % label, bool(str(e)))
 
-# `/fwx:<skill>` is a Claude Code command: text elsewhere names the skill; a line that writes the slash form says where it works
-slash = lines_with(texts, lambda ln: "/fwx:" in ln and "Claude Code" not in ln)
-s.ok("`/fwx:` appears in skills, playbooks, agents and templates only on a line that says `Claude Code`", not slash, "%d lines, first %s" % (len(slash), slash[:3]))
+# `/apex:<skill>` is a Claude Code command: text elsewhere names the skill; a line that writes the slash form says where it works
+slash = lines_with(texts, lambda ln: "/apex:" in ln and "Claude Code" not in ln)
+s.ok("`/apex:` appears in skills, playbooks, agents and templates only on a line that says `Claude Code`", not slash, "%d lines, first %s" % (len(slash), slash[:3]))
 s.ok("control: the same scan flags a bare slash command and passes a qualified one",
-     lines_with({"a.md": "type /fwx:execute\nin Claude Code type /fwx:execute\n"}, lambda ln: "/fwx:" in ln and "Claude Code" not in ln) == ["a.md:1"])
+     lines_with({"a.md": "type /apex:execute\nin Claude Code type /apex:execute\n"}, lambda ln: "/apex:" in ln and "Claude Code" not in ln) == ["a.md:1"])
 
-# the manifest: one harness list, read by forge's adapters
-manifest = json.load(open(os.path.join(helpers.ROOT, "forge-plugin.json"), encoding="utf-8"))
+# the manifest: one harness list, read by plasma's adapters
+manifest = json.load(open(os.path.join(helpers.ROOT, "plasma-plugin.json"), encoding="utf-8"))
 s.eq("the manifest's harness lists claude, codex and agy", sorted(manifest.get("harness", [])), ["agy", "claude", "codex"])
 
-# ---- bin/fwx: neither bin/ nor lib/ is on sys.path, and the fwx package is the one beside it (DTC-378) --------------------------
-shadow = helpers.mkdtemp("fwx-shadow-")
+# ---- bin/apex: neither bin/ nor lib/ is on sys.path, and the apex package is the one beside it (DTC-378) --------------------------
+shadow = helpers.mkdtemp("apex-shadow-")
 plugin = os.path.join(shadow, "plugin")
 os.makedirs(os.path.join(plugin, "bin"))
-shutil.copy(os.path.join(helpers.ROOT, "bin", "fwx"), os.path.join(plugin, "bin", "fwx"))
+shutil.copy(os.path.join(helpers.ROOT, "bin", "apex"), os.path.join(plugin, "bin", "apex"))
 shutil.copytree(os.path.join(helpers.ROOT, "lib"), os.path.join(plugin, "lib"), ignore=shutil.ignore_patterns("__pycache__"))
 marks = os.path.join(shadow, "marks")
 os.makedirs(marks)
-planted = (("bin", "re"), ("bin", "importlib"), ("bin", "json"), ("lib", "argparse"), ("lib", "json"), ("site", "fwx"))
-site = os.path.join(shadow, "site-packages")  # PYTHONPATH: where a `pip install`ed fwx would sit
+planted = (("bin", "re"), ("bin", "importlib"), ("bin", "json"), ("lib", "argparse"), ("lib", "json"), ("site", "apex"))
+site = os.path.join(shadow, "site-packages")  # PYTHONPATH: where a `pip install`ed apex would sit
 toy = helpers.toy_repo()
 
 
 def plant(where, mod):
     """One planted module at a time: each raises on import, so two together would hide the second behind the first."""
-    code = "import os\nopen(os.path.join(os.environ['FWX_MARKS'], %r), 'w').close()\nraise ImportError('planted %s')\n" % ("%s-%s" % (where, mod), mod)
+    code = "import os\nopen(os.path.join(os.environ['APEX_MARKS'], %r), 'w').close()\nraise ImportError('planted %s')\n" % ("%s-%s" % (where, mod), mod)
     if where == "site":
-        return helpers.write(site, "fwx/__init__.py", code)
+        return helpers.write(site, "apex/__init__.py", code)
     return helpers.write(plugin, "%s/%s.py" % (where, mod), code)
 
 
@@ -291,26 +291,26 @@ for where, mod in planted:
     path = plant(where, mod)
     # control: the plant fires when its folder is on sys.path (an empty `fired` below means not imported, not an inert plant)
     folder = {"bin": os.path.join(plugin, "bin"), "lib": os.path.join(plugin, "lib"), "site": site}[where]
-    subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import %s" % mod, folder], capture_output=True, env=helpers.clean_env(FWX_MARKS=marks))
+    subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import %s" % mod, folder], capture_output=True, env=helpers.clean_env(APEX_MARKS=marks))
     s.eq("control: a planted %s/%s.py runs when its folder is on sys.path" % (where, mod), sorted(os.listdir(marks)), ["%s-%s" % (where, mod)])
     os.remove(os.path.join(marks, "%s-%s" % (where, mod)))
     for label, args, py_flags in (("--help", ["--help"], []), ("model executor small", ["model", "executor", "small"], []), ("phase list", ["phase", "list"], []), ("--help under python -P", ["--help"], ["-P"])):
-        r = subprocess.run([sys.executable] + py_flags + [os.path.join(plugin, "bin", "fwx")] + args, cwd=toy, capture_output=True, text=True,
-                           env=helpers.clean_env(FWX_MARKS=marks, PYTHONPATH=site))
+        r = subprocess.run([sys.executable] + py_flags + [os.path.join(plugin, "bin", "apex")] + args, cwd=toy, capture_output=True, text=True,
+                           env=helpers.clean_env(APEX_MARKS=marks, PYTHONPATH=site))
         fired = sorted(os.listdir(marks))
-        s.eq("bin/fwx %s with a planted %s/%s.py: it was not imported" % (label, where, mod), fired, [])
-        s.eq("bin/fwx %s with a planted %s/%s.py still runs: exit code (stderr %r)" % (label, where, mod, r.stderr[-160:]), r.returncode, 0)
+        s.eq("bin/apex %s with a planted %s/%s.py: it was not imported" % (label, where, mod), fired, [])
+        s.eq("bin/apex %s with a planted %s/%s.py still runs: exit code (stderr %r)" % (label, where, mod, r.stderr[-160:]), r.returncode, 0)
         for f in fired:
             os.remove(os.path.join(marks, f))
     os.remove(path)
 # the POSIX shim passes -P to a Python that knows it, and runs without it on one that does not
 sh = shutil.which("sh")
-entry = os.path.join(helpers.ROOT, "bin", "fwx")
+entry = os.path.join(helpers.ROOT, "bin", "apex")
 if not sh:
     helpers.not_run_case("the shim's -P", "no sh on PATH")
 else:
     def shim_run(reject_p):
-        d = helpers.mkdtemp("fwx-shim-")
+        d = helpers.mkdtemp("apex-shim-")
         path = helpers.git_tools(d)
         log = os.path.join(d, "calls.txt")
         helpers.stub(d, "python3", "import subprocess, sys\nopen(%r, 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
@@ -319,22 +319,22 @@ else:
         calls = open(log).read().splitlines() if os.path.exists(log) else []
         return r, [c.split() for c in calls if "--help" in c]
     r, runs = shim_run(False)
-    s.ok("the shim runs bin/fwx with -P under a python3 that accepts it: %s (rc %d, stderr %r)" % (runs, r.returncode, r.stderr[-120:]),
+    s.ok("the shim runs bin/apex with -P under a python3 that accepts it: %s (rc %d, stderr %r)" % (runs, r.returncode, r.stderr[-120:]),
          r.returncode == 0 and runs and runs[-1][0] == "-P" and runs[-1][1:] == [entry, "--help"])
     r, runs = shim_run(True)
-    s.ok("the shim runs bin/fwx without -P under a python3 that rejects it: %s (rc %d, stderr %r)" % (runs, r.returncode, r.stderr[-120:]),
+    s.ok("the shim runs bin/apex without -P under a python3 that rejects it: %s (rc %d, stderr %r)" % (runs, r.returncode, r.stderr[-120:]),
          r.returncode == 0 and runs and runs[-1] == [entry, "--help"])
 
-# ---- fwx agent start|wait: an orchestrator on any harness launches a role's agent as an Orca worker (14.3 T2) -------------------------------
+# ---- apex agent start|wait: an orchestrator on any harness launches a role's agent as an Orca worker (14.3 T2) -------------------------------
 import contextlib  # noqa: E402
 import io  # noqa: E402
 
 try:
-    agent_cmd = importlib.import_module("fwx.commands.agent")
+    agent_cmd = importlib.import_module("apex.commands.agent")
 except ImportError as e:
     agent_cmd = None
-    s.ok("agent is a known object: fwx.commands.agent loads", False, "%s" % e)
-s.ok("agent is a row of routes", any(r[0] in ("agent start", "agent wait") for r in __import__("fwx.routes", fromlist=["ROWS"]).ROWS))
+    s.ok("agent is a known object: apex.commands.agent loads", False, "%s" % e)
+s.ok("agent is a row of routes", any(r[0] in ("agent start", "agent wait") for r in __import__("apex.routes", fromlist=["ROWS"]).ROWS))
 
 
 class FakeOrca:
@@ -342,8 +342,8 @@ class FakeOrca:
     caller deletes it), and worker-show answers `running` until `settle` calls have been made. `sender` is the terminal the worker was
     started from (`dispatch-show` names it `creator_handle`, by task: Orca 1.4.310), `title` and `preview` what `terminal show` says of a terminal."""
 
-    def __init__(self, final="succeeded", reply="done /w/.fwx-agent/r/T1/report.json commits=1", settle=2, sender="term-made",
-                 title="fwx agent executor", preview="PS C:\\w>"):
+    def __init__(self, final="succeeded", reply="done /w/.apex-agent/r/T1/report.json commits=1", settle=2, sender="term-made",
+                 title="apex agent executor", preview="PS C:\\w>"):
         self.calls, self.specs, self.shows, self.final, self.reply, self.settle = [], [], 0, final, reply, settle
         self.sender, self.title, self.preview = sender, title, preview
 
@@ -376,11 +376,11 @@ class FakeOrca:
 
 
 def agent_run(fake, cfg, *argv, term="term-own"):
-    """(exit code, stdout) of `fwx agent <argv>` in a toy repo holding `cfg`, with Orca faked and `term` as the terminal handle ('' for none)."""
+    """(exit code, stdout) of `apex agent <argv>` in a toy repo holding `cfg`, with Orca faked and `term` as the terminal handle ('' for none)."""
     repo = with_file(cfg)
     helpers.write(repo, "brief.md", "# Brief: do the thing\n")
     out, saved, cwd = io.StringIO(), dict(os.environ), os.getcwd()
-    os.environ["FWX_AGENT_POLL_S"] = "0"
+    os.environ["APEX_AGENT_POLL_S"] = "0"
     os.environ.pop("ORCA_TERMINAL_HANDLE", None)
     if term:
         os.environ["ORCA_TERMINAL_HANDLE"] = term
@@ -461,13 +461,13 @@ if agent_cmd:
         s.eq("control: agent %s is refused with exit 2" % label, code, 2)
         s.ok("control: agent %s starts no worker" % label, not fake.of("orchestration", "worker-start"))
 
-# `fwx plan brief --head` names the launch for the harness: the Agent tool in Claude Code, `fwx agent start` anywhere else
-from fwx import plan_step  # noqa: E402
+# `apex plan brief --head` names the launch for the harness: the Agent tool in Claude Code, `apex agent start` anywhere else
+from apex import plan_step  # noqa: E402
 
 phase_repo = with_file({"schema": 1})
-phase = os.path.join(phase_repo, ".fwx", "milestones", "v1", "phases", "01-thing")
+phase = os.path.join(phase_repo, ".apex", "milestones", "v1", "phases", "01-thing")
 helpers.write(phase, "context.md", "# context\n")
-helpers.write(phase_repo, ".fwx/PROJECT.md", "# project\n")
+helpers.write(phase_repo, ".apex/PROJECT.md", "# project\n")
 state.append_audit(phase, "stage", detail="premortem", cwd=phase_repo)
 
 
@@ -490,25 +490,25 @@ for vars_, harness in ((("CLAUDE_CODE_SESSION_ID",), "Claude Code"), (("CODEX_TH
     got = head_of(*vars_)
     launch = got.get("launch") or ""
     if harness == "Claude Code":
-        s.ok("head's launch line in %s names the Agent tool and the agent type" % harness, "Agent tool" in launch and "fwx:pre-mortem" in launch and "fwx agent start" not in launch, "got %r" % launch)
+        s.ok("head's launch line in %s names the Agent tool and the agent type" % harness, "Agent tool" in launch and "apex:pre-mortem" in launch and "apex agent start" not in launch, "got %r" % launch)
     else:
-        s.ok("head's launch line in %s names `fwx agent start` and the role" % harness, "fwx agent start pre-mortem" in launch and "Agent tool" not in launch, "got %r" % launch)
+        s.ok("head's launch line in %s names `apex agent start` and the role" % harness, "apex agent start pre-mortem" in launch and "Agent tool" not in launch, "got %r" % launch)
     s.ok("head in %s keeps agent, model and round" % harness, {"agent", "model", "round"} <= set(got), "got %s" % sorted(got))
 # the texts an orchestrator reads say how a session without the `Agent` tool launches (they name the command; the command is tested above)
 for rel in ("playbooks/orchestrating.md", "skills/premortem/SKILL.md", "skills/premortem/references/another-model.md", "skills/discuss/SKILL.md", "skills/recap/SKILL.md"):
-    s.ok("%s names `fwx agent start`" % rel, "fwx agent start" in texts.get(rel, ""))
+    s.ok("%s names `apex agent start`" % rel, "apex agent start" in texts.get(rel, ""))
 # a role whose configured agent is not claude is never the `Agent` tool's, even in Claude Code
 other_repo = with_file({"schema": 1, "agents": {"pre-mortem": "antigravity"}, "models": {"pre-mortem": sizes("gemini-4-neon-high")}})
-other_phase = os.path.join(other_repo, ".fwx", "milestones", "v1", "phases", "01-thing")
+other_phase = os.path.join(other_repo, ".apex", "milestones", "v1", "phases", "01-thing")
 helpers.write(other_phase, "context.md", "# context\n")
-helpers.write(other_repo, ".fwx/PROJECT.md", "# project\n")
+helpers.write(other_repo, ".apex/PROJECT.md", "# project\n")
 state.append_audit(other_phase, "stage", detail="premortem", cwd=other_repo)
 os.environ["CLAUDE_CODE_SESSION_ID"] = "cc-1"
 try:
     other = plan_step.head(other_phase, "premortem")
 finally:
     os.environ.pop("CLAUDE_CODE_SESSION_ID")
-s.ok("head in Claude Code for a role configured antigravity names `fwx agent start`", "fwx agent start pre-mortem" in other["launch"] and other["model"] == "gemini-4-neon-high", "got %r" % other)
+s.ok("head in Claude Code for a role configured antigravity names `apex agent start`", "apex agent start pre-mortem" in other["launch"] and other["model"] == "gemini-4-neon-high", "got %r" % other)
 s.ok("control: the Agent launch line is not the worker line", head_of("CLAUDE_CODE_SESSION_ID").get("launch") != head_of("CODEX_THREAD_ID").get("launch"))
 
 helpers.cleanup()

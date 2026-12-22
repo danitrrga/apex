@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""guard.stray (lib/fwx/execute/guard.py): a read-only seat that wrote nothing is not stopped by a file-mode difference.
+"""guard.stray (lib/apex/execute/guard.py): a read-only seat that wrote nothing is not stopped by a file-mode difference.
 
 Heal 10-seat-worktree-writes. On Windows a worktree of a repository with core.filemode true shows every 100755 file as modified (mode only, no content
 diff), so phase 19's close stopped needs-owner with "r1-sec left changes" for a seat that had written nothing. The case builds that state on any OS: a
@@ -21,7 +21,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx.execute import guard  # noqa: E402
+from apex.execute import guard  # noqa: E402
 
 S = helpers.Suite()
 
@@ -55,7 +55,7 @@ def main():
         with open(os.path.join(wt, "new.txt"), "w") as f:
             f.write("x\n")
         S.eq("untracked file: a run's seat may leave one", guard.stray(wt, head), [])
-        S.eq("untracked file: `fwx worktree remove` still sees it, since it deletes the folder", guard.stray(wt, head, untracked=True), ["new.txt"])
+        S.eq("untracked file: `apex worktree remove` still sees it, since it deletes the folder", guard.stray(wt, head, untracked=True), ["new.txt"])
         git(wt, "add", "new.txt")
         S.eq("staged file: stray lists it", guard.stray(wt, head), ["new.txt"])
         git(wt, "rm", "-q", "--cached", "new.txt")

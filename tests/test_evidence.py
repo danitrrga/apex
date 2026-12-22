@@ -5,10 +5,10 @@ Ports marshal's pure cases of evidence-regressions.ts:75-152 on what to run, wit
 place of `.factory/setup.json`. Not ported: the output-tail redaction (lines 105-123), which belongs to `verify` (2.4 U6), and
 `requiredChecks`, which reads marshal's database. Added: the recipe that wins over package.json, one package manager per
 lockfile and a recipe of plain commands. (Its cases of `headEvidence`, `evidence_state` here, went with that function: only the
-merge decision, `fwx decide`, read it, and both were deleted as parked code.)
+merge decision, `apex decide`, read it, and both were deleted as parked code.)
 
-Seen red before the code existed (lib/fwx/core/evidence.py absent; the test stops at the import):
-  FAIL: cannot import fwx.core.evidence: cannot import name 'evidence' from 'fwx.core' (<worktree>/lib/fwx/core/__init__.py)
+Seen red before the code existed (lib/apex/core/evidence.py absent; the test stops at the import):
+  FAIL: cannot import apex.core.evidence: cannot import name 'evidence' from 'apex.core' (<worktree>/lib/apex/core/__init__.py)
 
 Controls, each seen red on a copy of the repo with one thing changed (first FAIL line shown):
   - `plan_checks` that ignores the recipe:
@@ -27,16 +27,16 @@ ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 s = helpers.Suite()
 try:
-    from fwx.core import evidence  # noqa: E402
+    from apex.core import evidence  # noqa: E402
 except ImportError as e:
-    print("FAIL: cannot import fwx.core.evidence: %s" % e)
+    print("FAIL: cannot import apex.core.evidence: %s" % e)
     sys.exit(1)
 
 # ---- plan_checks: what to run --------------------------------------------------------------------------------------
 
 
 def repo(files):
-    d = helpers.mkdtemp("fwx-ev-")
+    d = helpers.mkdtemp("apex-ev-")
     for rel, text in files.items():
         helpers.write(d, rel, text)
     return d
@@ -48,7 +48,7 @@ def pkg(**scripts):
 
 plan = evidence.plan_checks
 # project_commands is the recipe with no root (replaces the os.devnull roots); trusted.commands is the one reader both modules share.
-# Seen red before the helper existed: AttributeError: module 'fwx.core.evidence' has no attribute 'project_commands'
+# Seen red before the helper existed: AttributeError: module 'apex.core.evidence' has no attribute 'project_commands'
 s.eq("project_commands: stripped, blanks dropped, dicts read",
      evidence.project_commands(["  a ", "", {"command": " b"}, "  "]), ["a", "b"])
 s.eq("project_commands: none is empty", evidence.project_commands(None), [])
@@ -66,7 +66,7 @@ s.eq("the recipe's checks, in the recipe's order",
 s.eq("the recipe wins over package.json",
      plan(["pytest -q"], repo({"package.json": two, "bun.lock": ""})), ["pytest -q"])
 s.eq("plain commands count as checks, so does a dict with a command",
-     plan(["python3 bin/fwx test", {"command": "make lint"}], repo({})), ["python3 bin/fwx test", "make lint"])
+     plan(["python3 bin/apex test", {"command": "make lint"}], repo({})), ["python3 bin/apex test", "make lint"])
 s.eq("without a recipe, package.json scripts in check order, by the lockfile's manager",
      plan([], repo({"package.json": two, "bun.lock": ""})), ["bun run test", "bun run lint"])
 s.eq("no recipe at all (None) is no recipe", plan(None, repo({"package.json": two, "bun.lock": ""})),

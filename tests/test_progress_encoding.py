@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""lib/fwx/execute/run.py progress() and `wave run`'s result line: a line holding a character the code page cannot encode never raises.
-bin/fwx's text_streams is the one place that sets the encoding (the write_line helper that guarded two write sites is gone); each case
+"""lib/apex/execute/run.py progress() and `wave run`'s result line: a line holding a character the code page cannot encode never raises.
+bin/apex's text_streams is the one place that sets the encoding (the write_line helper that guarded two write sites is gone); each case
 here runs it first on a cp1252 stdout, as the entry does at every start.
 
 A wave run started detached on Windows writes stdout in the locale code page (cp1252). A progress line with U+FFFD made the pump
@@ -26,11 +26,11 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx.commands import wave  # noqa: E402
-from fwx.execute import base, run  # noqa: E402
+from apex.commands import wave  # noqa: E402
+from apex.execute import base, run  # noqa: E402
 
 s = helpers.Suite()
-_spec = importlib.util.spec_from_loader("fwx_entry", importlib.machinery.SourceFileLoader("fwx_entry", os.path.join(helpers.ROOT, "bin", "fwx")))
+_spec = importlib.util.spec_from_loader("apex_entry", importlib.machinery.SourceFileLoader("apex_entry", os.path.join(helpers.ROOT, "bin", "apex")))
 entry = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(entry)
 

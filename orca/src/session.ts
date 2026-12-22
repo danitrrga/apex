@@ -1,7 +1,7 @@
-// What `fwx session --json` and `fwx phase list --json` say, and the chip, the tooltip and the panel's data made from them.
+// What `apex session --json` and `apex phase list --json` say, and the chip, the tooltip and the panel's data made from them.
 // No Orca calls here, so tests need no host.
 
-/** The keys of `fwx session --json` the plugin reads. `project` is null where the folder has no `.claude/fwx.json`. */
+/** The keys of `apex session --json` the plugin reads. `project` is null where the folder has no `.claude/apex.json`. */
 export type Session = {
   project: string | null
   phase_dir: string | null
@@ -14,12 +14,12 @@ export type Session = {
   progress: number | null
 }
 
-/** `fwx phase list --json`, the part the roadmap reads. */
+/** `apex phase list --json`, the part the roadmap reads. */
 export type PhaseList = {
   milestones: { name: string; phases: { name: string; stage: string | null; open: boolean; subphases: string[] }[] }[]
 }
 
-/** `fwx wave list --json`, one live or finished `fwx wave run` per entry; only what the chip and the panel read. */
+/** `apex wave list --json`, one live or finished `apex wave run` per entry; only what the chip and the panel read. */
 export type WaveWorker = { unit: string | null; role: string | null; state: string | null; released: boolean; line: string | null }
 export type WaveInfo = { n: number; tasks: string[] }
 export type WaveRun = {
@@ -62,7 +62,7 @@ export type Snapshot = {
   phases: (Item & { stage: string | null })[]
   /** The current phase's parts (its subphases), in order. */
   partList: Item[]
-  /** The newest `fwx wave run` that is active and alive in this folder, null when none is running. */
+  /** The newest `apex wave run` that is active and alive in this folder, null when none is running. */
   activeRun: WaveRun | null
   /** The rows of `activeRun` for the panel (`flowRows`), empty with no live run. */
   flow: FlowRow[]
@@ -70,7 +70,7 @@ export type Snapshot = {
 
 const BAR_CELLS = 8
 
-/** The profile of the session. One place to fill when 4.3 adds a field to `fwx session --json`; null shows nothing. */
+/** The profile of the session. One place to fill when 4.3 adds a field to `apex session --json`; null shows nothing. */
 export function profileOf(_session: Session): string | null {
   return null
 }
@@ -87,8 +87,8 @@ function raw<T>(stdout: string): T | null {
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 const num = (v: unknown): number | null => (typeof v === 'number' ? v : null)
 
-/** The Session in `stdout`, or null when it is not one: not JSON, or from an fwx too old to carry `project`.
- *  `fwx session --json` prints it with exit 1 too (no phase open), so the caller must not read the exit code. */
+/** The Session in `stdout`, or null when it is not one: not JSON, or from an apex too old to carry `project`.
+ *  `apex session --json` prints it with exit 1 too (no phase open), so the caller must not read the exit code. */
 export function parseSession(stdout: string): Session | null {
   const r = raw<Record<string, unknown>>(stdout)
   if (!r || !('project' in r)) return null
@@ -116,7 +116,7 @@ const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is st
 const objs = (v: unknown): Record<string, unknown>[] =>
   Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null) : []
 
-/** The runs of `fwx wave list --json`, or none: an fwx that has no such flag prints a usage line, a broken one garbage, and neither may hide the chip. */
+/** The runs of `apex wave list --json`, or none: an apex that has no such flag prints a usage line, a broken one garbage, and neither may hide the chip. */
 export function parseWaves(stdout: string): WaveRun[] {
   const r = raw<{ runs?: unknown }>(stdout)
   return objs(r?.runs)
@@ -144,7 +144,7 @@ function liveRun(runs: WaveRun[]): WaveRun | null {
   return runs.filter((r) => r.state === 'active' && r.alive).reduce<WaveRun | null>((a, r) => (!a || (r.started ?? 0) >= (a.started ?? 0) ? r : a), null)
 }
 
-/** What a worker's last line says: the replies `fwx wave run` itself counts as a good end (`done`, `reviewed`, `verdicts`). */
+/** What a worker's last line says: the replies `apex wave run` itself counts as a good end (`done`, `reviewed`, `verdicts`). */
 const GOOD = /^(done|reviewed|verdicts)(?:\s|$)/
 
 /** The rows of a run: each planned task (by its last worker, `done` if already on the branch, else `next`), then the workers the plan does not name (reviewers, fixers). */
@@ -165,7 +165,7 @@ export function flowRows(run: WaveRun): FlowRow[] {
   ]
 }
 
-/** The folder's own name (`01-login`) from the path `fwx` prints. */
+/** The folder's own name (`01-login`) from the path `apex` prints. */
 export function baseName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path
 }
@@ -178,7 +178,7 @@ function partStates(names: string[], part: number | null, stage: string | null):
   }))
 }
 
-/** The Snapshot of a session and the phase list read in the same folder; null when the folder has no fwx project. */
+/** The Snapshot of a session and the phase list read in the same folder; null when the folder has no apex project. */
 export function snapshot(s: Session | null, list: PhaseList, waves: WaveRun[] = []): Snapshot | null {
   if (!s || !s.project) return null
   const phase = s.phase_dir ? baseName(s.phase_dir) : null
@@ -214,7 +214,7 @@ export function bar(progress: number): string {
 }
 
 /** The chip's text: `<project> · <profile> · ▰▰▰▱▱▱▱▱`, the profile only when there is one; `<project> · no phase` with no phase.
- *  A live `fwx wave run` takes the chip over, phase or not: `<project> · <part> · <step> (<open workers>/<workers>)`. */
+ *  A live `apex wave run` takes the chip over, phase or not: `<project> · <part> · <step> (<open workers>/<workers>)`. */
 export function chipText(v: Snapshot): string {
   const head = [v.project, v.profile].filter(Boolean).join(' · ')
   const r = v.activeRun

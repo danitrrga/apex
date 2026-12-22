@@ -25,7 +25,7 @@ Mutants killed (plants removed):
       FAIL: TOCTOU racing symlink raises WaveError via O_NOFOLLOW: prepare_worker returned without raising
       FAIL: TOCTOU racing symlink leaves race_leak.txt unchanged: got '{\n "env": {\n  "TOKEN": "fake-secret",\n  "FORCE_PROMPT_CACHING_5M": "1"\n }\n}\n', want 'untouched\n'
 
-10.6 T4: the copy is written through fwx.sysutil.write_private (a private temp file renamed into place: 0600 on POSIX, a user-only ACL
+10.6 T4: the copy is written through apex.sysutil.write_private (a private temp file renamed into place: 0600 on POSIX, a user-only ACL
 on Windows), so a link planted after the resolve check is replaced, never written through; the exclude line is written with forward
 slashes on every OS. A case that needs a symbolic link prints NOT RUN where the account cannot make one (Windows without Developer
 Mode). Seen red on Windows 11 before the change:
@@ -42,12 +42,12 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx.execute import orca  # noqa: E402
-from fwx.execute.base import WaveError  # noqa: E402
+from apex.execute import orca  # noqa: E402
+from apex.execute.base import WaveError  # noqa: E402
 
 s = helpers.Suite()
 os.umask(0o022)
-probe = os.path.join(helpers.mkdtemp("fwx-link-"), "l")
+probe = os.path.join(helpers.mkdtemp("apex-link-"), "l")
 try:
     os.symlink(".", probe)
     CAN_LINK = True
@@ -166,20 +166,20 @@ s.eq("normal worktree: git status in the worktree is clean", helpers.git(wt, "st
 
 def case_review_roles():
     """A review role's copy starts lean (heal 09, item 9: 18-19k of a worker's 45k start-up tokens are listings a seat never uses): every plugin off but
-    fwx and ponytail (the user scope's too), no MCP server at all, every global skill off (the user skills folder under CLAUDE_CONFIG_DIR and the keys
+    apex and ponytail (the user scope's too), no MCP server at all, every global skill off (the user skills folder under CLAUDE_CONFIG_DIR and the keys
     already in skillOverrides). Every role loses the bundled skills and the built-in tools no worker used, and keeps the deny rules it had. The rest of an executor's copy is the
     source's (negative control): its MCP servers, plugins and skills. Seen red
       FAIL: review roles: reviewer: no MCP server from any source: got None, want []
       FAIL: every role: executor: the unused built-in tools are denied beside the rules it had: got ['Bash(rm *)', 'Workflow'], want ['Agent', ...]
     and before the change (python3 tests/test_worker_settings_link.py):
-      FAIL: review roles: reviewer: plugins off but fwx and ponytail: got {'fwx@fwx': True, 'ponytail@ponytail': True, 'design@shop': True}, want {..., 'design@shop': False, 'global@shop': False}"""
-    home = helpers.mkdtemp("fwx-home-")
+      FAIL: review roles: reviewer: plugins off but apex and ponytail: got {'apex@apex': True, 'ponytail@ponytail': True, 'design@shop': True}, want {..., 'design@shop': False, 'global@shop': False}"""
+    home = helpers.mkdtemp("apex-home-")
     for name in ("alpha", "beta"):
         helpers.write(os.path.join(home, "skills", name), "SKILL.md", "---\nname: %s\n---\n" % name)
     helpers.write(os.path.join(home, "skills", ".hidden"), "SKILL.md", "x")  # a dot folder and a folder with no SKILL.md are no skill
     helpers.write(os.path.join(home, "skills", "synced"), "notes.txt", "x")
-    helpers.write(home, "settings.json", json.dumps({"enabledPlugins": {"global@shop": True, "fwx@fwx": True}}))
-    source = {"env": {"TOKEN": "fake-secret"}, "enabledPlugins": {"fwx@fwx": True, "ponytail@ponytail": True, "design@shop": True},
+    helpers.write(home, "settings.json", json.dumps({"enabledPlugins": {"global@shop": True, "apex@apex": True}}))
+    source = {"env": {"TOKEN": "fake-secret"}, "enabledPlugins": {"apex@apex": True, "ponytail@ponytail": True, "design@shop": True},
               "enableAllProjectMcpServers": True, "enabledMcpjsonServers": ["db"], "skillOverrides": {"gamma": "off"}, "model": "opus",
               "permissions": {"allow": ["Bash(ls *)"], "deny": ["Bash(rm *)", "Workflow"]}}
     denied = ["Agent", "AskUserQuestion", "Bash(rm *)", "ListAgents", "ReportFindings", "ScheduleWakeup", "ShareOnboardingGuide", "Workflow"]
@@ -200,20 +200,20 @@ def case_review_roles():
                 s.eq("review roles, control: the rest of an executor's copy is the source's", got,
                      dict({k: v for k, v in source.items() if k != "permissions"}, env={"TOKEN": "fake-secret", "FORCE_PROMPT_CACHING_5M": "1"}))
                 continue
-            s.eq("review roles: %s: plugins off but fwx and ponytail" % role, got.get("enabledPlugins"),
-                 {"fwx@fwx": True, "ponytail@ponytail": True, "design@shop": False, "global@shop": False})
+            s.eq("review roles: %s: plugins off but apex and ponytail" % role, got.get("enabledPlugins"),
+                 {"apex@apex": True, "ponytail@ponytail": True, "design@shop": False, "global@shop": False})
             s.eq("review roles: %s: no MCP server from any source" % role, got.get("allowedMcpServers"), [])
             s.eq("review roles: %s: every global skill off" % role, got.get("skillOverrides"), {"alpha": "off", "beta": "off", "gamma": "off"})
             s.eq("review roles: %s: the rest is kept" % role, (got.get("model"), got.get("env")), ("opus", {"TOKEN": "fake-secret", "FORCE_PROMPT_CACHING_5M": "1"}))
         # PR 421 F2: a plugin the user scope sets false, with no local entry, stays false (it was read as a key and set true). Seen red before:
-        #   FAIL: review roles: a plugin the user turned off stays off: got {'fwx@fwx': True, 'ponytail@ponytail': True}, want {'fwx@fwx': True, 'ponytail@ponytail': False}
-        helpers.write(home, "settings.json", json.dumps({"enabledPlugins": {"ponytail@ponytail": False, "fwx@fwx": False}}))
+        #   FAIL: review roles: a plugin the user turned off stays off: got {'apex@apex': True, 'ponytail@ponytail': True}, want {'apex@apex': True, 'ponytail@ponytail': False}
+        helpers.write(home, "settings.json", json.dumps({"enabledPlugins": {"ponytail@ponytail": False, "apex@apex": False}}))
         main = helpers.toy_repo()
-        helpers.write(main, ".claude/settings.local.json", json.dumps({"enabledPlugins": {"fwx@fwx": True}}), 0o600)
+        helpers.write(main, ".claude/settings.local.json", json.dumps({"enabledPlugins": {"apex@apex": True}}), 0o600)
         wt = helpers.add_worktree(main, "lean-user-off")
         orca.prepare_worker(main, wt, "reviewer", "run-1", "r1")
         got = json.load(open(os.path.join(wt, ".claude", "settings.local.json"), encoding="utf-8"))
-        s.eq("review roles: a plugin the user turned off stays off", got.get("enabledPlugins"), {"fwx@fwx": True, "ponytail@ponytail": False})
+        s.eq("review roles: a plugin the user turned off stays off", got.get("enabledPlugins"), {"apex@apex": True, "ponytail@ponytail": False})
     finally:
         if old_dir is None:
             os.environ.pop("CLAUDE_CONFIG_DIR", None)

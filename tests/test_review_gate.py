@@ -14,7 +14,7 @@ The gate was there first. What BREAKS and the controls do not plant was seen red
   an unreadable twin left out:      FAIL: an API error in call 3, `repos/o/r/pulls/8`: got ([('success', ...)], False), want (...)
   a NameError before the post:      FAIL: the head moved while deciding: got [('error', '... is not defined')], want []
   the reason of a status not cut:   FAIL: a long reason keeps who merges: critical [area:hooks]: reviewer 1 ...
-  trusted.py out of area:gate:      FAIL: lib/fwx/core/trusted.py decides merges: its severity in fwx's catalogue: got 'high', want 'critical'
+  trusted.py out of area:gate:      FAIL: lib/apex/core/trusted.py decides merges: its severity in apex's catalogue: got 'high', want 'critical'
 """
 import contextlib
 import functools
@@ -134,7 +134,7 @@ def rec(severity, files, models=None, head=HEAD, assoc="OWNER", at=1):
     seats[-1]["lens"] = "security"
     body = {"version": 1, "head": head, "severity": severity, "author": {"model": OPUS, "session": "s-author"}, "reviewers": seats,
             "findings": []}
-    return {"body": "<!-- fwx:review-record -->\n```json\n%s\n```\n" % json.dumps(body), "author_association": assoc,
+    return {"body": "<!-- apex:review-record -->\n```json\n%s\n```\n" % json.dumps(body), "author_association": assoc,
             "created_at": "2001/01/01 00:00:%02d" % at}
 
 
@@ -268,7 +268,7 @@ BREAKS = [
 @functools.lru_cache(maxsize=None)
 def toy(catalogue=json.dumps(CATALOGUE), recipe=json.dumps(RECIPE), lost=None):
     """A repository whose HEAD holds the catalogue and the recipe the gate reads (None: no recipe); git cannot read the folder `lost`."""
-    repo = helpers.toy_repo(dict({".github/tags.json": catalogue}, **({".claude/fwx.json": recipe} if recipe else {})))
+    repo = helpers.toy_repo(dict({".github/tags.json": catalogue}, **({".claude/apex.json": recipe} if recipe else {})))
     if lost:
         sha = helpers.git(repo, "rev-parse", "HEAD:" + lost).strip()
         path = os.path.join(repo, ".git", "objects", sha[:2], sha[2:])
@@ -289,16 +289,16 @@ def case(gate, name):
 
 
 def in_a_copy(source, rules=True, plant=None):
-    """[[state, description]] that the gate `source` posts for a low PR from a checkout of its own: without fwx's package when `rules`
+    """[[state, description]] that the gate `source` posts for a low PR from a checkout of its own: without apex's package when `rules`
     is false; with a module at the path `plant` that ends the process when it is imported. The process's last words when it fails."""
-    tmp = helpers.mkdtemp("fwx-gate-")
+    tmp = helpers.mkdtemp("apex-gate-")
     script = helpers.write(tmp, "gate/review_gate.py", source)
     if rules:
         for part in ("lib", "data"):
             shutil.copytree(os.path.join(ROOT, part), os.path.join(tmp, part), ignore=shutil.ignore_patterns("__pycache__"))
     if plant:
         helpers.write(tmp, plant, "raise SystemExit('PLANTED')\n")
-    env = {k: v for k, v in helpers.clean_env().items() if k != "PYTHONPATH"}  # an fwx on it would stand in for the copy's
+    env = {k: v for k, v in helpers.clean_env().items() if k != "PYTHONPATH"}  # an apex on it would stand in for the copy's
     r = subprocess.run([sys.executable, os.path.realpath(__file__), "--probe", script, toy()], env=env, capture_output=True, text=True,
                        timeout=60)
     return json.loads(r.stdout) if r.returncode == 0 else r.stderr.strip()[-300:]
@@ -407,13 +407,13 @@ def main():
         s.ok("git cannot read %s: error" % lost, [state for state, _ in got] == ["error"] and "cannot read HEAD:" in got[0][1] and raised, repr(got))
 
     # the rules come from the gate's own checkout, and nothing beside them stands in for the standard library
-    s.eq("no fwx package to import: error", in_a_copy(source, rules=False), [["error", CANNOT + "No module named 'fwx'"]])
+    s.eq("no apex package to import: error", in_a_copy(source, rules=False), [["error", CANNOT + "No module named 'apex'"]])
     s.eq("a shlex.py planted in lib/ is not imported", in_a_copy(source, plant="lib/shlex.py"), [list(LOW_PASS)])
     s.eq("control: with lib/ first on the import path it is", in_a_copy(broken("sys.path.append(", "sys.path.insert(0, "),
                                                                         plant="lib/shlex.py"), "PLANTED")
 
     # with no GATE_REPO the gate judges its own repository, whose catalogue leaves to the owner what the gate imports or reads
-    s.eq("fwx's own repository, a PR that edits the gate", posted(gate, [pr(["gate/review_gate.py"])], "")[0], [GATE_EDIT])
+    s.eq("apex's own repository, a PR that edits the gate", posted(gate, [pr(["gate/review_gate.py"])], "")[0], [GATE_EDIT])
     tags, _, _ = gate.rules()
     own = tags.validate(json.loads(read(os.path.join(ROOT, ".github", "tags.json"))), "tags.json")
     rules = loaded()
@@ -421,14 +421,14 @@ def main():
     other.__file__ = os.path.join(ROOT, "other", "x.py")
     with mock.patch.dict(sys.modules, {"other": other}):
         s.eq("control: a module loaded from any other folder is listed too", loaded(), sorted(rules + ["other/x.py"]))
-    s.ok("the gate imported its rules from lib/", {"lib/fwx/core/%s.py" % m for m in ("globs", "record", "tags", "trusted")} <= set(rules),
+    s.ok("the gate imported its rules from lib/", {"lib/apex/core/%s.py" % m for m in ("globs", "record", "tags", "trusted")} <= set(rules),
          repr(rules))
     # in every form Python loads a module from; it also looks for the standard library's names (json, shlex) in gate/ and lib/
     loads = rules + ["gate/review_gate.py", "gate/json.py", "lib/shlex.py"]
     default = os.path.relpath(tags.DEFAULT, ROOT).replace(os.sep, "/")
     decides = sorted({default}.union(*map(places, loads), *map(attributes, loads + [default])))
     for path in decides:
-        s.eq("%s decides merges: its severity in fwx's catalogue" % path, tags.classify([path], own)["severity"], "critical")
+        s.eq("%s decides merges: its severity in apex's catalogue" % path, tags.classify([path], own)["severity"], "critical")
     for glob in own["tags"]["area:gate"]["paths"]:
         if glob.startswith(("gate/", "lib/", "data/", ".gitattributes")):
             less = json.loads(json.dumps(own))
@@ -436,10 +436,10 @@ def main():
             s.ok("control: without `%s` a file the gate loads is not critical" % glob,
                  any(tags.classify([path], less)["severity"] != "critical" for path in decides))
     # a file that the gate does not load keeps the severity of its own area
-    for path, want in (("lib/fwx/core/stages.py", "high"), ("lib/fwx/core/new.py", "high"), ("lib/fwx/execute/__init__.py", "high"),
-                       ("lib/fwx/routes.py", "medium"), ("lib/fwx/commands/__init__.py", "medium"),
+    for path, want in (("lib/apex/core/stages.py", "high"), ("lib/apex/core/new.py", "high"), ("lib/apex/execute/__init__.py", "high"),
+                       ("lib/apex/routes.py", "medium"), ("lib/apex/commands/__init__.py", "medium"),
                        ("orca/.gitattributes", "medium")):
-        s.eq("%s decides no merge: its severity in fwx's catalogue" % path, tags.classify([path], own)["severity"], want)
+        s.eq("%s decides no merge: its severity in apex's catalogue" % path, tags.classify([path], own)["severity"], want)
     s.done()
 
 

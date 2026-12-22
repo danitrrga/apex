@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`fwx tags audit` and core.reach: where the code's structure says a file matters more than its catalogue floor.
+"""`apex tags audit` and core.reach: where the code's structure says a file matters more than its catalogue floor.
 
 Reach, measured only here and never at gate or plan time: a Python file with 10 or more direct non-test importers is high
 (`from pkg import mod` credits pkg/mod.py, not pkg/__init__.py), and any tracked file a hook command of the committed
@@ -30,7 +30,7 @@ s = helpers.Suite()
 
 
 def audit(repo, *args):
-    r = helpers.fwx(repo, "tags", "audit", "--base", "HEAD", *args)
+    r = helpers.apex(repo, "tags", "audit", "--base", "HEAD", *args)
     return r.returncode, [l for l in r.stdout.splitlines() if l.startswith("WARN")], r.stdout, r.stderr
 
 
@@ -83,27 +83,27 @@ s.eq("the audit writes nothing", helpers.git(repo, "status", "--porcelain"), bef
 # no Python
 repo = helpers.toy_repo({"README.md": "x\n"})
 code, warns, out, err = audit(repo)
-s.eq("no tracked .py: NOT RUN, NOT ARMED, exit 77", (code, out.strip()), (77, "fwx tags audit: NOT RUN, NOT ARMED (no Python file to measure)"))
+s.eq("no tracked .py: NOT RUN, NOT ARMED, exit 77", (code, out.strip()), (77, "apex tags audit: NOT RUN, NOT ARMED (no Python file to measure)"))
 
-# forge, when this fwx sits in it: with forge/lib.py's line removed from forge's catalogue (or no catalogue), the audit names it
-forge = os.path.dirname(os.path.dirname(helpers.ROOT))
-if os.path.isfile(os.path.join(forge, "forge", "lib.py")):
-    listed = subprocess.run(["git", "-C", forge, "ls-files", "*.py"], capture_output=True, text=True, env=helpers.clean_env()).stdout.split()
+# plasma, when this apex sits in it: with plasma/lib.py's line removed from plasma's catalogue (or no catalogue), the audit names it
+plasma = os.path.dirname(os.path.dirname(helpers.ROOT))
+if os.path.isfile(os.path.join(plasma, "plasma", "lib.py")):
+    listed = subprocess.run(["git", "-C", plasma, "ls-files", "*.py"], capture_output=True, text=True, env=helpers.clean_env()).stdout.split()
     files = {}
     for rel in listed:
         try:
-            with open(os.path.join(forge, rel), encoding="utf-8") as f:
+            with open(os.path.join(plasma, rel), encoding="utf-8") as f:
                 files[rel] = f.read()
         except (OSError, UnicodeDecodeError):
             pass
-    cat = subprocess.run(["git", "-C", forge, "show", "HEAD:.github/tags.json"], capture_output=True, text=True, env=helpers.clean_env())
+    cat = subprocess.run(["git", "-C", plasma, "show", "HEAD:.github/tags.json"], capture_output=True, text=True, env=helpers.clean_env())
     if cat.returncode == 0:
         data = json.loads(cat.stdout)
         for t in data["tags"].values():
-            t["paths"] = [g for g in t["paths"] if g != "forge/lib.py"]
+            t["paths"] = [g for g in t["paths"] if g != "plasma/lib.py"]
         files[".github/tags.json"] = json.dumps(data)
     code, warns, out, err = audit(helpers.toy_repo(files))
-    s.ok("forge without forge/lib.py's line: the audit names forge/lib.py", any(w.startswith("WARN forge/lib.py:") for w in warns),
+    s.ok("plasma without plasma/lib.py's line: the audit names plasma/lib.py", any(w.startswith("WARN plasma/lib.py:") for w in warns),
          "%d %r" % (code, warns[:5]))
 
 # fix round: zero hook entries is NOT RUN, NOT ARMED (rule 4), and a malformed settings.json is reported, never read as zero.

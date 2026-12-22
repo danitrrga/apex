@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""The team flow of fwx end to end in a toy world: a bare remote in a temp folder (no network) and four clones, A and B who
-open phases and push them, C who never commits, D with no `user.email`. Each clone runs the real `bin/fwx` as its own process,
+"""The team flow of apex end to end in a toy world: a bare remote in a temp folder (no network) and four clones, A and B who
+open phases and push them, C who never commits, D with no `user.email`. Each clone runs the real `bin/apex` as its own process,
 and asks only about its own phases. Part 2 of the team phase is proved by this file (D19).
 
 Seen red first, run on 0e924dc (a worktree at that commit with this file copied in; the gate and the documents-only guard were not
 there yet), the first FAIL lines:
   FAIL: B: find A's phase by path: exit code: got 0, want 1
   FAIL: A: bound phase taken by B: exit code: got 0, want 1
-  FAIL: A: discuss bound after B's take: bound.phase_dir: got '<root>/.fwx/milestones/v1/phases/42-auth', want None
+  FAIL: A: discuss bound after B's take: bound.phase_dir: got '<root>/.apex/milestones/v1/phases/42-auth', want None
   FAIL: A: @@x on the default branch: exit code: got 0, want 1
-  FAIL: A: docs commit after a pull merge: exit code: got 1, want 0   (src/app.py is changed by commit <merge> on the local master outside .fwx/ ...)
+  FAIL: A: docs commit after a pull merge: exit code: got 1, want 0   (src/app.py is changed by commit <merge> on the local master outside .apex/ ...)
   FAIL: A: docs commit after removing pushed 45: exit code: got 1, want 0   (on 0e924dc the 45 push itself also failed behind the earlier unpushed merge; the rebase onto origin/master stopped, nothing was pushed ... Please commit or stash them.)
 The flow is one function run in two worlds (09.6): the default world keeps its documents on the default branch, as part 2 wrote it; the
-docs world sets `docs_branch` in each clone's `.claude/fwx.json` from the start and runs `fwx docs branch` in A (which creates `fwx-docs`),
-B, C and D, then runs the shared steps with origin read on `fwx-docs:milestones/v1/phases`. In place of the default world's guard and
+docs world sets `docs_branch` in each clone's `.claude/apex.json` from the start and runs `apex docs branch` in A (which creates `apex-docs`),
+B, C and D, then runs the shared steps with origin read on `apex-docs:milestones/v1/phases`. In place of the default world's guard and
 pull-merge steps the docs world checks that A's code commit on its default branch is left alone by `docs commit`. A FAIL of the docs
 world starts with `docs world: `. Seen red first, on part 2's head with this file copied in: the default world passed and the docs world
 failed:
-  FAIL: docs world: A: docs branch: exit code: got 2, want 0   (`fwx docs: unknown verb: branch`)
+  FAIL: docs world: A: docs branch: exit code: got 2, want 0   (`apex docs: unknown verb: branch`)
 Negative control: the @@x steps above are the control of the guard, seen exiting 0 with origin moved on 0e924dc (FAIL: A: @@x on the
 default branch: origin unchanged).
 """
@@ -45,9 +45,9 @@ class Labelled:
 
 
 s = Labelled()
-W = types.SimpleNamespace(docs=False, ref="master", sub=".fwx/milestones/v1/phases")  # where the world keeps the documents on origin
+W = types.SimpleNamespace(docs=False, ref="master", sub=".apex/milestones/v1/phases")  # where the world keeps the documents on origin
 A, B, C = "a@example.test", "b@example.test", "c@example.test"
-PHASES = ".fwx/milestones/v1/phases"
+PHASES = ".apex/milestones/v1/phases"
 
 
 def env_of(session):
@@ -59,12 +59,12 @@ def env_of(session):
 
 
 def run(repo, session, *args):
-    return helpers.fwx(repo, *args, env=env_of(session))
+    return helpers.apex(repo, *args, env=env_of(session))
 
 
 def spawn(repo, session, *args):
     """The command as a process that runs beside the others; wait() gives its CompletedProcess."""
-    return subprocess.Popen([sys.executable, os.path.join(helpers.ROOT, "bin", "fwx")] + list(args), cwd=repo,
+    return subprocess.Popen([sys.executable, os.path.join(helpers.ROOT, "bin", "apex")] + list(args), cwd=repo,
                             env=helpers.clean_env(**env_of(session)), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
 
@@ -107,14 +107,14 @@ def who(repo, email, name=None):
 
 
 def clone(bare, email, name=None):
-    d = os.path.join(helpers.mkdtemp("fwx-clone-"), "c")
+    d = os.path.join(helpers.mkdtemp("apex-clone-"), "c")
     helpers.git(os.path.dirname(d), "clone", "-q", bare, d)
     who(d, email, name)
     return d
 
 
 def tip(repo):
-    """The head of the branch that holds the documents: the default branch, or fwx-docs in the docs world."""
+    """The head of the branch that holds the documents: the default branch, or apex-docs in the docs world."""
     return rev(repo, W.ref)
 
 
@@ -137,15 +137,15 @@ def candidates(repo, session):
 
 
 def flow(docs):
-    W.docs, W.ref, W.sub = docs, "fwx-docs" if docs else "master", "milestones/v1/phases" if docs else PHASES
+    W.docs, W.ref, W.sub = docs, "apex-docs" if docs else "master", "milestones/v1/phases" if docs else PHASES
     s.prefix = "docs world: " if docs else ""
     # ---- the world: origin with the team switch (and docs_branch in the docs world), A, B, C, D --------------------------------
-    seed = helpers.toy_repo({"README": "toy\n", ".claude/fwx.json": json.dumps({"schema": 1, "project": dict({"team": True}, **({"docs_branch": True} if docs else {}))}) + "\n"})
-    bare = helpers.mkdtemp("fwx-bare-")
+    seed = helpers.toy_repo({"README": "toy\n", ".claude/apex.json": json.dumps({"schema": 1, "project": dict({"team": True}, **({"docs_branch": True} if docs else {}))}) + "\n"})
+    bare = helpers.mkdtemp("apex-bare-")
     helpers.git(bare, "init", "-q", "--bare", "-b", "master")
     helpers.git(seed, "push", "-q", bare, "master")
     ca, cb, cc, cd = clone(bare, A, "Ann Ay"), clone(bare, B, "Bea Bee"), clone(bare, C, "Cy Cee"), clone(bare, None)
-    if docs:  # A's run creates fwx-docs on origin; the others set up from it (D has no identity and creates nothing)
+    if docs:  # A's run creates apex-docs on origin; the others set up from it (D has no identity and creates nothing)
         for label, c in (("A", ca), ("B", cb), ("C", cc), ("D", cd)):
             exits("%s: docs branch" % label, run(c, "s-" + label.lower(), "docs", "branch"), 0)
 
@@ -170,10 +170,10 @@ def flow(docs):
     s.ok("neither push was forced: both documents commits are in origin's history",
          all(helpers.git(bare, "merge-base", "--is-ancestor", c, W.ref) == "" for c in (tip(ca), tip(cb)) if c != tip(bare)))
 
-    # the two phases never share a branch: the branch of a phase is `fwx/<milestone>-<folder>`
-    branch_a, branch_b = "fwx/v1-" + os.path.basename(a42), "fwx/v1-" + os.path.basename(b43)
-    s.ok("the phase branches differ and carry their issue numbers", branch_a != branch_b and branch_a.startswith("fwx/v1-42-")
-         and branch_b.startswith("fwx/v1-43-"), "%s, %s" % (branch_a, branch_b))
+    # the two phases never share a branch: the branch of a phase is `apex/<milestone>-<folder>`
+    branch_a, branch_b = "apex/v1-" + os.path.basename(a42), "apex/v1-" + os.path.basename(b43)
+    s.ok("the phase branches differ and carry their issue numbers", branch_a != branch_b and branch_a.startswith("apex/v1-42-")
+         and branch_b.startswith("apex/v1-43-"), "%s, %s" % (branch_a, branch_b))
 
     # ---- C never commits and sees both phases with their authors ------------------------------------------------------------
     s.eq("C lists 42 and 43 with their authors", listed(cc, "s-c"), [("42-auth", A), ("43-db", B)])
@@ -192,7 +192,7 @@ def flow(docs):
     # Seen failing before the fix: "B: subphase new in A's phase: exit code: got 0, want 1" (it printed .../42.1-sneak).
     exits("B: subphase new in A's phase", run(cb, "s-b", "subphase", "new", a42_in_b, "sneak"), 1, (A,))
     s.eq("B: no subphase made in 42", [n for n in os.listdir(a42_in_b) if n.startswith("42.")], [])
-    bound = os.path.join(cb, ".git", "fwx", "sessions", "s-b.json")
+    bound = os.path.join(cb, ".git", "apex", "sessions", "s-b.json")
     with open(bound) as f:
         s.eq("B: the refusals left its session on 43", json.load(f).get("phase_dir"), PHASES + "/43-db")
     s.eq("B: session --json offers only 43", candidates(cb, "s-b2"), ["43-db"])
@@ -245,14 +245,14 @@ def flow(docs):
         helpers.git(cc, "commit", "-q", "-m", "a merged pull request")
         helpers.git(cc, "push", "-q", "origin", "master")
         helpers.write(ca, PHASES + "/42-auth/merge-notes.md", "notes\n")
-        helpers.git(ca, "add", "--", ".fwx")
+        helpers.git(ca, "add", "--", ".apex")
         helpers.git(ca, "commit", "-q", "-m", "A's document")
         helpers.git(ca, "-c", "pull.rebase=false", "pull", "-q", "--no-edit", "origin", "master")
         s.eq("A: the pull made a merge commit", len(helpers.git(ca, "rev-list", "--parents", "-n", "1", "HEAD").split()), 3)
         origin_before = rev(bare, "master")
         exits("A: docs commit after a pull merge", run(ca, "s-a", "docs", "commit", "-m", "docs"), 0)
         changed = helpers.git(bare, "diff", "--name-only", origin_before + "..master").split()
-        s.ok("A: origin gained paths, all under .fwx/", bool(changed) and all(p.startswith(".fwx/") for p in changed), str(changed))
+        s.ok("A: origin gained paths, all under .apex/", bool(changed) and all(p.startswith(".apex/") for p in changed), str(changed))
         s.eq("A: origin keeps C's code", helpers.git(bare, "show", "master:src/app.py").strip(), "1")
     else:
         # ---- the docs world: a code commit on the default branch is left alone by docs commit ----------------------------------
@@ -264,7 +264,7 @@ def flow(docs):
         exits("A: docs commit beside a code commit on the default branch", run(ca, "s-a", "docs", "commit", "-m", "docs"), 0)
         s.eq("A: origin's default branch is unchanged", rev(bare, "master"), origin_master)
         s.eq("A: the code commit stays local", helpers.git(ca, "log", "-1", "--format=%s", "master").strip(), "code src/x")
-        s.ok("A: the notes reached fwx-docs", "notes.md" in helpers.git(bare, "ls-tree", "--name-only", "fwx-docs:milestones/v1/phases/42-auth").split())
+        s.ok("A: the notes reached apex-docs", "notes.md" in helpers.git(bare, "ls-tree", "--name-only", "apex-docs:milestones/v1/phases/42-auth").split())
         helpers.git(ca, "reset", "-q", "--hard", "origin/master")
 
     # ---- a phase pushed and then cancelled leaves origin on the next docs commit -------------------------------------------------

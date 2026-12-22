@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""`fwx wave run` under an Orca that fails for a while, and a rejected report that goes back to its own worker (heal 13, lane L1: D1 and D2;
-lib/fwx/execute/orca.py `retrying`, execute/run.py `repair`). The toy world and its fake `orca` are wave_run_world.py's and fake_orca.py's
+"""`apex wave run` under an Orca that fails for a while, and a rejected report that goes back to its own worker (heal 13, lane L1: D1 and D2;
+lib/apex/execute/orca.py `retrying`, execute/run.py `repair`). The toy world and its fake `orca` are wave_run_world.py's and fake_orca.py's
 (`down_shows`, a `send` that reopens a released worker, `send_fail`).
 
 D1 (a transient Orca error never ends a run `failed`), seen red on the code before it:
@@ -24,14 +24,14 @@ from wave_run_world import ORCH, ROOT, T, WORLDS, WORLDS_LOCK, finish_run, kill_
 import time  # noqa: E402
 
 s = helpers.Suite()
-FAST = {"FWX_ORCA_RETRY_POLL_S": "0.02"}
+FAST = {"APEX_ORCA_RETRY_POLL_S": "0.02"}
 
 
 def case_retrying(root, S):
     """`orca.retrying` asks again only for a transient fault: `not_found` (not transient) is raised at the first attempt; a transient one passes after 2 tries; a retry-less call (a run
     that is ending) makes one attempt. Negative control: the same transient error with the bound spent raises OrcaDown."""
-    from fwx.execute import orca
-    os.environ["FWX_ORCA_RETRY_S"], os.environ["FWX_ORCA_RETRY_POLL_S"] = "5", "0.01"
+    from apex.execute import orca
+    os.environ["APEX_ORCA_RETRY_S"], os.environ["APEX_ORCA_RETRY_POLL_S"] = "5", "0.01"
     calls = []
 
     def flaky(n, why):
@@ -55,20 +55,20 @@ def case_retrying(root, S):
     except orca.OrcaError:
         pass
     S.eq("retrying: retry=False makes one attempt", len(calls), 1)
-    os.environ["FWX_ORCA_RETRY_S"] = "0.05"
+    os.environ["APEX_ORCA_RETRY_S"] = "0.05"
     try:
         orca.retrying(flaky(10 ** 6, "connection refused"))
         got = "no error"
     except orca.OrcaDown as e:
         got = "OrcaDown"
     S.eq("retrying: past the bound OrcaDown", got, "OrcaDown")
-    del os.environ["FWX_ORCA_RETRY_S"], os.environ["FWX_ORCA_RETRY_POLL_S"]
+    del os.environ["APEX_ORCA_RETRY_S"], os.environ["APEX_ORCA_RETRY_POLL_S"]
 
 
 def case_down_retried(root, S):
     """Orca answers `runtime_unavailable` to the first 6 `worker-show` calls (it is restarting): the poll loop asks again, the worker's result is judged."""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"down_shows": 6, "units": {"T1": "ok"}})
-    r = w.run(root=root, FWX_ORCA_RETRY_S=str(60 * T), **FAST)
+    r = w.run(root=root, APEX_ORCA_RETRY_S=str(60 * T), **FAST)
     m = line_of(r)
     S.ok("down: the run goes on to done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
     S.eq("down: the 6 refusals were all asked, then a normal answer", len([c for c in w.calls() if c.get("refused") == "runtime_unavailable"]), 6)
@@ -76,10 +76,10 @@ def case_down_retried(root, S):
 
 
 def case_down_fenced(root, S):
-    """Orca stays down past the bound (FWX_ORCA_RETRY_S): the run is fenced, not failed: needs-owner, exit 3, state `active`, the worker kept (not released);
+    """Orca stays down past the bound (APEX_ORCA_RETRY_S): the run is fenced, not failed: needs-owner, exit 3, state `active`, the worker kept (not released);
     after Orca is back `--resume` polls the recorded worker and ends done without starting it again."""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"down_shows": 10 ** 6, "units": {"T1": "ok"}})
-    r = w.run(root=root, FWX_ORCA_RETRY_S="1", **FAST)
+    r = w.run(root=root, APEX_ORCA_RETRY_S="1", **FAST)
     m = re.search(r"run (\S+) needs-owner: .*--resume ([^`\s]+)", r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "")
     S.ok("down past the bound: the run is fenced, needs-owner, exit 3", bool(m) and m.group(1) == m.group(2) and r.returncode == 3, "got %d %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-200:]))
     if not m:
@@ -149,7 +149,7 @@ def case_repair_follow_up_delivery(root, S):
         told = [c["send"]["body"] for c in w.calls() if c.get("send") and c["send"]["to"].startswith("dispatch:")]
         specs = [x for b in told for x in re.findall(r"(\S+[/\\]specs[/\\]\S+\.md)", b)]
         S.eq("%s delivery: the follow-up names the spec of the task" % how, [os.path.basename(x) for x in specs if os.path.isfile(x)], ["T1-1.md"])
-    from fwx.execute import orca
+    from apex.execute import orca
     real = orca.result
     try:
         for delivery, new, want in (("reopened", "ctx_2", "ctx_2"), ("follow_up", "ctx_2", "ctx_2"), ("started_fresh", "ctx_2", "ctx_2"), ("queued", "ctx_2", None), ("follow_up", "ctx_1", None), ("follow_up", None, None)):
@@ -186,7 +186,7 @@ def case_repair_no_answer(root, S):
 
 def case_progress_closed(root, S):
     """The run's terminal is closed under it: a progress line that cannot be written ends nothing. Seen red: FAIL: progress: a closed terminal is ignored: got 'OSError', want None"""
-    from fwx.execute import run as run_mod
+    from apex.execute import run as run_mod
 
     class Closed:
         def write(self, text):
@@ -213,17 +213,17 @@ def raising(error):
 
 def closed_result(fn, argv, patched):
     """What the waiting process hears of `fn(argv)` when every write to its terminal fails. `patched`: (object, name, value) rows set for the call."""
-    from fwx.execute import relaunch
+    from apex.execute import relaunch
 
     class Closed:
         def write(self, text):
             raise OSError(5, "Input/output error")
 
         flush = lambda self: self.write("")  # noqa: E731
-    path = os.path.join(helpers.mkdtemp("fwx-end-"), "result.json")
+    path = os.path.join(helpers.mkdtemp("apex-end-"), "result.json")
     patched = patched + [(relaunch, "_relaunched", False), (sys, "stdout", Closed()), (sys, "stderr", Closed())]
     real = [(o, n, getattr(o, n)) for o, n, _ in patched]
-    os.environ["FWX_WAVE_RUN_RESULT"] = path
+    os.environ["APEX_WAVE_RUN_RESULT"] = path
     try:
         for o, n, v in patched:
             setattr(o, n, v)
@@ -233,7 +233,7 @@ def closed_result(fn, argv, patched):
     finally:
         for o, n, v in real:
             setattr(o, n, v)
-        os.environ.pop("FWX_WAVE_RUN_RESULT", None)
+        os.environ.pop("APEX_WAVE_RUN_RESULT", None)
     with open(path, encoding="utf-8") as f:
         return json.load(f)
 
@@ -241,11 +241,11 @@ def closed_result(fn, argv, patched):
 def case_end_closed(root, S):
     """The run's terminal is closed before `wave run` says its end: the waiting process still hears the run's own code and line, whether or not a worktree was kept (a line on stderr
     each, before it). Seen red:
-      FAIL: end, closed terminal, nothing kept: the result: got {'code': 1, 'line': 'fwx wave run: OSError: [Errno 5] Input/output error'}, want {'code': 3, 'line': 'run r-1 needs-owner: a question'}
+      FAIL: end, closed terminal, nothing kept: the result: got {'code': 1, 'line': 'apex wave run: OSError: [Errno 5] Input/output error'}, want {'code': 3, 'line': 'run r-1 needs-owner: a question'}
       and the same with a kept worktree, there also with only the last line's print guarded
-      FAIL: end, closed terminal, a refusal: the result: got {'code': 1, 'line': 'fwx wave run: OSError: [Errno 5] Input/output error'}, want {'code': 2, 'line': 'fwx wave run: the branch moved'}"""
-    from fwx.commands import wave as cmd
-    from fwx.execute import run as run_mod
+      FAIL: end, closed terminal, a refusal: the result: got {'code': 1, 'line': 'apex wave run: OSError: [Errno 5] Input/output error'}, want {'code': 2, 'line': 'apex wave run: the branch moved'}"""
+    from apex.commands import wave as cmd
+    from apex.execute import run as run_mod
     kept = {"worktree": "w", "why": "unmerged"}
     patched = [(cmd, "prepared", lambda got, say: (0, {"from": "x"})), (cmd.base, "require_top", lambda cwd: cwd), (run_mod, "lock_branch", lambda top, branch: None)]
     for label, rows in (("nothing kept", []), ("a worktree kept", [kept])):
@@ -253,32 +253,32 @@ def case_end_closed(root, S):
                             patched + [(run_mod, "drive", lambda *a, rows=rows: ("needs-owner", "run r-1 needs-owner: a question", rows))])
         S.eq("end, closed terminal, %s: the result" % label, got, {"code": 3, "line": "run r-1 needs-owner: a question"})
     got = closed_result(cmd.do_run, ["--part-dir", "p", "--plane", "session", "--branch", "b"], patched + [(run_mod, "drive", raising(cmd.base.WaveError("the branch moved")))])
-    S.eq("end, closed terminal, a refusal: the result", got, {"code": 2, "line": "fwx wave run: the branch moved"})
+    S.eq("end, closed terminal, a refusal: the result", got, {"code": 2, "line": "apex wave run: the branch moved"})
 
 
 def case_close_closed(root, S):
     """The twin of case_end_closed for `wave close`: the chat hears the close's own code and line for each end, and a refusal's. The terminal is closed from the first step, and the
     steps after it (the record, the labels, the post, the arm, the end mail, cost.json) are all done. Seen red:
-      FAIL: close, closed terminal, exit 0: the result: got {'code': 1, 'line': 'fwx wave close: OSError: [Errno 5] Input/output error'}
+      FAIL: close, closed terminal, exit 0: the result: got {'code': 1, 'line': 'apex wave close: OSError: [Errno 5] Input/output error'}
       FAIL: close, closed terminal, exit 0: the steps after the first: got ([], False, False), want (['label', 'record', 'arm', 'mail'], True, True)
-      FAIL: close, closed terminal, a refusal: the result: got {'code': 1, 'line': 'fwx wave close: OSError: [Errno 5] Input/output error'}, want {'code': 2, 'line': 'fwx wave close: no such phase'}"""
-    from fwx.commands import wave as cmd
-    from fwx.execute import close as close_mod
-    from fwx.execute import run as run_mod
-    top = helpers.mkdtemp("fwx-close-")
+      FAIL: close, closed terminal, a refusal: the result: got {'code': 1, 'line': 'apex wave close: OSError: [Errno 5] Input/output error'}, want {'code': 2, 'line': 'apex wave close: no such phase'}"""
+    from apex.commands import wave as cmd
+    from apex.execute import close as close_mod
+    from apex.execute import run as run_mod
+    top = helpers.mkdtemp("apex-close-")
     parcel = {"severity": "medium", "tags": [], "why": "src/a.py matches no tag"}
     common = [(cmd.base, "require_top", lambda cwd: top), (cmd.base, "out", lambda top, *a: "b"), (run_mod, "holder", lambda top, branch: None)]
     for code, arm_rc, reuse, end in ((0, 0, ({"head": "b"}, "r-1"), "done"), (1, 2, ({"head": "b"}, "r-1"), "failed"), (3, 0, None, "needs-owner")):
         phase, steps = os.path.join(top, str(code), "01-alpha"), []
 
-        def fwx(top, *words, arm_rc=arm_rc, steps=steps):
+        def apex(top, *words, arm_rc=arm_rc, steps=steps):
             steps.append(words[1])
             return (arm_rc if words[1] == "arm" else 0), "said"
         got = closed_result(cmd.do_close, ["--phase", phase, "--pr", "7", "--orchestrator", ORCH], common + [
-            (close_mod, "require_top", lambda cwd: top), (close_mod, "out", lambda top, *a: "b"), (close_mod.config, "load", lambda top: {}), (close_mod.config, "fwx_dir", lambda top: top),
+            (close_mod, "require_top", lambda cwd: top), (close_mod, "out", lambda top, *a: "b"), (close_mod.config, "load", lambda top: {}), (close_mod.config, "apex_dir", lambda top: top),
             (close_mod.plan_step, "resolve", lambda d: d), (close_mod, "_merge_base", lambda *a: "a"), (close_mod, "_tasks", lambda p: ({}, [], [p], [])), (close_mod, "_files", lambda *a: []),
             (close_mod.review, "parcel", lambda *a: parcel), (close_mod, "_reuse", lambda *a, reuse=reuse: reuse), (close_mod, "_fresh", lambda *a: ("needs-owner", "run r-1 needs-owner: a question", {})),
-            (close_mod.record, "record_problems", lambda *a: []), (close_mod.gh, "is_github", lambda top: True), (close_mod, "_fwx", fwx),
+            (close_mod.record, "record_problems", lambda *a: []), (close_mod.gh, "is_github", lambda top: True), (close_mod, "_apex", apex),
             (close_mod.orca, "own_terminal", lambda: "t"), (close_mod.orca, "send_status", lambda *a, steps=steps: steps.append("mail")),
             (cmd, "_phase_cost", lambda d: (d, {})), (cmd.cost, "block", lambda c: ["cost: 1"])])
         S.ok("close, closed terminal, exit %d: the result: got %r" % (code, got), got["code"] == code and got["line"].startswith("close 01-alpha %s: Parcel: medium" % end))
@@ -286,7 +286,7 @@ def case_close_closed(root, S):
              (steps, os.path.isfile(os.path.join(phase, close_mod.RECORD_FILE)), os.path.isfile(os.path.join(phase, "research", "cost.json"))),
              (["label", "record", "arm", "mail"] if reuse else ["mail"], bool(reuse), True))
     got = closed_result(cmd.do_close, ["--phase", "p", "--orchestrator", ORCH], common + [(close_mod, "close", raising(cmd.base.WaveError("no such phase")))])
-    S.eq("close, closed terminal, a refusal: the result", got, {"code": 2, "line": "fwx wave close: no such phase"})
+    S.eq("close, closed terminal, a refusal: the result", got, {"code": 2, "line": "apex wave close: no such phase"})
 
 
 def case_repair_rejected_again(root, S):
@@ -301,12 +301,12 @@ def case_repair_rejected_again(root, S):
 def _resume_after_repair(root, S, label, behave_t1, want_units):
     """T1 (wave 1) is repaired (or repaired and relaunched), the run is cut while T2 (wave 2) works, then `--resume`: it goes on to done and starts no worker the state held."""
     w = world(tasks=[task("T1", 1, ["src/a.py"]), task("T2", 2, ["src/b.py"])], behave={"units": {"T1": behave_t1, "T2": "later"}})
-    p = start_run(w, root, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: recorded(w, "T2") or p.poll() is not None, secs=60 * T)
     kill_group(p)
     run = w.runs()[0] if w.runs() else ""
     helpers.write(w.dir, "go-T2", "")
-    r = w.run("--resume", run, root=root, FWX_RUN_LIMIT_S=str(60 * T))
+    r = w.run("--resume", run, root=root, APEX_RUN_LIMIT_S=str(60 * T))
     m = line_of(r)
     S.ok("%s: the resumed run goes on to done" % label, bool(m) and m.group(2) == "done" and m.group(1) == run, "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
     S.eq("%s: no worker the state held is started again" % label, units(w), want_units)
@@ -333,11 +333,11 @@ def case_repair_refused_not_marked(root, S):
 
 
 def case_ending_asks_once(root, S):
-    """The end mail of a run asks Orca once (review F6): with every status send answering runtime_unavailable the run still ends at once, not after FWX_ORCA_RETRY_S.
+    """The end mail of a run asks Orca once (review F6): with every status send answering runtime_unavailable the run still ends at once, not after APEX_ORCA_RETRY_S.
     Seen red: FAIL: ending: the end mail does not wait out the retry bound: got 20+ s, want under 10"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"status_down": True})
     t0 = time.time()
-    r = w.run("--orchestrator", ORCH, root=root, FWX_ORCA_RETRY_S="20", FWX_ORCA_RETRY_POLL_S="0.5")
+    r = w.run("--orchestrator", ORCH, root=root, APEX_ORCA_RETRY_S="20", APEX_ORCA_RETRY_POLL_S="0.5")
     took = time.time() - t0
     m = line_of(r)
     S.ok("ending: the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
@@ -348,7 +348,7 @@ def case_steer_down(root, S):
     """Orca down past the bound during `steer`'s peek is OrcaDown, a fenced run that says so, not a closed terminal (review G-F7).
     Seen red: FAIL: steer down: the stop names Orca, not the terminal: got 'the run's terminal term_1 was closed ...'"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": "hang"}, "down_check": 1})
-    r = w.run("--orchestrator", ORCH, root=root, FWX_ORCA_RETRY_S="1", FWX_ORCA_RETRY_POLL_S="0.05")
+    r = w.run("--orchestrator", ORCH, root=root, APEX_ORCA_RETRY_S="1", APEX_ORCA_RETRY_POLL_S="0.05")
     last = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
     S.ok("steer down: the stop names Orca, not the terminal: got %r" % last[:200], "did not answer" in last and "was closed" not in last, last)
     S.eq("steer down: fenced (exit 3)", r.returncode, 3)
@@ -356,7 +356,7 @@ def case_steer_down(root, S):
 
 def case_worktree_list_retried(root, S):
     """`worktree_list` is asked again while Orca restarts (review G-F9). Seen red: FAIL: worktree list: asked again: raised OrcaError runtime_unavailable"""
-    from fwx.execute import orca
+    from apex.execute import orca
     real, n = orca.result, [0]
 
     def flaky(*a):
@@ -364,7 +364,7 @@ def case_worktree_list_retried(root, S):
         if n[0] < 3:
             raise orca.OrcaError("orca worktree list failed (exit 1): runtime_unavailable: Orca is restarting")
         return {"worktrees": [{"path": "p"}]}
-    os.environ["FWX_ORCA_RETRY_S"], os.environ["FWX_ORCA_RETRY_POLL_S"] = "5", "0.01"
+    os.environ["APEX_ORCA_RETRY_S"], os.environ["APEX_ORCA_RETRY_POLL_S"] = "5", "0.01"
     orca.result = flaky
     try:
         got = orca.worktree_list()
@@ -372,14 +372,14 @@ def case_worktree_list_retried(root, S):
         got = "raised %s" % e
     finally:
         orca.result = real
-        del os.environ["FWX_ORCA_RETRY_S"], os.environ["FWX_ORCA_RETRY_POLL_S"]
+        del os.environ["APEX_ORCA_RETRY_S"], os.environ["APEX_ORCA_RETRY_POLL_S"]
     S.eq("worktree list: asked again", (got, n[0]), ([{"path": "p"}], 3))
 
 
 def case_kept_gap(root, S):
     """A rejection that a later merged report of the same unit superseded is no gap in the part report (review O-F11); an unsuperseded one stays.
     Seen red: FAIL: kept: the superseded rejection is no gap: got ['executor T1 returned a report that was rejected: x'], want []"""
-    from fwx.execute import integrate
+    from apex.execute import integrate
     gap = "executor T1 returned a report that was rejected: x"
     stop = {"step": "report", "args": {"unit": "T1"}, "result": {"next": "stop", "gap": gap, "rejected": "x"}}
     good = {"step": "report", "args": {"unit": "T1"}, "result": {"next": "merge", "branch": "b", "outside": []}}
@@ -390,7 +390,7 @@ def case_kept_gap(root, S):
 def case_resume_unknown_dispatch(root, S):
     """A resumed run whose recorded worker Orca no longer knows ends needs-owner, not failed (review O-F7). Seen red: FAIL: unknown dispatch: needs-owner: got 'failed'"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"down_shows": 10 ** 6, "units": {"T1": "ok"}})
-    r = w.run(root=root, FWX_ORCA_RETRY_S="1", FWX_ORCA_RETRY_POLL_S="0.02")
+    r = w.run(root=root, APEX_ORCA_RETRY_S="1", APEX_ORCA_RETRY_POLL_S="0.02")
     m = re.search(r"run (\S+) needs-owner", r.stdout)
     if not m:
         S.ok("unknown dispatch: the first run is fenced", False, "got %r" % r.stdout[-300:])

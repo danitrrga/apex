@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The commit status `Review gate` of a PR: who reviews and who merges follows from the tags of what the PR changes.
 
-Parcel: fwx.core.tags classifies the PR's changed paths (both names of a rename, from GitHub's file listing) by the catalogue
+Parcel: apex.core.tags classifies the PR's changed paths (both names of a rename, from GitHub's file listing) by the catalogue
 `.github/tags.json` as HEAD of this checkout holds it, with the PR's labels (a `sev:` label or a catalogue tag only raise) and
-fwx.core.trusted's edits to what the checks run (the recipe `.claude/fwx.json` at HEAD, when one is committed). The rules,
-this script and the catalogue are all the default branch's: .github/workflows/review-gate.yml (beside this folder, at the root of fwx's
-repository, which is also the root of this script's checkout: fwx's package is in lib/) runs on pull_request_target and
+apex.core.trusted's edits to what the checks run (the recipe `.claude/apex.json` at HEAD, when one is committed). The rules,
+this script and the catalogue are all the default branch's: .github/workflows/review-gate.yml (beside this folder, at the root of apex's
+repository, which is also the root of this script's checkout: apex's package is in lib/) runs on pull_request_target and
 issue_comment, checks out the base or default branch and never the PR, and reads the PR through the API alone.
 
 A status keys on (repo, sha, context), not on the PR, so the gate decides a head commit: from every open PR into the
@@ -18,7 +18,7 @@ Called from another repository (GATE_REPO names its checkout), the catalogue and
 HEAD, while the rules and this script are always the checkout this file is in (the gate provider's, pinned by the caller).
 
 Decision: low passes at once. Medium and high pass when the newest collaborator review record at the head passes
-fwx.core.record (judge). A PR at or above the catalogue's `owner_merges` (critical when it has none), or labelled `review`, never
+apex.core.record (judge). A PR at or above the catalogue's `owner_merges` (critical when it has none), or labelled `review`, never
 passes here: pending, "owner merges", and the owner's merge is what releases it. A bot's PR follows the same rules. The status reads `<severity> [<tags>]: <what passed or is owed>`.
 
 Run with GH_TOKEN, REPO and PR in the environment. Once the first read shows an open PR into the default branch, any failure (a
@@ -33,14 +33,14 @@ import sys
 CONTEXT = "Review gate"
 OWNER_LABEL = "review"
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-RECIPE = ".claude/fwx.json"
+RECIPE = ".claude/apex.json"
 
 
 def rules():
-    """fwx's tags, record and trusted modules, imported from this checkout (the base side): an ImportError when it has none. The
-    folder is appended, so a module put beside fwx's package can never stand in for one of the standard library."""
+    """apex's tags, record and trusted modules, imported from this checkout (the base side): an ImportError when it has none. The
+    folder is appended, so a module put beside apex's package can never stand in for one of the standard library."""
     sys.path.append(os.path.join(ROOT, "lib"))
-    from fwx.core import record, tags, trusted
+    from apex.core import record, tags, trusted
     return tags, record, trusted
 
 

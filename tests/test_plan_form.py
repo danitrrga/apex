@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""lib/fwx/plan_form.py through `plan.check_phase` and `fwx plan lint`: the form of the plan files and what a script can check.
+"""lib/apex/plan_form.py through `plan.check_phase` and `apex plan lint`: the form of the plan files and what a script can check.
 
 Every case builds a phase folder inside a toy repo from one valid base (plan.md, premortem.md, postmortem.md),
 changes one thing, and wants one exact message in `errors` (or `warnings`), on the command's output, and exit 1 (0 for a
@@ -45,15 +45,15 @@ ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 s = helpers.Suite()
 try:
-    from fwx import plan  # noqa: E402
+    from apex import plan  # noqa: E402
 except ImportError as e:
-    print("FAIL: cannot import fwx.plan: %s" % e)
+    print("FAIL: cannot import apex.plan: %s" % e)
     sys.exit(1)
 
 REAL = "".join("line %d of the real file\n" % i for i in range(1, 41))
 REPO = helpers.toy_repo({"lib/real.py": REAL, "docs/note.md": "one\ntwo\n",
-                         ".claude/fwx.json": json.dumps({"schema": 1, "project": {"protected_paths": [".github/workflows/**"]}})})
-WORK = helpers.mkdtemp("fwx-form-cwd-")
+                         ".claude/apex.json": json.dumps({"schema": 1, "project": {"protected_paths": [".github/workflows/**"]}})})
+WORK = helpers.mkdtemp("apex-form-cwd-")
 COUNT = re.compile(r"checked (\d+) plan file\(s\): (\d+) tasks, (\d+) waves, (\d+) parts; (\d+) errors, (\d+) warnings\Z")
 
 GOAL = "## Goal\nBuild it.\n\n"
@@ -98,14 +98,14 @@ _n = [0]
 
 
 def phase(change=None, body=BODY, pre=PRE_BODY, post=POST_BODY, pre_fm=PRE, post_fm=POST, extra=None, in_repo=True,
-          root=None, scope=".fwx"):
+          root=None, scope=".apex"):
     """A phase folder with plan.md, premortem.md and postmortem.md; `pre` or `post` None leaves the file out.
     `root` is the repository it is made in (default REPO) and `scope` the folder of the plan files in it. `in_repo=False` is a folder git
     cannot place in any repository, even with TMPDIR inside a worktree (an executor's scratch folder is), where the toy would otherwise
     find that worktree's configuration and checkout. Seen red there before the fix: 6 FAILs, among them
     `FAIL: repo with no configuration: NOT RUN, NOT ARMED, no error: {'errors': ['plan.md: repo: a names no repo of project.repos (none)'] ...}`."""
     _n[0] += 1
-    d = os.path.join(root or REPO, scope, "p%d" % _n[0]) if in_repo else helpers.mkdtemp_nogit("fwx-form-")
+    d = os.path.join(root or REPO, scope, "p%d" % _n[0]) if in_repo else helpers.mkdtemp_nogit("apex-form-")
     fm = base()
     if change:
         change(fm)
@@ -124,12 +124,12 @@ def task(fm, tid):
 
 
 def cli(d, *args):
-    return subprocess.run([sys.executable, os.path.join(ROOT, "bin", "fwx"), "plan", "lint", d] + list(args), cwd=WORK,
+    return subprocess.run([sys.executable, os.path.join(ROOT, "bin", "apex"), "plan", "lint", d] + list(args), cwd=WORK,
                           env=helpers.clean_env(), capture_output=True, text=True)
 
 
 def case(label, d, errors=(), warnings=(), exact=None, check_cli=False):
-    """check_phase (and, when check_cli is set, the `fwx plan lint` subprocess) agree. Each wanted message is one whole entry
+    """check_phase (and, when check_cli is set, the `apex plan lint` subprocess) agree. Each wanted message is one whole entry
     of errors (or warnings); exit 1 with an error, 0 without; `exact` is (errors, warnings), what the folder must give and nothing else."""
     r = plan.check_phase(d)
     for want in errors:
@@ -352,20 +352,20 @@ case("a subphase citing D9 is fine", phase(top, body=GOAL + "## Approach\nT1, th
 
 # ---- a workspace whose code lives in nested repositories (`project.repos`): a part is judged against the repository it works in.
 # Red before the code, quoted (the part_repo cases left out, since the module has no part_repo: AttributeError: module
-# 'fwx.plan_form' has no attribute 'part_repo'):
+# 'apex.plan_form' has no attribute 'part_repo'):
 #   FAIL: error: repo naming no repository of project.repos: 'plan.md: repo: b names no repo of project.repos (a)' not in ['plan.md: repo: unknown field', 'plan.md: body: cited file not found: src/guarded/key.py']
 #   FAIL: error: a task on a's protected path in a subproject a: 'postmortem.md: security_review: task T1 touches a protected path (src/guarded/**): security_review must be true' not in ['plan.md: body: cited file not found: src/guarded/key.py']
 #   FAIL: only these: a cite of a's file in a part of a subproject a: got (1, 0), want (0, 0)
 WS = helpers.toy_repo({"a/src/guarded/key.py": "KEY = 1\n", "a/src/free.py": "x = 1\n", "ws-only/x.py": "y = 1\n",
-                       ".claude/fwx.json": json.dumps({"schema": 1, "project": {"protected_paths": ["ws-only/**"], "repos": {
+                       ".claude/apex.json": json.dumps({"schema": 1, "project": {"protected_paths": ["ws-only/**"], "repos": {
                            "a": {"path": "a", "protected_paths": ["src/guarded/**"]}}}})})
 REPO_CITE = APPROACH.replace("`lib/real.py:10-12`", "`src/guarded/key.py:1`")
 guarded = lambda f: task(f, "T1").update(files=["src/guarded/key.py"])
 with_repo = lambda name, change=None: (lambda f: (f.update(repo=name), change(f) if change else None))
 ws_phase = lambda change=None, **kw: phase(change, root=WS, body=GOAL + REPO_CITE + SIZE, **kw)
-sub_scope = lambda name: ".fwx/subprojects/%s/milestones/v1/phases/01-x" % name
+sub_scope = lambda name: ".apex/subprojects/%s/milestones/v1/phases/01-x" % name
 
-from fwx import config, plan_form  # noqa: E402
+from apex import config, plan_form  # noqa: E402
 cfg_ws = config.load(WS, quiet=True)
 repo_of = lambda change, **kw: plan_form.part_repo(ws_phase(change, **kw), cfg_ws)
 s.eq("part_repo: the plan's repo", repo_of(with_repo("a")), "a")
@@ -398,7 +398,7 @@ s.ok("repo with no configuration: NOT RUN, NOT ARMED, no error", r["errors"] == 
 # task tags in a nested repository are checked against that repository's catalogue at its own default_branch (round 2 of PR 365's
 # review). Red on 8764441 (the workspace's default_branch, unset, so a's HEAD, whose catalogue was removed):
 #   FAIL: nothing at all: a task tag of a's catalogue at a's default_branch: got (['plan.md: tasks[T1].tags: area:db is not in the catalogue'], []), want ([], [])
-WS2 = helpers.toy_repo({".claude/fwx.json": json.dumps({"schema": 1, "project": {"repos": {"a": {"path": "a", "default_branch": "main"}}}})})
+WS2 = helpers.toy_repo({".claude/apex.json": json.dumps({"schema": 1, "project": {"repos": {"a": {"path": "a", "default_branch": "main"}}}})})
 A = os.path.join(WS2, "a")
 os.makedirs(A)
 helpers.git(A, "init", "-q", "-b", "main")

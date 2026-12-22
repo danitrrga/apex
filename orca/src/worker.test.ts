@@ -1,4 +1,4 @@
-// The worker over a mock host, with a fake `fwx` that is the only thing on PATH (no real fwx, no real project).
+// The worker over a mock host, with a fake `apex` that is the only thing on PATH (no real apex, no real project).
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,17 +6,17 @@ import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from './worker'
 
 const PHASES = JSON.stringify({ milestones: [{ name: 'v1', phases: [{ name: '01-a', stage: 'executing', open: true, subphases: ['01.1-x', '01.2-y'] }] }] })
-const SESSION = JSON.stringify({ project: 'atlas', phase_dir: '/srv/atlas/.fwx/milestones/v1/phases/01-a', milestone: 'v1', subproject: null,
-  stage: 'executing', part: 1, parts: 2, branch: 'fwx/a', progress: 0.5 })
+const SESSION = JSON.stringify({ project: 'atlas', phase_dir: '/srv/atlas/.apex/milestones/v1/phases/01-a', milestone: 'v1', subproject: null,
+  stage: 'executing', part: 1, parts: 2, branch: 'apex/a', progress: 0.5 })
 
-/** A folder holding a `fwx` that prints `session` for `session --json` (exit 1, as with no phase, when `exit1`) and PHASES for
- *  `phase list`, `waves` for `wave list --json` (a failure with no output when null, as an fwx that has no such flag), and records the folder it ran in. PATH is only that folder for the duration of `fn`. */
-async function withFwx(session: string, fn: (calls: string) => Promise<void>, exit1 = false, waves: string | null = null): Promise<void> {
-  const dir = mkdtempSync(join(tmpdir(), 'fwx-plugin-test-'))
+/** A folder holding an `apex` that prints `session` for `session --json` (exit 1, as with no phase, when `exit1`) and PHASES for
+ *  `phase list`, `waves` for `wave list --json` (a failure with no output when null, as an apex that has no such flag), and records the folder it ran in. PATH is only that folder for the duration of `fn`. */
+async function withApex(session: string, fn: (calls: string) => Promise<void>, exit1 = false, waves: string | null = null): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), 'apex-plugin-test-'))
   const calls = join(dir, 'calls')
   const script = `#!/bin/sh\necho "$(pwd) $*" >> '${calls}'\ncase "$1" in\n session) printf '%s' '${session}'; ${exit1 ? 'exit 1' : 'exit 0'};;\n phase) printf '%s' '${PHASES}';;\n wave) ${waves === null ? 'exit 2' : `printf '%s' '${waves}'`};;\nesac\n`
-  writeFileSync(join(dir, 'fwx'), script)
-  chmodSync(join(dir, 'fwx'), 0o755)
+  writeFileSync(join(dir, 'apex'), script)
+  chmodSync(join(dir, 'apex'), 0o755)
   const was = process.env.PATH
   process.env.PATH = dir
   try {
@@ -40,7 +40,7 @@ const host = (workspaces: object[], focused: string | null = 'ws-1') =>
 const updates = (h: ReturnType<typeof host>) => h.callsOf('statusBar.update') as Record<string, unknown>[]
 
 test('the chip shows the focused workspace, read where it lives', async () => {
-  await withFwx(SESSION, async (calls) => {
+  await withApex(SESSION, async (calls) => {
     const h = host([WS])
     const w = await mountWorker(main, { host: h, events: ['workspace.changed'] })
     await w.request('session.get')
@@ -56,9 +56,9 @@ test('the chip shows the focused workspace, read where it lives', async () => {
   })
 })
 
-test('no phase (fwx exits 1 and still prints): the chip says so', async () => {
+test('no phase (apex exits 1 and still prints): the chip says so', async () => {
   const none = JSON.stringify({ project: 'atlas', phase_dir: null, milestone: null, subproject: null, stage: null, part: null, parts: null, branch: null, progress: null })
-  await withFwx(none, async () => {
+  await withApex(none, async () => {
     const h = host([WS])
     const w = await mountWorker(main, { host: h })
     await w.request('session.get')
@@ -67,16 +67,16 @@ test('no phase (fwx exits 1 and still prints): the chip says so', async () => {
   }, true)
 })
 
-test('hidden: no fwx project, no focused workspace, a remote workspace, fwx missing', async () => {
+test('hidden: no apex project, no focused workspace, a remote workspace, apex missing', async () => {
   const noProject = JSON.stringify({ project: null, phase_dir: null })
-  await withFwx(noProject, async () => {
+  await withApex(noProject, async () => {
     const h = host([WS])
     const w = await mountWorker(main, { host: h })
     assert.deepEqual((await w.request('session.get')).snapshot, null)
     assert.equal(updates(h).at(-1)!.visible, false)
     await w.deactivate()
   })
-  await withFwx(SESSION, async () => {
+  await withApex(SESSION, async () => {
     for (const [label, h] of [['nothing focused', host([WS], null)], ['an unknown workspace', host([], 'ws-9')],
       ['a remote workspace', host([{ ...WS, hostId: 'ssh:box' }])]] as const) {
       const w = await mountWorker(main, { host: h })
@@ -87,12 +87,12 @@ test('hidden: no fwx project, no focused workspace, a remote workspace, fwx miss
   })
   const h = host([WS])
   const was = process.env.PATH
-  process.env.PATH = mkdtempSync(join(tmpdir(), 'fwx-plugin-empty-'))
+  process.env.PATH = mkdtempSync(join(tmpdir(), 'apex-plugin-empty-'))
   try {
     const w = await mountWorker(main, { host: h })
     await w.request('session.get')
     assert.equal(updates(h).at(-1)!.visible, false)
-    assert.ok(w.logs.some((l) => l.includes('fwx in')), w.logs.join('|'))
+    assert.ok(w.logs.some((l) => l.includes('apex in')), w.logs.join('|'))
     await w.deactivate()
   } finally {
     rmSync(process.env.PATH, { recursive: true, force: true })
@@ -101,7 +101,7 @@ test('hidden: no fwx project, no focused workspace, a remote workspace, fwx miss
 })
 
 test('an event reads again and tells the open panels', async () => {
-  await withFwx(SESSION, async () => {
+  await withApex(SESSION, async () => {
     const w = await mountWorker(main, { host: host([WS]), events: ['workspace.changed'] })
     try {
       await w.request('session.get')
@@ -123,7 +123,7 @@ test('an event reads again and tells the open panels', async () => {
 })
 
 test('the open command never throws when Orca\'s CLI is not where expected', async () => {
-  await withFwx(SESSION, async () => {
+  await withApex(SESSION, async () => {
     const w = await mountWorker(main, { host: host([WS]), commands: ['open'] })
     await w.command('open')
     assert.ok(w.logs.some((l) => l.includes('opening the panel failed')), w.logs.join('|'))
@@ -132,12 +132,12 @@ test('the open command never throws when Orca\'s CLI is not where expected', asy
 })
 
 const RUNS = JSON.stringify({ runs: [{
-  run: 'r-1', part: '01.1-x', branch: 'fwx/a', state: 'active', pid: 1, alive: true, step: 'wave 1', started: 5, orca_run: 'run_1',
+  run: 'r-1', part: '01.1-x', branch: 'apex/a', state: 'active', pid: 1, alive: true, step: 'wave 1', started: 5, orca_run: 'run_1',
   waves: [{ n: 1, tasks: ['T1'] }], workers: [{ unit: 'T1', role: 'executor', state: 'running', released: false, line: null }], events: ['worker T1 started'], result: null
 }] })
 
 test('a live wave run is read with `wave list --json` in the workspace and shown in the chip, the tooltip and the snapshot', async () => {
-  await withFwx(SESSION, async (calls) => {
+  await withApex(SESSION, async (calls) => {
     const h = host([WS])
     const w = await mountWorker(main, { host: h })
     const shot = (await w.request('session.get')).snapshot as { activeRun: { run: string } | null }
@@ -155,7 +155,7 @@ test('a live wave run is read with `wave list --json` in the workspace and shown
 
 test('a live run lights the chip when no phase is bound; without one the chip is neutral', async () => {
   const none = JSON.stringify({ project: 'atlas', phase_dir: null, milestone: null, subproject: null, stage: null, part: null, parts: null, branch: null, progress: null })
-  await withFwx(none, async () => {
+  await withApex(none, async () => {
     const h = host([WS])
     const w = await mountWorker(main, { host: h })
     await w.request('session.get')
@@ -163,7 +163,7 @@ test('a live run lights the chip when no phase is bound; without one the chip is
     assert.equal(updates(h).at(-1)!.tone, 'accent')
     await w.deactivate()
   }, true, RUNS)
-  await withFwx(none, async () => {
+  await withApex(none, async () => {
     const h = host([WS])
     const w = await mountWorker(main, { host: h })
     await w.request('session.get')
@@ -173,9 +173,9 @@ test('a live run lights the chip when no phase is bound; without one the chip is
   }, true, JSON.stringify({ runs: [] }))
 })
 
-test('an fwx with no `wave list --json` (it fails) leaves the chip as it was, and garbage is no run', async () => {
+test('an apex with no `wave list --json` (it fails) leaves the chip as it was, and garbage is no run', async () => {
   for (const waves of [null, 'garbage']) {
-    await withFwx(SESSION, async () => {
+    await withApex(SESSION, async () => {
       const h = host([WS])
       const w = await mountWorker(main, { host: h })
       const shot = (await w.request('session.get')).snapshot as { activeRun: unknown }

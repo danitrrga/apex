@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""The end-of-part gate on GitHub CI (09.6 T64, D26): lib/fwx/core/ci_gate.py, core/verify.py `ci=`, core/evidence.py, execute/integrate.py,
-execute/prepare.py `_record`. (Its cases of `fwx decide`, CI evidence judged by the merge decision, went with that command, deleted as
+"""The end-of-part gate on GitHub CI (09.6 T64, D26): lib/apex/core/ci_gate.py, core/verify.py `ci=`, core/evidence.py, execute/integrate.py,
+execute/prepare.py `_record`. (Its cases of `apex decide`, CI evidence judged by the merge decision, went with that command, deleted as
 parked code.)
 
-`fwx wave merge --final` keeps running `checks_quick`, then, with a GitHub origin, a `gh` that answers and the CI workflow at the head,
+`apex wave merge --final` keeps running `checks_quick`, then, with a GitHub origin, a `gh` that answers and the CI workflow at the head,
 the gate is CI: the phase branch is pushed (never forced, never the default or a production branch), a draft pull request is opened
 once, and the `pull_request` runs of `.github/workflows/ci.yml` on that exact sha are polled until all are completed. Green when at
 least one ran and all succeeded, red when one failed (naming its failed jobs and URL), and in every other case (offline, no GitHub
 origin, no CI file at the head) the local gate runs with one line saying why; with CI, a gh that does not answer, a rejected push, a cancelled run, no
 run or no result in `project.check_timeout_s` is verify exit 2 (`owner`) and a conflicting draft is answered by merging the default branch in (DTC-324).
-`fwx verify` by hand and the revert keep the local gate.
+`apex verify` by hand and the revert keep the local gate.
 
 A toy world, no network: the repo's `origin` URL is a GitHub one (so the regex matches) and its `pushurl` a local bare repository (so a
 push lands there and nowhere else); `gh` is a script that answers from a scenario file and logs every call; PATH holds git, bash, sh and
-that script only. The waits are shortened by `FWX_CI_POLL_S` and `FWX_CI_NO_RUN_S`, which the code reads for this purpose.
+that script only. The waits are shortened by `APEX_CI_POLL_S` and `APEX_CI_NO_RUN_S`, which the code reads for this purpose.
 
 Seen red at 3bb7ef7 (no core/ci_gate.py, `verify` with no `ci`), the first FAILs: 82 checks, all the CI ones failing because the local gate was
 the only one:
@@ -34,7 +34,7 @@ from test_wave_prepare import counting, evidence_rows, ran, runner  # noqa: E402
 
 ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
-from fwx import state  # noqa: E402
+from apex import state  # noqa: E402
 
 s = helpers.Suite()
 URL = "https://github.com/example/toy.git"
@@ -95,7 +95,7 @@ if route in (P + "/pulls/7", "repos/{owner}/{repo}/pulls/7"):
     if SC.get("merge_fixes") and state["reads"] > 1:  # the first read finds the conflict; the merge that answers it makes the pull request mergeable
         mergeable = True
     tip = subprocess.run(["git", "--git-dir", SC["bare"], "rev-parse", "refs/heads/phase"], capture_output=True, text=True).stdout.strip()
-    if SC.get("pr_head"):  # `fwx verify --pr 7` reads the head the pull request has on GitHub
+    if SC.get("pr_head"):  # `apex verify --pr 7` reads the head the pull request has on GitHub
         tip = SC["pr_head"]
     if state["reads"] <= SC.get("stale_reads", 0):  # right after a push GitHub still answers for the old head, which conflicts
         tip, mergeable = "0" * 40, False
@@ -107,7 +107,7 @@ if route == P + "/actions/runs":
     state["polls"] += 1
     polls = SC["polls"] if ok else [[]]
     done({"workflow_runs": polls[min(state["polls"], len(polls)) - 1]})
-if route in (P + "/issues/7/comments", "repos/{owner}/{repo}/issues/7/comments"):  # `fwx verify --pr 7`'s comment (gh fills in `{owner}/{repo}`): kept in the state, for the test to read
+if route in (P + "/issues/7/comments", "repos/{owner}/{repo}/issues/7/comments"):  # `apex verify --pr 7`'s comment (gh fills in `{owner}/{repo}`): kept in the state, for the test to read
     if method == "POST":
         state.setdefault("posted", []).append(body["body"])
         done({"id": 1, "body": body["body"]})
@@ -131,12 +131,12 @@ class World:
 
     def __init__(self, polls=GREEN, quick=False, gh=True, origin=URL, ci_file=True, project=None, check_timeout_s=None, mergeable=True,
                  jobs=None, sha="head", down=False, env=None, stale_reads=0, pr_head=None):
-        d = helpers.mkdtemp("fwx-ci-")
+        d = helpers.mkdtemp("apex-ci-")
         self.runs, self.qruns = os.path.join(d, "runs"), os.path.join(d, "qruns")
         self.sc = Scene(quick=[counting(self.qruns, "q")] if quick else (), checks=[counting(self.runs)], check_timeout_s=check_timeout_s)
         sc = self.sc
         if project:
-            cfg = os.path.join(sc.repo, ".claude", "fwx.json")
+            cfg = os.path.join(sc.repo, ".claude", "apex.json")
             data = json.load(open(cfg))
             data["project"].update(project)
             open(cfg, "w").write(json.dumps(data))
@@ -153,7 +153,7 @@ class World:
             helpers.git(sc.repo, "config", "remote.origin.pushurl", self.bare)
             # A fetch of the GitHub URL reaches the bare repository, never the network (`ci_gate._repo` reads the URL as configured, not as rewritten)
             helpers.git(sc.repo, "config", "url.%s.insteadOf" % self.bare.replace("\\", "/"), origin)
-        self.tools = helpers.mkdtemp("fwx-tools-")
+        self.tools = helpers.mkdtemp("apex-tools-")
         self.path = helpers.git_tools(self.tools)
         if gh:
             helpers.stub(self.tools, "gh", FAKE_GH.split("\n", 1)[1])
@@ -163,7 +163,7 @@ class World:
         self.extra_env = env or {}
 
     def env(self):
-        return dict(IDENT, PATH=self.path, FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="0.4", GIT_TERMINAL_PROMPT="0", **self.extra_env)
+        return dict(IDENT, PATH=self.path, APEX_CI_POLL_S="0.05", APEX_CI_NO_RUN_S="0.4", GIT_TERMINAL_PROMPT="0", **self.extra_env)
 
     def final(self, R, *branches):
         sc = self.sc
@@ -220,8 +220,8 @@ def case_green(R, S):
          [("ci", head, 0, "0", [{"cmd": "ci:%s:run-101" % CI, "rc": 0}])])
     S.ok("the result line is the evidence line of the row", (v.get("verify") or {}).get("line", "").startswith("evidence %s ci:%s:run-101=0" % (head, CI)), repr(v.get("verify")))
     r2 = w.final(R)
-    # The run's URL is said as soon as the run exists (the owner watches the gate wait; `fwx wave run` echoes these lines). Seen red before the line:
-    #   FAIL: the URL of the CI run is said while waiting -> stderr 'fwx wave merge: pushed phase at ...\nfwx wave merge: waiting for CI on pull request #1\n...' has no 'CI run '
+    # The run's URL is said as soon as the run exists (the owner watches the gate wait; `apex wave run` echoes these lines). Seen red before the line:
+    #   FAIL: the URL of the CI run is said while waiting -> stderr 'apex wave merge: pushed phase at ...\napex wave merge: waiting for CI on pull request #1\n...' has no 'CI run '
     S.ok("the URL of the CI run is said while waiting", "CI run %s" % (RUN_URL % 101) in r.stderr, r.stderr)
     S.eq("a second gate on the same head: green again", (r2.returncode, w.ran()), (0, 0))
     S.eq("the draft is opened once", len(w.gh_state()["created"]), 1)
@@ -345,7 +345,7 @@ def case_fallback(R, S):
 def case_conflict(R, S):
     """DTC-324: a pull request that conflicts with its base gets no CI, and the answer is a merge of the default branch, not the checks here.
     The default branch moves (`master` of the toy gets a commit); the fake gh answers `mergeable: false` until the merge is pushed.
-    Clean case: the phase branch gets a `--no-ff` merge commit with the run's `Fwx-Run:` trailer, the gate runs again (CI, green) and no local check runs.
+    Clean case: the phase branch gets a `--no-ff` merge commit with the run's `Apex-Run:` trailer, the gate runs again (CI, green) and no local check runs.
     Real conflict: the merge is aborted (the tree is clean, no merge in progress), `next` is `resolve` with a brief whose branch is `origin/master`
     and the files, and no local check runs. No default branch known here to merge (no origin/ ref), or it is already in the phase branch: exit 2, `owner`.
     Seen failing on the code before (the gate returned None at the conflict and the recipe ran here):
@@ -378,7 +378,7 @@ def case_conflict(R, S):
     parents = helpers.git(w.sc.cwd, "rev-list", "--parents", "-n", "1", "HEAD").split()
     S.eq("a conflicting pull request, clean merge: a merge commit with the run's trailer, CI green, no local check",
          (r.returncode, w.ran(), len(parents) - 1), (0, 0, 2))
-    S.ok("the merge commit carries Fwx-Run and has the old head as its first parent", "Fwx-Run: %s" % w.sc.run in helpers.git(w.sc.cwd, "log", "-1", "--format=%B")
+    S.ok("the merge commit carries Apex-Run and has the old head as its first parent", "Apex-Run: %s" % w.sc.run in helpers.git(w.sc.cwd, "log", "-1", "--format=%B")
          and parents[1] == before, "%r" % parents)
     S.eq("the merge is on the phase branch and pushed", (w.pushed(), v.get("head")), (head, head))
     S.eq("the row is CI's", [x["source"] for x in w.rows()], ["ci"])
@@ -386,7 +386,7 @@ def case_conflict(R, S):
     w = World(mergeable=False, polls=GREEN, sha="*", project={"default_branch": "master"})
     helpers.write(w.sc.cwd, "src/a.py", "mine\n")
     helpers.git(w.sc.cwd, "add", "-A")
-    helpers.git(w.sc.cwd, "commit", "-q", "-m", "phase edits a.py\n\nFwx-Run: %s" % w.sc.run)
+    helpers.git(w.sc.cwd, "commit", "-q", "-m", "phase edits a.py\n\nApex-Run: %s" % w.sc.run)
     mine = w.sc.head()
     moved(w, "src/a.py", "theirs\n")
     r = w.final(R)
@@ -432,16 +432,16 @@ def case_conflict(R, S):
 def case_by_hand(R, S):
     w = World()
     r = w.by_hand(R)
-    S.eq("fwx verify by hand: exit 0, the local checks ran", (r.returncode, w.ran()), (0, 1))
-    S.eq("fwx verify by hand pushes nothing", w.pushed(), "")
-    S.eq("fwx verify by hand asks GitHub nothing", w.calls(), [])
-    S.eq("fwx verify by hand writes the local row", [x["source"] for x in w.rows()], ["profile"])
+    S.eq("apex verify by hand: exit 0, the local checks ran", (r.returncode, w.ran()), (0, 1))
+    S.eq("apex verify by hand pushes nothing", w.pushed(), "")
+    S.eq("apex verify by hand asks GitHub nothing", w.calls(), [])
+    S.eq("apex verify by hand writes the local row", [x["source"] for x in w.rows()], ["profile"])
     stop_scenes()
 
 
 def case_verify_pr(R, S):
-    """DTC-408: `fwx verify --pr N` on a CI project reads CI's verdict at HEAD and posts it, and never pushes, opens a pull request or runs a local check (read-only: no `ci_gate.run`).
-    A head with no finished run is exit 2 with nothing posted. A project with no CI, and `fwx verify` without `--pr`, keep the local gate. Seen red on the code before:
+    """DTC-408: `apex verify --pr N` on a CI project reads CI's verdict at HEAD and posts it, and never pushes, opens a pull request or runs a local check (read-only: no `ci_gate.run`).
+    A head with no finished run is exit 2 with nothing posted. A project with no CI, and `apex verify` without `--pr`, keep the local gate. Seen red on the code before:
       FAIL: verify --pr, green CI at HEAD: exit 0, no local check, nothing pushed, one comment: got (0, 1, '', 1), want (0, 0, '', 1)
       FAIL: verify --pr, no run at HEAD: exit 2, nothing posted, no local check: got (0, 1, 1), want (2, 0, 0)"""
     w = World(polls=[[run_of(101, "completed", "success")]], pr_head="head")
@@ -509,7 +509,7 @@ def case_final_after_merge(R, S):
 
 
 def case_base_reuse(R, S):
-    runs = os.path.join(helpers.mkdtemp("fwx-runs-"), "runs")
+    runs = os.path.join(helpers.mkdtemp("apex-runs-"), "runs")
     sc = PrepScene(recipe=[counting(runs)])
     other = "0" * 40
     ev = {"sha": other, "clean": True, "source": "ci", "commands": [{"cmd": "ci:%s:run-9" % CI, "rc": 0}], "rc": 0}

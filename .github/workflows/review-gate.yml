@@ -2,13 +2,13 @@ name: Review gate
 
 # Posts the commit status `Review gate` on a PR's head commit, which the ruleset requires by name: low at once, medium and high
 # when the newest review record at the head is valid, critical or `review`-labelled never (pending, "owner merges"; the owner
-# merges). The tags are .github/tags.json, the rules fwx's core.tags and core.record, both read from this checkout by
-# gate/review_gate.py; `fwx tags record --post` posts the record.
+# merges). The tags are .github/tags.json, the rules apex's core.tags and core.record, both read from this checkout by
+# gate/review_gate.py; `apex tags record --post` posts the record.
 #
-# This file is at the root of fwx's repository, which is the gate every guarded repository calls: another repository calls it with
+# This file is at the root of apex's repository, which is the gate every guarded repository calls: another repository calls it with
 # `workflow_call`, pinned to a commit of this repository (inputs engine_repo and engine_sha, the names every caller written so far
 # carries): the caller's default branch is checked out into repo/ and supplies the catalogue and the recipe, the pinned commit is
-# fetched without a token into engine/ and supplies the script and the rules. fwx's own runs pass no input, fetch nothing and use
+# fetched without a token into engine/ and supplies the script and the rules. apex's own runs pass no input, fetch nothing and use
 # repo/ as both. Either way the PR is never checked out.
 #
 # The gate must not be judged by the PR it judges, so it runs only on events whose workflow and checkout are the default branch's:
@@ -27,7 +27,7 @@ on:
   workflow_call:
     inputs:
       engine_repo:
-        description: owner/repo holding the gate, this repository, with the gate script and fwx's rules
+        description: owner/repo holding the gate, this repository, with the gate script and apex's rules
         type: string
         default: ""
       engine_sha:
@@ -86,7 +86,7 @@ jobs:
         with:
           egress-policy: audit
       # The default branch on every event, never the PR's head: the catalogue and the recipe are read at HEAD of it, and for
-      # fwx's own run its script and the fwx modules it imports are too. review_gate.py also refuses a PR whose base is not the
+      # apex's own run its script and the apex modules it imports are too. review_gate.py also refuses a PR whose base is not the
       # default branch, the check issue_comment needs (it has no branch filter).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

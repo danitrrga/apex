@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""One path writes the phase branch (3.4 U3): only lib/fwx/execute/integrate.py runs `git merge` or `git revert`, and nothing
-in lib/fwx/ runs `git rebase` or `git reset --hard`. `git push` is lib/fwx/core/ci_gate.py's alone (09.6 T64: the end-of-part gate
+"""One path writes the phase branch (3.4 U3): only lib/apex/execute/integrate.py runs `git merge` or `git revert`, and nothing
+in lib/apex/ runs `git rebase` or `git reset --hard`. `git push` is lib/apex/core/ci_gate.py's alone (09.6 T64: the end-of-part gate
 pushes the phase branch so that CI can run on it; a push writes the remote, not the branch) and never forced: no `--force`, `-f`,
 `--force-with-lease`, `--mirror` and no `+` refspec, in any module. The check reads the code (ast), not the behaviour.
 
@@ -15,24 +15,24 @@ are not code: they may name the commands to forbid them. `git merge-base` and `g
 Looking at nothing fails: the scan says how many files and git calls it read, and the real run must find integrate.py's own
 `merge` and `revert` (zero would mean the scan sees no calls).
 
-Seen red: before lib/fwx/execute/integrate.py existed the run stopped with `FileNotFoundError: ... lib/fwx/execute/integrate.py`
+Seen red: before lib/apex/execute/integrate.py existed the run stopped with `FileNotFoundError: ... lib/apex/execute/integrate.py`
 (the scan has no allowed path to look at). Controls: the planted modules below (one per forbidden command, plus a shell line)
 must be named with their file and line, and docstrings and `merge-base` must not; each was seen failing on a copy of this file
 with its own rule switched off, the first FAIL line of each:
-  NEVER emptied:           FAIL: planted rebase: names the file and line: got [], want 'git rebase outside the allowed path: lib/fwx/zz_planted.py:5'
-  ONLY_THERE emptied:      FAIL: planted merge in another module: names the file and line: got [], want 'git merge outside the allowed path: lib/fwx/zz_planted.py:5'
-  shell strings off:       FAIL: planted a shell line: names the file and line: got [], want 'git rebase outside the allowed path: lib/fwx/zz_planted.py:5'
-  reset --hard off:        FAIL: planted reset --hard: names the file and line: got [], want 'git reset --hard outside the allowed path: lib/fwx/zz_planted.py:5'
+  NEVER emptied:           FAIL: planted rebase: names the file and line: got [], want 'git rebase outside the allowed path: lib/apex/zz_planted.py:5'
+  ONLY_THERE emptied:      FAIL: planted merge in another module: names the file and line: got [], want 'git merge outside the allowed path: lib/apex/zz_planted.py:5'
+  shell strings off:       FAIL: planted a shell line: names the file and line: got [], want 'git rebase outside the allowed path: lib/apex/zz_planted.py:5'
+  reset --hard off:        FAIL: planted reset --hard: names the file and line: got [], want 'git reset --hard outside the allowed path: lib/apex/zz_planted.py:5'
   GIT_CALLERS emptied:     FAIL: real lib: read some files (42) and some git calls (2): files 42, calls 2
 
 Red before core/ci_gate.py existed (09.6 T64): FAIL: a planted push in ci_gate.py is allowed: got None, want [] (the module was absent).
 Controls of the push rule (09.6 T64), each on a copy of this file with one line changed, the first FAIL:
-  the force rule off:        FAIL: planted push --force: names the file and line: got ['git push outside the allowed path: lib/fwx/zz_planted.py:5'], want 'git push --force is never allowed: lib/fwx/zz_planted.py:5'
+  the force rule off:        FAIL: planted push --force: names the file and line: got ['git push outside the allowed path: lib/apex/zz_planted.py:5'], want 'git push --force is never allowed: lib/apex/zz_planted.py:5'
   the shell force rule off:  FAIL: planted in ci_gate.py, a shell line with --force: named with its file and line: got [], want 'git push --force is never allowed'
   `-f` not a force flag:     FAIL: planted in ci_gate.py, push -f: named with its file and line: got [], want 'git push -f is never allowed'
   `+` not a force flag:      FAIL: planted in ci_gate.py, push of a + refspec: named with its file and line: got [], want 'git push +refspec is never allowed'
-  push allowed everywhere:   FAIL: planted push: names the file and line: got [], want 'git push outside the allowed path: lib/fwx/zz_planted.py:5'
-  push allowed nowhere:      FAIL: real lib: no git command outside its path: got ['git push outside the allowed path: lib/fwx/core/ci_gate.py:178'], want []
+  push allowed everywhere:   FAIL: planted push: names the file and line: got [], want 'git push outside the allowed path: lib/apex/zz_planted.py:5'
+  push allowed nowhere:      FAIL: real lib: no git command outside its path: got ['git push outside the allowed path: lib/apex/core/ci_gate.py:178'], want []
 """
 import ast
 import os
@@ -45,8 +45,8 @@ import helpers  # noqa: E402
 
 ROOT = helpers.ROOT
 s = helpers.Suite()
-ALLOWED = "lib/fwx/execute/integrate.py"
-PUSHER = "lib/fwx/core/ci_gate.py"
+ALLOWED = "lib/apex/execute/integrate.py"
+PUSHER = "lib/apex/core/ci_gate.py"
 ONLY_THERE = ("merge", "revert")  # words only ALLOWED may run
 NEVER = ("rebase",)  # words no module may run
 GIT_CALLERS = ("git", "_git", "out")
@@ -98,9 +98,9 @@ def _forced(arg):
 
 
 def scan(root):
-    """([(rule, rel path, line)], files read, git calls read) of the .py files under root/lib/fwx."""
+    """([(rule, rel path, line)], files read, git calls read) of the .py files under root/lib/apex."""
     found, files, calls = [], 0, 0
-    base = os.path.join(root, "lib", "fwx")
+    base = os.path.join(root, "lib", "apex")
     for dirpath, _dirs, names in os.walk(base):
         for n in sorted(names):
             if not n.endswith(".py"):
@@ -149,20 +149,20 @@ def message(hit):
 
 
 def tree_with(module_text):
-    """A minimal temp tree holding only `lib/fwx/zz_planted.py` (real lib/ is already scanned once above)."""
-    dest = helpers.mkdtemp("fwx-writer-")
-    helpers.write(dest, "lib/fwx/zz_planted.py", module_text)
+    """A minimal temp tree holding only `lib/apex/zz_planted.py` (real lib/ is already scanned once above)."""
+    dest = helpers.mkdtemp("apex-writer-")
+    helpers.write(dest, "lib/apex/zz_planted.py", module_text)
     return dest
 
 
 PLANTED = [
-    ("rebase", "from fwx.execute.base import git\n\n\ndef f(top):\n    return git(top, \"rebase\", \"phase\")\n", "git rebase outside the allowed path: lib/fwx/zz_planted.py:5"),
-    ("push", "import subprocess\n\n\ndef f(top):\n    subprocess.run([\"git\", \"-C\", top, \"push\", \"origin\"])\n", "git push outside the allowed path: lib/fwx/zz_planted.py:5"),
-    ("reset --hard", "from fwx.execute.base import git\n\n\ndef f(top):\n    git(top, \"reset\", \"--hard\", \"HEAD~1\")\n", "git reset --hard outside the allowed path: lib/fwx/zz_planted.py:5"),
-    ("merge in another module", "from fwx.execute.base import git\n\n\ndef f(top, b):\n    git(top, \"merge\", \"--no-ff\", b)\n", "git merge outside the allowed path: lib/fwx/zz_planted.py:5"),
-    ("revert in another module", "from fwx.execute.base import git\n\n\ndef f(top, c):\n    git(top, \"revert\", \"--no-edit\", c)\n", "git revert outside the allowed path: lib/fwx/zz_planted.py:5"),
-    ("push --force", "from fwx.execute.base import git\n\n\ndef f(top):\n    git(top, \"push\", \"--force\", \"origin\")\n", "git push --force is never allowed: lib/fwx/zz_planted.py:5"),
-    ("a shell line", "import os\n\n\ndef f():\n    os.system(\"git -C x rebase main\")\n", "git rebase outside the allowed path: lib/fwx/zz_planted.py:5"),
+    ("rebase", "from apex.execute.base import git\n\n\ndef f(top):\n    return git(top, \"rebase\", \"phase\")\n", "git rebase outside the allowed path: lib/apex/zz_planted.py:5"),
+    ("push", "import subprocess\n\n\ndef f(top):\n    subprocess.run([\"git\", \"-C\", top, \"push\", \"origin\"])\n", "git push outside the allowed path: lib/apex/zz_planted.py:5"),
+    ("reset --hard", "from apex.execute.base import git\n\n\ndef f(top):\n    git(top, \"reset\", \"--hard\", \"HEAD~1\")\n", "git reset --hard outside the allowed path: lib/apex/zz_planted.py:5"),
+    ("merge in another module", "from apex.execute.base import git\n\n\ndef f(top, b):\n    git(top, \"merge\", \"--no-ff\", b)\n", "git merge outside the allowed path: lib/apex/zz_planted.py:5"),
+    ("revert in another module", "from apex.execute.base import git\n\n\ndef f(top, c):\n    git(top, \"revert\", \"--no-edit\", c)\n", "git revert outside the allowed path: lib/apex/zz_planted.py:5"),
+    ("push --force", "from apex.execute.base import git\n\n\ndef f(top):\n    git(top, \"push\", \"--force\", \"origin\")\n", "git push --force is never allowed: lib/apex/zz_planted.py:5"),
+    ("a shell line", "import os\n\n\ndef f():\n    os.system(\"git -C x rebase main\")\n", "git rebase outside the allowed path: lib/apex/zz_planted.py:5"),
 ]
 PUSH_LINES = [  # appended to the real ci_gate.py, the one module that may push: what it may not do even there
     ("push --force", 'def planted(top):\n    return _git(top, "push", "--force", "origin", "x")\n', "git push --force is never allowed"),
@@ -176,7 +176,7 @@ PUSH_LINES = [  # appended to the real ci_gate.py, the one module that may push:
 ]
 INNOCENT = [
     ("docstrings and comments", '"""Never `git rebase`, `git push` or `git reset --hard`, and `git merge` is integrate.py\'s."""\n# git rebase here is a comment\n\n\ndef f():\n    """git push in a docstring"""\n    return 1\n'),
-    ("merge-base and other words", "from fwx.execute.base import git\n\n\ndef f(top):\n    git(top, \"merge-base\", \"--is-ancestor\", \"a\", \"b\")\n    return {\"outcome\": \"merge\", \"x\": [\"push\"]}\n"),
+    ("merge-base and other words", "from apex.execute.base import git\n\n\ndef f(top):\n    git(top, \"merge-base\", \"--is-ancestor\", \"a\", \"b\")\n    return {\"outcome\": \"merge\", \"x\": [\"push\"]}\n"),
 ]
 
 if __name__ == "__main__":
@@ -203,7 +203,7 @@ if __name__ == "__main__":
         src = os.path.join(ROOT, rel)
         if not os.path.exists(src):
             return None
-        dest = helpers.mkdtemp("fwx-writer-")
+        dest = helpers.mkdtemp("apex-writer-")
         p = os.path.join(dest, rel)
         os.makedirs(os.path.dirname(p), exist_ok=True)
         shutil.copy2(src, p)
@@ -211,17 +211,17 @@ if __name__ == "__main__":
             f.write("\n\n" + text)
         return [message(h) for h in scan(dest)[0]]
     got = appended(ALLOWED, 'def planted(top):\n    return git(top, "rebase", "x")\n')
-    s.ok("integrate.py may not rebase either", got is not None and any(g.startswith("git rebase outside the allowed path: lib/fwx/execute/integrate.py:") for g in got), repr(got))
+    s.ok("integrate.py may not rebase either", got is not None and any(g.startswith("git rebase outside the allowed path: lib/apex/execute/integrate.py:") for g in got), repr(got))
     got = appended(ALLOWED, 'def planted(top):\n    return git(top, "push", "origin", "x")\n')
-    s.ok("integrate.py may not push", got is not None and any(g.startswith("git push outside the allowed path: lib/fwx/execute/integrate.py:") for g in got), repr(got))
+    s.ok("integrate.py may not push", got is not None and any(g.startswith("git push outside the allowed path: lib/apex/execute/integrate.py:") for g in got), repr(got))
     got = appended(PUSHER, 'def planted(top):\n    return _git(top, "push", "origin", "x")\n')
     s.eq("a planted push in ci_gate.py is allowed", got, [])
     got = appended(PUSHER, 'def planted(top):\n    return _git(top, "rebase", "x")\n')
-    s.ok("ci_gate.py may not rebase", got is not None and any(g.startswith("git rebase outside the allowed path: lib/fwx/core/ci_gate.py:") for g in got), repr(got))
+    s.ok("ci_gate.py may not rebase", got is not None and any(g.startswith("git rebase outside the allowed path: lib/apex/core/ci_gate.py:") for g in got), repr(got))
     for name, text, want in PUSH_LINES:
         got = appended(PUSHER, text)
         s.ok("planted in ci_gate.py, %s: named with its file and line" % name,
-             got is not None and any(g.startswith(want + ": lib/fwx/core/ci_gate.py:") for g in got), "got %r, want %r" % (got, want))
+             got is not None and any(g.startswith(want + ": lib/apex/core/ci_gate.py:") for g in got), "got %r, want %r" % (got, want))
     s.ok("real lib: ci_gate.py holds the push the rule allows", os.path.exists(os.path.join(ROOT, PUSHER)) and
          '"push"' in open(os.path.join(ROOT, PUSHER), encoding="utf-8").read(), PUSHER)
     s.done()

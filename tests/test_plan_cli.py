@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""`fwx plan brief` and `fwx plan status` (lib/fwx/plan_step.py): the agent and model of a step, its brief, and what a
+"""`apex plan brief` and `apex plan status` (lib/apex/plan_step.py): the agent and model of a step, its brief, and what a
 finished step says about itself.
 
-Every case builds a toy repo (tests/helpers.toy_repo) with a phase folder under `.fwx/`, writes the `stage` rows with
-`state.append_audit`, and runs the real `bin/fwx`. The brief of the three steps, its absolute paths (also when launched from a
-worktree, and when `dir` is the worktree's copy), `model` equal to `fwx model`, no model name in a brief, `--head` without the
+Every case builds a toy repo (tests/helpers.toy_repo) with a phase folder under `.apex/`, writes the `stage` rows with
+`state.append_audit`, and runs the real `bin/apex`. The brief of the three steps, its absolute paths (also when launched from a
+worktree, and when `dir` is the worktree's copy), `model` equal to `apex model`, no model name in a brief, `--head` without the
 brief, the owner-accepted ids, the round starting again after a `discuss` row, `critique_rounds_unattended: 1`, and every
 row of the status table of the plan's Appendix C, supervised and unattended.
 
-Seen red with plan_step.py written but `fwx plan` knowing only `check` (362 of 455 checks failed, the first:
+Seen red with plan_step.py written but `apex plan` knowing only `check` (362 of 455 checks failed, the first:
   FAIL: status premortem missing (): exit: got 2, want 0
   FAIL: status premortem missing (): status: got None, want 'failed')
 
@@ -34,7 +34,7 @@ Controls, each seen red on a copy of the repo with one thing changed (FAIL lines
       FAIL: status postmortem unattended ok with a need: status: got 'done', want 'needs-owner'
   - the folder given used as it is, not moved to its place in the main checkout (20 FAIL lines):
       FAIL: status premortem given the worktree's copy: status: got 'failed', want 'done'
-      FAIL: status given the worktree's copy: phase_dir is the main checkout's: got '<worktree>/.fwx/...', want '<main>/.fwx/...'
+      FAIL: status given the worktree's copy: phase_dir is the main checkout's: got '<worktree>/.apex/...', want '<main>/.apex/...'
   - the model written as a literal in place of config.model (8 FAIL lines):
       FAIL: head premortem: model is the pre-mortem's normal one: got 'sonnet', want 'fable'
       FAIL: head planner small: model: got 'sonnet', want 'haiku'
@@ -60,7 +60,7 @@ import helpers  # noqa: E402
 
 ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
-from fwx import plan_step, state  # noqa: E402
+from apex import plan_step, state  # noqa: E402
 
 s = helpers.Suite()
 REPLAN = vars(plan_step).get("REPLAN", "<plan_step.REPLAN is missing>")
@@ -106,10 +106,10 @@ CONFIG = {"schema": 1, "critique_rounds_unattended": 2,
 def world(files=None, config=None, tracked=False, project="PROJECT.md"):
     """A toy repo with a phase folder; returns (repo, phase dir)."""
     repo = helpers.toy_repo()
-    helpers.write(repo, ".claude/fwx.json", json.dumps(config or CONFIG))
-    ph = os.path.join(repo, ".fwx", "milestones", "v1", "phases", "01-thing")
+    helpers.write(repo, ".claude/apex.json", json.dumps(config or CONFIG))
+    ph = os.path.join(repo, ".apex", "milestones", "v1", "phases", "01-thing")
     helpers.write(ph, "context.md", CONTEXT)
-    helpers.write(repo, ".fwx/" + project, "# project\n")
+    helpers.write(repo, ".apex/" + project, "# project\n")
     for rel, text in (files or {}).items():
         helpers.write(ph, rel, text)
     if tracked:
@@ -291,7 +291,7 @@ rows(repo, ph, "premortem")
 wt = helpers.add_worktree(repo, "job")
 d = status("premortem launched from a worktree", repo, ph, "premortem", "done", cwd=wt)
 s.eq("status: phase_dir is the main checkout's", d.get("phase_dir"), ph)
-d = status("premortem given the worktree's copy", repo, os.path.join(wt, ".fwx", "milestones", "v1", "phases", "01-thing"), "premortem", "done")
+d = status("premortem given the worktree's copy", repo, os.path.join(wt, ".apex", "milestones", "v1", "phases", "01-thing"), "premortem", "done")
 s.eq("status given the worktree's copy: phase_dir is the main checkout's", d.get("phase_dir"), ph)
 for args, label in (((os.path.join(repo, "nope"), "premortem"), "not a folder"), ((ph, "plans"), "unknown step"),
                     ((ph, "premortem", "--bogus"), "unknown flag"), ((), "nothing")):
@@ -449,12 +449,12 @@ repo, ph = world({"premortem.md": premortem("objections"), "plan.md": good_plan(
 rows(repo, ph, "premortem", "planning", "postmortem")
 helpers.write(ph, "research/topic.md", "r\n")
 helpers.write(ph, "demo/page.html", "d\n")
-helpers.write(repo, ".fwx/durable/identity.md", "i\n")
+helpers.write(repo, ".apex/durable/identity.md", "i\n")
 main_checkout = repo
-common = {"PROJECT.md": os.path.join(repo, ".fwx", "PROJECT.md"), "durable/": os.path.join(repo, ".fwx", "durable"),
+common = {"PROJECT.md": os.path.join(repo, ".apex", "PROJECT.md"), "durable/": os.path.join(repo, ".apex", "durable"),
           "context.md": os.path.join(ph, "context.md"),
           "research/": os.path.join(ph, "research"), "demo/": os.path.join(ph, "demo"),
-          ".claude/fwx.json": os.path.join(repo, ".claude", "fwx.json")}
+          ".claude/apex.json": os.path.join(repo, ".claude", "apex.json")}
 for step, out_file in (("premortem", "premortem.md"), ("plan", "plan.md"), ("postmortem", "postmortem.md")):
     for flags in ((), ("--unattended",)):
         r = brief("%s %s" % (step, flags), repo, ph, step, *flags)
@@ -465,7 +465,7 @@ for step, out_file in (("premortem", "premortem.md"), ("plan", "plan.md"), ("pos
         s.ok("brief %s %s: no model name" % (step, flags), not MODEL_NAME.search(t), str(MODEL_NAME.search(t)))
         s.ok("brief %s %s: states the mode" % (step, flags), ("unattended" if flags else "supervised") in first(t))
         s.ok("brief %s %s: returns under 100 words" % (step, flags), "under 100 words" in t)
-        s.ok("brief %s %s: no relative path to the folder" % (step, flags), not re.search(r"(?<![/\w.])\.fwx/", t), t)
+        s.ok("brief %s %s: no relative path to the folder" % (step, flags), not re.search(r"(?<![/\w.])\.apex/", t), t)
         # the brief carries no count of decisions: the agent reads `## Decisions` and `## Assumptions` of the context.md it names (review of PR 309)
         s.ok("brief %s %s: names no decisions.tsv" % (step, flags), "decisions.tsv" not in t, t)
 
@@ -475,7 +475,7 @@ for step, out_file in (("premortem", "premortem.md"), ("plan", "plan.md"), ("pos
 lrepo, lph = world({"premortem.md": premortem("objections"), "plan.md": good_plan(), "postmortem.md": postmortem("objections")}, project="project.md")
 rows(lrepo, lph, "premortem", "planning", "postmortem")
 t = brief("lowercase project file", lrepo, lph, "premortem").stdout
-lp = os.path.join(lrepo, ".fwx", "project.md")
+lp = os.path.join(lrepo, ".apex", "project.md")
 s.ok("brief lowercase project file: names project.md by its absolute path", "- project.md: %s" % lp in t, t)
 s.ok("brief lowercase project file: no PROJECT.md line", "PROJECT.md" not in t, t)
 t = brief("upper-case project file", repo, ph, "premortem").stdout
@@ -486,26 +486,26 @@ t = brief("premortem files", repo, ph, "premortem").stdout
 s.ok("brief premortem: no earlier result listed", "premortem.md:" not in t and "plan.md:" not in t, t)
 # the premortem reads the milestone and runs the two listings; the plan and postmortem briefs stay as they were
 # Seen red before the code: FAIL: premortem brief reads the milestone: 'milestone.md:' is not in the ## Read lines
-ms = os.path.join(repo, ".fwx", "milestones", "v1", "milestone.md")
-helpers.write(repo, ".fwx/milestones/v1/milestone.md", "# milestone\n")
+ms = os.path.join(repo, ".apex", "milestones", "v1", "milestone.md")
+helpers.write(repo, ".apex/milestones/v1/milestone.md", "# milestone\n")
 tm = brief("premortem milestone", repo, ph, "premortem").stdout
 read = re.search(r"## Read\n(.*?)(?=\n## |\Z)", tm, re.S).group(1)
 s.ok("premortem brief reads the milestone: 'milestone.md:' is in the ## Read lines", "- milestone.md: %s" % ms in read, read)
-s.ok("premortem brief reads the milestone: names `fwx phase list --json`", "`fwx phase list --json`" in read, read)
+s.ok("premortem brief reads the milestone: names `apex phase list --json`", "`apex phase list --json`" in read, read)
 s.ok("premortem brief reads the milestone: names `gh issue list --state open --limit 200`", "`gh issue list --state open --limit 200`" in read, read)
 # a subphase folder is one level deeper: its milestone is still the vN folder above `phases/`
 # Seen red before the code: FAIL: premortem brief of a subphase reads the milestone: '- milestone.md: <.../v1/milestone.md>' is not in the ## Read lines
 srepo, sph = world()  # its own toy: the cases below count the subphases of the first one
 subph = os.path.join(sph, "01.1-part")
 helpers.write(subph, "context.md", CONTEXT)
-helpers.write(srepo, ".fwx/milestones/v1/milestone.md", "# milestone\n")
+helpers.write(srepo, ".apex/milestones/v1/milestone.md", "# milestone\n")
 rows(srepo, subph, "premortem")
 ts = brief("premortem subphase milestone", srepo, subph, "premortem").stdout
 reads = re.search(r"## Read\n(.*?)(?=\n## |\Z)", ts, re.S).group(1)
-s.ok("premortem brief of a subphase reads the milestone: '- milestone.md: <.../v1/milestone.md>' is in the ## Read lines", "- milestone.md: %s" % os.path.join(srepo, ".fwx", "milestones", "v1", "milestone.md") in reads, reads)
+s.ok("premortem brief of a subphase reads the milestone: '- milestone.md: <.../v1/milestone.md>' is in the ## Read lines", "- milestone.md: %s" % os.path.join(srepo, ".apex", "milestones", "v1", "milestone.md") in reads, reads)
 for step in ("plan", "postmortem"):
     other = brief("%s no milestone" % step, repo, ph, step).stdout
-    s.ok("brief %s: does not read the milestone" % step, "milestone.md" not in other and "fwx phase list" not in other
+    s.ok("brief %s: does not read the milestone" % step, "milestone.md" not in other and "apex phase list" not in other
          and "gh issue list" not in other, other)
 t = brief("plan files", repo, ph, "plan").stdout
 s.ok("brief plan: lists premortem.md", "- premortem.md: %s" % os.path.join(ph, "premortem.md") in t, t)
@@ -584,7 +584,7 @@ rows(repo6, ph6, "premortem", "planning")
 s.ok("brief plan with no plan yet: no amend line", REPLAN not in brief("first plan", repo6, ph6, "plan").stdout)
 
 # --head: its keys, and no brief
-for step, agent in (("premortem", "fwx:pre-mortem"), ("plan", "fwx:planner"), ("postmortem", "fwx:post-mortem")):
+for step, agent in (("premortem", "apex:pre-mortem"), ("plan", "apex:planner"), ("postmortem", "apex:post-mortem")):
     r = brief("head %s" % step, repo, ph, step, "--head")
     d = jline(r)
     s.eq("head %s: keys" % step, sorted(d), ["agent", "launch", "model", "round"])  # `launch`: how the harness starts the agent (test_harness_neutral.py)
@@ -594,19 +594,19 @@ for step, agent in (("premortem", "fwx:pre-mortem"), ("plan", "fwx:planner"), ("
 
 # the model comes from the configuration: role and size
 def model_of(cwd, role, size):
-    return helpers.fwx(cwd, "model", role, size).stdout.strip()
+    return helpers.apex(cwd, "model", role, size).stdout.strip()
 
 
 s.eq("head premortem: model is the pre-mortem's normal one", jline(run(repo, "brief", ph, "premortem", "--head")).get("model"), "fable")
-s.eq("head premortem: equal to fwx model", model_of(repo, "pre-mortem", "normal"), "fable")
+s.eq("head premortem: equal to apex model", model_of(repo, "pre-mortem", "normal"), "fable")
 for tag, want in (("small", "haiku"), ("normal", "sonnet"), ("big", "opus")):
     r5, p5 = world({"premortem.md": premortem("ok", size=tag), "plan.md": good_plan()})
     rows(r5, p5, "premortem", "planning", "postmortem")
     s.eq("head planner %s: model" % tag, jline(run(r5, "brief", p5, "plan", "--head")).get("model"), want)
-    s.eq("head planner %s: equal to fwx model" % tag, model_of(r5, "planner", tag), want)
+    s.eq("head planner %s: equal to apex model" % tag, model_of(r5, "planner", tag), want)
     pm = {"small": "haiku", "normal": "fable", "big": "opus"}[tag]
     s.eq("head post-mortem %s: model" % tag, jline(run(r5, "brief", p5, "postmortem", "--head")).get("model"), pm)
-    s.eq("head post-mortem %s: equal to fwx model" % tag, model_of(r5, "post-mortem", tag), pm)
+    s.eq("head post-mortem %s: equal to apex model" % tag, model_of(r5, "post-mortem", tag), pm)
 # a configuration that changes the model changes the head
 r5, p5 = world({"premortem.md": premortem("ok", size="big")}, config={"schema": 1, "models": {"planner": {"big": "fable"}}})
 rows(r5, p5, "premortem", "planning")
@@ -622,7 +622,7 @@ s.ok("brief plan, a mini plan: lists no premortem.md", "premortem.md" not in t, 
 repo7, ph7 = world({"premortem.md": premortem("ok"), "plan.md": good_plan()}, tracked=True)
 rows(repo7, ph7, "premortem", "planning", "postmortem")
 wt = helpers.add_worktree(repo7, "job")
-wph = os.path.join(wt, ".fwx", "milestones", "v1", "phases", "01-thing")
+wph = os.path.join(wt, ".apex", "milestones", "v1", "phases", "01-thing")
 for label, cwd, given in (("from a worktree, given the main checkout's folder", wt, ph7), ("from a worktree, given its own copy", wt, wph),
                           ("from the main checkout, given the worktree's copy", repo7, wph)):
     for step in ("premortem", "plan", "postmortem"):
@@ -657,7 +657,7 @@ r = brief("postmortem with an invalid plan.md", repo9, ph9, "postmortem", want=1
 s.ok("brief postmortem with an invalid plan.md: names the field", "tasks[T1].files" in r.stderr, r.stderr)
 repo9, ph9 = world({"plan.md": good_plan()})
 r = brief("postmortem in a phase that is not at that stage", repo9, ph9, "postmortem", want=1)
-s.ok("brief with no stage row: says which `fwx stage` to run", "fwx stage" in r.stderr and "postmortem" in r.stderr, r.stderr)
+s.ok("brief with no stage row: says which `apex stage` to run", "apex stage" in r.stderr and "postmortem" in r.stderr, r.stderr)
 
 # usage and cannot-run
 for args, label in (((), "nothing"), ((ph,), "no step"), ((ph, "plans"), "unknown step"), ((ph, "plan", "--bogus"), "unknown flag"),
@@ -668,7 +668,7 @@ for args, label in (((), "nothing"), ((ph,), "no step"), ((ph, "plans"), "unknow
 nogit = helpers.mkdtemp_nogit()
 r = run(nogit, "status", nogit, "premortem")
 s.eq("status outside a git repository: exit", r.returncode, 2)
-r = helpers.fwx(repo, "plan", "lint", ph)
+r = helpers.apex(repo, "plan", "lint", ph)
 s.ok("`plan lint` is still there", r.returncode in (0, 1) and "checked" in r.stdout, r.stdout + r.stderr)
 s.ok("plan alone names the three verbs", all(w in run(repo).stderr for w in ("lint", "brief", "status")), run(repo).stderr)
 

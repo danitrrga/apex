@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-r"""lib/fwx/execute/cost.py (17 T2): the workers of a phase (or one subpart) read into Claude $ per role, Gemini seats, fallbacks and wall time.
+r"""lib/apex/execute/cost.py (17 T2): the workers of a phase (or one subpart) read into Claude $ per role, Gemini seats, fallbacks and wall time.
 
 A toy runs folder holds two runs of one phase (two subparts), a run of another phase, and a toy projects folder holds the transcripts of the
 workers by Claude Code's folder key of each worktree. It must give the exact $ per role, Gemini seats counted and never priced, a council
 fallback and a failed Gemini seat with their one-line reasons, review seats per pass, each run's wall time, a council seat that fell back from
 Gemini to Claude billed once, and a role whose worker has no transcript folder `NOT RUN, NOT ARMED (looked for 2, found 1)`.
 
-Seen red on the code before it: `AttributeError: module 'fwx.execute.cost' has no attribute 'workers_cost'`; then, on variants of cost.py:
+Seen red on the code before it: `AttributeError: module 'apex.execute.cost' has no attribute 'workers_cost'`; then, on variants of cost.py:
   matching a worker by unit and role and taking the last worktree (heal 09's analyze.py):  FAIL: council fallback $: got 'NOT RUN, NOT ARMED (looked for 3, found 2)', want '$4.00'
   a missing folder counted as found, so summed as zero:                                     FAIL: executor: got '$8.00', want 'NOT RUN, NOT ARMED (looked for 3, found 2)'
   an unpriced model summed as $0:                                                           FAIL: verifier: got '$0.00', want 'no price for claude-mystery-9'
@@ -20,12 +20,12 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib"))
-from fwx.execute import cost  # noqa: E402
+from apex.execute import cost  # noqa: E402
 
 s = helpers.Suite()
 M = 1_000_000
-tmp = helpers.mkdtemp("fwx-cost-workers-")
-runs = os.path.join(tmp, "fwx", "runs")
+tmp = helpers.mkdtemp("apex-cost-workers-")
+runs = os.path.join(tmp, "apex", "runs")
 proj = os.path.join(tmp, "projects")
 phase = os.path.join(tmp, "phases", "20-toy")
 other = os.path.join(tmp, "phases", "21-other")
@@ -133,16 +133,16 @@ for n in (1, 2):
                                                     worker("r1-sec", "security-reviewer", agent="antigravity", model="gemini-4-neon")])
 s.eq("seats per pass over two runs", cost.workers_cost(runs, seats_phase, proj)["passes"], {"r1": 4})  # red: got {'r1': 2}
 
-# T4 (18): DTC-329 gap 4, a run is found by the part's path after the last `.fwx`, so a removed worktree's runs and the main checkout's phase meet
-# red: FAIL: runs by the .fwx-relative path: got [], want ['41-rel-aaa-1']
-gone = os.path.join(tmp, "wt-gone", ".fwx", "milestones", "v1", "phases", "41-rel")
-main_phase = os.path.join(tmp, "main", ".fwx", "milestones", "v1", "phases", "41-rel")
+# T4 (18): DTC-329 gap 4, a run is found by the part's path after the last `.apex`, so a removed worktree's runs and the main checkout's phase meet
+# red: FAIL: runs by the .apex-relative path: got [], want ['41-rel-aaa-1']
+gone = os.path.join(tmp, "wt-gone", ".apex", "milestones", "v1", "phases", "41-rel")
+main_phase = os.path.join(tmp, "main", ".apex", "milestones", "v1", "phases", "41-rel")
 run("41-rel-aaa-1", os.path.join(gone, "41.1-x"), 10.0, [worker("T1", "executor", tokens=("claude-opus-5-5", 1 * M))])
-s.eq("runs by the .fwx-relative path", [x["run"] for x in cost.workers_cost(runs, main_phase, proj)["runs"]], ["41-rel-aaa-1"])
+s.eq("runs by the .apex-relative path", [x["run"] for x in cost.workers_cost(runs, main_phase, proj)["runs"]], ["41-rel-aaa-1"])
 s.eq("another phase's relative path is no match (control)",
-     cost.workers_cost(runs, os.path.join(tmp, "main", ".fwx", "milestones", "v1", "phases", "42-rel"), proj)["runs"], [])
+     cost.workers_cost(runs, os.path.join(tmp, "main", ".apex", "milestones", "v1", "phases", "42-rel"), proj)["runs"], [])
 s.eq("a prefix of the relative path is no match (control)",
-     cost.workers_cost(runs, os.path.join(tmp, "main", ".fwx", "milestones", "v1", "phases", "41-re"), proj)["runs"], [])
+     cost.workers_cost(runs, os.path.join(tmp, "main", ".apex", "milestones", "v1", "phases", "41-re"), proj)["runs"], [])
 
 # DTC-329 gap 3: a Gemini seat whose state is failed, with an empty line and no fallback, is counted in `failed`, its why empty
 # red: FAIL: failed gemini seat with an empty line: got [], want [('r1-review', '')]
@@ -195,7 +195,7 @@ verdict("45-find-close-bbb-1", "2-findings.json", c, {"r1-F1": "fix", "r1-F2": "
 merged("45-find-close-bbb-1", "3-integrate.json", ["r1-F1", "r1-F3"])
 fd = cost.findings_cost(runs, fp)
 cnt = lambda found, fix, fixed, consider, dismissed: dict(found=found, fix=fix, fixed=fixed, consider=consider, dismissed=dismissed)  # noqa: E731
-# red: AttributeError: module 'fwx.execute.cost' has no attribute 'findings_cost'
+# red: AttributeError: module 'apex.execute.cost' has no attribute 'findings_cost'
 s.eq("findings, all runs", fd["total"], cnt(7, 4, 3, 2, 1))
 s.eq("findings, part runs", fd["part"], cnt(4, 2, 1, 1, 1))
 s.eq("findings, close runs", fd["close"], cnt(3, 2, 2, 1, 0))
