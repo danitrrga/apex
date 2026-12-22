@@ -18,6 +18,8 @@ The gate was there first. What BREAKS and the controls do not plant was seen red
 """
 import contextlib
 import functools
+import importlib.machinery
+import importlib.util
 import io
 import json
 import os
@@ -308,6 +310,37 @@ def gh_raises(gate):
     return False
 
 
+# ---- what the gate loads ---------------------------------------------------------------------------------------------
+
+LINUX_SUFFIXES = [".cpython-312-x86_64-linux-gnu.so", ".abi3.so", ".so"]  # the gate runs on Linux, whatever system runs this test
+
+
+def places(source):
+    """Every path where Python's import system looks for the module of `source` (`x.py`, or a package's `x/__init__.py`), and the folders
+    of these paths."""
+    module = source[:-len("/__init__.py")] if source.endswith("/__init__.py") else source[:-len(".py")]
+    out = {module}
+    for stem in (module, module + "/__init__"):
+        out.update(stem + suffix for suffix in importlib.machinery.all_suffixes() + LINUX_SUFFIXES)
+        with mock.patch.object(sys, "pycache_prefix", None):
+            cached = [importlib.util.cache_from_source(stem + ".py", optimization=o) for o in ("", 1, 2)]
+        out.update(cached + [os.path.dirname(cached[0])])
+    return {path.replace(os.sep, "/") for path in out}
+
+
+def loaded():
+    """The source files of this repository that are loaded as modules, this test's own folder aside."""
+    files = [os.path.realpath(m.__file__) for m in list(sys.modules.values()) if getattr(m, "__file__", None)]
+    here = [os.path.relpath(f, ROOT).replace(os.sep, "/") for f in files if f.startswith(ROOT + os.sep)]
+    return sorted(f for f in here if not f.startswith("tests/"))
+
+
+def attributes(path):
+    """The .gitattributes files that git reads when it writes `path` in the gate's checkout: one per folder on the way."""
+    folders = path.split("/")[:-1]
+    return {"/".join(folders[:n] + [".gitattributes"]) for n in range(len(folders) + 1)}
+
+
 def main():
     s = helpers.Suite()
     for k in [k for k in os.environ if k.startswith("GIT_")]:
@@ -356,12 +389,30 @@ def main():
     s.eq("fwx's own repository, a PR that edits the gate", posted(gate, [pr(["gate/review_gate.py"])], "")[0], [GATE_EDIT])
     tags, _, _ = gate.rules()
     own = tags.validate(json.loads(read(os.path.join(ROOT, ".github", "tags.json"))), "tags.json")
-    loaded = [os.path.realpath(m.__file__) for m in list(sys.modules.values()) if getattr(m, "__file__", None)]
-    rules = sorted(os.path.relpath(f, ROOT).replace(os.sep, "/") for f in loaded if f.startswith(os.path.join(ROOT, "lib") + os.sep))
+    rules = loaded()
+    other = types.ModuleType("other")
+    other.__file__ = os.path.join(ROOT, "other", "x.py")
+    with mock.patch.dict(sys.modules, {"other": other}):
+        s.eq("control: a module loaded from any other folder is listed too", loaded(), sorted(rules + ["other/x.py"]))
     s.ok("the gate imported its rules from lib/", {"lib/fwx/core/%s.py" % m for m in ("globs", "record", "tags", "trusted")} <= set(rules),
          repr(rules))
-    for path in rules + ["gate/review_gate.py", "gate/json.py", "lib/shlex.py", "lib/shlex/__init__.py", "data/tags.default.json"]:
+    # in every form Python loads a module from; it also looks for the standard library's names (json, shlex) in gate/ and lib/
+    loads = rules + ["gate/review_gate.py", "gate/json.py", "lib/shlex.py"]
+    default = os.path.relpath(tags.DEFAULT, ROOT).replace(os.sep, "/")
+    decides = sorted({default}.union(*map(places, loads), *map(attributes, loads + [default])))
+    for path in decides:
         s.eq("%s decides merges: its severity in fwx's catalogue" % path, tags.classify([path], own)["severity"], "critical")
+    for glob in own["tags"]["area:gate"]["paths"]:
+        if glob.startswith(("gate/", "lib/", "data/", ".gitattributes")):
+            less = json.loads(json.dumps(own))
+            less["tags"]["area:gate"]["paths"].remove(glob)
+            s.ok("control: without `%s` a file the gate loads is not critical" % glob,
+                 any(tags.classify([path], less)["severity"] != "critical" for path in decides))
+    # a file that the gate does not load keeps the severity of its own area
+    for path, want in (("lib/fwx/core/stages.py", "high"), ("lib/fwx/core/new.py", "high"), ("lib/fwx/execute/__init__.py", "high"),
+                       ("lib/fwx/routes.py", "medium"), ("lib/fwx/commands/__init__.py", "medium"),
+                       ("orca/.gitattributes", "medium")):
+        s.eq("%s decides no merge: its severity in fwx's catalogue" % path, tags.classify([path], own)["severity"], want)
     s.done()
 
 

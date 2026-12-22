@@ -15,9 +15,9 @@
                                   "lib/fwx/plan.py"],
                         "description": "fwx's engine: how a phase is planned, run, reviewed and merged"},
     "area:gate": {"floor": "critical",
-                  "paths": [".github/**", ".coderabbit.yaml", "gate/**", "lib/fwx/core/tags.py", "lib/fwx/core/record.py", "lib/fwx/core/globs.py",
-                            "lib/fwx/core/trusted.py", "lib/*", "lib/*/__init__.py", "lib/fwx/core/__init__.py", "data/tags.default.json",
-                            "forge-plugin.json"],
-                  "description": "what decides whether a change may merge: CI, the review gate and every file it imports or reads (the fwx package and its import path), and the manifest whose `gate` section tells forge which workflow every guarded repository calls"}
+                  "paths": [".github/**", ".coderabbit.yaml", "gate/**", "lib/fwx/core/tags**", "lib/fwx/core/record**",
+                            "lib/fwx/core/globs**", "lib/fwx/core/trusted**", "lib/*", "lib/__**", "lib/*/__**", "lib/fwx/core*", "lib/fwx/core/__**",
+                            "data/tags.default.json", ".gitattributes", "lib/**/.gitattributes", "data/.gitattributes", "forge-plugin.json"],
+                  "description": "what decides whether a change may merge: CI, the review gate and every file it imports or reads, in every form Python loads a module from (the fwx package and its import path; a name ends in ** for that), what git reads to write them, and the manifest whose `gate` section tells forge which workflow every guarded repository calls"}
   }
 }
