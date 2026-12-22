@@ -201,7 +201,7 @@ def _step_files(d, step, paths):
         milestone = state.milestone_file(_milestone_dir(d))
         if _exists(milestone):
             out.append("- milestone.md: %s" % milestone)
-        out.append("- run `fwx phase list --json` (the phases of the milestone) and `fwx linear list --open --json` (the open issues)")
+        out.append("- run `fwx phase list --json` (the phases of the milestone) and `gh issue list --state open --limit 200` (the open issues)")
     if step in ("plan", "postmortem") and _exists(paths["premortem"]):
         out.append("- premortem.md: %s" % paths["premortem"])
     if step == "postmortem":

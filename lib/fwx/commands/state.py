@@ -191,7 +191,7 @@ def cmd_use(a):
 
 def _issue_key(text):
     if not state._ISSUE.match(text):
-        raise argparse.ArgumentTypeError("%r is not an issue key (LETTERS-NUMBER, as VIT-42)" % text)
+        raise argparse.ArgumentTypeError("%r is not an issue key (%s)" % (text, state.ISSUE_FORMS))
     return text
 
 
@@ -549,7 +549,7 @@ def parser():
     sp.add_argument("--session")
     sp = add("new-phase", cmd_new_phase, "make the next phase folder and bind the session to it")
     sp.add_argument("slug")
-    sp.add_argument("--issue", type=_issue_key, metavar="KEY", help="the issue (VIT-42) whose number the phase takes; required in a team project")
+    sp.add_argument("--issue", type=_issue_key, metavar="KEY", help="the issue (%s) whose number the phase takes; required in a team project" % state.ISSUE_FORMS)
     sp.add_argument("--subproject")
     sp.add_argument("--milestone")
     sp.add_argument("--session")

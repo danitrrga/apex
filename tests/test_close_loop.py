@@ -87,7 +87,7 @@ def case_open_finding(S):
         rows = {f["id"]: f for f in json.loads(read(w.part, "research", "close-record.json") or '{"findings": []}')["findings"]}
         S.eq("a refused finding: the record's rows", {i: f["disposition"] for i, f in rows.items()}, {"r1-F1": "fix", "r1-F2": "dismiss", "r2-r1-F2": "fix"})
         gone = rows.get("r1-F2", {}).get("why", "")
-        S.ok("a refused finding: its row has the reason and where it went on", why in gone and "r2-r1-F2" in gone, gone)
+        S.ok("a refused finding: its row says where it went on, and neither its text nor the reason", "r2-r1-F2" in gone and why not in gone and "stale row" not in gone, gone)
     finally:
         wr._cleanup_world(w)
 

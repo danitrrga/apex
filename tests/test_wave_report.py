@@ -44,17 +44,15 @@ def J(r):
     return v if isinstance(v, dict) else None
 
 
-def item(where="src/z.py:7", size="small", issue="DTC-5", what="z drops the last row", fix="read to the end"):
-    return {"where": where, "what": what, "fix": fix, "size": size, "issue": issue}
+def item(where="src/z.py:7", size="small", what="z drops the last row", fix="read to the end"):
+    return {"where": where, "what": what, "fix": fix, "size": size}
 
 
 class World:
     """A toy repo with the part's plan (T1, T2 in wave 1; T3, T4 in wave 2), and the executors' worktrees."""
 
-    def __init__(self, tasks=None, linear=True, protected=None, checks=("true",)):
+    def __init__(self, tasks=None, protected=None, checks=("true",)):
         project = {"checks": list(checks)}
-        if linear:
-            project["linear_project"] = "forge"
         if protected:
             project["protected_paths"] = protected
         self.S = wp.Scene(tasks=tasks if tasks is not None else TASKS, config={"project": project})
@@ -252,16 +250,15 @@ def case_outside(R, S):
     only problem is its `outside` list is kept and merged, each bad item recorded as unreadable in the dict shape `facts._keyed` and `integrate._kept` read, with
     the item's own words, so the owner sees it in the part report. The retry of a report that is broken in any other way is the rejection in `case_misses`.
     Seen red before the fix (every case but the accepted ones):
-      FAIL: a malformed `outside` (no fix) is kept and merged -> next relaunch: want next 'merge', got 'relaunch' ..."""
+      FAIL: a malformed `outside` (no fix) is kept and merged -> next relaunch: want next 'merge', got 'relaunch' ...
+    and, while an item had an `issue`:
+      FAIL: outside (an item of each size) is carried as written: got [{... 'z drops the last row [unreadable outside item 1: missing field `issue`]' ..."""
     W = World()
     for u in ("T1", "T2", "T3", "T4"):
         W.agent(u)
     bad = {"no fix": ({k: v for k, v in item().items() if k != "fix"}, "fix"), "a size that is neither": (item(size="medium"), "size"),
            "no line in where": (item(where="src/z.py"), "where"), "an empty what": (item(what=" "), "what"),
-           "an issue that is no key": (item(issue="the issue"), "issue"), "the old fixed field": (dict(item(), fixed=None), "fixed"),
-           "not an object": ("src/z.py:7", "object"), "no issue, Linear on": (item(issue=None), "fwx linear new"),
-           "an error with an empty text": (dict(item(issue=None), issue_error=" "), "issue_error"), "an error beside a key": (dict(item(), issue_error="x"), "issue_error"),
-           "an error that is no text": (dict(item(issue=None), issue_error=3), "issue_error"), "an unknown field": (dict(item(), extra=1), "extra")}
+           "the old issue field": (dict(item(), issue="DTC-5"), "issue"), "not an object": ("src/z.py:7", "object"), "an unknown field": (dict(item(), extra=1), "extra")}
     for i, (label, (it, word)) in enumerate(bad.items()):
         r, v = W.judge(R, "T1", run="r-o%d" % i, outside=[it])
         nxt(S, "a malformed `outside` (%s) is kept and merged" % label, v, "merge")
@@ -271,19 +268,16 @@ def case_outside(R, S):
         if len(got) != 1:
             continue
         o = got[0]
-        key = it.get("issue") if isinstance(it, dict) and isinstance(it.get("issue"), str) and report.ISSUE.match(it["issue"]) else None
-        S.eq("outside shape (%s): the record has the keys `facts` and `integrate` read; a Linear key the item already holds is kept, else `issue_error` says why none" % label,
-             (sorted(o), o.get("issue"), bool(report.nonblank(o.get("issue_error")))),
-             (["fix", "issue", "what", "where"] if key else ["fix", "issue", "issue_error", "what", "where"], key, not key))
+        S.eq("outside shape (%s): the record has the keys `facts` and `integrate` read" % label, sorted(o), ["fix", "what", "where"])
         own = it["what"] if isinstance(it, dict) and isinstance(it.get("what"), str) and it["what"].strip() else it if isinstance(it, str) else json.dumps(it)
         S.ok("outside shape (%s): the record starts with the item's own text, then says it is unreadable and why (`%s`)" % (label, word),
              o["what"].startswith(own) and "unreadable" in o["what"][len(own):] and word in o["what"][len(own):], repr(o["what"]))
         S.ok("outside shape (%s): the fix names the task" % label, "T1" in o["fix"], repr(o["fix"]))
-        S.ok("outside shape (%s): `facts` prints it as one line" % label, "unreadable" in facts._keyed(o, True) and "\n" not in facts._keyed(o, True), facts._keyed(o, True))
+        S.ok("outside shape (%s): `facts` prints it as one line" % label, "unreadable" in facts._keyed(o, {}) and "\n" not in facts._keyed(o, {}), facts._keyed(o, {}))
         kept = integrate._kept(W.S.repo, [{"step": "report", "args": {"unit": "T1"}, "result": v}], "HEAD", RUN)
         S.eq("outside shape (%s): `integrate._kept` carries the record to the part report" % label, kept["outside"], got)
     # an item with a `where` that reads keeps it; an item with none is named by its place in the list; good items of the same list are untouched
-    good = item(where="lib/q.py:2", issue="DTC-6")
+    good = item(where="lib/q.py:2")
     r, v = W.judge(R, "T2", run="r-o-mix", outside=[good, item(where="src/z.py:7", size="medium"), "loose text"])
     got = v.get("outside") or []
     S.eq("a list with good and bad items: three records, the good one as written", (len(got), got[:1]), (3, [good]))
@@ -297,26 +291,43 @@ def case_outside(R, S):
     r, v = W.judge(R, "T1", run="r-o-both", branch="", outside=[item(size="medium")])
     nxt(S, "no branch and a bad `outside`: the report is rejected for its branch", v, "relaunch")
     S.ok("no branch and a bad `outside`: the note names `branch`", "`branch`" in v.get("note", ""), repr(v.get("note")))
-    # accepted as before: a key filed, an error with `issue: null` (Linear unreachable), an item of either size
-    unreachable = dict(item(issue=None), issue_error="fwx linear: Linear unreachable")
-    for label, items in (("filed items", [item(), item(where="lib/q.py:2", size="large", issue="DTC-6")]), ("Linear unreachable", [unreachable]), ("none", [])):
+    for label, items in (("an item of each size", [item(), item(where="lib/q.py:2", size="large")]), ("none", [])):
         r, v = W.judge(R, "T3", run="r-oa-" + label.replace(" ", "-"), outside=items)
         nxt(S, "outside (%s) is accepted" % label, v, "merge")
         S.eq("outside (%s) is carried as written" % label, v.get("outside"), items)
-    # with Linear off for the project a null issue is right
-    W2 = World(linear=False)
-    br = W2.agent("T1")
-    r, v = W2.judge(R, "T1", outside=[item(issue=None)], branch=br)
-    nxt(S, "outside (Linear off): a null issue is accepted", v, "merge")
-    S.eq("outside (Linear off): it is carried as written", v.get("outside"), [item(issue=None)])
     # a failed report with a bad item is judged as the failed report it is, quoting the record
     r, v = W.judge(R, "T2", "failed", run="r-o-failed", reason="boom", outside=[item(size="medium")])
     nxt(S, "a failed report with a malformed `outside` is a failed attempt", v, "retry")
-    S.eq("a failed attempt with a malformed `outside`: the report to quote holds the record", [o.get("issue") for o in (v.get("last") or {}).get("outside", [])], ["DTC-5"])
+    S.eq("a failed attempt with a malformed `outside`: the report to quote holds the record", ["unreadable" in o["what"] for o in (v.get("last") or {}).get("outside", [])], [True])
     # the reviewer keeps the strict reading, and its rejection names the item, the bad value and the shape wanted
-    why = report.outside_problem({"outside": [item(issue=None), {"where": "x"}]}, "reviewer", False)
+    why = report.outside_problem({"outside": [item(), {"where": "x"}]})
     S.ok("a reviewer's bad item: item number, the value and the shape wanted", why is not None and why.startswith("outside item 2: ") and '{"where": "x"}' in why and "path:line" in why and "small|large" in why, repr(why))
-    S.eq("a reviewer's good list is none", report.outside_problem({"outside": [item(issue=None)]}, "reviewer", False), None)
+    S.eq("a reviewer's good list is none", report.outside_problem({"outside": [item()]}), None)
+
+
+def case_outside_carried(R, S):
+    """The result of every report that was read carries its `outside`, whatever `next` says; one that could not be read carries none (null, which the facts tell from
+    an empty list).
+    Seen red: FAIL: outside carried (a scope breach): the result holds the item: got [], want [{'where': 'src/z.py:7', ...}]"""
+    W = World()
+    seen = [item()]
+    for label, unit, want, fields in (
+            ("failed", "T1", "retry", dict(status="failed", reason="boom")),
+            ("wrong base", "T1", "retry", dict(status="wrong-base", reason="HEAD x")),
+            ("a question", "T1", "owner", dict(status="question", question="Which one?")),
+            ("no code change cures it", "T1", "owner", dict(status="failed", reason="no code change cures this: the disk is full")),
+            ("a setup that failed", "T1", "stop", dict(status="failed", reason="worktree setup failed: npm ci", plane="factory")),
+            ("a scope breach", "T1", "retry", dict(branch=W.agent("breach", {"src/b.py": "b2\n"}))),
+            ("an unproven scope", "T1", "stop", dict(branch=W.orphan("orphan"))),
+            ("a branch git lacks", "T1", "relaunch", dict(branch="no-such-branch")),
+            ("a fixer with no commit", "fix-1", "owner", dict(branch=W.agent("fix-1"), reason="not a defect"))):
+        r, v = W.judge(R, unit, run="r-oc-" + label.replace(" ", "-"), outside=seen, **fields)
+        nxt(S, "outside carried (%s)" % label, v, want)
+        S.eq("outside carried (%s): the result holds the item" % label, v.get("outside"), seen)
+    r, v = W.judge(R, "T1", "failed", run="r-oc-empty", reason="boom")
+    S.eq("outside carried: a report that lists none has the empty list", v.get("outside"), [])
+    r, v = W.say(R, "T1", "nothing", run="r-oc-miss")
+    S.eq("outside carried: a report that could not be read has none", (v.get("next"), "outside" in v, v.get("outside")), ("relaunch", True, None))
 
 
 # ---------------------------------------------------------------------------------------------------- failed, wrong-base, question
@@ -712,7 +723,7 @@ def case_branch(R, S):
          (None, "the report is JSON null"))
 
 
-CASES = [case_good, case_misses, case_outside, case_branching, case_setup, case_no_commit, case_no_cure, case_scope, case_tag_floor, case_branch, case_usage, case_recorded]
+CASES = [case_good, case_misses, case_outside, case_outside_carried, case_branching, case_setup, case_no_commit, case_no_cure, case_scope, case_tag_floor, case_branch, case_usage, case_recorded]
 
 if __name__ == "__main__":
     real = runner(ROOT)

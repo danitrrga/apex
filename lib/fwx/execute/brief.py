@@ -214,7 +214,7 @@ def render(facts):
 AGENT_KINDS = ("resolve", "fix")
 OUTSIDE_MAY_FIX = ("`Beyond your task` of your standing orders holds, with the highest floor of the files in your scope in "
                    "`.github/tags.json` as your task's severity; the commit of such a fix carries no `Fwx-Finding` trailer.")
-OUTSIDE_IN_MERGE = "you are in the middle of a merge, so fix nothing outside it: file and report each defect you see, as `Beyond your task` of your standing orders says."
+OUTSIDE_IN_MERGE = "you are in the middle of a merge, so fix nothing outside it: report each defect you see in `outside`, with its fix, and open no issue."
 
 
 def _line(text):

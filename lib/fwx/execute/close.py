@@ -1,4 +1,4 @@
-"""`fwx wave close --phase DIR [--pr N] [--issue KEY]`: the close of a phase (12.4 T4): one review record at the PR's head that the review gate accepts.
+"""`fwx wave close --phase DIR [--pr N]`: the close of a phase (12.4 T4): one review record at the PR's head that the review gate accepts.
 
 Every part's review was judged over its own diff, so the records of the parts alone cannot show that a reviewer read every file of the phase
 (core.record: `reviewer 1 (...) did not read <a file of the other part>`). The close computes the parcel of the whole phase (core.tags over the default branch's
@@ -10,11 +10,11 @@ merge-base to HEAD, with the tasks' tags and `ui` of the phase plan and its subp
   - else a closing review: a run of its own (`args.from == "close"`, run.py `close_review`) starts FRESH workers through orca.start for the seats over
     base..HEAD, then fixes any findings, runs the gate and re-checks over the fix diff (bounded by the close run's own rounds; rounds exhausted
     ends it needs-owner).
-The record is written to `<phase>/research/close-record.json`, checked by core.record, and posted with `fwx tags record --post --pr N`, the PR and the Linear issue
+The record is written to `<phase>/research/close-record.json`, checked by core.record, and posted with `fwx tags record --post --pr N`, the PR
 labelled by `fwx tags label` (a severity is only raised). With no GitHub origin, or no --pr, the post and the labels are SKIP lines and the record stays in
 the phase folder. Prints `Parcel: <severity> [<tags>]: <why>` first: the line that goes to the top of the PR body.
 
-`close(cwd, phase_dir, pr, issue, say, emit, orchestrator=None)` is the exit code (the closing run steers `orchestrator`, as `wave run --orchestrator` does), each line given to `emit` as it is known (the `Parcel:` line is the first, before the closing review's own progress lines): 0 done, 1 the record does not pass (or the closing review failed), 3 needs-owner;
+`close(cwd, phase_dir, pr, say, emit, orchestrator=None)` is the exit code (the closing run steers `orchestrator`, as `wave run --orchestrator` does), each line given to `emit` as it is known (the `Parcel:` line is the first, before the closing review's own progress lines): 0 done, 1 the record does not pass (or the closing review failed), 3 needs-owner;
 WaveError for what stops it before anything is written. Imports the standard library, fwx.config, fwx.plan, fwx.plan_step, fwx.state, fwx.core and
 execute.base, orca, prepare, review and run.
 """
@@ -30,7 +30,7 @@ from fwx.execute import orca, prepare, review, run as run_mod
 from fwx.execute.base import WaveError, out, require_top
 
 RECORD_FILE = os.path.join("research", "close-record.json")  # where the .fwx naming rule of lib/fwx/layout.py takes it
-REASON_MAX = 2000  # characters of a fixer's reason in each row it refused: the record is posted as one comment, whose size GitHub limits
+WITHHELD = "not fixed: its text is withheld here and kept in the run's files"
 UNIT = re.compile(r"r\d+(-review|-council|-sec|-recheck)?\Z")  # `-council` is the second seat's unit in the run folders of an earlier phase
 STATUS = {0: "done", 1: "failed", 3: "needs-owner"}
 SEATS = {"": "reviewer", "-review": "council", "-sec": "security-reviewer", "-recheck": "reviewer"}
@@ -112,7 +112,8 @@ def record_of_run(top, st, head, parcel):
     `rN-sec` and `rN-recheck`: each unit's LAST worker is the entry (its dispatch is the session) and the model is the one that worker was STARTED with (the run's record of the start, so a
     relaunched or fallen-back seat is named as it ran; an older run without it, the configuration's); `looked_at` is strictly what that worker reported reading, `read_at` is the pass's `to`
     commit, and fix-diff passes (`rN-recheck`, re-seated `rN-sec`) carry `recheck: true`. Findings are the rows of every pass (the last row of an id wins); a finding routed `fix` is `fixed:`
-    only when its fix landed and a later pass concluded (a fixed blocker is then re-checked at the head); one its fixer refused is `dismiss` with the fixer's reason once the re-check judged it; otherwise it is `not fixed:` and a blocker stays open. When the council runs on Claude,
+    only when its fix landed and a later pass concluded (a fixed blocker is then re-checked at the head); one its fixer refused is `dismiss` once the re-check judged it; otherwise a blocker stays open. The record is posted as a PR comment and any seat can
+    raise a security weakness, so every finding that is not fixed says WITHHELD instead of its text and of any reason, which stay in the run's own files. When the council runs on Claude,
     by the run's fallback or by configuration, `fallback` says so (core.record: Opus and Sonnet then stand for the two families)."""
     steps = run_mod.steps(top, st["run"])
     reviews = [r for r in steps if r.get("step") == "review"]
@@ -154,20 +155,18 @@ def record_of_run(top, st, head, parcel):
         if r.get("step") == "findings":
             for row in (r.get("result") or {}).get("record") or []:
                 rows[row["id"]] = dict(row, at=i)
-    refused = {i: c.get("why") for r in steps if r.get("step") == "integrate" for c in [(r.get("result") or {}).get("findings_check") or {}] if c.get("ok") for i in c.get("open") or []}
+    refused = {i for r in steps if r.get("step") == "integrate" for c in [(r.get("result") or {}).get("findings_check") or {}] if c.get("ok") for i in c.get("open") or []}
     findings = []
     for row in rows.values():
         at = row.pop("at")
-        if row["disposition"] == "fix":
-            if _landed(steps, at, row["id"]):
-                if row["id"] in refused:  # the re-check judged the fixer's reason: a finding it still holds is a row of its own
-                    again = next((i for i in rows if i.endswith("-" + row["id"])), None)
-                    row.update(disposition="dismiss", why="%s; the fixer's reason: %s; %s" % (
-                        row["why"].replace("fixed:", "not fixed:", 1), (refused[row["id"]] or "")[:REASON_MAX], "raised again as %s" % again if again else "the re-check did not raise it again"))
-                elif row["severity"] == "blocker":
-                    row["rechecked_at"] = head
-            else:
-                row["why"] = row["why"].replace("fixed:", "not fixed:", 1) if row["why"].startswith("fixed:") else row["why"]
+        landed = row["disposition"] == "fix" and _landed(steps, at, row["id"])
+        if not landed:
+            row["why"] = WITHHELD
+        elif row["id"] in refused:  # the re-check judged the fixer's reason: a finding it still holds is a row of its own
+            again = next((i for i in rows if i.endswith("-" + row["id"])), None)
+            row.update(disposition="dismiss", why="%s; %s" % (WITHHELD, "raised again as %s" % again if again else "the re-check did not raise it again"))
+        elif row["severity"] == "blocker":
+            row["rechecked_at"] = head
         findings.append(row)
     rec = {"version": 1, "head": head, "severity": parcel["severity"],
            "author": {"model": models["fixer"], "session": "run:%s" % st["run"]}, "reviewers": revs, "findings": findings}
@@ -209,7 +208,7 @@ def _fresh(top, cfg, phase, data, tasks, criteria, base, head, say, orchestrator
         asked = []
     run = prepare._run_id(top, os.path.basename(phase) + "-close", head)
     args = {
-        "run": run, "plane": "session", "unattended": False, "cap": prepare._cap(cfg, False), "linear": False, "part_dir": phase, "phase_dir": phase,
+        "run": run, "plane": "session", "unattended": False, "cap": prepare._cap(cfg, False), "part_dir": phase, "phase_dir": phase,
         "checkout": top, "branch": branch, "base": base,
         "paths": {"context": str(paths["context"]), "plan": str(paths["plan"]), "postmortem": str(paths["postmortem"]), "config": os.path.join(config.main_checkout(top), config.FILE)},
         "models": {"executor": {}, "fixer": prepare._model(cfg, "executor", size),
@@ -239,7 +238,7 @@ def last_line(phase_dir, code, lines):
     return "close %s %s: %s" % (os.path.basename(os.path.normpath(phase_dir)), STATUS[code], "; ".join(lines))
 
 
-def close(cwd, phase_dir, pr, issue, say, emit, orchestrator=None):
+def close(cwd, phase_dir, pr, say, emit, orchestrator=None):
     """The exit code: the module's text. With an orchestrator, the one end mail (`[<phase>] close <status>`, the last line as its body) goes from the close's own
     terminal after the last step; the closing run sends none of its own."""
     lines = []
@@ -247,7 +246,7 @@ def close(cwd, phase_dir, pr, issue, say, emit, orchestrator=None):
     def keep(line):
         lines.append(line)
         emit(line)
-    code = _close(cwd, phase_dir, pr, issue, say, keep, orchestrator)
+    code = _close(cwd, phase_dir, pr, say, keep, orchestrator)
     if orchestrator and code in (0, 1, 3):
         term = orca.own_terminal()
         if term is None:
@@ -265,7 +264,7 @@ def close(cwd, phase_dir, pr, issue, say, emit, orchestrator=None):
     return code
 
 
-def _close(cwd, phase_dir, pr, issue, say, emit, orchestrator=None):
+def _close(cwd, phase_dir, pr, say, emit, orchestrator=None):
     top = require_top(cwd)
     cfg = config.load(top)
     try:
@@ -322,7 +321,7 @@ def _close(cwd, phase_dir, pr, issue, say, emit, orchestrator=None):
         emit("labels: SKIP (no --pr)")
         return 0
     common = ["--base", base, "--phase", phase]
-    rc, text = _fwx(top, "tags", "label", "--pr", str(pr), *common, *(["--issue", issue] if issue else []))
+    rc, text = _fwx(top, "tags", "label", "--pr", str(pr), *common)
     for x in text.splitlines():
         emit("labels: " + x)
     labels_failed = bool(rc)

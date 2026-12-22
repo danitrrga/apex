@@ -15,6 +15,7 @@ from the words of the reply, and only a `report.json` in the folder `fwx scratch
             same check would be red again, and `why` is its own reason
   stop      the run ends failed with `why`: a second miss of one launch, a scope that cannot be proven, a failed setup on the
             factory's plane
+`result.outside` holds the items of every report that was read, whatever `next` says, and is None when none could be read.
 Every branch is the one execute.js takes at d348f8d (readExec, outsideProblem, waveScope, setupRecord, job()); the one thing
 that moved is where the state lives: the misses and the files a branch of the wave claimed are read from the run's own recorded
 calls (`steps`, newest last), not from variables of a running script.
@@ -46,10 +47,9 @@ SETUP_FAILED = re.compile(r"\s*worktree setup failed:", re.I)
 SETUP_RECORD = os.path.join(".fwx-agent", "worktree-setup-failed.json")
 FIXER = re.compile(r"(fix|resolve)(-\d+)?\Z")  # the unit of a fixer or a conflict resolver: no task of the plan
 NO_CURE = re.compile(r"\s*no code change cures this:", re.I)
-OUTSIDE_KEYS = ("where", "what", "fix", "size", "issue")
+OUTSIDE_KEYS = ("where", "what", "fix", "size")
 WHERE = re.compile(r"\S.*:\d+\Z")
-ISSUE = re.compile(r"[A-Z][A-Z0-9]*-\d+\Z")
-ITEM_SHAPE = "{where: path:line, what: a sentence, fix: a sentence, size: small|large, issue: %s}"
+ITEM_SHAPE = "{where: path:line, what: a sentence, fix: a sentence, size: small|large}"
 
 
 class Unproven(Exception):
@@ -84,13 +84,12 @@ def covers(entry, f):
     return e != "" and (f == e or f.startswith(e + "/"))
 
 
-def item_problem(o, who, linear):
-    """What is wrong with one item of an `outside` list, naming the field, or None. `who` is `executor` (it files what it does not fix and
-    puts the key in `issue`; with Linear on an item with no key is malformed) or `reviewer` (it files nothing: `issue` is null)."""
+def item_problem(o):
+    """What is wrong with one item of an `outside` list, naming the field, or None."""
     if not isinstance(o, dict):
         return "it is not an object"
     for k in o:
-        if k not in OUTSIDE_KEYS and not (k == "issue_error" and who == "executor"):
+        if k not in OUTSIDE_KEYS:
             return "unknown field `%s`" % k
     for k in OUTSIDE_KEYS:
         if k not in o:
@@ -103,21 +102,10 @@ def item_problem(o, who, linear):
         return "`fix` is a sentence, got %s" % json.dumps(o["fix"])
     if o["size"] not in ("small", "large"):
         return "`size` is small or large, got %s" % json.dumps(o["size"])
-    if who == "reviewer":
-        return None if o["issue"] is None else "`issue` is null in a review (a reviewer files nothing), got %s" % json.dumps(o["issue"])
-    if o["issue"] is not None and not (isinstance(o["issue"], str) and ISSUE.match(o["issue"])):
-        return "`issue` is the Linear key you filed it under (like DTC-12) or null, got %s" % json.dumps(o["issue"])
-    # `issue_error` is the first line of the error when filing failed (Linear unreachable: the owner works offline at times). A run never fails
-    # for that: the item goes the Linear-off way, into the part report. It needs `issue: null` and a sentence.
-    if "issue_error" in o and (o["issue"] is not None or not nonblank(o["issue_error"])):
-        return "`issue_error` is the first line of the error, with `issue: null`, got %s" % json.dumps(o["issue_error"])
-    if o["issue"] is None and linear and "issue_error" not in o:
-        return ("Linear is on for this project, so file the item with `fwx linear new --template general` (JSON on stdin) and put its key in `issue`; "
-                "if that fails, `issue: null` and `issue_error` with the first line of the error")
     return None
 
 
-def outside_problem(rep, who, linear):
+def outside_problem(rep):
     """The problem of a report's `outside` ("outside item 2: ..."), or None; absent is none. It names the item, the value that is wrong and the shape wanted. A
     reviewer's report with one is rejected as a whole (its agent is launched again and told why); an executor's is kept (`keep_outside`)."""
     if "outside" not in rep:
@@ -125,37 +113,31 @@ def outside_problem(rep, who, linear):
     if not isinstance(rep["outside"], list):
         return "`outside` is a list of items, got %s" % one_line(json.dumps(rep["outside"]), 120)
     for k, o in enumerate(rep["outside"]):
-        why = item_problem(o, who, linear)
+        why = item_problem(o)
         if why:
-            return "outside item %d: %s (the item is %s; an item is %s)" % (k + 1, why, one_line(json.dumps(o), 160), ITEM_SHAPE % ("null" if who == "reviewer" else "<Linear key>|null"))
+            return "outside item %d: %s (the item is %s; an item is %s)" % (k + 1, why, one_line(json.dumps(o), 160), ITEM_SHAPE)
     return None
 
 
-def keep_outside(rep, linear, unit):
-    """A done report's `outside` list with each item that has a problem replaced by a record that says so, in the dict shape the part report reads
+def keep_outside(rep, unit):
+    """A report's `outside` list (empty when absent) with each item that has a problem replaced by a record that says so, in the dict shape the part report reads
     (`facts._keyed`, `integrate._kept`): where (the item's own when it reads, else its place in the list), what (the item's own text first, then that it is
-    unreadable and why), fix (read it in the report of `unit`), and the Linear key the item already holds, or `issue: null` with `issue_error` when it has none.
+    unreadable and why) and fix (read it in the report of `unit`).
     What is wrong in a side note never costs a finished task its merge, and never hides the note from the owner."""
-    items = rep["outside"]
+    items = rep.get("outside", [])
     fix = "read the item in the report of task %s and handle it by hand" % unit
     if not isinstance(items, list):
-        return [dict(where="outside", what="%s [unreadable: %s]" % (one_line(json.dumps(items), 300), outside_problem(rep, "executor", linear)), fix=fix,
-                     issue=None, issue_error="unreadable, so it was not filed")]
+        return [dict(where="outside", what="%s [unreadable: %s]" % (one_line(json.dumps(items), 300), outside_problem(rep)), fix=fix)]
     kept = []
     for k, o in enumerate(items, 1):
-        why = item_problem(o, "executor", linear)
+        why = item_problem(o)
         if not why:
             kept.append(o)
             continue
         dic = isinstance(o, dict)
         where = o["where"] if dic and isinstance(o.get("where"), str) and WHERE.match(o["where"]) else "outside item %d" % k
         own = o["what"] if dic and isinstance(o.get("what"), str) and o["what"].strip() else o if isinstance(o, str) else json.dumps(o)
-        rec = dict(where=where, what="%s [unreadable outside item %d: %s]" % (one_line(own, 300), k, why), fix=fix, issue=None)
-        if dic and isinstance(o.get("issue"), str) and ISSUE.match(o["issue"]):
-            rec["issue"] = o["issue"]
-        else:
-            rec["issue_error"] = "unreadable, so it was not filed"
-        kept.append(rec)
+        kept.append(dict(where=where, what="%s [unreadable outside item %d: %s]" % (one_line(own, 300), k, why), fix=fix))
     return kept
 
 
@@ -269,30 +251,31 @@ def _branch_problem(top, run, unit, branch):
     return None
 
 
-def _read(top, line, run, unit, linear):
-    """(report, worktree, rejection): the report the line names, or None for a miss (nothing was read: no such file, a path that is not the unit's). `rejection` is the
-    reason when the report was read but is one to write again (not JSON, `null`, not an object, a `status` that is not the line's, a `done` with no branch git has, a
-    `question` with no text), and then the report is None too (Unproven when git cannot look the branch up); the worker that wrote it is told (`run.repair`). A bad `outside` item is not one: it is kept (`keep_outside`)."""
+def _read(top, line, run, unit):
+    """(report, worktree, the status the line says, rejection): the report the line names, or None for a miss (nothing was read: no such file, a path that is not the
+    unit's); `rejection` is the reason when the file was read and holds no report (not JSON, `null`, not an object)."""
     m, file = match_reply(EXEC_LINE, 2, top, line, run, unit)
     if not m:
-        return None, None, None
+        return None, None, None, None
     rep, why = read_report(file)
     if rep is None:
-        return None, None, (why + ": write report.json as one JSON object, as the brief says") if why else None
+        return None, None, None, (why + ": write report.json as one JSON object, as the brief says") if why else None
     if not isinstance(rep, dict):
-        return None, None, "report.json holds %s, and it must be one JSON object ({\"status\": ..., \"branch\": ...})" % one_line(json.dumps(rep), 60)
-    if rep.get("status") != m.group(1):
-        return None, None, ("`status` in report.json is %s, and the last line of your reply says %s: they are the same word (done, wrong-base, question or failed)"
-                            % (one_line(json.dumps(rep.get("status")), 60), m.group(1)))
-    if m.group(1) == "done":
-        why = _branch_problem(top, run, unit, rep.get("branch"))
-        if why:
-            return None, None, why
-    if m.group(1) == "question" and not nonblank(rep.get("question")):
-        return None, None, "`question` is the question for the owner, a non-empty string, got %s" % one_line(json.dumps(rep.get("question")), 60)
-    if "outside" in rep:
-        rep["outside"] = keep_outside(rep, linear, unit)
-    return rep, file.replace("\\", "/")[:-len(report_tail(run, unit))], None
+        return None, None, None, "report.json holds %s, and it must be one JSON object ({\"status\": ..., \"branch\": ...})" % one_line(json.dumps(rep), 60)
+    return rep, file.replace("\\", "/")[:-len(report_tail(run, unit))], m.group(1), None
+
+
+def _rejection(top, run, unit, rep, said):
+    """Why a report that was read is one to write again (a `status` that is not `said`, the line's; a `done` with no branch git has; a `question` with no text), or None;
+    Unproven when git cannot look the branch up. The worker that wrote it is told (`run.repair`). A bad `outside` item is not a reason: it is kept (`keep_outside`)."""
+    if rep.get("status") != said:
+        return ("`status` in report.json is %s, and the last line of your reply says %s: they are the same word (done, wrong-base, question or failed)"
+                % (one_line(json.dumps(rep.get("status")), 60), said))
+    if said == "done":
+        return _branch_problem(top, run, unit, rep.get("branch"))
+    if said == "question" and not nonblank(rep.get("question")):
+        return "`question` is the question for the owner, a non-empty string, got %s" % one_line(json.dumps(rep.get("question")), 60)
+    return None
 
 
 def _chain(steps, unit):
@@ -310,7 +293,7 @@ def _chain(steps, unit):
 
 
 def _result(next_, **kw):
-    r = {"next": next_, "branch": None, "why": "", "note": "", "last": None, "rejected": None, "claimed": [], "outside": []}
+    r = {"next": next_, "branch": None, "why": "", "note": "", "last": None, "rejected": None, "claimed": [], "outside": None}
     r.update(kw)
     return r
 
@@ -461,21 +444,25 @@ def judge(cwd, part_dir, run, unit, line, plane, steps):
     """(exit code, result) of the report an executor named in `line`; see the module's text. `steps` are the run's recorded calls, oldest first."""
     top = require_top(cwd)
     project = config.load(top)["project"]
-    linear = bool(project.get("linear_project"))  # an unfixed `outside` item needs its key only where there is a Linear project
-    try:
-        rep, worktree, rejection = _read(top, line, run, unit, linear)
-    except Unproven as e:
-        return 0, _result("stop", why=str(e))
+    rep, worktree, said, rejection = _read(top, line, run, unit)
     if rep is None:
         return 0, _miss(steps, unit, rejection)
+    outside = rep["outside"] = keep_outside(rep, unit)
+    try:
+        rejection = _rejection(top, run, unit, rep, said)
+        result = _miss(steps, unit, rejection) if rejection else _next(top, part_dir, run, unit, plane, steps, project, rep, worktree)
+    except Unproven as e:
+        result = _result("stop", why=str(e))
+    return 0, dict(result, outside=outside)
+
+
+def _next(top, part_dir, run, unit, plane, steps, project, rep, worktree):
+    """The result of a report that stands. Unproven when the scope of its branch cannot be read."""
     status = rep["status"]
     claimed = []
     if status == "done":
         # What the branch changed is read from git, not from the report: a breach of the wave's scope is a failed attempt.
-        try:
-            breach, claimed = _scope(top, run, part_dir, unit, rep["branch"], steps, project)
-        except Unproven as e:
-            return 0, _result("stop", why=str(e))
+        breach, claimed = _scope(top, run, part_dir, unit, rep["branch"], steps, project)
         if breach:
             rep, status = {"status": "failed", "reason": "scope breach: " + breach}, "failed"
     # The head would not move: no gate of the same commit again and no other fixer.
@@ -483,20 +470,20 @@ def judge(cwd, part_dir, run, unit, line, plane, steps):
     idle = FIXER.match(unit) and status in ("done", "failed") and not out(top, "rev-list", "-1", "refs/heads/%s" % branch, "--not", "HEAD")
     if status == "done" and not idle:
         # `wave merge` reads in `reason` which findings the fixer refused, so its assumptions do not stand in for it and no id is cut off
-        return 0, _result("merge", branch=rep["branch"], claimed=claimed, outside=rep.get("outside") or [], reason=_said({"reason": rep.get("reason")}, None))
+        return _result("merge", branch=rep["branch"], claimed=claimed, reason=_said({"reason": rep.get("reason")}, None))
     if status == "question":
-        return 0, _result("owner", why=rep["question"])
+        return _result("owner", why=rep["question"])
     # A setup that failed (exit 43 of `fwx base`) fails the same way in every new worktree: it ends the job with its own line,
     # takes no round and launches no new attempt.
     if status == "failed":
         setup = _setup_line(worktree, rep)
         if setup:
-            return 0, _result("owner" if plane == "session" else "stop", why=setup)
+            return _result("owner" if plane == "session" else "stop", why=setup)
     if idle:
-        return 0, _result("owner", why="%s %s with no commit: %s" % (unit, status, _said(rep)), last=rep)
+        return _result("owner", why="%s %s with no commit: %s" % (unit, status, _said(rep)), last=rep)
     if status == "failed":
         # A failure no code change cures (an owner's step, a thing outside the worktree) is the same: a new attempt would meet it again, so no round is spent.
         if NO_CURE.match(str(rep.get("reason"))):
-            return 0, _result("owner" if plane == "session" else "stop", why=one_line("%s failed: %s" % (unit, rep["reason"]), 600))
+            return _result("owner" if plane == "session" else "stop", why=one_line("%s failed: %s" % (unit, rep["reason"]), 600))
     why = one_line("%s %s: %s" % (unit, status, rep.get("reason") or "no reason given"), 400)
-    return 0, _result("retry", why=why, last=rep)
+    return _result("retry", why=why, last=rep)

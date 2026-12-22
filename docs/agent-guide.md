@@ -15,13 +15,13 @@ the tool that installs the plugin, and each row's cause and fix is in that tool'
 
 ```
 bin/fwx            the one entry point; routes a command through lib/fwx/routes.py, loads only the module that command needs
-lib/fwx/           the engine: routes, config, state, layout, plan, linear; commands/ (one file per object), core/ (the gate's
+lib/fwx/           the engine: routes, config, state, layout, plan; commands/ (one file per object), core/ (the gate's
                    logic: tags, record, globs, trusted, evidence, verify, arm, ci_gate, gh), execute/ (waves: prepare, spawn, run,
                    integrate, review, close, cost)
 skills/<name>/     what the owner starts: SKILL.md and the references it loads
 playbooks/         rules the skills and agents read by path: orchestrating, principles, stage-commands
 agents/<role>.md   one agent each, the neutral source; agents/render.py writes agy's and Codex's forms from it
-data/              stages.json (the stage machine), tags.default.json (the tag catalogue), linear/ (labels and issue templates), executor-brief.md
+data/              stages.json (the stage machine), tags.default.json (the tag catalogue), executor-brief.md
 templates/         the files `phase new`, `heal new` and `milestone new` write
 gate/ and .github/ the review gate: gate/review_gate.py, the reusable workflow review-gate.yml, checks.yml, tags.json
 orca/              an Orca plugin: the status chip and the Session panel
@@ -97,8 +97,7 @@ the next sync. Where no setup tool writes the file, write it by hand to the sche
 { "schema": 1,
   "project": { "checks": ["npm test"], "default_branch": "main" },
   "models": { "executor": { "small": "haiku", "normal": "sonnet", "big": "sonnet" } },
-  "rounds": 3,
-  "linear": { "labels": { "needs-owner": "your-label-for-it" } } }
+  "rounds": 3 }
 ```
 
 A hand-written file needs `project.checks` (the commands that gate a wave: `fwx verify` and `fwx wave new` refuse with none) and
@@ -131,8 +130,6 @@ Every top-level key of `DEFAULTS`, with what it changes:
   are not counted; the older keys `on`, `ram_min_free_gb` and `ram_per_agent_mb` are ignored.
 - `rounds` (default `3`): the cap of rounds a job may use; `fwx rounds <dir>` counts against it.
 - `critique_rounds_unattended` (default `2`): the cap of critique rounds of a plan when nobody is present.
-- `linear`: `linear.labels` maps a label's neutral name in this repository to the name it has in your Linear workspace (default none;
-  a name with no entry is used as it is).
 - `factory`: `ui_bugs` (`false`) sends mechanical UI fixes to the factory, and `fwx discuss` reads it. Any other key is ignored.
 - `integrations`: which optional tools are armed, each `false` by default: `consent` (the consent window) and `notifications`. forge
   writes them from its own switches and has none for `notifications`, so that one stays `false`.
@@ -142,7 +139,6 @@ The `project` table:
 
 - `project.name`, `project.main_checkout`: the project's name and main checkout; forge writes them, and without a file they are the
   folder's name and path.
-- `project.linear_project`: the Linear project the framework files issues in (default none).
 - `project.default_branch`: the branch pull requests go to, which `fwx verify` treats as the default branch (forge reads it from
   git); `project.factory_branch` (default `"factory"`) is where factory work lands.
 - `project.checks` (default `[]`): the commands that gate a wave; `project.checks_quick` (`[]`) are the quick ones `fwx wave` runs in
@@ -225,7 +221,7 @@ agent-browser 0.43.0.
 
 A project runs on five team rules when `team: true` is set, in the project file or in the shared file (it is `project.team`):
 
-1. A phase is made with the Linear issue key (`fwx phase new <slug> --issue <KEY>`, as `VIT-42`), which a number already taken refuses.
+1. A phase is made with the issue's number (`fwx phase new <slug> --issue <KEY>`: `42`, or `VIT-42` in another tracker), which a number already taken refuses.
 2. A session binds only to its own phases: another person's phase is offered and attached to no one but its author, unless `--take`
    hands it over on purpose.
 3. The `.fwx/` documents are pushed straight to origin, by design and not by pull request: to the default branch, or to `fwx-docs`
@@ -237,10 +233,10 @@ A project runs on five team rules when `team: true` is set, in the project file 
 
 A project may keep a shared file in its checkout (forge: `.claude/forge-project.json`) that the whole team gets by `git pull`. It sets
 the project's shape and its checks only: `plugins`, `factory`, `factory_ui_bugs`, `checks`, `checks_quick`, `worktree_setup`,
-`protected_paths`, `linear_project`, `check_timeout_s`, `default_branch_protected`, `skills_keep`, `team` and `docs_branch`. It never
-names MCP servers, and nothing in it adds a hook, a permission or an environment variable, with one exception: a shared `plugins`
-that lists `fwx`, on a machine where the plugin is installed, fills `LINEAR_API_KEY` from the member's own secret and brings fwx's
-permission rules. `framework: true`, the old form, is refused.
+`protected_paths`, `linear_project` (accepted and ignored), `check_timeout_s`, `default_branch_protected`, `skills_keep`, `team` and
+`docs_branch`. It never names MCP servers, and nothing in it adds a hook, a permission or an environment variable, with one exception: a
+shared `plugins` that lists `fwx`, on a machine where the plugin is installed, brings fwx's permission rules. `framework: true`, the old
+form, is refused.
 
 ### Keeping the documents on their own branch
 
@@ -411,7 +407,7 @@ Every agent's brief is a file the launch gives by path. The roles:
 | Role | Launched by | What its brief gives |
 | --- | --- | --- |
 | `planner` | `premortem` | the phase folder: `context.md` (its `## Decisions` and `## Assumptions`) and any critique, via `fwx plan brief` |
-| `pre-mortem` | `premortem` | `context.md`, `project.md`, the milestone, the open phases (`fwx phase list --json`) and the open issues (`fwx linear list --open --json`) |
+| `pre-mortem` | `premortem` | `context.md`, `project.md`, the milestone, the open phases (`fwx phase list --json`) and the open issues (`gh issue list --state open --limit 200`) |
 | `post-mortem` | `premortem` | the plan, `context.md`; on a returned job also `git diff` of the branch |
 | `executor` | `fwx wave run` | one task of the plan: its files, tests and limits, with `context.md` and `plan.md` |
 | fixer (an `executor` mode) | `fwx wave run` | the findings to fix (one commit each) or the red check or gate, with the plan's files as scope and, when one was kept, the report of the newest earlier fixer of the same kind of failure (its `red`, `assumptions` and `outside`), as data |
@@ -487,8 +483,9 @@ plugin dev unload`. Its tests are `orca plugin test` and `orca plugin check`; `f
 One section per object of `lib/fwx/routes.py`, the one table that names a command (an object alone runs its default verb). `fwx
 --help` lists every command grouped by object; a command is a file `lib/fwx/commands/<name>.py` with a `main(argv)` and its first
 docstring line is its help, so there is no list to edit. A command asked for loads only its own module. An old name is refused with
-exit 2 and one line `fwx <old>: now 'fwx <new>'`; `fwx decision`, `fwx state decision`
-and `fwx project state` are gone and refused with the line that says where their job went.
+exit 2 and one line `fwx <old>: now 'fwx <new>'`; `fwx decision`, `fwx state decision`,
+`fwx project state` and `fwx linear` are gone and refused with the line that says where their job went (`fwx linear`: issues are in the
+project's own tracker, read and written with its own tool, `gh issue` where that is GitHub).
 
 ### fwx model
 
@@ -521,8 +518,8 @@ names both shas), and when HEAD moved while it ran. With no CI the checks run he
 
 ### fwx discuss
 
-`fwx discuss [--json] [--phase PHASE]` is what the discuss opens with, read-only: the configuration, the phases, the models and what
-waits in Linear. `--phase` takes the same forms as `fwx phase find`.
+`fwx discuss [--json] [--phase PHASE]` is what the discuss opens with, read-only: the configuration, the phases and the
+models. `--phase` takes the same forms as `fwx phase find`.
 
 ### fwx agent
 
@@ -582,23 +579,13 @@ a task lists at most 12 files (warning), 15 (error unless `## Size` says why), 2
 <premortem|plan|postmortem> [--unattended] [--diff BASE..BRANCH] [--head]` prints the brief the step's agent runs; `--head` prints the
 `launch` line. `fwx plan status <dir> <step>` is the status line of a step once it ran; `<dir>` alone says where the whole chain stands.
 
-### fwx linear
-
-Needs `LINEAR_API_KEY`. `fwx linear list [--project NAME] --label L | --phase v2/14 [--json]` lists the project's issues (`--waiting`:
-the ones waiting for the owner and how many; `--open`: those not completed, canceled or duplicate; `--phase`: the label `phase:v2-14`,
-`to-place` meaning the next planning). `fwx linear project ensure NAME` makes the Linear project in the team of `linear.team` when it
-does not exist. `fwx linear new --template T [--phase v2/14|to-place]` creates issues from JSON on stdin (an issue's own `phase` wins).
-`fwx linear comment ISSUE --kind K` comments, the body on stdin. `fwx linear label ISSUE +L -L ...` adds and removes neutral labels, one
-phase label at most (a new one replaces the old; the phase must be a folder of the milestone's `phases/NN-*`, `phase:to-place` always
-passes). `fwx linear close ISSUE [--canceled | --duplicate-of KEY]` closes one.
-
 ### fwx tags
 
 `fwx tags list [--base REF] [--json]` prints the catalogue in force and where it came from. `fwx tags check [--base REF] [--phase DIR]
 [--labels a,b] [--json]` prints the parcel of `base...HEAD`. `fwx tags audit [--base REF]` warns where 10 or more non-test importers or a
 committed hook command put a file above its floor (exit 77 with no Python file). `fwx tags sync [--apply]` lists the catalogue's tags
-and severities missing as GitHub and Linear labels and, with `--apply`, adds them (never edits or deletes). `fwx tags label --pr N
-[--issue KEY]` puts the parcel on the PR and Linear issue as labels, a severity only raised, and disarms an armed PR it raises to
+and severities missing as GitHub labels and, with `--apply`, adds them (never edits or deletes). `fwx tags label --pr N
+[--base REF] [--phase DIR]` puts the parcel on the PR as labels, a severity only raised, and disarms an armed PR it raises to
 `owner_merges` or above. `fwx tags arm --pr N` arms auto-merge (section 5; exit 1 with the reason, 77 without `gh` or its login).
 `fwx tags record (--check FILE | --post --pr N FILE) [--head SHA]` judges a review record, or posts it. `--post` posts nothing (exit 1)
 when GitHub lists a file for the PR that git does not, since the gate judges GitHub's list; its one line says why and what to run: push the
@@ -639,7 +626,7 @@ writes none. A comment that cannot be written is a line on stderr and never chan
 
 `fwx wave --run R [--part-dir D]` says whether a run's gate passed (`--part-dir D --facts` says what a finished part left). `wave new
 --part-dir D --plane session|factory --branch W` only validates and checks the base, printing the part's args. `wave run` runs a
-whole part (section 6). `wave close --phase D [--pr N] [--issue KEY] [--orchestrator ID]` is the one review of a phase and its record,
+whole part (section 6). `wave close --phase D [--pr N] [--orchestrator ID]` is the one review of a phase and its record,
 then labels, post and arm; with `--orchestrator` it moves into a `fwx close <phase>` terminal and sends that chat one status,
 `[<phase>] close <done|failed|needs-owner>`. `wave cost --phase D [--json]` prints what a phase cost per role for both budgets (the
 orchestrator's chat and subagents, the workers, the Gemini seats counted and never priced, the council fallbacks) in at most 8
@@ -699,5 +686,5 @@ worktree with a stray file is left (exit 1): read it first.
 never posted means the workflow did not run, so check the repository's Actions policy for `pull_request_target` on the workflow and
 that the caller's pin exists in the provider's repository. Never use the admin bypass.
 
-**`fwx` says NOT RUN or exits 77.** A tool is missing: `gh` and its login, `orca` on the `PATH`, a Linear key, or network. Install or
+**`fwx` says NOT RUN or exits 77.** A tool is missing: `gh` and its login, `orca` on the `PATH`, or network. Install or
 sign in; the code did not fail.

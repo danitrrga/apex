@@ -833,15 +833,20 @@ s.eq("phase list --json with no identity still shows the phase, with its author"
 # Seen red before the code:
 #   FAIL: --issue VIT-42: exit code: got 2, want 0   (unrecognized arguments: --issue)
 #   FAIL: --issue VIT-3 with 03-x present: made 04-auth, want a refusal   (against a claim that moves to the next free number)
-ti = helpers.toy_repo({"README": "toy\n", ".claude/fwx.json": json.dumps({"schema": 1, "project": {"team": True}}) + "\n"})  # the key is recorded with the author, a team's
-who(ti, A, "Ann Ay")
-r = st(ti, "phase", "new", "auth", "--issue", "VIT-42", session="s-i")
-clean("phase new --issue VIT-42", r, 0)
-iphase = r.stdout.strip()
-s.eq("--issue VIT-42: the folder is 42-auth", os.path.basename(iphase), "42-auth")
-s.ok("--issue VIT-42: the author row carries the key", any("VIT-42" in l for l in st(ti, "audit", iphase, "--kind", "author").stdout.splitlines()[1:]),
-     st(ti, "audit", iphase, "--kind", "author").stdout)
-s.ok("--issue VIT-42: the author is still that person", (state.author(iphase) or "").startswith(A + " "), str(state.author(iphase)))
+#   FAIL: --issue 42: exit code: got 2, want 0   (argument --issue: '42' is not an issue key (LETTERS-NUMBER, as VIT-42))
+for key in ("42", "#42", "VIT-42"):
+    ti = helpers.toy_repo({"README": "toy\n", ".claude/fwx.json": json.dumps({"schema": 1, "project": {"team": True}}) + "\n"})  # the key is recorded with the author, a team's
+    who(ti, A, "Ann Ay")
+    r = st(ti, "phase", "new", "auth", "--issue", key, session="s-i")
+    clean("--issue %s" % key, r, 0)
+    iphase = r.stdout.strip()
+    s.eq("--issue %s: the folder is 42-auth" % key, os.path.basename(iphase), "42-auth")
+    s.eq("--issue %s: the author row carries the key as typed" % key, [l.split("\t")[3] for l in st(ti, "audit", iphase, "--kind", "author").stdout.splitlines()[1:]],
+         [A + " Ann Ay " + key])
+before = tree(ti)
+for key in ("42", "#42", "VIT-42"):
+    clean("--issue %s with 42-auth present" % key, st(ti, "phase", "new", "pay", "--issue", key, session="s-i"), 1)
+s.eq("--issue with 42-auth present: nothing made", tree(ti), before)
 tj = helpers.toy_repo()
 st(tj, "phase", "new", "x", session="s-j")
 phases_j = os.path.join(tj, ".fwx", "milestones", "v1", "phases")
@@ -850,7 +855,7 @@ before = tree(tj)
 r = st(tj, "phase", "new", "auth", "--issue", "VIT-3", session="s-j")
 clean("--issue VIT-3 with 03-x present", r, 1)
 s.eq("--issue VIT-3 with 03-x present: nothing made", tree(tj), before)
-for bad in ("42", "vit 42", "VIT-", "-42", "VIT-4x"):
+for bad in ("vit 42", "VIT-", "-42", "VIT-4x", "#", "0", "owner/repo#42"):
     clean("--issue %r is malformed" % bad, st(tj, "phase", "new", "auth", "--issue", bad, session="s-j"), 2)
 s.eq("malformed --issue: nothing made", tree(tj), before)
 tt = helpers.toy_repo()

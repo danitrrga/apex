@@ -25,6 +25,7 @@ them as the summary's first word and exited 2 with its usage):
 """
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -52,8 +53,8 @@ def finding(i="F1", line=3, file="src/a.py", severity="medium", **kw):
     return f
 
 
-def outside(where="src/z.py:7", size="small", issue=None, what="z drops the last row", fix="read to the end"):
-    return {"where": where, "what": what, "fix": fix, "size": size, "issue": issue}
+def outside(where="src/z.py:7", size="small", what="z drops the last row", fix="read to the end"):
+    return {"where": where, "what": what, "fix": fix, "size": size}
 
 
 def criteria(c1="yes", c2="yes"):
@@ -388,7 +389,7 @@ def case_misses(R, S):
     # a malformed outside item is rejected with its reason, which the second rejection ends the run with
     W = World()
     W.review(R)
-    line = W.reply("r1", [finding("F1")], out=[outside(issue="DTC-12")])
+    line = W.reply("r1", [finding("F1")], out=[dict(outside(), issue="DTC-12")])
     r, v = W.find(R, line)
     nxt(S, "a reviewer's outside item with a key is rejected: relaunch", v, "relaunch")
     note = (v.get("relaunch") or [{}])[0].get("note") or ""
@@ -398,7 +399,7 @@ def case_misses(R, S):
     S.ok("the reason is the rejection, not `did not return`", (v.get("why") or "").startswith("reviewer returned a report that was rejected: outside item 1:"), v.get("why"))
     W = World()
     W.review(R)
-    r, v = W.find(R, W.reply("r1", [finding("F1")], out=[{"where": "src/z.py", "what": "w", "fix": "f", "size": "small", "issue": None}]))
+    r, v = W.find(R, W.reply("r1", [finding("F1")], out=[{"where": "src/z.py", "what": "w", "fix": "f", "size": "small"}]))
     nxt(S, "an outside item whose `where` has no line relaunches", v, "relaunch")
     # an unmet criterion that no finding names
     W = World()
@@ -859,7 +860,7 @@ def case_echoed_path(R, S):
     if made:
         try:
             exec_p = os.path.join(wt_junc, ".fwx-agent", run, "T1", "report.json")
-            rep, _, _ = report_mod._read(W.S.cwd, "done %s commits=1" % exec_p, run, "T1", False)
+            rep = report_mod._read(W.S.cwd, "done %s commits=1" % exec_p, run, "T1")[0]
             S.eq("SF3 junction/symlink escape refused in report._read", rep, None)
             rev_p = os.path.join(wt_junc, ".fwx-agent", run, "r1", "report.json")
             got_rev = review_mod._read_review(W.S.cwd, "reviewed %s looked_at=1 findings=0 criteria_no=0 criteria_unproven=0" % rev_p, run, "r1", ())
@@ -1383,6 +1384,43 @@ def case_critical_done(R, S):
     S.ok("factory-issue: the offer line no longer limits the factory to low risk", "low risk" not in text, "still says `low risk`")
     S.ok("factory-issue: says a critical PR waits for the owner's merge", "critical" in text and "owner's merge" in text, text[600:1400])
 
+
+def case_factory_public(R, S):
+    """factory-issue publishes with `gh issue create`, so before it does it makes the choice between public and private repository of `Issues` (step 2), and the
+    owner sees the repository's visibility with the issues he approves. Each step is read alone: the words count only where they act.
+    Seen red before the text:
+      FAIL: factory-issue step 4: the choice of repository (step 2 of `Issues`) is made before the owner is shown the issues: Show every issue to the owner in one message"""
+    text = read(os.path.join(ROOT, "skills", "factory-issue", "SKILL.md"))
+    steps = dict(re.findall(r"^(\d)\. (.*?)(?=^\d\. |\Z)", text, re.M | re.S))
+    S.eq("factory-issue: the steps read", sorted(steps), ["1", "2", "3", "4", "5", "6"])
+    S.ok("factory-issue step 3: a public issue quotes neither the owner nor a path of this machine",
+         "public" in steps["3"] and "quote" in steps["3"] and "file name" in steps["3"], steps["3"])
+    S.ok("factory-issue step 4: the choice of repository (step 2 of `Issues`) is made before the owner is shown the issues",
+         0 <= steps["4"].find("step 2 of `Issues`") < steps["4"].find("Show every issue"), steps["4"])
+    S.ok("factory-issue step 4: the owner is told whether the repository is public", "whether it is public" in steps["4"], steps["4"])
+    S.ok("factory-issue step 5: a private task gets no `factory` issue and keeps its phase", "private" in steps["5"] and "every task" in steps["5"], steps["5"])
+
+
+def case_findings_not_public(R, S):
+    """A security weakness not fixed yet is private (`Issues` of the execute skill), so every clause of the texts that says where security or private findings
+    go in a pull request says that they are only counted there, or left out. Read clause by clause: a right sentence does not excuse a wrong one beside it.
+    Seen red before the text:
+      FAIL: no text sends a security finding to a pull request with more than its count: got ['executing.md: the security findings from the closing run go in the PR report for him'], want []"""
+    seen, wrong = [], []
+    for top in ("skills", "playbooks", "agents", "templates"):
+        for folder, _dirs, names in os.walk(os.path.join(ROOT, top)):
+            for name in sorted(n for n in names if n.endswith(".md")):
+                for clause in re.split(r"[;.](?=\s)|\n", read(os.path.join(folder, name))):
+                    if re.search(r"(security|private) findings?\b", clause) and re.search(r"\bPR\b|pull request|public", clause):
+                        seen.append(name)
+                        if not re.search(r"only count|number of|free of", clause):
+                            wrong.append("%s: %s" % (name, clause.strip()))
+    S.ok("the clauses on findings in a pull request were read, the filing rule's and the close's among them", {"SKILL.md", "closing.md"} <= set(seen), str(seen))
+    S.eq("no text sends a security finding to a pull request with more than its count", wrong, [])
+    clause = [c for c in re.split(r"[;.](?=\s)", read(os.path.join(ROOT, "skills", "execute", "references", "executing.md"))) if "security findings" in c]
+    S.ok("executing.md: the owner still gets the closing run's security findings, in the chat", len(clause) == 1 and "in the chat" in clause[0], str(clause))
+
+
 def case_default_protected(R, S):
     """A project with no `protected_paths` of its own still has the default list (auth, permissions, billing, payments, migrations, drizzle): the review's
     parcel of `src/auth/login.py` is critical, as `wave integrate` and `wave new` judge it (PR 369 had dropped the needs-owner stop and left this caller
@@ -1484,7 +1522,7 @@ def case_closing_seat_kept(R, S):
     S.eq("the executor's and the verifier's limits are unchanged", (run_mod.LIMIT_S["executor"], run_mod.LIMIT_S["review-verifier"]), (5400, 900))
 
 
-CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_package_json, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected]
+CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_package_json, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_factory_public, case_findings_not_public, case_verifier_low, case_owner_record, case_default_protected]
 
 if __name__ == "__main__":
     real = runner(ROOT)

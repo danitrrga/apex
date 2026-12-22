@@ -192,7 +192,7 @@ for label, text, want in (
     ("a long Use block", ok_readme.replace("fwx help\n", "fwx help\n" * 40), "over %d" % USE_MAX),
     ("no Use section", ok_readme.replace("## Use", "## Using"), "no '## Use' section"),
     ("no config example", ok_readme.replace("\"schema\"", "\"other\""), "no minimal .claude/fwx.json"),
-    ("a config example of many keys", ok_readme.replace("\"rounds\": 3 }", "\"rounds\": 3, \"limits\": {}, \"paths\": {}, \"linear\": {}, \"agents\": {} }"), "minimal is at most 4"),
+    ("a config example of many keys", ok_readme.replace("\"rounds\": 3 }", "\"rounds\": 3, \"limits\": {}, \"paths\": {}, \"factory\": {}, \"agents\": {} }"), "minimal is at most 4"),
     ("no pointer to the guide", ok_readme.replace("docs/agent-guide.md", "elsewhere"), "does not point at"),
 ):
     probs = check_readme(text)
@@ -210,6 +210,8 @@ if not os.path.isfile(os.path.join(helpers.ROOT, GUIDE)):
 else:
     guide = read(GUIDE)
     s.ok("the guide holds object sections", len(headings(guide, "fwx")) > 0, "0 sections read")
+    # Red before: FAIL: the guide names every command that is gone: got ['linear'], want []
+    s.eq("the guide names every command that is gone", [" ".join(k) for k in routes.GONE if "`fwx %s`" % " ".join(k) not in guide], [])
     for p in check_guide(guide, objects, parts, manifest):
         s.ok("guide", False, p)
     # the real guide minus one section fails with the message of the part's red

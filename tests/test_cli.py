@@ -2,7 +2,8 @@
 
 Runs a copy of bin/fwx and lib/fwx/ in a temp dir with its own routes.py and four commands of its own: probe (returns the exit code
 it is given), boom (raises when imported), two-words (`fwx two-words`, a dash on the command line) and `thing new` (an object and a
-verb). lib/fwx/routes.py holds the real table; this file is about the dispatcher.
+verb). lib/fwx/routes.py holds the real table; this file is about the dispatcher, and at its end about `fwx linear`, a command that
+is gone, asked of the real one.
 
 Controls seen red, each on a copy of bin/fwx changed in one place:
   - a dispatcher that imports every command module of the table before running the one asked for (6 failed):
@@ -111,5 +112,27 @@ for name in ("nosuch", "../commands/probe", "probe.py", "_private", "Probe", "tw
 #   FAIL: fwx test is an unknown word like any other: got (2, True), want (2, False)
 r = helpers.fwx(work, "test")
 s.eq("fwx test is an unknown word like any other", (r.returncode, "forge" in r.stderr + r.stdout), (2, False))
+
+
+def real(*args):
+    # no key: a checkout that still has the client must fail on it, not reach the network
+    return subprocess.run([sys.executable, os.path.join(helpers.ROOT, "bin", "fwx")] + list(args), cwd=work, stdin=subprocess.DEVNULL,
+                          env=helpers.clean_env(LINEAR_API_KEY=""), capture_output=True, text=True, encoding="utf-8")
+
+
+# --- `fwx linear` is gone: the bare word and every old verb say in one line where issues are
+# Seen red while the client was there:
+#   FAIL: fwx linear list --label x: one line that says where issues are: LINEAR_API_KEY is not set: forge puts it in the environment ...
+#   FAIL: fwx linear create: one line that says where issues are: fwx linear create: now 'fwx linear new'
+for args in ((), ("list", "--label", "x"), ("list", "--waiting"), ("--project", "toy", "list"), ("project", "ensure", "toy"),
+             ("new", "--template", "general"), ("comment", "VIT-42", "--kind", "note"), ("label", "VIT-42", "+x"), ("close", "VIT-42"),
+             ("waiting",), ("create",), ("--help",)):
+    r = real("linear", *args)
+    name = " ".join(("fwx linear",) + args)
+    s.eq("%s: exits 2" % name, r.returncode, 2)
+    s.ok("%s: one line that says where issues are" % name,
+         len(r.stderr.splitlines()) == 1 and "tracker" in r.stderr and "`gh issue`" in r.stderr, r.stdout + r.stderr)
+r = real("--help")
+s.ok("the real listing has commands and no linear", "fwx wave" in r.stdout and "fwx linear" not in r.stdout, r.stdout[:200] + r.stderr)
 
 s.done()

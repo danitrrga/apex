@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""`fwx tags sync [--apply]`: every catalogue tag and every severity as a label of the repository on GitHub and of its Linear
-team, shown first and only added.
+"""`fwx tags sync [--apply]`: every catalogue tag and every severity as a label of the repository on GitHub, shown
+first and only added.
 
-The command runs in-process in a toy repository, with core.gh's api and pages replaced by a stateful fake of GitHub's labels and
-fwx.linear's Client by a stateful fake of Linear's (no fake tool on PATH, no network).
+The command runs in-process in a toy repository, with core.gh's api and pages replaced by a stateful fake of GitHub's labels
+(no fake tool on PATH, no network).
 
 Seen red before the verb existed:
   FAIL: dry run: exit 0: got 2, want 0  (stderr: fwx tags: unknown verb or argument)
@@ -20,7 +20,6 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx import linear  # noqa: E402
 from fwx.commands import tags as cmd  # noqa: E402
 from fwx.core import gh  # noqa: E402
 
@@ -59,59 +58,31 @@ class GitHub:
         return [c for c in self.calls if c[0] not in ("pages", "GET")]
 
 
-class Linear:
-    """Linear's labels of the team, behind the Client's sync_labels: what a call asked and what exists after."""
-    have = set()
-    made = []
-    seen = []
-
-    def __init__(self, key, project, cfg=None, tags=(), **kw):
-        Linear.seen.append({"project": project, "tags": sorted(tags)})
-
-    def sync_labels(self, names, apply=False):
-        want = (["Severity"] if any(n.startswith("sev:") for n in names) else []) + list(names)
-        missing = [n for n in want if n not in Linear.have]
-        if apply:
-            Linear.have |= set(missing)
-            Linear.made += missing
-        return {"looked": len(want), "missing": missing, "created": missing if apply else []}
-
-
 def last(out):
     lines = out.strip().splitlines()
     return lines[-1] if lines else ""
 
 
-def repo_with(origin, fwx_json=None):
-    files = {"README.md": "toy\n", ".github/tags.json": json.dumps(CAT)}
-    if fwx_json:
-        files[".claude/fwx.json"] = json.dumps(fwx_json) + "\n"
-    repo = helpers.toy_repo(files)
+def repo_with(origin):
+    repo = helpers.toy_repo({"README.md": "toy\n", ".github/tags.json": json.dumps(CAT)})
     if origin:
         helpers.git(repo, "remote", "add", "origin", origin)
     return repo
 
 
-def run(repo, *argv, key=None):
+def run(repo, *argv):
     out, err = io.StringIO(), io.StringIO()
-    old, old_key = os.getcwd(), os.environ.pop("LINEAR_API_KEY", None)
-    if key:
-        os.environ["LINEAR_API_KEY"] = key
+    old = os.getcwd()
     os.chdir(repo)
     try:
         with redirect_stdout(out), redirect_stderr(err):
             code = cmd.main(["sync"] + list(argv))
     finally:
         os.chdir(old)
-        os.environ.pop("LINEAR_API_KEY", None)
-        if old_key is not None:
-            os.environ["LINEAR_API_KEY"] = old_key
     return code, out.getvalue(), err.getvalue()
 
 
-linear.Client = Linear
-
-# GitHub: a dry run lists what is missing, --apply adds only that, a second --apply nothing; Linear not armed
+# GitHub: a dry run lists what is missing, --apply adds only that, a second --apply nothing
 hub = GitHub(["area:docs", "SEV:LOW", "bug"])
 gh.pages, gh.api = hub.pages, hub.api
 repo = repo_with("https://github.com/example/toy.git")
@@ -121,9 +92,10 @@ s.ok("dry run: the missing GitHub labels, a label already there in other case no
      all("github: missing %s" % n in out for n in ["area:core", "surface:ui", "sev:medium", "sev:high", "sev:critical"])
      and "missing area:docs" not in out and "missing sev:low" not in out, out)
 s.eq("dry run: no write to GitHub", hub.writes(), [])
-s.ok("dry run: Linear with no key and no project is NOT RUN, NOT ARMED", "linear: NOT RUN, NOT ARMED" in out, out)
-s.ok("dry run: the closing line says how many labels it looked at", last(out).startswith("labels: looked at 11 "),
-     last(out))
+# Seen red while sync still had a second tracker:
+#   FAIL: dry run: the closing line counts GitHub's labels alone: got 'labels: looked at 11 (github 11, linear not asked), missing 9, added 0'
+s.eq("dry run: the closing line counts GitHub's labels alone", last(out), "labels: looked at 11, missing 9, added 0")
+s.ok("dry run: GitHub is all that is reported", "linear" not in out.lower(), out)
 code, out, err = run(repo, "--base", "master", "--apply")
 made = hub.creates()
 s.eq("--apply: exit 0", code, 0)
@@ -151,6 +123,7 @@ def not_armed(path, key=None, cwd=None):
 gh.pages = not_armed
 code, out, err = run(repo, "--base", "master")
 s.eq("github without gh: NOT RUN, NOT ARMED, exit 0", (code, "github: NOT RUN, NOT ARMED" in out), (0, True))
+s.eq("github without gh: the closing line says nothing was counted", last(out), "labels: not asked")
 gh.pages = hub.pages
 
 # an origin that is not GitHub, and no origin: SKIP, and GitHub is not asked
@@ -168,33 +141,5 @@ s.ok("a host that only ends in github.com is not GitHub", not gh.is_github(repo_
 for origin in ("https://example.org?@github.com/a/b", "https://example.org#@github.com/a/b", "https://github.com.example.org/a/b"):
     s.ok("%s is not GitHub" % origin, not gh.is_github(repo_with(origin)))
 s.ok("https://GitHub.com/a/b is GitHub", gh.is_github(repo_with("https://GitHub.com/a/b")))
-
-# Linear armed: the project of .claude/fwx.json, the client given the catalogue, a dry run then --apply then nothing
-lin = repo_with("https://example.org/toy.git", {"schema": 1, "project": {"linear_project": "toy-project"}})
-Linear.have = {"area:docs"}
-code, out, err = run(lin, "--base", "master", key="key-123")
-s.eq("linear dry run: exit 0, nothing made", (code, Linear.made), (0, []))
-s.eq("linear: the client is the project's, given the catalogue's tags", Linear.seen[-1],
-     {"project": "toy-project", "tags": TAGS})
-s.ok("linear dry run: lists the group and the missing labels",
-     "linear: missing Severity" in out and "linear: missing sev:critical" in out and "missing area:docs" not in out, out)
-s.ok("linear dry run: the closing line counts Linear's labels (11 and the group)",
-     last(out).startswith("labels: looked at 12 "), last(out))
-code, out, err = run(lin, "--base", "master", "--apply", key="key-123")
-s.eq("linear --apply: the missing ones made", (code, sorted(Linear.made)), (0, sorted(["Severity"] + [n for n in WANT if n != "area:docs"])))
-del Linear.made[:]
-code, out, err = run(lin, "--base", "master", "--apply", key="key-123")
-s.ok("linear: a second --apply creates nothing", not Linear.made, "want 0 creates, got %d" % len(Linear.made))
-code, out, err = run(lin, "--base", "master", key=None)
-s.ok("linear with a project but no key: NOT RUN, NOT ARMED, exit 0", code == 0 and "linear: NOT RUN, NOT ARMED" in out, out)
-
-
-def refused(*a, **k):
-    raise linear.LinearError("Linear answered 500")
-
-
-Linear.sync_labels = refused
-code, out, err = run(lin, "--base", "master", key="key-123")
-s.eq("linear refusing: exit 1, said on stderr", (code, "Linear answered 500" in err), (1, True))
 
 s.done()

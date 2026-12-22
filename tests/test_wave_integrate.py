@@ -1328,6 +1328,16 @@ def plant(sc, step, args, result, code=0):
         json.dump({"step": step, "exit": code, "args": args, "result": result}, f)
 
 
+def case_summary_outside(R, S):
+    """`outside` holds what every recorded report saw, a failed attempt's too, and the same item of two attempts once; a report that could not be read has null.
+    Seen red: FAIL: summary: `outside` counts each recorded report, the same item once: got [{'where': 'src/b.py:1', ...}], want [{'where': 'src/a.py:1', ...}, {'where': 'src/b.py:1', ...}]"""
+    sc = Scene()
+    one, two = ({"where": "src/%s.py:1" % n, "what": "w", "fix": "f", "size": "small"} for n in "ab")
+    for nxt, seen in (("relaunch", None), ("retry", [one, two]), ("merge", [two])):
+        plant(sc, "report", {"unit": "T1"}, {"next": nxt, "outside": seen})
+    S.eq("summary: `outside` counts each recorded report, the same item once", (J(summ(R, sc, "--part-dir", sc.part)) or {}).get("outside"), [one, two])
+
+
 def case_step_files(R, S):
     sc = Scene()
     b = sc.agent("one", [("src/a.py", "a1\n", ["F1"])])
@@ -1531,7 +1541,7 @@ def case_next_rules(R, S):
 
 CASES = [case_integrate_clean, case_integrate_conflict, case_integrate_quick, case_quick_base, case_quick_base_origin, case_quick_base_brief, case_integrate_dirty, case_integrate_lock,
          case_integrate_findings, case_integrate_resume, case_findings_two_commits, case_integrate_final, case_integrate_default_merge, case_integrate_gate_only,
-         case_integrate_paths, case_finding_scope, case_fix_round, case_mechanical_round, case_fixer_previous, case_wave_fix_ui, case_update, case_cleanup, case_cleanup_scratch, case_cleanup_no_proc, case_cleanup_live_run, case_orca_removal, case_summary,
+         case_integrate_paths, case_finding_scope, case_fix_round, case_mechanical_round, case_fixer_previous, case_wave_fix_ui, case_update, case_cleanup, case_cleanup_scratch, case_cleanup_no_proc, case_cleanup_live_run, case_orca_removal, case_summary, case_summary_outside,
          case_step_files, case_next, case_next_rules]
 
 

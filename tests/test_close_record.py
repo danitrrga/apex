@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""`fwx wave close --phase DIR [--pr N] [--issue KEY]` (12.4 T4): lib/fwx/execute/close.py, lib/fwx/commands/wave.py, lib/fwx/routes.py,
+r"""`fwx wave close --phase DIR [--pr N]` (12.4 T4): lib/fwx/execute/close.py, lib/fwx/commands/wave.py, lib/fwx/routes.py,
 templates/phase/report.md, skills/execute/references/closing.md.
 
 A phase closes with ONE review record at its head that core.record accepts: every part's review was judged over its own diff, so the records of the parts
@@ -268,6 +268,10 @@ def case_low(wr):
              (0, ["Parcel: low [area:docs]: README.md is area:docs", "record: not owed (a low parcel needs no review)"]))
         s.eq("low: no worker is started", [x["unit"] for x in w.starts()], before)
         s.ok("low: no record file", not os.path.exists(os.path.join(w.part, "research", "close-record.json")), "")
+        # Red before: FAIL: --issue is refused: exit 2, nothing done, the usage line: got (0, 'Parcel: low [area:docs]: README.md is area:docs\nrecord: ...
+        r = close(w, "--issue", "42")
+        s.eq("--issue is refused: exit 2, nothing done, the usage line", (r.returncode, r.stdout, r.stderr),
+             (2, "", "usage: fwx wave close --phase D [--pr N] [--orchestrator orca_session_id:<uuid>]\n"))
     finally:
         wr._cleanup_world(w)
 
@@ -536,10 +540,7 @@ def case_landed_after_ci_repair():
         steps_ok[2]["result"]["findings_check"].update(open=["r1-F1"], why="the plan asks for it")
         rec = close_mod.record_of_run("/t", st, "H1", {"severity": "medium"})
         s.eq("refused finding: its row", (rec["findings"][0]["disposition"], rec["findings"][0]["why"], rec["findings"][0].get("rechecked_at")),
-             ("dismiss", "not fixed: dropped row; the fixer's reason: the plan asks for it; the re-check did not raise it again", None))
-        # the record is posted as one comment, whose size GitHub limits, and the reason stands in every refused row. Red before: got 9000, want 2000
-        steps_ok[2]["result"]["findings_check"]["why"] = "@" * 9000
-        s.eq("refused finding: a long reason is cut in the row", close_mod.record_of_run("/t", st, "H1", {"severity": "medium"})["findings"][0]["why"].count("@"), 2000)
+             ("dismiss", close_mod.WITHHELD + "; the re-check did not raise it again", None))
         s.eq("refused finding: integrate._kept does not count it fixed", int_mod._kept("/t", steps_ok, head="")["findings"]["fixed"], [])
         cut = steps_ok[:-1]
         close_mod.run_mod.steps = lambda top, r: cut
@@ -562,6 +563,45 @@ def case_landed_after_ci_repair():
         close_mod.run_mod.steps = saved
 
 
+def case_unfixed_withheld():
+    """The record is a public comment on the PR, and any seat can raise a security weakness: a finding that is not fixed keeps its id, severity and disposition
+    there and none of its text, whichever seat raised it and whatever route left it open. Control: a fixed one keeps its text.
+    Seen red while only the security seat's were withheld:
+      FAIL: unfixed finding of the general reviewer: its text is not in the record: got 'not fixed: LEAK of the general reviewer', want no LEAK"""
+    from fwx.execute import close as close_mod
+    from fwx.core import record as record_mod
+    st = {"run": "run-s", "args": {"models": {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-sonnet-5-5"}},
+          "workers": {"a": {"unit": "r1", "started": 1, "dispatch": "d1"}, "b": {"unit": "r1-sec", "started": 2, "dispatch": "d2"}, "c": {"unit": "r2-recheck", "started": 3, "dispatch": "d3"}}}
+    row = lambda i, disp, why: {"id": i, "severity": "should", "disposition": disp, "why": why}
+    first = [row("r1-S1", "fix", "fixed: LEAK landed"), row("r1-S2", "fix", "fixed: LEAK refused"), row("r1-S3", "fix", "fixed: LEAK never merged"),
+             row("r1-SO1", "consider", "not fixed: LEAK considered"), row("r1-S4", "dismiss", "LEAK dismissed"), row("r1-F1", "consider", "not fixed: LEAK of the general reviewer"),
+             row("r1-G1", "dismiss", "LEAK of the council")]
+    again = [row("r2-r1-S2", "consider", "not fixed: LEAK raised again"), row("r2-F1", "consider", "not fixed: LEAK of an incomplete fix")]
+    steps = [{"step": "review", "result": {"pass": "r1", "to": "H0"}},
+             {"step": "findings", "result": {"looked_at": {"r1": ["a.py"], "r1-sec": ["a.py"]}, "record": first, "next": "fix",
+                                             "seat_of": {r["id"]: {"F": "reviewer", "G": "council", "S": "security-reviewer"}[r["id"][3]] for r in first}}},
+             {"step": "integrate", "args": {"final": True, "findings": ["r1-S1", "r1-S2"]},
+              "result": {"ok": True, "findings_check": {"ok": True, "open": ["r1-S2"], "why": "LEAK of the fixer"}, "locked": []}},
+             {"step": "review", "result": {"pass": "r2", "to": "H1", "reviewers": [{"unit": "r2-recheck", "recheck": True}]}},
+             {"step": "findings", "result": {"looked_at": {"r2-recheck": ["a.py"]}, "record": again, "next": "done", "seat_of": {"r2-r1-S2": "reviewer", "r2-F1": "reviewer"}}}]
+    saved = close_mod.run_mod.steps
+    close_mod.run_mod.steps = lambda top, r: steps
+    try:
+        rec = close_mod.record_of_run("/t", st, "H1", {"severity": "medium"})
+    finally:
+        close_mod.run_mod.steps = saved
+    got = {f["id"]: f for f in rec["findings"]}
+    for name, i, disp in (("considered", "r1-SO1", "consider"), ("dismissed", "r1-S4", "dismiss"), ("refused by the fixer", "r1-S2", "dismiss"),
+                          ("whose fix never merged", "r1-S3", "fix"), ("raised again by the re-check", "r2-r1-S2", "consider"),
+                          ("of the general reviewer", "r1-F1", "consider"), ("of the council", "r1-G1", "dismiss"), ("raised under a new id by the re-check", "r2-F1", "consider")):
+        why = got[i]["why"]
+        s.ok("unfixed finding %s: its text is not in the record" % name, "LEAK" not in why and why.strip(), "got %r, want no LEAK" % why)
+        s.eq("unfixed finding %s: its severity and disposition stay" % name, (got[i]["severity"], got[i]["disposition"]), ("should", disp))
+    s.eq("control: a fixed security finding keeps its text", got["r1-S1"]["why"], "fixed: LEAK landed")
+    s.ok("a refused finding's row names the one that raised it again", "r2-r1-S2" in got["r1-S2"]["why"], got["r1-S2"]["why"])
+    s.eq("the record with withheld text passes the gate's rules", record_mod.record_problems(rec, "medium", "H1", ["a.py"]), [])
+
+
 def case_text(S=s):
     tpl = open(os.path.join(ROOT, "templates", "phase", "report.md"), encoding="utf-8").read()
     body = [x for x in tpl.splitlines() if x.strip() and not x.startswith("<!--")]
@@ -570,6 +610,16 @@ def case_text(S=s):
     s.ok("closing.md runs `fwx wave close --phase` with the PR number and puts its Parcel line at the top of the body",
          "fwx wave close --phase" in closing and "--pr <number>" in closing and "Parcel:" in closing, "missing in closing.md")
     s.ok("closing.md: the close is after the pull request exists", closing.find("gh pr create") >= 0 and closing.find("fwx wave close") > closing.find("gh pr create"), "")
+    # What the closing run left unfixed reaches the owner whole in the chat, on every way the close ends, for GitHub and for any other origin (so before the bullets).
+    # Seen red before the text: FAIL: closing.md step 1: the owner gets each unfixed security finding in the chat: got [], want one sentence before the bullets
+    # and: FAIL: closing.md: a record that waits for the owner is told in the chat: If the closing run's line says the record cannot pass without the owner, tell him in the PR body
+    lead = closing[closing.index("1. **Land.**"):].split("\n", 1)[0]
+    told = [x for x in lead.split(". ") if "security finding" in x and "in the chat" in x]
+    S.ok("closing.md step 1: the owner gets each unfixed security finding in the chat", len(told) == 1 and all(
+        k in told[0] for k in ("close command", "whatever its exit", "whole", "`findings.consider`", "`findings.note`", "`findings.outside`")),
+         "got %r, want one sentence before the bullets" % told)
+    waits = [x for x in closing.split(". ") if "cannot pass without the owner" in x]
+    S.ok("closing.md: a record that waits for the owner is told in the chat", len(waits) == 1 and "in the chat" in waits[0] and "PR body" not in waits[0], "; ".join(waits))
 
 
 if __name__ == "__main__":
@@ -580,6 +630,7 @@ if __name__ == "__main__":
     case_sec_fix()
     case_subphase_order()
     case_landed_after_ci_repair()
+    case_unfixed_withheld()
     case_fix_head(wr)
     case_two_part(wr)
     case_reuse(wr)
