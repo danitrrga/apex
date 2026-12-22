@@ -313,8 +313,8 @@ def _commit(repo, files, message):
     """Commit `files` as they are on disk; False when they are as in HEAD. It works on a copy of the index, so a commit git refuses (a hook)
     leaves the checkout's own index, with what other sessions staged, as it was; `--only` keeps what they staged out of the commit.
     The checkout's index is locked from before the copy until the copy takes its place, as git does for its own commits: a commit made
-    in between, from an index without these files, would take them back out of HEAD. So once HEAD moved the index is finished however the
-    `git commit` ended: one that failed after it is a commit made, and an interrupt goes on when the index is done."""
+    in between, from an index without these files, would take them back out of HEAD. So once HEAD moved the index is finished, and only
+    then does a `git commit` that failed or was interrupted raise: HEAD may hold this commit (a second run then finds nothing to commit) or another session's."""
     def git(*args, stdin=None, env=None):
         return subprocess.run(["git", "-C", repo] + list(args), input=stdin, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
@@ -329,7 +329,7 @@ def _commit(repo, files, message):
         os.close(_while_busy(lambda: os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)))
     except OSError as e:
         raise state.StateError("nothing was committed, the index is locked (%s): run this again; if it stays locked, %s" % (e.strerror, repair))
-    release, cut = True, None
+    release, failed = True, None
     try:
         with tempfile.TemporaryDirectory(prefix="fwx-index-") as scratch:
             env = dict(os.environ, GIT_INDEX_FILE=os.path.join(scratch, "index"))
@@ -347,11 +347,13 @@ def _commit(repo, files, message):
                 before = git(*head).stdout
                 try:
                     r = git("commit", "-q", "-m", message, "--only", *listed, stdin=named(changed), env=env)
+                    if r.returncode:
+                        failed = state.StateError("git commit failed: %s" % (r.stderr.strip() or r.stdout.strip()))
                 except KeyboardInterrupt as e:
-                    cut = e
-                if (cut or r.returncode) and git(*head).stdout == before:
-                    raise cut or state.StateError("git commit failed: %s" % (r.stderr.strip() or r.stdout.strip()))
-            release = False  # HEAD holds the files: if the index cannot take them, the lock stays and stops the commit that would undo them
+                    failed = e
+                if failed and git(*head).stdout == before:
+                    raise failed
+            release = False  # HEAD may hold the files: if the index cannot take them, the lock stays and stops the commit that would undo them
             r = git("reset", "-q", *listed, stdin=stdin, env=env)  # from HEAD: a hook may have changed what was committed
             if r.returncode:
                 raise state.StateError("the documents are in HEAD, but the index could not take them (%s): %s" % (r.stderr.strip(), repair))
@@ -363,8 +365,8 @@ def _commit(repo, files, message):
     finally:
         if release:
             os.remove(lock)
-    if cut:
-        raise cut
+    if failed:
+        raise failed
     return bool(changed)
 
 

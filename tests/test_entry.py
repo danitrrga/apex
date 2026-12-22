@@ -260,7 +260,26 @@ r = locked_commit("docs: late")
 os.remove(hook)
 s.eq("git commit ends non-zero after HEAD moved: the commit is there", helpers.git(locked, "log", "-1", "--format=%s").strip(), "docs: late")
 s.eq("git commit ends non-zero after HEAD moved: the index holds the document, no lock left", after(), ("", False))
-s.ok("git commit ends non-zero after HEAD moved: exit 0, it says committed", r.returncode == 0 and "committed" in r.stdout, r.stdout + r.stderr)
+s.ok("git commit ends non-zero after HEAD moved: exit 1 with git's own error", r.returncode == 1 and "unable to write new index file" in r.stderr and not r.stdout, r.stdout + r.stderr)
+r = locked_commit("again")
+s.ok("git commit ends non-zero after HEAD moved: a second run finds nothing to commit", r.returncode == 0 and "nothing to commit" in r.stdout, r.stdout + r.stderr)
+
+# HEAD moved by another session's commit while ours is refused, by the hook or by git ("cannot lock ref 'HEAD'"): a moved HEAD does not say that our commit was made.
+# Red on f7e546b, for both: FAIL: another commit lands while the hook refuses ours: exit 1, the error shown, nothing claimed: committed <the other commit's sha>
+helpers.write(locked, "notes.txt", "staged by another session\n")
+helpers.git(locked, "add", "notes.txt")
+for who_refuses, code, said in (("the hook", 1, "refused by the hook"), ("git", 0, "cannot lock ref")):
+    label = "another commit lands while %s refuses ours" % who_refuses
+    helpers.write(locked, ".fwx/w/held.md", "h\n")
+    hook = helpers.write(locked, ".git/hooks/pre-commit", "#!/bin/sh\ngit update-ref HEAD \"$(git commit-tree 'HEAD^{tree}' -p HEAD -m other)\"\necho refused by the hook >&2\nexit %d\n" % code, 0o755)
+    r = locked_commit("docs: held")
+    os.remove(hook)
+    s.eq("%s: HEAD is the other commit" % label, helpers.git(locked, "log", "-1", "--format=%s").strip(), "other")
+    s.ok("%s: exit 1, the error shown, nothing claimed" % label, r.returncode == 1 and said in r.stderr and not r.stdout, r.stdout + r.stderr)
+    s.eq("%s: the document is in neither HEAD nor the index, the other session's file still staged, no lock left" % label,
+         (helpers.git(locked, "ls-tree", "-r", "--name-only", "HEAD", "--", ".fwx/w/held.md"), after()), ("", ("notes.txt\n", False)))
+os.remove(os.path.join(locked, ".fwx", "w", "held.md"))
+helpers.git(locked, "reset", "-q", "--hard")
 
 
 def cut(moved):
