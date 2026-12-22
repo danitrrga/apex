@@ -200,6 +200,60 @@ s.ok("patch only, no recipe: the scripts named like the checks", len(r) == 1 and
 r = by_patch(scripts(), {"dev": "next dev", "lint": "eslint ."})
 s.ok("patch only: a removed used script counts", len(r) == 1 and "scripts.test" in r[0], "got %r" % r)
 
+# A changed line is read alone, whatever entries it holds; one that cannot be read is not compared, and so is a handover.
+
+
+def lines_patch(*lines):
+    return [{"path": "package.json", "patch": "\n".join(lines if lines[0].startswith("@@") else ("@@ -1,9 +1,9 @@",) + lines)}]
+
+
+RUNS_TEST = "The pull request edits the check scripts its checks run: package.json scripts.test."
+NOT_COMPARED = "The pull request edits package.json, and its scripts couldn't be compared with the base branch's."
+SETUP_NOT_COMPARED = ("The pull request edits package.json, and the install scripts the worktree setup `npm ci` runs couldn't be compared "
+                      "with the base branch's.")
+for name, lines, want in (
+    ("two entries on one line", ['     "a": "1",', '+    "lint": "eslint .", "test": "b"'], [RUNS_TEST]),
+    ("the scripts object on one line", ['-  "scripts": { "test": "a" },', '+  "scripts": { "test": "b" },'], [NOT_COMPARED]),
+    ("one more scripts object", ['+  "scripts": {', '+    "dev": "b"', "+  },"], [NOT_COMPARED]),
+    ("a value with a separator other than the newline", ['+    "test": "b\u0085\u2028c"'], [RUNS_TEST]),
+    ("a key with an escape", ['+    "t\\u0065st": "b"'], [RUNS_TEST]),
+    ("a key without its value", ['+    "test":', '+      "b"'], [NOT_COMPARED]),
+    ("a value without its key", ['     "test":', '-      "a"', '+      "b"'], [NOT_COMPARED]),
+    ("an unchanged entry, in another object than before",
+     ['   "scripts": {', "-  },", '-  "n": {', '     "test": "a"', "   }"], [RUNS_TEST]),
+    ("an object that ends elsewhere than before", ['     "a": "1"', "-  },", '   "test": "a"', "+  },"], [RUNS_TEST]),
+    ("two objects that end elsewhere than before", ["-    }", "-  },", '   "test": "a"', "+  }", "+}"], [RUNS_TEST]),
+    ("an unchanged entry on two lines, in another object than before",
+     ["-  },", '-  "n": {', '     "test":', '       "a"', "   }"], [NOT_COMPARED]),
+    ("an unchanged entry and the end of its object on one line, in another object than before",
+     ["-  },", '-  "n": {', '     "test": "a" }'], [NOT_COMPARED]),
+    ("an unchanged scripts object, in another object than before",
+     ['-  "n": {', '     "scripts": {', '       "dev": "a"', "     }", "-  }"], [NOT_COMPARED]),
+    ("a hunk that ends in another object than before", ['-  "n": {', '+  "other": {', '     "a": "1"'], [NOT_COMPARED]),
+    ("an item of a list, on a line of its own", ['   "files": [', '+    "a",', '     "b"', "   ]"], [NOT_COMPARED]),
+    ("a line that is not JSON", ["+    what"], [NOT_COMPARED]),
+    ("control: an unchanged line that cannot be read", ['     "test":', '       "a",', '+    "dev": "b"'], []),
+    # ordinary changes
+    ("a version bump", ['-  "version": "1.0.0",', '+  "version": "1.0.1",', '-    "a": "^1.0.0"', '+    "a": "^2.0.0"'], []),
+    ("a new dependency", ['-    "a": "1"', '+    "a": "1",', '+    "@x/b": "~2.0.0"'], []),
+    ("a new block of dependencies", ["-  }", "+  },", '+  "devDependencies": {', '+    "a": "1"', "+  }", " }"], []),
+    ("a dependency in another block",
+     ['   "dependencies": {', '+    "b": "1"', "+  },", '+  "devDependencies": {', '     "a": "1"', "   }"], []),
+    ("a new file", ["@@ -0,0 +1,6 @@", "+{", '+  "scripts": {', '+    "dev": "b"', "+  },", '+  "n": ["{", "}"]', "+}"], []),
+    ("a reordered block", ['-    "b": "2",', '     "a": "1",', '+    "b": "2",', '     "c": "3"'], []),
+    ("an object on one line", ['-  "dependencies": { "a": "1" },', '+  "dependencies": { "a": "2", "b": "1" },'], []),
+    ("values that are not strings",
+     ['+  "private": true,', '+  "files": ["dist", "lib"],', '+  "workspaces": [', "+  ],", '+  "n": 1'], []),
+    ("blank lines, CRLF and no newline at the end", ["+", "+\t\r", '+  "a": "1",\r', "\\ No newline at end of file"], []),
+):
+    s.eq("patch only: %s" % name, trusted.trusted_edits(lines_patch(*lines), RECIPE_CHECKS), want)
+BUMP = lines_patch('-  "version": "1",', '+  "version": "2",')[0]
+for name, old_name, want in (("another file renamed to package.json", "other.json", [NOT_COMPARED]), ("no old name", None, []),
+                             ("control: package.json under its own name", "./package.json", [])):
+    s.eq("patch only: %s" % name, trusted.trusted_edits([dict(BUMP, previous_path=old_name)], RECIPE_CHECKS), want)
+s.eq("setup: a changed line that cannot be read is a handover",
+     trusted.trusted_edits(lines_patch("+    what"), ["make test"], setup=["npm ci"]), [SETUP_NOT_COMPARED])
+
 # ---- the files a worktree setup installs from ------------------------------------------------------------------------
 # `worktree_setup` (`npm ci`) runs the package manager in every worktree, and that runs install scripts and `.npmrc` taken from the
 # worktree under test, before any person sees the diff. With a setup configured, an edit of what it installs from is a handover too.

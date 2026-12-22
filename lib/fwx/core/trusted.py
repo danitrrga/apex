@@ -8,7 +8,8 @@ only as honest as the files it runs. A PR that edits any of them hands the merge
 
 - the recipe itself, `.claude/fwx.json`, and the CI workflows, `.github/workflows/**`, always;
 - `package.json`, when a check runs `npm|pnpm|yarn|bun [run] <script>` and the change touches that script, one a script it
-  calls, or one the head adds, or when there is nothing to compare (no patch and no versions);
+  calls, or one the head adds, or when it cannot be compared (no patch and no versions, or a patch that `_patch_view` cannot
+  read);
 - the files of an executor named in a check (EXECUTORS: `make` and the Makefile, `pytest` or `tox` and their config and
   every `conftest.py`, `nox`, `ruff`, `mypy`, `eslint`, `tsc`, `vitest`, `jest`);
 - the first argument of a check when it is a path of the repo (`bin/fwx` of `python3 bin/fwx test`, `./scripts/x.sh`).
@@ -70,7 +71,8 @@ RUNS_SCRIPT = re.compile(r"\b(?:bun|npm|pnpm|yarn)\s+(?:run\s+)?(\w[\w:.-]*)")
 _ENV = re.compile(r"[A-Za-z_]\w*=")
 _INTERPRETER = re.compile(r"(?:python[\d.]*|py|bash|sh|zsh|dash|fish|node|bun|deno|ruby|perl|php|tsx|ts-node)\Z")
 _SCRIPT_EXT = re.compile(r"\.(?:sh|bash|py|js|mjs|cjs|ts|rb|pl)\Z")
-_JSON_ENTRY = re.compile(r'\s*"([^"\\]+)"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,?\s*\Z')
+_PUNCTUATION = re.compile(r"[\s\[\]{},]*\Z")
+_BRACKET = re.compile(r'("(?:[^"\\]|\\.)*")(?:\s*:\s*([\[{]))?|([\[{])|([\]}])')  # a string and the bracket it names, or a bracket alone
 
 
 def scripts_of(package_json):
@@ -138,7 +140,8 @@ def _commands(checks):
 
 
 def _touched(changed_files):
-    """(the paths touched, in order, once each; the patch of package.json or None)."""
+    """(the paths touched, in order, once each; the patch of package.json or None). The patch of another file renamed or copied to
+    package.json is against that file: it does not compare package.json."""
     paths, patch = [], None
     for entry in changed_files:
         entry = {"path": entry} if isinstance(entry, str) else entry
@@ -146,26 +149,64 @@ def _touched(changed_files):
             if isinstance(entry.get(key), str) and entry[key] and _norm(entry[key]) not in paths:
                 paths.append(_norm(entry[key]))
         if isinstance(entry.get("path"), str) and _norm(entry["path"]) == PACKAGE_JSON and isinstance(entry.get("patch"), str):
-            patch = entry["patch"]
+            patch = entry["patch"] if _norm(entry.get("previous_path") or PACKAGE_JSON) == PACKAGE_JSON else None
     return paths, patch
 
 
+def _line_entries(line):
+    """The (key, value) entries of a line of package.json read alone, at any depth; None when the line is not whole entries, the last of
+    which may open an object or a list."""
+    if _PUNCTUATION.match(line):
+        return []
+    for tail in ("", "}", "]"):
+        entries = []
+        try:
+            json.loads("{%s%s}" % (line.rstrip(", \t\r"), tail), object_pairs_hook=entries.extend)
+        except ValueError:
+            continue
+        return entries
+    return None
+
+
+def _nest(place, line):
+    """Move `place`, the brackets open since the start of a hunk (each by its key, a closing one when it was opened before), past `line`."""
+    for key, named, opening, closing in _BRACKET.findall(line):
+        if named or opening:
+            place.append(key)
+        elif closing and place and place[-1] not in ("]", "}"):
+            place.pop()
+        elif closing:
+            place.append(closing)
+
+
 def _patch_view(patch):
-    """({key: values} of every `"key": "value"` line the patch shows, the keys whose line it adds or removes)."""
-    seen, changed = {}, set()
-    for line in patch.splitlines():
+    """({key: values} of every `"key": "value"` the patch shows, the keys whose line it adds, removes or leaves in another object than
+    before); None when there is no patch, such a line cannot be read or names `scripts` in a file that is not new, or a hunk ends in
+    another object than before."""
+    if patch is None:
+        return None
+    seen, changed, before, after = {}, set(), [], []
+    for line in patch.split("\n") + ["@@"]:
+        if line.startswith("@@"):
+            if before != after:
+                return None
+            before, after = [], []
         if line[:1] not in (" ", "+", "-") or line.startswith(("+++", "---")):
             continue
-        m = _JSON_ENTRY.match(line[1:])
-        if not m:
-            continue
-        try:
-            value = json.loads('"%s"' % m.group(2))
-        except ValueError:
-            value = m.group(2)
-        seen.setdefault(m.group(1), []).append(value)
-        if line[0] != " ":
-            changed.add(m.group(1))
+        # The object a line starts in decides: an unchanged line moves both places alike, so it can end a difference, never begin one.
+        moved = line[0] != " " or before != after
+        entries = _line_entries(line[1:])
+        if moved and (entries is None or "scripts" in dict(entries) and not patch.startswith("@@ -0,0 ")):
+            return None
+        for key, value in entries or ():
+            if isinstance(value, str):
+                seen.setdefault(key, []).append(value)
+                if moved:
+                    changed.add(key)
+        if line[0] != "+":
+            _nest(before, line[1:])
+        if line[0] != "-":
+            _nest(after, line[1:])
     return seen, changed
 
 
@@ -222,7 +263,7 @@ def _list(files):
 
 def _setup_reasons(touched, patch, setup, manifest):
     """The handovers for the files the worktree setup `setup` installs from."""
-    reasons = []
+    reasons, view = [], _patch_view(patch)
     inputs = [f for f in touched if any(fnmatch.fnmatchcase(posixpath.basename(f), n) for n in SETUP_INPUTS)]
     if inputs:
         reasons.append("The pull request edits %s, which the worktree setup `%s` installs from and runs." % (_list(inputs), setup[0]))
@@ -232,8 +273,8 @@ def _setup_reasons(touched, patch, setup, manifest):
             base, head = scripts_of(manifest[0]), scripts_of(manifest[1])
             if base is not None and head is not None:
                 changed = [n for n in LIFECYCLE if base.get(n) != head.get(n)]
-        elif patch is not None:
-            changed = [n for n in sorted(_patch_view(patch)[1]) if n in LIFECYCLE]
+        elif view is not None:
+            changed = [n for n in sorted(view[1]) if n in LIFECYCLE]
         if changed is None:
             reasons.append("The pull request edits package.json, and the install scripts the worktree setup `%s` runs couldn't be compared "
                            "with the base branch's." % setup[0])
@@ -255,7 +296,7 @@ def trusted_edits(changed_files, checks, package_json=None, setup=(), manifest=N
     if workflows:
         reasons.append("The pull request edits CI workflows (%s)." % _list(workflows))
 
-    scan = list(recipe)
+    scan, view = list(recipe), _patch_view(patch)
     if PACKAGE_JSON in touched and any(RUNS_SCRIPT.search(c) for c in recipe):
         if package_json is not None:
             base, head = scripts_of(package_json[0]), scripts_of(package_json[1])
@@ -268,10 +309,10 @@ def trusted_edits(changed_files, checks, package_json=None, setup=(), manifest=N
                 if changed:
                     reasons.append("The pull request edits the check scripts its checks run: %s." %
                                    ", ".join("package.json scripts.%s" % n for n in changed))
-        elif patch is None:
+        elif view is None:
             reasons.append("The pull request edits package.json, and its scripts couldn't be compared with the base branch's.")
         else:
-            seen, changed = _patch_view(patch)
+            seen, changed = view
             used, queue = set(), list(recipe)
             while queue:
                 for m in RUNS_SCRIPT.finditer(queue.pop()):
