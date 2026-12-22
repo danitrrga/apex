@@ -2,7 +2,7 @@
 """lib/fwx/config.py: the one reader of the generated .claude/fwx.json.
 
 A worktree finds the main checkout's file, defaults apply when the file is missing (one stderr line per
-process), a bad file is a ConfigError that names the fix, and the Linear label mapping works both ways.
+process), a bad file is a ConfigError that names the fix, and a key fwx no longer has is ignored.
 
 Seen red before config.py existed (the file was not there):
   Traceback ...: ImportError: cannot import name 'config' from 'fwx' (lib/fwx/__init__.py)
@@ -16,10 +16,6 @@ Controls seen red, each on a copy of config.py changed in one place (78 checks e
       FAIL: a full model id is a ConfigError: load accepted it
   - no schema check:
       FAIL: schema 2 is a ConfigError: load accepted it
-  - label_to_linear that ignores the mapping (the plan's control):
-      FAIL: label_to_linear maps a neutral name: got 'needs-owner', want 'toy-needs-help'
-  - no check for two neutral names sent to one Linear name:
-      FAIL: two neutral names to one Linear name: label_to_linear raises: returned
   - the seed's planner at "big" changed to sonnet (`models["planner"] = {z: ("sonnet" if z == "big" else "opus") ...}`),
     1 failed; "seed: planner is opus" (normal size) still passed, as it must:
       FAIL: seed: planner is opus at every size
@@ -106,6 +102,20 @@ if isinstance(cfg_old, dict):
 s.ok("DEFAULTS.project has no surface_context key", "surface_context" not in config.DEFAULTS["project"],
      "present: %r" % config.DEFAULTS["project"].get("surface_context"))
 
+# --- `project.linear_project` and the `linear` table, which went with the Linear client: a file that still has them loads, whatever
+# they hold.
+# Seen red while DEFAULTS had them:
+#   FAIL: DEFAULTS has no linear table: present: {'labels': {}}
+#   FAIL: DEFAULTS.project has no linear_project key: present: None
+for held in ({"labels": {"needs-owner": "toy-needs-help"}, "team": "TOY"}, {"labels": 3}, {"labels": {"a": "same", "b": "same"}}, ["a"], 3, None):
+    put(old, {"schema": 1, "rounds": 7, "project": {"name": "toyfw", "linear_project": "toy-project"}, "linear": held})
+    cfg_old, _ = load(old)
+    s.eq("a file with linear_project and \"linear\": %s loads" % json.dumps(held),
+         (cfg_old["rounds"], cfg_old["project"]["name"]) if isinstance(cfg_old, dict) else cfg_old, (7, "toyfw"))
+s.ok("DEFAULTS has no linear table", "linear" not in config.DEFAULTS, "present: %r" % config.DEFAULTS.get("linear"))
+s.ok("DEFAULTS.project has no linear_project key", "linear_project" not in config.DEFAULTS["project"],
+     "present: %r" % config.DEFAULTS["project"].get("linear_project"))
+
 # --- no file: defaults, one line per process
 bare = helpers.toy_repo()
 bare_wt = helpers.add_worktree(bare, "side")
@@ -121,7 +131,6 @@ if isinstance(cfg, dict):
     s.eq("no file: the project name is the main checkout's folder", cfg["project"]["name"], os.path.basename(bare))
     s.eq("no file: the project main_checkout", cfg["project"]["main_checkout"], bare)
     s.eq("no file: schema", cfg["schema"], 1)
-    s.eq("no file: empty label mapping", cfg["linear"]["labels"], {})
     cfg["models"]["executor"]["small"] = "changed"
     s.ok("no file: the caller's edits do not reach DEFAULTS", config.DEFAULTS["models"]["executor"]["small"] != "changed")
 
@@ -240,23 +249,6 @@ for role, size, what in (("nosuch", "small", "role"), ("executor", "huge", "size
     except config.ConfigError as e:
         s.ok("model(%s, %s): the message lists the valid %ss" % (role, size, what),
              all(x in str(e) for x in (config.ROLES if what == "role" else config.SIZES)), str(e))
-
-# --- Linear labels (neutral name <-> the user's name)
-mapped = {"linear": {"labels": {"needs-owner": "toy-needs-help"}}}
-s.eq("label_to_linear maps a neutral name", config.label_to_linear(mapped, "needs-owner"), "toy-needs-help")
-s.eq("label_from_linear maps back", config.label_from_linear(mapped, "toy-needs-help"), "needs-owner")
-s.eq("label_to_linear without an entry is the same name", config.label_to_linear(mapped, "blocked"), "blocked")
-s.eq("label_from_linear without an entry is the same name", config.label_from_linear(mapped, "blocked"), "blocked")
-s.eq("an empty mapping is the same name", config.label_to_linear({"linear": {"labels": {}}}, "needs-owner"), "needs-owner")
-for label, labels in (("two neutral names to one Linear name", {"a": "same", "b": "same"}),
-                      ("a value that is not a string", {"a": 3}),
-                      ("a mapping that is not a table", ["a"])):
-    for fn in (config.label_to_linear, config.label_from_linear):
-        try:
-            fn({"linear": {"labels": labels}}, "a")
-            s.ok("%s: %s raises" % (label, fn.__name__), False, "returned")
-        except config.ConfigError as e:
-            s.ok("%s: %s raises" % (label, fn.__name__), "forge sync" in str(e) or "labels" in str(e), str(e))
 
 # --- the cap of agents at once: a number in the configuration, nothing measured (D90)
 # Seen red on master (no config.cap, and `limits` still carrying the two RAM keys and `on`):
