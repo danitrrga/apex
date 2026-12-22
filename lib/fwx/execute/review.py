@@ -194,10 +194,11 @@ def review(cwd, part_dir, run, frm, to, security, steps):
         kind = "security-reviewer" if seat == "security-reviewer" else "reviewer"
         unit = tag + suffix
         recheck = seat == "recheck"
-        diff_files = integrate._changed(top, start, cfg, to)
+        names = sorted(integrate._diff_names(top, "%s..%s" % (start, to)))
+        diff_files = integrate._changed(top, start, cfg, to) or (names if recheck else [])  # a fix that only removes files leaves none that differ from the default branch
         # an earlier recheck stops counting once the head moves, so a later one lists every file the fixes changed since the first review, not only its own round's
-        own = integrate._changed(top, (prior[0].get("result") or {}).get("to") or start, cfg, to) if recheck else diff_files
-        only = diff_files if diff_files != sorted(integrate._diff_names(top, "%s..%s" % (start, to))) else None
+        own = integrate._changed(top, (prior[0].get("result") or {}).get("to") or start, cfg, to) or diff_files if recheck else diff_files
+        only = diff_files if diff_files != names else None
         want_crit = kind == "reviewer" and not recheck
         facts = brief.review_facts(kind, tag, unit, start, to, ctx, criteria=data["criteria"] if want_crit else (), protected=protected, only=only,
                                    goal=goal if want_crit else None, prototypes=prototypes if want_crit else None, whole=whole, files=own, evidence=gate_line,

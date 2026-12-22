@@ -98,7 +98,10 @@ def case_low_after_fix(S):
       FAIL: low after the fix, refusal upheld: the units: got ['r1', 'fix-1'], want ['r1', 'fix-1', 'r2-recheck']
       FAIL: low after the fix, refusal upheld: exit 0 and the record is valid -> exit 1
     and, with a re-check on a low parcel only for a refused finding:
-      FAIL: low after the fix, refusal overturned: the units: got ['r1', 'fix-1', 'r2-recheck', 'fix-2'], want ['r1', 'fix-1', 'r2-recheck', 'fix-2', 'r3-recheck']"""
+      FAIL: low after the fix, refusal overturned: the units: got ['r1', 'fix-1', 'r2-recheck', 'fix-2'], want ['r1', 'fix-1', 'r2-recheck', 'fix-2', 'r3-recheck']
+    The brief of that re-check names the file the fix removed, though it no longer differs from the default branch. Seen red while it listed only files that do:
+      FAIL: low after the fix, refusal upheld: the re-check's brief names the removed file -> <from>..<to>, the commits of a fix only The default branch was merged in after this run's base: ...
+            Review only these files of the diff: none."""
     both, doc = ["src/new.py", "docs/x.md"], ["docs/x.md"]
     f1, f2 = dict(FINDING, file="src/new.py", severity="high"), dict(FINDING, id="F2", file="docs/x.md", severity="high")
     said = lambda met, **kw: dict({"mode": "ok", "looked_at": doc, "criteria": [{"id": "r1-F2", "met": met, "evidence": "line 1"}]}, **kw)
@@ -114,6 +117,9 @@ def case_low_after_fix(S):
             r, st = close(w)
             S.eq("low after the fix, refusal %s: the close run is done" % label, (st.get("result") or {}).get("status"), "done")
             S.eq("low after the fix, refusal %s: the units" % label, [x["unit"] for x in w.starts()][before:], want)
+            with open(os.path.join(w.common, "fwx", "runs", st["run"], "briefs", "_review-r2-recheck.md"), encoding="utf-8") as f:
+                diff = f.read().split("\n## DIFF\n")[1].split("\n## ")[0]
+            S.ok("low after the fix, refusal %s: the re-check's brief names the removed file -> %s" % (label, " ".join(diff.split())[:300]), "\n- src/new.py\n" in diff + "\n" and "The default branch was merged in" not in diff)
             S.ok("low after the fix, refusal %s: the parcel ends low" % label, [x for x in r.stdout.splitlines() if x.startswith("Parcel: ")][-1].startswith("Parcel: low"), r.stdout[:400])
             S.ok("low after the fix, refusal %s: exit 0 and the record is valid -> exit %d" % (label, r.returncode), r.returncode == 0 and "record: valid" in r.stdout, r.stdout[-500:])
         finally:
