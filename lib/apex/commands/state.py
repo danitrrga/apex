@@ -114,6 +114,9 @@ def cmd_resolve(a):
     sid = state.session_id(a.session)
     bound = state.read_session(session=sid)
     r = state.resolve(session=sid)
+    rest = state.left_behind(os.path.dirname(r["plan_root"]))  # said here alone, where a session begins, not by every command
+    if rest:
+        sys.stderr.write("%s: %s/ is used, but git still tracks %d file(s) in %s/: move them over\n" % (PROG, state.PLAN_DIR, rest, state.OLD_PLAN_DIR))
     if r["phase_dir"] and sid and not _bound_to(r, bound):  # the one open phase, found with nothing bound: bind it
         state.write_session(session=sid, subproject=r["subproject"], phase_dir=r["phase_dir"])
     if a.json:
@@ -376,6 +379,7 @@ def cmd_commit_docs(a):
     (several sessions share the checkout). In the main checkout; in a clone set
     up on `apex-docs` (project.docs_branch) in `.apex/` itself, a worktree of that branch, from a main checkout on any branch."""
     main = config.main_checkout()
+    state.check_moved(main)
     team = config.team(main)
     default = _default_branch(main) if team else None
     if team:

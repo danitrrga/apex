@@ -29,6 +29,7 @@ from pathlib import Path
 from apex import config, sysutil
 
 PLAN_DIR = ".apex"
+OLD_PLAN_DIR = ".fwx"  # its former name
 AUDIT_COLUMNS = ("date", "kind", "sha", "detail", "rc")
 AUDIT_KINDS = ("evidence", "stage", "round", "author")
 CLOSED_STAGES = ("closed", "cancelled")
@@ -94,11 +95,28 @@ def _protected_worktree(main, cwd):
     return top if cfg["project"].get("default_branch_protected") is True else None
 
 
+def check_moved(top):
+    """StateError when the checkout `top` still keeps its documents under the former name alone: a new `.apex/` beside them would
+    split the project's plans in two."""
+    top = Path(top)
+    if not (top / PLAN_DIR).exists() and (top / OLD_PLAN_DIR).is_dir():
+        how = "" if (top / OLD_PLAN_DIR / ".git").exists() else " (`git mv %s %s`, in %s)" % (OLD_PLAN_DIR, PLAN_DIR, top)  # a docs branch's worktree
+        raise StateError("this project still keeps its documents in %s/; move them to %s/ first%s" % (OLD_PLAN_DIR, PLAN_DIR, how))
+
+
+def left_behind(top):
+    """How many files git still tracks under the former name in the checkout `top`."""
+    return len([p for p in _git(str(top), "ls-files", "-z", "--", OLD_PLAN_DIR).stdout.split("\0") if p])
+
+
 def plan_root(cwd=None):
     """`<main checkout>/.apex`, from any folder of the main tree or of a linked worktree. Creates nothing. In the
-    protected-default-branch variant (module docstring) it is the session worktree's `.apex`."""
+    protected-default-branch variant (module docstring) it is the session worktree's `.apex`. StateError in a project whose
+    documents still have the old name."""
     main = config.main_checkout(cwd)
-    return Path(_protected_worktree(main, cwd) or main) / PLAN_DIR
+    root = Path(_protected_worktree(main, cwd) or main) / PLAN_DIR
+    check_moved(root.parent)
+    return root
 
 
 def subprojects(root):

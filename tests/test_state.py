@@ -177,6 +177,47 @@ s.eq("plan_root from the main checkout", str(state.plan_root(cwd=main)), os.path
 s.eq("plan_root from a subfolder of a linked worktree is <main>/.apex",
      str(state.plan_root(cwd=sub)), os.path.join(main, ".apex"))
 s.eq("plan_root from the worktree root", str(state.plan_root(cwd=wt)), os.path.join(main, ".apex"))
+
+# A project whose rename waits for its pull request still has its documents in the folder's old name: a new `.apex/` beside it would
+# split the plans in two. Seen red before the check:
+#   FAIL: a project still on .fwx/: no phase is made: returned WindowsPath('<toy>/.apex/milestones/v1/phases/01-one')
+#   FAIL: a project still on .fwx/: no .apex/ appears beside it: got True, want False
+late = helpers.toy_repo()
+os.makedirs(os.path.join(late, ".fwx"))
+late_wt = os.path.join(helpers.mkdtemp("apex-late-"), "wt")
+helpers.git(late, "worktree", "add", "-q", "-b", "late-work", late_wt)
+refuses("a project still on .fwx/: no phase is made", lambda: state.new_phase("one", cwd=late, session="late-1"), "keeps its documents in .fwx/")
+refuses("a project still on .fwx/: nothing is looked up", lambda: state.plan_root(cwd=late), "git mv .fwx .apex")
+refuses("a project still on .fwx/: the same from a worktree", lambda: state.new_phase("one", cwd=late_wt, session="late-2"), "keeps its documents in .fwx/")
+s.eq("a project still on .fwx/: no .apex/ appears beside it", os.path.exists(os.path.join(late, ".apex")), False)
+os.makedirs(os.path.join(late, ".apex"), exist_ok=True)  # moved, with something git does not track left behind
+s.eq("a moved project with a rest in .fwx/ works", str(state.plan_root(cwd=late)), os.path.join(late, ".apex"))
+
+
+def late_cli(*args):
+    r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "apex")] + list(args), cwd=late, capture_output=True, text=True, encoding="utf-8",
+                       env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+    return r.returncode, r.stderr
+
+
+# Said where a session begins, once, and only for files git tracks. Red without the line: "git tracks a rest: apex session says so: got 0, want 1"
+helpers.write(late, ".fwx/note.md", "x\n")
+s.eq("a rest git does not track is not named", late_cli("session")[1].count(".fwx/"), 0)
+helpers.git(late, "add", "-f", ".fwx/note.md")
+s.eq("git tracks a rest: apex session says so", late_cli("session")[1].count("still tracks 1 file(s) in .fwx/"), 1)
+s.eq("git tracks a rest: another command does not", late_cli("phase", "list"), (0, ""))
+# The two commands that name the folder without plan_root. Red without their check: "docs commit in a project still on .fwx/: got (0, False), want (1, True)"
+os.rmdir(os.path.join(late, ".apex"))
+for words in (("docs", "commit", "-m", "x"), ("docs", "branch"), ("discuss",), ("heal", "new", "a-fix")):
+    code, err = late_cli(*words)
+    s.eq("%s in a project still on .fwx/" % " ".join(words[:2]), (code != 0, "keeps its documents in .fwx/" in err, os.path.exists(os.path.join(late, ".apex"))), (True, True, False))
+os.unlink(os.path.join(late, ".fwx", "note.md"))
+helpers.write(late, ".fwx/.git", "gitdir: elsewhere\n")  # a docs branch's folder is a worktree: `git mv` is not its way
+refuses("a docs branch still on .fwx/", lambda: state.plan_root(cwd=late), "move them to .apex/ first")
+try:
+    state.plan_root(cwd=late)
+except state.StateError as e:
+    s.eq("a docs branch still on .fwx/: no `git mv`", "git mv" in str(e), False)
 s.ok("plan_root creates nothing", not os.path.exists(os.path.join(main, ".apex")) and not os.path.exists(os.path.join(wt, ".apex")))
 try:
     state.plan_root(cwd=helpers.mkdtemp_nogit())

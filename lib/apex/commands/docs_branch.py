@@ -191,6 +191,7 @@ def make_worktree(main):
 
 def run():
     main = config.main_checkout()
+    state.check_moved(main)
     git(main, "worktree", "prune")
     if config.docs_branch(main) and db.set_up(main):
         print("this clone is set up: .apex/ is a worktree of %s" % db.BRANCH)
