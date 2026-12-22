@@ -98,8 +98,7 @@ def checks(main):
     except db.FetchError as e:
         refuse("fetch from origin failed (%s): run this again when it is reachable" % e)
     if git(main, "ls-remote", "--exit-code", "--heads", "origin", OLD_BRANCH)[0] == 0 and git(main, "ls-remote", "--exit-code", "--heads", "origin", db.BRANCH)[0]:
-        refuse("origin still keeps the documents on the branch %s: give it its new name (`git push origin refs/remotes/origin/%s:refs/heads/%s` after a "
-               "`git fetch`), then run this again" % (OLD_BRANCH, OLD_BRANCH, db.BRANCH))
+        refuse("origin still keeps the documents on the branch %s: rename that branch to %s on origin, then run this again" % (OLD_BRANCH, db.BRANCH))
     if where == "both":
         refuse("origin keeps .apex/ on its default branch and on apex-docs: finish the move in %s, then run this again" % db.SECTION)
     if git(main, "ls-tree", "--name-only", "refs/remotes/origin/" + default, "--", state.PLAN_DIR)[1].strip():

@@ -280,7 +280,7 @@ refused("no origin", c, None, "origin")
 # "origin still on fwx-docs: exit code: got 0, want 1"
 bare3 = seed_world({"team": True, "docs_branch": True}, docs={"project.md": "published\n"})
 helpers.git(bare3, "branch", "-m", "apex-docs", "fwx-docs")
-refused("origin still on fwx-docs", clone(bare3), bare3, "fwx-docs", "git push origin")
+refused("origin still on fwx-docs", clone(bare3), bare3, "fwx-docs", "rename that branch to apex-docs")
 
 bare3 = seed_world({"team": True, "docs_branch": True}, files={".apex/project.md": "on the default branch\n"})
 refused(".apex/ on origin's default branch", clone(bare3), bare3, "Moving the documents")
