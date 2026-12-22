@@ -100,8 +100,8 @@ def check_moved(top):
     split the project's plans in two."""
     top = Path(top)
     if not (top / PLAN_DIR).exists() and (top / OLD_PLAN_DIR).is_dir():
-        how = "" if (top / OLD_PLAN_DIR / ".git").exists() else " (`git mv %s %s`, in %s)" % (OLD_PLAN_DIR, PLAN_DIR, top)  # a docs branch's worktree
-        raise StateError("this project still keeps its documents in %s/; move them to %s/ first%s" % (OLD_PLAN_DIR, PLAN_DIR, how))
+        raise StateError("this project still keeps its documents in %s/; move them to %s/ first: pull, when that is already on its default "
+                         "branch, else rename the folder" % (OLD_PLAN_DIR, PLAN_DIR))
 
 
 def left_behind(top):

@@ -187,7 +187,7 @@ os.makedirs(os.path.join(late, ".fwx"))
 late_wt = os.path.join(helpers.mkdtemp("apex-late-"), "wt")
 helpers.git(late, "worktree", "add", "-q", "-b", "late-work", late_wt)
 refuses("a project still on .fwx/: no phase is made", lambda: state.new_phase("one", cwd=late, session="late-1"), "keeps its documents in .fwx/")
-refuses("a project still on .fwx/: nothing is looked up", lambda: state.plan_root(cwd=late), "git mv .fwx .apex")
+refuses("a project still on .fwx/: nothing is looked up", lambda: state.plan_root(cwd=late), "move them to .apex/ first")
 refuses("a project still on .fwx/: the same from a worktree", lambda: state.new_phase("one", cwd=late_wt, session="late-2"), "keeps its documents in .fwx/")
 s.eq("a project still on .fwx/: no .apex/ appears beside it", os.path.exists(os.path.join(late, ".apex")), False)
 os.makedirs(os.path.join(late, ".apex"), exist_ok=True)  # moved, with something git does not track left behind
@@ -212,12 +212,10 @@ for words in (("docs", "commit", "-m", "x"), ("docs", "branch"), ("discuss",), (
     code, err = late_cli(*words)
     s.eq("%s in a project still on .fwx/" % " ".join(words[:2]), (code != 0, "keeps its documents in .fwx/" in err, os.path.exists(os.path.join(late, ".apex"))), (True, True, False))
 os.unlink(os.path.join(late, ".fwx", "note.md"))
-helpers.write(late, ".fwx/.git", "gitdir: elsewhere\n")  # a docs branch's folder is a worktree: `git mv` is not its way
-refuses("a docs branch still on .fwx/", lambda: state.plan_root(cwd=late), "move them to .apex/ first")
-try:
-    state.plan_root(cwd=late)
-except state.StateError as e:
-    s.eq("a docs branch still on .fwx/: no `git mv`", "git mv" in str(e), False)
+helpers.write(late, ".fwx/.git", "gitdir: elsewhere\n")  # a docs branch's folder is a worktree of its own
+refuses("a docs branch still on .fwx/", lambda: state.plan_root(cwd=late), "keeps its documents in .fwx/")
+os.rename(os.path.join(late, ".fwx"), os.path.join(late, ".apex"))  # what the line says is enough
+s.eq("after the folder is renamed the project works", str(state.plan_root(cwd=late)), os.path.join(late, ".apex"))
 s.ok("plan_root creates nothing", not os.path.exists(os.path.join(main, ".apex")) and not os.path.exists(os.path.join(wt, ".apex")))
 try:
     state.plan_root(cwd=helpers.mkdtemp_nogit())
