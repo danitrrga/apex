@@ -189,6 +189,92 @@ def case_interrupt(root, S):
         S.eq("%s: the stopped worker gets one follow-up, which blames no git change" % label, (len(mail), any("setup had changed" in x for x in mail)), (0 if "stop_fail" in extra else 1, False))
 
 
+CUT = r"""
+import runpy, signal, sys
+sys.path.insert(0, %r)
+from fwx.execute import orca
+real, n = orca.%s, [0]
+
+def cut(*a, **k):
+    got = real(*a, **k)
+    n[0] += 1
+    if n[0] == %d:
+        signal.raise_signal(signal.SIGINT)
+    return got
+
+orca.%s = cut
+sys.argv = %r
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+def case_interrupt_start(root, S):
+    """An interrupt that comes once Orca has started a worker, or reopened it on the resume, and before the run has its dispatch: it waits until the record is saved, so the pause
+    stops that worker and the resume knows it. Seen red while it was acted on at once:
+      FAIL: interrupt during a start: T2 is recorded and stopped: got ([], ['running']), want (['ctx_2'], ['stopped'])"""
+    w = twr.world(tasks=[twr.task("T1", 1, ["src/a.py"]), twr.task("T2", 2, ["src/b.py"])], behave={"units": {"T2": ["hang", "hang", "ok"]}})
+
+    def cut_run(name, nth, *flags):
+        code = CUT % (os.path.join(root, "lib"), name, nth, name, w.argv(root, *flags)[1:])
+        r = subprocess.run([sys.executable, "-c", code], cwd=w.cwd, env=w.env(), capture_output=True, text=True, timeout=60 * T)
+        m = twr.line_of(r)
+        rows = [x["dispatch"] for x in w.state(w.runs()[0])["workers"].values() if x["unit"] == "T2"]
+        states = [d["state"] for d in w.dispatches().values() if d["unit"] == "T2"]
+        return bool(m) and "paused by SIGINT, T2 stopped" in m.group(3), rows, states, (r.stdout + r.stderr)[-300:]
+    paused, rows, states, said = cut_run("start", 2)
+    S.eq("interrupt during a start: T2 is recorded and stopped", (rows, states), (["ctx_2"], ["stopped"]))
+    S.ok("interrupt during a start: the run says it stopped T2", paused, said)
+    run = w.runs()[0]
+    paused, rows, states, said = cut_run("follow_up", 1, "--resume", run)
+    S.eq("interrupt during a follow-up: the new dispatch is recorded and stopped", (rows, states), (["ctx_3"], ["stopped", "stopped"]))
+    S.ok("interrupt during a follow-up: the run says it stopped T2", paused, said)
+    r = w.run("--resume", run, root=root)
+    m = twr.line_of(r)
+    S.ok("interrupt during a start: --resume reaches done", bool(m) and m.group(2) == "done", "exit %d, %r" % (r.returncode, (r.stdout + r.stderr)[-300:]))
+    S.eq("interrupt during a start: no worker was started twice", twr.units(w), ["T1", "T2"])
+
+
+CTRL_C = r"""
+import os, signal, subprocess, sys, threading, time
+sys.path.insert(0, %r)
+from fwx import sysutil
+from fwx.execute import orca
+if os.name == "nt":
+    import ctypes
+    ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)
+    press = lambda: ctypes.windll.kernel32.GenerateConsoleCtrlEvent(0, 0)
+else:
+    press = lambda: os.killpg(0, signal.SIGINT)
+seen = []
+signal.signal(signal.SIGINT, lambda *a: seen.append(1))
+sysutil.program = lambda name: sys.executable
+threading.Timer(1.5, press).start()
+r = orca.call("-c", "import time; time.sleep(4); print('started ctx_1')")
+with open(sys.argv[1], "w") as f:
+    f.write("%%d %%s %%s" %% (r.returncode, r.stdout.strip(), "seen" if seen else "not seen"))
+"""
+
+
+def case_ctrl_c_spares_orca(root, S):
+    """A Ctrl-C in the run's terminal goes to every process of its group: the `orca` call it is waiting on lives through it, so a start already asked for still names its worker.
+    Here a console (Windows) or a session (POSIX) of its own takes it. Seen red (Windows) while the call shared the run's group:
+      FAIL: ctrl-c: the orca call ends well, the run got the signal: got '3221225786  seen', want '0 started ctx_1 seen'"""
+    d = helpers.mkdtemp("fwx-ctrl-c-")
+    out = os.path.join(d, "out.txt")
+    own = {"start_new_session": True}
+    if os.name == "nt":
+        own = {"creationflags": subprocess.CREATE_NEW_CONSOLE, "startupinfo": subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=0)}
+    try:
+        r = subprocess.run([sys.executable, "-c", CTRL_C % os.path.join(root, "lib"), out], env=helpers.clean_env(), stdin=subprocess.DEVNULL, timeout=30 * T, **own)
+        got = "exit %d, no result" % r.returncode
+        if os.path.exists(out):
+            with open(out, encoding="utf-8") as f:
+                got = f.read()
+        S.eq("ctrl-c: the orca call ends well, the run got the signal", got, "0 started ctx_1 seen")
+    finally:
+        helpers.remove(d)
+
+
 def case_interrupt_in_call(root, S):
     """An interrupt while a `fwx` child runs ends the child and stays an interrupt. Seen red on Windows, where SIGINT cannot be sent to a child:
       FAIL: interrupt in a call: the child is ended and the interrupt goes on: got ('ValueError', False), want ('KeyboardInterrupt', True)"""
@@ -308,6 +394,8 @@ if __name__ == "__main__":
     s = helpers.Suite()
     try:
         case_interrupt(ROOT, s)
+        case_interrupt_start(ROOT, s)
+        case_ctrl_c_spares_orca(ROOT, s)
         case_interrupt_in_call(ROOT, s)
     finally:
         for world in list(twr.WORLDS):

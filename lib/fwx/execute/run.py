@@ -66,7 +66,7 @@ A worker Orca shows as `working` whose `lastActivity` (Orca's text, "20m ago") i
 The guard (execute/guard.py) is read around every batch of workers (`run_jobs`): a snapshot of the shared git setup when it starts, a comparison as each worker settles, before its line is judged.
 A change fences the run (`Fenced`: needs-owner, state `active`, every worker and worktree kept, nothing released) naming it and the run's workers; a read-only seat that changed a tracked file or moved its HEAD is started once more, the second time fences the run too.
 Both are pauses: the owner checks, then `--resume`: the git-setup stop first stops the run's live workers (`pause`: a worker that planted the change must not plant it again), the resume takes a new baseline (`batch_snap` dropped) and sends each stopped worker a follow-up, else starts it again; the seat stop keeps the paths it showed (`state["stray_seen"]`) and the resume judges that seat's report with exactly those, a path not among them is a new write and stops it again. An interrupt
-(SIGINT, SIGTERM, SIGHUP: an orchestrator interrupts the run's own terminal) is the same pause, asked of Orca once; `--resume` carries on, `fwx wave remove --run R` drops the run. The other needs-owner stops (review findings, rounds or the mechanical limit used up, a red base the part did not make) are ends: `--resume` refuses them.
+(SIGINT, SIGTERM, SIGHUP: an orchestrator interrupts the run's own terminal) is the same pause, asked of Orca once (one that comes while a worker is being started waits until its record is saved, `Run.unhold`); `--resume` carries on, `fwx wave remove --run R` drops the run. The other needs-owner stops (review findings, rounds or the mechanical limit used up, a red base the part did not make) are ends: `--resume` refuses them.
 
 State is `<fwx folder>/runs/<run>/state.json`: the Orca run and the terminal made for it (the sender of `run-create`, closed after the workers when the run ends), the pid, the workers, the worktrees the run made, the journal of the `fwx wave`
 calls it made (in order, with their results) and the result. `--resume R` runs the same path again: a call the journal holds is not made again (its
@@ -372,6 +372,7 @@ class Run:
         self.poll_s, self.idle_s = env_seconds("FWX_RUN_POLL_S", 5.0), env_seconds("FWX_RUN_IDLE_S", 60.0)
         self.limit_override = env_seconds("FWX_RUN_LIMIT_S", 0.0)
         self.ending = False  # set by `finish`: Orca is asked once per call from then on
+        self.hold, self.signal = False, None  # the name of the signal that came; with `hold` it waits for `unhold`
 
     # ---- state ----------------------------------------------------------------------------------------------------------------
     def save(self):
@@ -381,6 +382,13 @@ class Run:
             json.dump(self.st, f, indent=1)
             f.write("\n")
         sysutil.replace(tmp, path)
+
+    def unhold(self):
+        """End a stretch that began with `self.hold = True`: from asking Orca for a worker until its dispatch is saved, where an interrupt would leave a live worker nobody
+        knows. One that came meanwhile is acted on now."""
+        self.hold = False
+        if self.signal:
+            raise KeyboardInterrupt
 
     def note(self, line):
         """`progress`, and the line kept (the last EVENTS) in the state for `wave list --json`: called per step of the run, never per poll tick."""
@@ -791,6 +799,7 @@ class Run:
         suffix = "" if k == 1 else "-a%d" % k
         agent, model = self.seat(job)
         spec = self.spec(job, k)
+        self.hold = True  # until `run_jobs` has the record
         wt = spawn.create(self.st, self.save, main=self.main, repo=self.repo, run=self.run, name="%s-%s%s" % (os.path.basename(self.part).split("-")[0], job.unit, suffix),
                           sha=job.head, branch="fwx-wt/%s-%s%s" % (self.run, job.unit, suffix), role=job.role, unit=job.unit,
                           comment="%s, %s, %s" % (job.role, agent, model), parent=self.phase_parent())
@@ -827,6 +836,7 @@ class Run:
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write("%s\n\nIf you no longer have your task, it is in %s: skip its `fwx base` step, this worktree holds your work.\n" % (
                 text, os.path.join(self.folder, "specs", "%s-%d.md" % (rec["unit"], rec.get("attempt") or 1))))
+        self.hold = True  # until the caller has saved the new dispatch
         return orca.follow_up(self.st["terminal"], rec["dispatch"], subject, path)
 
     def unpause(self, rec):
@@ -941,6 +951,7 @@ class Run:
         if rec.get("paused") and state not in ("stopping", "stop_unknown"):  # until Orca knows whether the pause stopped it, it is only polled
             if state == "stopped":
                 self.unpause(rec)
+                self.unhold()
                 if rec["line"] is not None:
                     self.settle(rec, state)
                 return rec["line"]
@@ -1094,6 +1105,7 @@ class Run:
             while queue and len(active) < room:
                 job = queue.pop(0)
                 rec = self.launch(job)
+                self.unhold()
                 batch.append(rec)
                 if rec["line"] is not None:
                     self.settle(rec)
@@ -1166,12 +1178,14 @@ class Run:
                 done.remove(job.unit)
             self.note("worker %s could not be reopened for its rejected report (%s): it starts again in a new worktree" % (job.unit, " ".join(str(e).split())[:120]))
             self.save()
+            self.unhold()
             return False
         rec.setdefault("repaired_lines", []).append(rec["line"])
         rec.update(dispatch=new, released=False, state=None, line=None, started=time.time(), idle_since=None, settled_since=None, asking=None, asked_idle=None, ask_since=None)
         job.reopened = True
         self.note("worker %s: its report was rejected, sent back to the same worker" % job.unit)
         self.save()
+        self.unhold()
         return True
 
     # ---- jobs ------------------------------------------------------------------------------------------------------------------
@@ -1631,21 +1645,24 @@ def drive(args, top, flags, state=None):
     r.note("run %s %s: %s, branch %s, %d wave%s" % (args["run"], "resumed" if state else "started", os.path.basename(args["part_dir"]), args["branch"],
                                                       len(args["waves"]), "" if len(args["waves"]) == 1 else "s"))
     status, why, fenced = "failed", "", False
-    prev, got_sig = {}, [None]
+    prev = {}
     kept = {"kept": [], "removed": []}
     try:
         if threading.current_thread() is threading.main_thread():
             sigs = [s for s in (signal.SIGTERM, getattr(signal, "SIGHUP", None)) if s is not None]
 
             def _on_signal(signum, frame):
-                got_sig[0] = signal.Signals(signum).name
-                raise KeyboardInterrupt
+                r.signal = signal.Signals(signum).name
+                if not r.hold:
+                    raise KeyboardInterrupt
 
             for s in sigs:
                 prev[s] = signal.signal(s, _on_signal)
             old_int = signal.getsignal(signal.SIGINT)
             if old_int is not None:
                 prev[signal.SIGINT] = old_int
+                if old_int != signal.SIG_IGN:  # a run started in the background with SIGINT ignored keeps it so
+                    signal.signal(signal.SIGINT, _on_signal)
         why = r.execute()
         status = "done"
     except Fenced as e:
@@ -1670,7 +1687,7 @@ def drive(args, top, flags, state=None):
                 if why is None:
                     live, failed = r.pause(retry=False)  # a machine that is closing cannot wait minutes on an Orca that is down
                     why = "paused by %s, %s stopped%s; carry on with `fwx wave run --resume %s`, or drop the run with `fwx wave remove --run %s`" % (
-                        got_sig[0] or "SIGINT", ", ".join(live) or "no worker", "; NOT stopped: " + ", ".join(failed) if failed else "", args["run"], args["run"])
+                        r.signal or "SIGINT", ", ".join(live) or "no worker", "; NOT stopped: " + ", ".join(failed) if failed else "", args["run"], args["run"])
                 r.save()
             else:
                 kept = finish(r, st, folder, status, why)

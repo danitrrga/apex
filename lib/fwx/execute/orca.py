@@ -111,8 +111,10 @@ def _env():
 
 
 def call(*args, timeout=120):
+    # in a group of its own: a Ctrl-C in the run's terminal reaches every process of the run's group, and would end a `worker-start` before it names the worker it started
+    own = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
     try:
-        return subprocess.run([sysutil.program("orca")] + list(args), capture_output=True, text=True, encoding="utf-8", errors="replace", env=_env(), timeout=timeout)
+        return subprocess.run([sysutil.program("orca")] + list(args), capture_output=True, text=True, encoding="utf-8", errors="replace", env=_env(), timeout=timeout, **own)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise OrcaError("orca %s: %s" % (" ".join(args[:2]), e))
 
