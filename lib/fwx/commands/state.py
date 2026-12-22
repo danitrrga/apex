@@ -318,7 +318,10 @@ def _commit(repo, files, message):
     def git(*args, stdin=None, env=None):
         return subprocess.run(["git", "-C", repo] + list(args), input=stdin, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
-    listed, stdin = ("--pathspec-from-file=-", "--pathspec-file-nul"), "\0".join(files)
+    def named(names):  # each as it is: `[id].html` is a pattern to git. Not `--literal-pathspecs`, which reaches the hooks and makes their own patterns match nothing
+        return "\0".join(":(literal)" + n for n in names)
+
+    listed, stdin = ("--pathspec-from-file=-", "--pathspec-file-nul"), named(files)
     index = state._git(repo, "rev-parse", "--path-format=absolute", "--git-path", "index").stdout.strip()
     lock = index + ".lock"
     repair = "delete %s when no git runs here, then run `fwx docs commit` before any other commit in this checkout" % lock
@@ -343,7 +346,7 @@ def _commit(repo, files, message):
                 head = ("rev-parse", "--quiet", "--verify", "HEAD")
                 before = git(*head).stdout
                 try:
-                    r = git("commit", "-q", "-m", message, "--only", *listed, stdin="\0".join(changed), env=env)
+                    r = git("commit", "-q", "-m", message, "--only", *listed, stdin=named(changed), env=env)
                 except KeyboardInterrupt as e:
                     cut = e
                 if (cut or r.returncode) and git(*head).stdout == before:

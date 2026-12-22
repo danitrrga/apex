@@ -293,6 +293,22 @@ s.eq("docs commit interrupted before HEAD moved: still an interrupt, nothing com
 s.eq("docs commit interrupted after HEAD moved: still an interrupt, the commit is there", (cut(True), helpers.git(locked, "log", "-1", "--format=%s").strip()), (True, "docs: cut"))
 s.eq("docs commit interrupted after HEAD moved: the index holds the document, no lock left", after(), ("", False))
 
+# A document's name is a name, not a pattern: `[id].html` is also a glob that matches `i.html`. The names go to git as `:(literal)<name>` and not under `--literal-pathspecs`,
+# which git hands on to the hooks (GIT_LITERAL_PATHSPECS=1): a pre-commit hook that lists `*.md` would find nothing and pass. Red on a25b9fa:
+#   FAIL: docs commit of [id].html: that page alone, the other session's as it was: got (['A', '.fwx/w/demo/[id].html', 'A', '.fwx/w/demo/i.html'], ''), want (['A', '.fwx/w/demo/[id].html'], '?? .fwx/w/demo/i.html')
+# and with the option in place of the prefix: FAIL: docs commit: a hook's own pattern still matches: got [], want ['.fwx/w/demo/i.html']
+helpers.write(locked, ".fwx/w/demo/[id].html", "mine\n")
+helpers.write(locked, ".fwx/w/demo/i.html", "another session's\n")
+r = docs_commit(".fwx/w/demo/[id].html", cwd=locked)
+s.eq("docs commit of [id].html: that page alone, the other session's as it was (stderr %r)" % r.stderr[-200:],
+     (helpers.git(locked, "show", "--name-status", "--format=", "HEAD").split(), helpers.git(locked, "status", "--porcelain", "--", ".fwx/w/demo").strip()),
+     (["A", ".fwx/w/demo/[id].html"], "?? .fwx/w/demo/i.html"))
+hook = helpers.write(locked, ".git/hooks/pre-commit", "#!/bin/sh\ngit diff --cached --name-only -- '*.html' > .git/seen\n", 0o755)
+r = locked_commit("docs: i")
+os.remove(hook)
+with open(os.path.join(locked, ".git", "seen"), encoding="utf-8") as f:
+    s.eq("docs commit: a hook's own pattern still matches", f.read().split(), [".fwx/w/demo/i.html"])
+
 # ---- the shell of a check --------------------------------------------------------------------------------------------
 py = sys.executable.replace("\\", "/")
 res = verify.run_check('"%s" -c "import sys; print(sys.argv[1])" /c/x' % py, repo)
