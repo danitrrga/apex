@@ -2,7 +2,7 @@
 """The repository's own workflow set (.github/workflows/): ci.yml is the one workflow a pull request runs, it calls checks.yml, and its job
 named `All checks` needs every other job of the file, runs `if: always()` and fails unless every needed job succeeded (a skipped one
 included), so a branch rule that requires `All checks` gates them all; the new-commits gitleaks scan ignores inline `gitleaks:allow`
-(they sit in the PR's own lines); every `uses:` of every workflow (*.yml and *.yaml) is pinned to a 40-hex commit (a local `./` workflow
+(they sit in the PR's own lines) and reads every file as text; every `uses:` of every workflow (*.yml and *.yaml) is pinned to a 40-hex commit (a local `./` workflow
 or a `docker://...@sha256:` image apart). No YAML library: the workflows are read as text (job ids are the keys indented two spaces
 under `jobs:`, `needs` is a flow list on one line, a commented line counts for nothing).
 
@@ -55,6 +55,8 @@ def judge(text):
     scan = [l for l in code.split("\n") if "--log-opts" in l]
     if len(scan) != 1 or "--ignore-gitleaks-allow" not in scan[0]:
         out.append("the new-commits gitleaks scan does not pass --ignore-gitleaks-allow")
+    if len(scan) != 1 or '--log-opts="--text $range"' not in scan[0]:
+        out.append("the new-commits gitleaks scan does not pass --text")
     js = jobs(code)
     agg = [k for k, b in js.items() if re.search(r"^    name: All checks\s*$", b, re.M)]
     if len(agg) != 1:
@@ -118,6 +120,7 @@ else:
     refused("`All checks` that lets a skipped job pass", ci.replace("contains(needs.*.result, 'skipped')", "contains(needs.*.result, 'nothing')"), "skipped")
     refused("the new-commits gitleaks scan without --ignore-gitleaks-allow",
             ci.replace(" --ignore-gitleaks-allow", ""), "--ignore-gitleaks-allow")
+    refused("the new-commits gitleaks scan without --text", ci.replace('"--text $range"', '"$range"'), "--text")
     # a job header with a trailing comment is a job (D): found by jobs(), and left out of `needs` it is refused
     s.eq("a job header with a trailing comment is still a job", sorted(jobs("jobs:\n  extra: # new\n    name: x\n")), ["extra"])
     refused("a job `extra: # new` left out of `needs`", ci.rstrip("\n") + "\n\n  extra: # new\n    runs-on: ubuntu-latest\n", "does not need extra")
