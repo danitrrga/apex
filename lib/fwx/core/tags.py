@@ -17,7 +17,7 @@ tag. GATE_PATHS match at any depth.
 
 The parcel (classify): its severity is the highest of each changed path's highest floor (`unmatched` for a path no tag names;
 the caller gives both names of a rename, as `changed` does), the floors of the planner's tags, the catalogue tags and `sev:`
-labels a person added, area:protected when a path matches `protected_paths` or DEFAULT_PROTECTED_PATHS (every caller, the gate included, classifies by the one list), area:gate when trusted_edits is non-empty, and
+labels a person added (in any case of letters), area:protected when a path matches `protected_paths` or DEFAULT_PROTECTED_PATHS (every caller, the gate included, classifies by the one list), area:gate when trusted_edits is non-empty, and
 surface:ui for a `ui: true` task. A phase tag (`phase:v2-14`, `phase:to-place`: the milestone, a hyphen and the phase number, or "place it at the next planning") names
 the phase a PR (as a label) or a Linear issue belongs to (a plan's phase is its folder: a planner tag is refused); it has no paths and no floor, so a parcel lists it and it never changes the severity.
 Nothing lowers it: the gate's own files and fwx's recipe (GATE_PATHS) are critical whatever the
@@ -115,19 +115,28 @@ def _git(repo, *args):
     return subprocess.run(["git", "-C", repo] + list(args), capture_output=True, text=True, encoding="utf-8")
 
 
+def read(repo, ref, path):
+    """The text of the file `path` as `ref` holds it; None when git says that `ref` has no such file, TagsError when git cannot say."""
+    for args in (("ls-tree", "--full-tree", "--name-only", ref, "--", path), ("show", "%s:%s" % (ref, path))):
+        r = _git(repo, *args)
+        if r.returncode:
+            raise TagsError("cannot read %s:%s: %s" % (ref, path, r.stderr.strip()))
+        if args[0] == "ls-tree" and not r.stdout:
+            return None
+    return r.stdout
+
+
 def load(repo, ref):
     """(catalogue, source) of the repository at `repo` as `ref` holds it: source is `<ref>:.github/tags.json`, or "default"
-    when the ref has no such file. TagsError when the ref is no commit there or the file is malformed."""
+    when the ref has no such file. TagsError when the ref is no commit there or the file is malformed or cannot be read."""
     if _git(repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}").returncode:
         raise TagsError("%s is not a commit in %s: no catalogue can be read" % (ref, repo))
     spec = "%s:%s" % (ref, FILE)
-    if _git(repo, "cat-file", "-e", spec).returncode:
+    text = read(repo, ref, FILE)
+    if text is None:
         return default()
-    r = _git(repo, "show", spec)
-    if r.returncode:
-        raise TagsError("cannot read %s: %s" % (spec, r.stderr.strip()))
     try:
-        data = json.loads(r.stdout)
+        data = json.loads(text)
     except ValueError as e:
         raise TagsError("%s: (top): not JSON (%s)" % (spec, e))
     return validate(data, spec), spec
@@ -177,7 +186,7 @@ def classify(paths, catalogue, tags=(), labels=(), protected=(), trusted=(), ui=
             raise TagsError("planner tag %s is not in the catalogue" % t)
         found.add(t)
         raise_to(f, "planner tag %s" % t)
-    for name in labels:
+    for name in (label.lower() for label in labels):  # as GitHub compares them
         if name.startswith("sev:") and name[4:] in SEVERITIES:
             raise_to(name[4:], "labelled %s" % name)
         elif is_phase(name):
