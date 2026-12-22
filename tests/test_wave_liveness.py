@@ -97,7 +97,7 @@ def write_active_state(run_dir, run_id, branch, part, wt, head, pid, include_bra
             "security": {"needed": False},
             "models": {},
         },
-        "flags": {"control": None, "orchestrator": None},
+        "flags": {"orchestrator": None},
         "forwarded": {},
         "announced": [],
         "result": None,
