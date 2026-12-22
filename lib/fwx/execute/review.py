@@ -219,10 +219,10 @@ def _valid(f):
             and isinstance(f.get("line"), int) and not isinstance(f.get("line"), bool) and f.get("severity") in brief.SEVERITY)
 
 
-def _read_review(top, line, run, unit, want=(), met=MET):
+def _read_review(top, line, run, unit, want=(), refused=()):
     """None when the line names no report of `unit`; else (report, rejection): the report is None for a miss, and the rejection is the
-    reason when the report was read but is one to write again. `want` are the ids the report must answer with one of `met`: the plan's criteria (the
-    general reviewer's), or the findings a fixer left unchanged (a re-check's)."""
+    reason when the report was read but is one to write again. `want` are the plan's criteria the report must answer (the general
+    reviewer's), `refused` the findings a fixer left unchanged (a re-check's): a yes or a no on each, never `unproven`, and a no is a finding with that `id`."""
     m, file = match_reply(REVIEW_LINE, 1, top, line, run, unit)
     if not m:
         return None
@@ -245,13 +245,18 @@ def _read_review(top, line, run, unit, want=(), met=MET):
     if why:
         return None, why
     rep["outside"] = rep.get("outside", [])
+    met = ("yes", "no") if refused else MET
     for c in rep["criteria"]:
         if not (isinstance(c, dict) and isinstance(c.get("id"), str) and c.get("met") in met and isinstance(c.get("evidence"), str)):
             return None, "each criterion is `{id, met (one of %s), evidence}`, got %s" % (", ".join(met), json.dumps(c)[:80])
+        if c["id"] in refused:  # the record says a refused finding was raised again by that id
+            if c["met"] == "no" and not any(f["id"] == c["id"] for f in rep["findings"]):
+                return None, "the refused finding %s stands and no finding of the report has `%s` as its `id`" % (c["id"], c["id"])
+            continue
         # a criterion that is not met is also a finding: a report where no finding names it lacks what it was asked for
         if c["met"] == "no" and not any(integrate.named(c["id"], "%s %s %s" % (f["id"], f["claim"], f["evidence"])) for f in rep["findings"]):
             return None, "criterion %s is not met and no finding names it: the id, the claim or the evidence of the finding that reports it contains `%s`" % (c["id"], c["id"])
-    left = [i for i in want if i not in {c["id"] for c in rep["criteria"]}]
+    left = [i for i in [*want, *refused] if i not in {c["id"] for c in rep["criteria"]}]
     if left:  # `criteria: []` would otherwise let a review with nothing checked end as done
         return None, "the report has no result for criteria %s: `criteria` holds one entry per id your brief asks about" % ", ".join(left)
     return rep, None
@@ -462,10 +467,10 @@ def findings(cwd, part_dir, run, lines, verdicts, steps):
     reports, misses = {}, []
     asked = [c["id"] for c in _context(top, part_dir, run)[0]["criteria"]]
     for x in passed["reviewers"]:
-        found, left = None, x.get("left") or []  # the findings a fixer refused: this seat says yes or no on each, never `unproven`
-        want = asked if x["role"] == "reviewer" and not x.get("recheck") else left
+        found, left = None, x.get("left") or []  # the findings a fixer refused
+        want = asked if x["role"] == "reviewer" and not x.get("recheck") else ()
         for line in lines:
-            found = _read_review(top, line, run, x["unit"], want, ("yes", "no") if left else MET)
+            found = _read_review(top, line, run, x["unit"], want, left)
             if found is not None:
                 break
         rep, rejected = found if found else (None, None)

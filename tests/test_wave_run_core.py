@@ -399,6 +399,15 @@ def case_fix_open(root, S):
     r = w.run("--fix", helpers.write(w.dir, "fix.json", open(path).read()), root=root)
     m = line_of(r)
     S.ok("fix open, the mechanical limit spent: the end names F2 alone", bool(m) and m.group(2) == "needs-owner" and "mechanical limit exhausted (2/2) (open: F2)" in m.group(3), "got %r" % r.stdout[-400:])
+    # an owner's stop after F1 merged names F2 alone too: a gate that could not run (HEAD moves under it), and a repair fixer that fails with no commit. Seen red on the code before:
+    #   FAIL: fix open, verify could not run: the end names F2 alone: got '... needs-owner: verify could not run (exit 2): evidence ...'
+    #   FAIL: fix open, a repair fixer that failed: the end names F2 alone: got '... needs-owner: open: F1, F2; fix-1 failed with no commit: could not do it'
+    move = "python3 -c \"import os,subprocess; os.path.exists('BAD') and subprocess.check_call(['git','commit','--allow-empty','-q','-m','moved'])\""
+    for label, recipe, said in (("verify could not run", move, "verify could not run"), ("a repair fixer that failed", BAD, "fix-1 failed with no commit")):
+        w = world(recipe=(recipe,), behave={"units": {"fix": {"mode": "ok", "files": {"BAD": "1 "}, "findings": ["F1"], "reason": why}, "fix-1": {"mode": "failed-report"}}})
+        r = w.run("--fix", helpers.write(w.dir, "fix.json", open(path).read()), root=root)
+        m = line_of(r)
+        S.ok("fix open, %s: the end names F2 alone" % label, bool(m) and m.group(2) == "needs-owner" and m.group(3).startswith("open: F2; ") and said in m.group(3), "got %r" % r.stdout[-300:])
     # none got a commit: nothing to merge, and the end names every finding still open
     w = world(behave={"units": {"fix": {"mode": "failed-report", "reason": why}}})
     r = w.run("--fix", helpers.write(w.dir, "fix.json", open(path).read()), root=root)

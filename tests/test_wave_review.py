@@ -1118,6 +1118,8 @@ def case_refused(R, S):
     nxt(S, "refused, unproven", judged(row("unproven")), "relaunch")
     nxt(S, "refused, a `no` with no finding", judged(row("no")), "relaunch")
     nxt(S, "refused, a `no` whose only finding is r1-F20", judged(row("no"), [finding("r1-F20")]), "relaunch")
+    # seen red while a mention was enough, and the record then said the re-check did not raise it: FAIL: refused, a `no` whose finding only mentions it -> next verify: want next 'relaunch', got 'verify'
+    nxt(S, "refused, a `no` whose finding only mentions it", judged(row("no"), [finding("F1", claim="r1-F2 still stands")]), "relaunch")
     v = judged(row("yes"))
     nxt(S, "refused, `yes`", v, "done")
     S.eq("refused: the row is no criterion of the plan", v.get("criteria"), [])
