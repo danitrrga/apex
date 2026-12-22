@@ -92,6 +92,47 @@ def case_open_finding(S):
         wr._cleanup_world(w)
 
 
+def case_low_after_fix(S):
+    """A fix that takes the last path above low out of the diff leaves a parcel that owes no seat; its re-check is still seated, judges the finding the fixer refused, and the record passes.
+    Seen red while a low parcel got no re-check:
+      FAIL: low after the fix, refusal upheld: the units: got ['r1', 'fix-1'], want ['r1', 'fix-1', 'r2-recheck']
+      FAIL: low after the fix, refusal upheld: exit 0 and the record is valid -> exit 1
+    and, with a re-check on a low parcel only for a refused finding:
+      FAIL: low after the fix, refusal overturned: the units: got ['r1', 'fix-1', 'r2-recheck', 'fix-2'], want ['r1', 'fix-1', 'r2-recheck', 'fix-2', 'r3-recheck']"""
+    both, doc = ["src/new.py", "docs/x.md"], ["docs/x.md"]
+    f1, f2 = dict(FINDING, file="src/new.py", severity="high"), dict(FINDING, id="F2", file="docs/x.md", severity="high")
+    said = lambda met, **kw: dict({"mode": "ok", "looked_at": doc, "criteria": [{"id": "r1-F2", "met": met, "evidence": "line 1"}]}, **kw)
+    for label, units, want in (
+            ("upheld", {"r2-recheck": said("yes")}, ["r1", "fix-1", "r2-recheck"]),
+            ("overturned", {"r2-recheck": said("no", findings=[dict(f2, id="r1-F2")]), "fix-2": {"mode": "ok", "files": {"docs/x.md": "fixed "}, "findings": ["r2-r1-F2"]},
+                            "r3-recheck": {"mode": "ok", "looked_at": doc}}, ["r1", "fix-1", "r2-recheck", "fix-2", "r3-recheck"])):
+        w = close_world(tasks=[wp.task("T1", 1, both)], files={"T1": {f: "x\n" for f in both}},
+                        units=dict({"r1": {"mode": "ok", "looked_at": both, "findings": [f1, f2]},
+                                    "fix-1": {"mode": "ok", "files": {"src/new.py": None}, "findings": ["r1-F1"], "reason": "r1-F2 is as the plan asks"}}, **units))
+        try:
+            before = len(w.starts())
+            r, st = close(w)
+            S.eq("low after the fix, refusal %s: the close run is done" % label, (st.get("result") or {}).get("status"), "done")
+            S.eq("low after the fix, refusal %s: the units" % label, [x["unit"] for x in w.starts()][before:], want)
+            S.ok("low after the fix, refusal %s: the parcel ends low" % label, [x for x in r.stdout.splitlines() if x.startswith("Parcel: ")][-1].startswith("Parcel: low"), r.stdout[:400])
+            S.ok("low after the fix, refusal %s: exit 0 and the record is valid -> exit %d" % (label, r.returncode), r.returncode == 0 and "record: valid" in r.stdout, r.stdout[-500:])
+        finally:
+            wr._cleanup_world(w)
+
+
+def case_owner_open(S):
+    """A close whose gate could not run after a fix (HEAD moves under it) names the finding still open.
+    Seen red: FAIL: the gate could not run: the end names r1-F1: verify could not run (exit 2): evidence ..."""
+    move = "python3 -c \"import os,subprocess; os.path.exists('BAD') and subprocess.check_call(['git','commit','--allow-empty','-q','-m','moved'])\""
+    w = close_world(recipe=(move,), units={"r1": {"mode": "ok", "findings": [FINDING]}, "fix-1": fixing(1, files={"src/a.py": "fixed ", "BAD": "1 "})})
+    try:
+        _, st = close(w)
+        why = (st.get("result") or {}).get("why") or ""
+        S.ok("the gate could not run: the end names r1-F1: %s" % why[:60], why.startswith("open: r1-F1; verify could not run"))
+    finally:
+        wr._cleanup_world(w)
+
+
 def case_own_rounds(S):
     """A part that spent 2 of the 3 rounds leaves the close its own 3. Red before: `rounds exhausted (3/3)` (the phase's audit.tsv counted)."""
     w = close_world(units={"r1": {"mode": "ok", "findings": [FINDING]}, "fix-1": fixing(1)})
@@ -363,7 +404,7 @@ def case_check_edit(S):
 
 
 if __name__ == "__main__":
-    for case in (case_fix, case_open_finding, case_own_rounds, case_every_pass, case_ci_red, case_resolved_update_base, case_update_pushed, case_end_mail, case_council_fallback,
+    for case in (case_fix, case_open_finding, case_low_after_fix, case_owner_open, case_own_rounds, case_every_pass, case_ci_red, case_resolved_update_base, case_update_pushed, case_end_mail, case_council_fallback,
                  case_council_fallback_resume, case_three_part_high, case_check_edit):
         case(s)
     s.done()

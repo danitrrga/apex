@@ -1020,14 +1020,14 @@ def case_recheck(R, S):
     W2.more(["src/core/y.py"])
     r, v = W2.review(R, frm=mid2, to=W2.to)
     S.eq("recheck, control: with no fix before it the seats are the reviewer and the council", seats(v), [("reviewer", "r2"), ("council", "r2-review")])
-    # a parcel that owes nothing owes no recheck
+    # a parcel that owes no seat still gets the re-check of its fix (test_close_loop.py case_low_after_fix has the close that failed without it)
     W3 = parcel_world(["README.md"])
     W3.review(R, "--security")
     mid3 = W3.to
     fixed(W3)
     W3.more(["README2.md"])
     r, v = W3.review(R, frm=mid3, to=W3.to)
-    S.eq("recheck, low parcel: nothing owed (the lens asked for ran, and no finding of it was fixed)", seats(v), [])
+    S.eq("recheck, low parcel after a fix: the recheck alone", seats(v), [("reviewer", "r2-recheck")])
     # critical: the lens whose fix it was, or a fix on a critical-floor path
     W = parcel_world(["hooks/a.py"])
     base = W.frm

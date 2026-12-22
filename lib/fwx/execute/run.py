@@ -1384,7 +1384,7 @@ class Run:
             if r.get("ok") is True:
                 return r
             if nxt == "owner":
-                raise Stop(self.owner_status(), self.still_open() + (r.get("why") or "the merge failed and says why in no field"))
+                raise Stop(self.owner_status(), self.still_open(findings or ()) + (r.get("why") or "the merge failed and says why in no field"))
             if nxt not in ("fix", "resolve"):
                 raise Stop("failed", "wave merge was not ok and said so in no field: %s" % r.get("why"))
             # A conflict or a red check or gate is mechanical, after a finding's fix too: only commits the findings check refused spend a review round.
