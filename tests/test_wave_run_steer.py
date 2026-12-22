@@ -611,7 +611,37 @@ def case_worker_escalation(root, S):
     S.eq("escalation: the worker got the answer", [x["body"] for x in run_replies(w)], ["the owner\n"])
 
 
-CASES = [case_limit_stop, case_worker_escalation, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+def case_pause_open_question(root, S):
+    """T1 and T2 wait on an answer when the run is paused (as `Run.pause` leaves it: the workers stopped and marked `paused`). T2's answer comes during the pause, T1's to the old
+    question after the resume: a new dispatch carries each worker on, so neither can be given. Each is kept in state.json, the follow-up says so and to ask again when there is none
+    yet, and T1's late one is noted. Seen red while the follow-up said nothing of it:
+      FAIL: open question: each follow-up says where the answers are and to ask again: got [False, False], want [True, True]"""
+    w = ask_world({"T1": [{"mode": "ask", "question": "for one?"}, "later"], "T2": [{"mode": "ask", "question": "for two?"}, "ok"]})
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    path = lambda: os.path.join(w.common, "fwx", "runs", w.runs()[0], "state.json")
+    wait_for(lambda: p.poll() is not None or (w.runs() and len((sysutil.read_json(path()) or {}).get("relay") or {}) == 2))
+    kill_group(p)
+    run, st = w.runs()[0], sysutil.read_json(path())
+    for rec in st["workers"].values():
+        orchestra(w, "orchestration", "worker-stop", "--dispatch", rec["dispatch"])
+        rec["paused"] = True
+    helpers.write(os.path.dirname(path()), "state.json", json.dumps(st))
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "for two?")), "--body", "green")
+    q = start_run(w, root, "--resume", run, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    mail = lambda: [c["send"]["body"] for c in w.calls() if c.get("send") and c["send"]["to"].startswith("dispatch:")]
+    wait_for(lambda: len(mail()) == 2 or q.poll() is not None)
+    S.eq("open question: each follow-up says where the answers are and to ask again", ["ask it again" in b and "state.json" in b for b in mail()], [True, True])
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "for one?")), "--body", "red")
+    wait_for(lambda: any("answer to T1" in e for e in events(w)) or q.poll() is not None, secs=15 * T)
+    late = [e for e in events(w) if "answer to T1" in e]
+    S.ok("open question: T1's late answer is noted -> %s" % late, len(late) == 1 and "kept" in late[0])
+    helpers.write(w.dir, "go-T1", "")
+    r = finish_run(q, timeout=120 * T)
+    S.ok("open question: the run is done", bool(line_of(r)) and line_of(r).group(2) == "done", r.stdout[-300:])
+    S.eq("open question: both answers are kept, no reply went to an old dispatch", ({u: [x["a"] for x in v] for u, v in (w.state(run).get("qa") or {}).items()}, run_replies(w)), ({"T1": ["red"], "T2": ["green"]}, []))
+
+
+CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:

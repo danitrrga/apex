@@ -831,11 +831,13 @@ class Run:
 
     def unpause(self, rec):
         """A worker the run stopped when it paused (`pause`): told so in a follow-up to its dispatch (Orca reopens it in the same worktree, as `repair` does) and polled again under
-        the new dispatch; when Orca will not reopen it, its line says it failed and the job starts again as for any stopped worker."""
+        the new dispatch. An answer to a question it had open would go to the old one: `relay` keeps it in `qa`, and the text says to look there or ask again. When Orca will not reopen it, its line says it failed and the job starts again as for any stopped worker."""
         try:
             new = self.send_on(rec, "resume-%s-%d.md" % (rec["unit"], rec.get("attempt") or 1), "The run was paused: carry on",
                                "The run was paused and you were stopped. Carry on from where you were in this worktree, finish your work, "
-                               "and end as before with ONLY the reply line and nothing after it. Do not touch the repository's git configuration, hooks or other branches.")
+                               "and end as before with ONLY the reply line and nothing after it. Do not touch the repository's git configuration, hooks or other branches.\n\n"
+                               "If you were waiting on an answer, it no longer reaches you by itself: read what came for %s under `qa` in %s, and if it is not there, ask it again."
+                               % (rec["unit"], os.path.join(self.folder, "state.json")))
         except orca.OrcaDown:
             raise
         except orca.OrcaError as e:
