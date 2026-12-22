@@ -20,6 +20,7 @@ import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
 from fwx import state, sysutil  # noqa: E402
+from fwx.commands import state as state_command  # noqa: E402
 from fwx.core import verify  # noqa: E402
 
 WINDOWS = os.name == "nt"
@@ -119,6 +120,23 @@ s.ok("fwx docs commit leaves another changed file uncommitted, and still staged"
 r = helpers.fwx(repo, "docs", "commit", "-m", "again", env=WHO)
 s.ok("fwx docs commit with nothing new: exit 0, says so, no commit", r.returncode == 0 and "nothing" in r.stdout
      and helpers.git(repo, "log", "-1", "--format=%s").strip() == "docs: a phase", r.stdout + r.stderr)
+
+# forge writes a block into a project's .gitignore that un-ignores the shapes `docs_files` selects; if the two drift, a document is silently not committed. The two lists
+# are forge's contract, copied from COMMITTED and NOT_COMMITTED in its tests/test_framework_ignore_block.py, which holds the block to them: a change here is a change there.
+# Seen failing with a wrong shape planted (DOCS without its `ui-walk/` part):
+#   FAIL: docs_files returns exactly the shapes forge un-ignores: got [..., '.fwx/milestones/v1/phases/01-x/ui-walk/1-1/demo/page.html', ...]
+PH = ".fwx/milestones/v1/phases/01-x/"
+COMMITTED = [".fwx/project.md", ".fwx/adr/0001-x.md", ".fwx/milestones/v1/milestone.md", ".fwx/subprojects/a/project.md",
+             ".fwx/factory/KEY-1/plan.md", PH + "context.md", PH + "audit.tsv", PH + "research/r.md", PH + "demo/a.html",
+             PH + "demo/3/index.html", PH + "demo/settled/page.html"]
+NOT_COMMITTED = [".fwx/tree.excalidraw", ".fwx/progress.spec.json", ".fwx/durable/x.key", PH + "research/chart.png",
+                 PH + "demo/x.png", PH + "demo/demo-state.json", PH + "demo/run.log",
+                 PH + "ui-walk/1-1/findings-T1-breaker.md", PH + "ui-walk/1-1/earlier/notes.md", PH + "ui-walk/1-1/scratch.tsv",
+                 PH + "ui-walk/1-1/demo/page.html"]
+shapes = helpers.mkdtemp("fwx-shapes-")
+for rel in COMMITTED + NOT_COMMITTED:
+    helpers.write(shapes, rel, "x\n")
+s.eq("docs_files returns exactly the shapes forge un-ignores", state_command.docs_files(shapes), sorted(COMMITTED))
 
 # ---- several sessions share one checkout: PATH limits the commit, and a refused commit leaves the index as it was -----------
 # Red on a682fab, which staged every document and then let the hook refuse:
