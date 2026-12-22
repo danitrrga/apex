@@ -553,7 +553,43 @@ def case_stall_notice(root, S):
         S.ok("stall control: %s ends done" % label, bool(m) and m.group(2) == "done" and r.returncode == 0, "exit %d, %r" % (r.returncode, r.stdout[-200:]))
 
 
-CASES = [case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+def limit_stop(agent, unit, role, stop=None):
+    """What `steer` does with Orca's usage-limit escalation about one worker: (the dispatches it stopped, the notes, the ids handled, the OrcaError it let through or None)."""
+    from fwx.execute import run as run_mod
+    r = object.__new__(run_mod.Run)
+    r.st = {"terminal": "term_1", "workers": {unit + "/1": {"unit": unit, "role": role, "agent": agent, "dispatch": "ctx_1", "released": False}}}
+    r.orchestrator, r.orca_run, r.part, r.run = ORCH, "run_1", "01-a", "R"
+    stopped, notes = [], []
+    r.announce, r.save, r.note, r.relay = lambda *a, **k: None, lambda: None, notes.append, lambda: None
+    mail = {"id": "msg_1", "type": "escalation", "subject": "Worker hit its usage limit", "body": "Error: Antigravity hit its usage limit.",
+            "payload": {"taskId": "task_1", "dispatchId": "ctx_1", "handle": "structworker_1", "agent": agent, "failureKind": "usageLimitReached", "orcaContinues": True}}
+
+    def fake_stop(dispatch, retry=True):
+        stopped.append(dispatch)
+        if stop:
+            raise stop
+    real = orca_mod.peek_questions, orca_mod.stop
+    orca_mod.peek_questions, orca_mod.stop = lambda term, run: [mail], fake_stop
+    try:
+        r.steer()
+        raised = None
+    except orca_mod.OrcaError as e:
+        raised = e
+    finally:
+        orca_mod.peek_questions, orca_mod.stop = real
+    return stopped, notes, list(r.st["forwarded"]), raised
+
+
+def case_limit_stop(root, S):
+    """At its usage limit only the council seat is stopped, since only it has a fallback; any other worker waits, as Orca may continue it. Seen red while every worker of
+    another harness was stopped: FAIL: limit: an executor of another harness is not stopped: got ['ctx_1'], want []"""
+    S.eq("limit: the council seat is stopped", limit_stop("antigravity", "r1-review", "reviewer")[0], ["ctx_1"])
+    S.eq("limit: an executor of another harness is not stopped", limit_stop("antigravity", "T1", "executor")[0], [])
+    S.eq("limit: a first reviewer of another harness is not stopped", limit_stop("antigravity", "r1", "reviewer")[0], [])
+    S.eq("limit: a council seat on Claude is not stopped", limit_stop("claude", "r1-review", "reviewer")[0], [])
+
+
+CASES = [case_limit_stop, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:

@@ -445,8 +445,8 @@ runs every wave and the gate, each agent an Orca worker; it prints `run <R> <don
 (before any worker: 1 a red base the part did not make; 77 a base check out of time; 2 a refusal). `--fix F`, `--revert IDS`, `--from
 gate` and `--resume R` take a correction, a revert, the gate again and a cut run up. `--orchestrator orca_session_id:<uuid>` sends
 that chat each worker's question, a stall notice and one status line at the end. Orca's own `escalation` about a worker (a usage
-limit, a prompt a person must answer) is told once and asks for no reply; a worker of another harness at its usage limit is stopped,
-and a council seat then starts on Claude. The chat answers a worker by replying to the run's forwarded message (`orca orchestration reply --id <its id> --body-file -`; the run's progress line prints the
+limit, a prompt a person must answer) is told once and asks for no reply; the council seat at its usage limit is stopped and starts on
+Claude, any other worker waits. The chat answers a worker by replying to the run's forwarded message (`orca orchestration reply --id <its id> --body-file -`; the run's progress line prints the
 id): the run hands the reply to the worker as its coordinator, and the worker carries on in its worktree. Each question and its
 answer is kept per task in the run's `state.json`, and every later attempt of that task reads them in its prompt, the newest first
 and cut at a cap, with all of them in `state.json`. With an orchestrator, an executor is told to ask instead of ending `failed` when
