@@ -63,4 +63,4 @@ Out-of-scope work never graduates (the frontier stops at the destination), so it
 
 ## After
 
-Commit `.fwx/` as the project's instructions say, say in one line what you made and where the session is bound, and stop. Later phases go through `discuss`, `premortem` and `execute`.
+Commit the milestone's folder, with any other document you changed and no more, as the project's instructions say (`fwx docs commit -m "<message>" <milestone folder>`), say in one line what you made and where the session is bound, and stop. Later phases go through `discuss`, `premortem` and `execute`.

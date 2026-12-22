@@ -1005,6 +1005,19 @@ s.eq("a tracked change outside .fwx/: origin unchanged", rev(bare, "master"), or
 s.ok("a tracked change outside .fwx/: no rebase in progress", not os.path.exists(os.path.join(ca, ".git", "rebase-merge")))
 helpers.git(ca, "checkout", "-q", "--", "README")
 
+# another session's tracked document left out by PATH: the line names it, instead of the rebase's "You have unstaged changes"
+# Red on a rebase left to refuse by itself: FAIL: a document left out by PATH: the line names it
+clean("A: publish both notes", commit_docs(ca, "s-a"), 0)
+helpers.write(ca, ".fwx/milestones/v1/phases/42-auth/notes.md", "another session's\n")
+helpers.write(ca, ".fwx/milestones/v1/phases/42-auth/mine.md", "m\n")
+origin_before, head_before = rev(bare, "master"), rev(ca)
+r = st(ca, "docs", "commit", "-m", "docs", ".fwx/milestones/v1/phases/42-auth/mine.md", session="s-a")
+clean("a document left out by PATH", r, 1)
+s.ok("a document left out by PATH: the line names it", "42-auth/notes.md is changed and not committed" in r.stderr, r.stderr)
+s.eq("a document left out by PATH: committed here, not pushed", (rev(ca, "HEAD~1"), rev(bare, "master")), (head_before, origin_before))
+clean("A: publish the rest", commit_docs(ca, "s-a"), 0)
+s.eq("a document left out by PATH: the next whole commit publishes both", rev(bare, "master"), rev(ca))
+
 def push_file(clone, path, text, msg="up"):
     helpers.git(clone, "pull", "-q", "--rebase", "origin", "master")
     helpers.write(clone, path, text)
@@ -1355,6 +1368,11 @@ rows = [(p["name"], p["author"]) for m in js(st(cb, "phase", "list", "--json", s
 s.eq("B sees A's phase", [n for n, _ in rows], ["42-auth"])
 s.ok("B sees A as its author", rows and (rows[0][1] or "").startswith(A), rows)
 s.eq("B: default branch not touched by the pull", rev(cb), master0)
+helpers.write(ca, ".fwx/mine.md", "m\n")
+helpers.write(ca, ".fwx/theirs.md", "t\n")
+clean("A: docs commit of one PATH on the docs branch", st(ca, "docs", "commit", "-m", "mine", ".fwx/mine.md", session="s-a"), 0)
+s.eq("A: only that PATH is on origin's fwx-docs", [n for n in helpers.git(bare, "ls-tree", "--name-only", "fwx-docs").split() if n in ("mine.md", "theirs.md")], ["mine.md"])
+os.remove(os.path.join(ca, ".fwx", "theirs.md"))
 
 helpers.write(ca, "src/x", "code\n")
 helpers.git(ca, "add", "src/x")

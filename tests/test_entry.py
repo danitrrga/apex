@@ -119,6 +119,52 @@ r = helpers.fwx(repo, "docs", "commit", "-m", "again", env=WHO)
 s.ok("fwx docs commit with nothing new: exit 0, says so, no commit", r.returncode == 0 and "nothing" in r.stdout
      and helpers.git(repo, "log", "-1", "--format=%s").strip() == "docs: a phase", r.stdout + r.stderr)
 
+# ---- several sessions share one checkout: PATH limits the commit, and a refused commit leaves the index as it was -----------
+# Red on a682fab, which staged every document and then let the hook refuse:
+#   FAIL: a refused docs commit: the index is as it was: got a list holding .fwx/other/new.md and .fwx/mine/a.md, want the one before
+#   FAIL: docs commit .fwx/mine: exit code: got 2, want 0 (unrecognized arguments)
+shared = helpers.toy_repo({"notes.txt": "n\n", ".fwx/mine/old.md": "o\n", ".fwx/other/old.md": "o\n", ".fwx/other/kept.md": "k\n"})
+
+
+def docs_commit(*paths, cwd=None):
+    return helpers.fwx(cwd or shared, "docs", "commit", "-m", "mine", *paths, env=WHO)
+
+
+def index():
+    return helpers.git(shared, "ls-files", "--stage").splitlines()
+
+
+helpers.write(shared, "notes.txt", "staged by another session\n")
+helpers.write(shared, ".fwx/other/kept.md", "staged\n")
+helpers.git(shared, "add", "notes.txt", ".fwx/other/kept.md")
+helpers.write(shared, ".fwx/other/kept.md", "newer than what is staged\n")
+helpers.write(shared, ".fwx/other/new.md", "a private name\n")
+helpers.write(shared, ".fwx/mine/a.md", "a\n")
+os.remove(os.path.join(shared, ".fwx", "mine", "old.md"))
+os.remove(os.path.join(shared, ".fwx", "other", "old.md"))
+before, tip = index(), helpers.git(shared, "rev-parse", "HEAD")
+hook = helpers.write(shared, ".git/hooks/pre-commit", "#!/bin/sh\necho refused by the hook >&2\nexit 1\n", 0o755)
+r = docs_commit()
+s.ok("a refused docs commit: exit 1 with the hook's line", r.returncode == 1 and "refused by the hook" in r.stderr, r.stdout + r.stderr)
+s.eq("a refused docs commit: the index is as it was", index(), before)
+s.eq("a refused docs commit: no commit", helpers.git(shared, "rev-parse", "HEAD"), tip)
+os.remove(hook)
+
+for bad, why in (("notes.txt", "outside"), (".fwx/../notes.txt", "outside"), (".fwx/mine/nope", "no document"), (".fwx/min", "no document")):
+    r = docs_commit(".fwx/mine", bad)
+    s.ok("docs commit %s: refused by name" % bad, r.returncode == 1 and bad in r.stderr and why in r.stderr, r.stdout + r.stderr)
+s.eq("a refused PATH: nothing committed, nothing staged", (helpers.git(shared, "rev-parse", "HEAD"), index()), (tip, before))
+
+r = docs_commit(".fwx/mine")
+s.eq("docs commit .fwx/mine: exit code (stderr %r)" % r.stderr[-300:], r.returncode, 0)
+s.eq("docs commit .fwx/mine: its document and its deletion, no one else's",
+     helpers.git(shared, "show", "--name-status", "--format=", "HEAD").split(), ["A", ".fwx/mine/a.md", "D", ".fwx/mine/old.md"])
+s.eq("docs commit .fwx/mine: the other session's files are as they were, staged and not", helpers.git(shared, "status", "--porcelain").splitlines(),
+     ["MM .fwx/other/kept.md", " D .fwx/other/old.md", "M  notes.txt", "?? .fwx/other/new.md"])
+r = docs_commit("other/new.md", os.path.join(shared, ".fwx", "other", "old.md"), cwd=os.path.join(shared, ".fwx"))
+s.eq("docs commit of a file from inside .fwx/ and an absolute deleted one", (r.returncode, helpers.git(shared, "show", "--name-status", "--format=", "HEAD").split()),
+     (0, ["A", ".fwx/other/new.md", "D", ".fwx/other/old.md"]))
+
 # ---- the shell of a check --------------------------------------------------------------------------------------------
 py = sys.executable.replace("\\", "/")
 res = verify.run_check('"%s" -c "import sys; print(sys.argv[1])" /c/x' % py, repo)

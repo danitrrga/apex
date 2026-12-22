@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -277,9 +278,51 @@ def _publishable(main, repo, strip, files):
     return [f for f in files if f in tracked or (state.PLAN_DIR + "/" + f if strip else f) not in ignored]
 
 
+def _under(paths, files, root, strip):
+    """The `files` (relative to git's checkout, `strip` being what their paths there lack of `.fwx/`) that `paths`, files or folders as typed, name or hold.
+    Compared as text, so a deleted document is found too."""
+    key = lambda p: os.path.normcase(os.path.realpath(p)) + os.sep  # noqa: E731
+    top, kept = key(root), set()
+    for p in paths:
+        if not key(p).startswith(top):
+            raise state.StateError("%s is outside %s: name files or folders in it" % (p, root))
+        found = {f for f in files if key(os.path.join(root, (strip + f)[len(state.PLAN_DIR) + 1:])).startswith(key(p))}
+        if not found:
+            raise state.StateError("%s matches no document of %s that git tracks or may add" % (p, root))
+        kept |= found
+    return sorted(kept)
+
+
+def _commit(repo, files, message):
+    """Commit `files` as they are on disk; False when they are as in HEAD. It works on a copy of the index, so a commit git refuses (a hook)
+    leaves the checkout's own index, with what other sessions staged, as it was; `--only` keeps what they staged out of the commit."""
+    def git(*args, stdin=None, env=None):
+        return subprocess.run(["git", "-C", repo] + list(args), input=stdin, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+    listed, stdin = ("--pathspec-from-file=-", "--pathspec-file-nul"), "\0".join(files)
+    index = state._git(repo, "rev-parse", "--path-format=absolute", "--git-path", "index").stdout.strip()
+    with tempfile.TemporaryDirectory(prefix="fwx-index-") as scratch:
+        env = dict(os.environ, GIT_INDEX_FILE=os.path.join(scratch, "index"))
+        if os.path.exists(index):
+            shutil.copy2(index, env["GIT_INDEX_FILE"])  # with its time: git reads a file changed after it again
+        r = git("add", *listed, stdin=stdin, env=env)
+        if r.returncode:
+            raise state.StateError("git add failed: %s" % r.stderr.strip())
+        changed = git("diff", "--cached", "--quiet", "--", *files, env=env).returncode != 0
+        if changed:
+            r = git("commit", "-q", "-m", message, "--only", *listed, stdin=stdin, env=env)
+            if r.returncode:
+                raise state.StateError("git commit failed: %s" % (r.stderr.strip() or r.stdout.strip()))
+    r = git("reset", "-q", *listed, stdin=stdin)  # the checkout's own index takes these files from HEAD, which now holds them
+    if r.returncode:
+        raise state.StateError("the documents are in HEAD, but the index could not take them: %s" % r.stderr.strip())
+    return changed
+
+
 def cmd_commit_docs(a):
     """The documents of `.fwx/` (its .md and .tsv files and demo/ pages, no file whose name starts with a dot) committed with git alone,
-    so it runs from any shell: a log, a capture or any other file stays out, a tracked one included. In the main checkout; in a clone set
+    so it runs from any shell: a log, a capture or any other file stays out, a tracked one included. With PATHs, only what lies under them
+    (several sessions share the checkout). In the main checkout; in a clone set
     up on `fwx-docs` (project.docs_branch) in `.fwx/` itself, a worktree of that branch, from a main checkout on any branch."""
     main = config.main_checkout()
     team = config.team(main)
@@ -307,19 +350,12 @@ def cmd_commit_docs(a):
     # a tracked document deleted on disk (a removed phase) is committed too, or it stays a dirty file the rebase refuses
     gone = state._git(repo, "ls-files", "--deleted", "-z", "--", *([] if on_docs else [state.PLAN_DIR])).stdout.split("\0")
     files = sorted(set(files) | {f for f in gone if f and not os.path.basename(f).startswith(".") and DOCS.match(f[len(state.PLAN_DIR) + 1:] if not on_docs else f)})
-    if files:
-        r = subprocess.run(["git", "-C", repo, "add", "--pathspec-from-file=-", "--pathspec-file-nul"], input="\0".join(files),
-                           capture_output=True, text=True, encoding="utf-8", errors="replace")
-        if r.returncode:
-            raise state.StateError("git add failed: %s" % r.stderr.strip())
-    # Only these files: whatever else is staged in the checkout stays staged, for the commit it was staged for.
-    if not files or state._git(repo, "diff", "--cached", "--quiet", "--", *files).returncode == 0:
-        print("nothing to commit in %s" % root)
-    else:
-        r = state._git(repo, "commit", "-q", "-m", a.message, "--only", "--", *files)
-        if r.returncode:
-            raise state.StateError("git commit failed: %s" % (r.stderr.strip() or r.stdout.strip()))
+    if a.paths:
+        files = _under(a.paths, files, root, strip)
+    if files and _commit(repo, files, a.message):
         print("committed %s" % state._git(repo, "rev-parse", "--short", "HEAD").stdout.strip())
+    else:
+        print("nothing to commit in %s" % root)
     if team:
         _publish(main, default)
     return 0
@@ -386,12 +422,11 @@ def _publish(main, default):
     never recreated. Where origin keeps the documents is read again on each try, after its fetch."""
     on_docs = config.docs_branch(main)
     own = state.PLAN_DIR + "/"
-    if not on_docs:
-        dirty = [l[3:] for l in state._git(main, "status", "--porcelain", "--untracked-files=no").stdout.splitlines() if not l[3:].startswith(own)]
-        if dirty:
-            raise state.StateError("%s changed outside %s: commit or restore it, then run this again (the documents are committed here, not pushed)"
-                                   % (dirty[0], state.PLAN_DIR + "/"))
     repo, branch = (os.path.join(main, state.PLAN_DIR), docs_branch.BRANCH) if on_docs else (main, default)
+    dirty = state._git(repo, "status", "--porcelain", "--untracked-files=no").stdout.splitlines()
+    if dirty:  # the rebase would refuse it without its name
+        raise state.StateError("%s is changed and not committed: commit or restore it, then run this again (the documents are committed here, not pushed)"
+                               % dirty[0][3:])
     for attempt in range(PUSH_TRIES):
         try:
             line = docs_branch.disagreement(main, default)
@@ -475,6 +510,7 @@ def parser():
     sp.add_argument("--last", type=int, default=0, metavar="N", help="only the last N rows (0: all)")
     sp = add("commit-docs", cmd_commit_docs, "commit the .md and .tsv files and the demo/ pages of .fwx/ in the main checkout")
     sp.add_argument("-m", dest="message", required=True, metavar="MESSAGE")
+    sp.add_argument("paths", nargs="*", metavar="PATH", help="only the documents, deleted ones included, under these files or folders of .fwx/")
     return p
 
 
