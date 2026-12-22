@@ -295,17 +295,17 @@ def _run_id(top, part_name, base):
         raise WaveError("cannot make the run folder in %s: %s" % (runs, e))
 
 
-def _findings(path, flag):
+def _findings(path):
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError) as e:
-        raise WaveError("%s %s cannot be read as a JSON list of findings (%s)" % (flag, path, e))
+        raise WaveError("--fix %s cannot be read as a JSON list of findings (%s)" % (path, e))
     if not isinstance(data, list):
-        raise WaveError("%s %s is not a JSON list of findings" % (flag, path))
+        raise WaveError("--fix %s is not a JSON list of findings" % path)
     problems = brief.finding_problems(data)
     if problems:
-        raise WaveError("%s %s: %s" % (flag, path, "; ".join(problems)))
+        raise WaveError("--fix %s: %s" % (path, "; ".join(problems)))
     return data
 
 
@@ -502,7 +502,7 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None, revert=No
     if dirty:
         raise WaveError("the integration checkout %s has uncommitted changes: commit or stash them first" % top)
     revert = _revert_ids(revert)
-    fixing = {"source": fix, "findings": _findings(fix, "--fix")} if fix else None
+    fixing = {"source": fix, "findings": _findings(fix)} if fix else None
     if revert is None and start != "gate":  # `--revert` launches nothing; `--from gate` needs every task done (refused below), so no path is left to ask
         # `--fix` launches the fixer, whose files are the findings'; a run of the plan, the tasks'
         launched = [{"id": brief.FIX, "wave": 1, "files": _fix_files(top, fixing["findings"])}] if fixing else tasks
