@@ -74,6 +74,8 @@ s.eq("a planner tag never lowers", sev(["hooks/a.py"], tags=["area:docs"]), "cri
 s.eq("a sev: label raises", sev(["README.md"], labels=["sev:high"]), "high")
 s.eq("a sev: label never lowers", sev(["hooks/a.py"], labels=["sev:low"]), "critical")
 s.eq("a catalogue tag as a label raises", sev(["README.md"], labels=["area:core"]), "high")
+for label, want in (("Sev:High", "high"), ("SEV:LOW", "low"), ("Area:Core", "high"), ("AREA:HOOKS", "critical")):
+    s.eq("a label counts in any case of letters: %s" % label, sev(["README.md"], labels=[label]), want)
 s.eq("an unknown label is ignored", sev(["README.md"], labels=["wontfix", "sev:urgent", "area:nope"]), "low")
 p = tags.classify(["src/x.py"], cat(), protected=["src/**"])
 s.eq("a protected_paths match adds area:protected, critical", (p["severity"], "area:protected" in p["tags"]), ("critical", True))
@@ -164,6 +166,21 @@ try:
 except tags.TagsError as e:
     s.ok("a ref that is no commit is an error naming it", "nosuch" in str(e), str(e))
 
+# "the ref has no catalogue" is what git says of a tree it could read; an object it cannot read is an error, never the default.
+for lost in ("master:.github", "master:.github/tags.json"):
+    repo = helpers.toy_repo({".github/tags.json": json.dumps(CAT), "README.md": "toy\n"})
+    sha = helpers.git(repo, "rev-parse", lost).strip()
+    path = os.path.join(repo, ".git", "objects", sha[:2], sha[2:])
+    os.chmod(path, 0o600)
+    os.remove(path)
+    try:
+        got = tags.load(repo, "master")[1]
+    except tags.TagsError as e:
+        got = "cannot read master:.github/tags.json" if "cannot read master:.github/tags.json: " in str(e) else str(e)
+    s.eq("the object of %s cannot be read" % lost, got, "cannot read master:.github/tags.json")
+repo = helpers.toy_repo({".github": "a file\n"})
+s.eq("control: a file where the catalogue's folder would be is no catalogue", tags.load(repo, "master")[1], "default")
+
 # changed(): both names of a rename, from base...head
 repo = helpers.toy_repo({"hooks/x.py": "x = 1\n" * 20, "docs/README.md": "toy\n"})
 helpers.git(repo, "checkout", "-q", "-b", "work")
@@ -172,6 +189,35 @@ helpers.git(repo, "commit", "-qm", "move")
 got = tags.changed(repo, "master")
 s.eq("changed() gives both names of a rename", sorted(got), ["docs/x.md", "hooks/x.py"])
 s.eq("so a rename out of hooks/ is critical by the default", tags.classify(got, tags.default()[0])["severity"], "critical")
+
+# edits(): what trusted_edits reads, a package.json with the patch that GitHub shows of it, whatever the reader's own git settings say
+def package(**scripts):
+    return json.dumps({"name": "x", "version": "1", "a": 1, "b": 2, "c": 3, "scripts": dict({"test": "a", "dev": "b"}, **scripts)}, indent=2) + "\n"
+
+
+repo = helpers.toy_repo({"package.json": package(), "web/package.json": package(), "old/package.json": package(), "README.md": "toy\n"})
+for key, value in (("diff.context", "0"), ("diff.noprefix", "true"), ("color.diff", "always"), ("diff.external", "false")):
+    helpers.git(repo, "config", key, value)
+helpers.git(repo, "checkout", "-q", "-b", "work")
+helpers.write(repo, "README.md", "more\n")
+helpers.write(repo, "web/package.json", package(dev="c"))
+helpers.write(repo, "new/Package.json", '{"a": "1",\r"test": "x"}\n')
+helpers.git(repo, "mv", "old/package.json", "moved.json")
+helpers.git(repo, "add", "-A")
+helpers.git(repo, "commit", "-qm", "change")
+helpers.git(repo, "checkout", "-q", "master")
+helpers.write(repo, "package.json", package(test="later"))
+helpers.git(repo, "commit", "-qam", "the base moved on")
+got = tags.edits(repo, tags.changed(repo, "master", "work") + ["package.json"], "master", "work")
+s.eq("edits(): one entry per path, a patch for each package.json that is not moved", {e["path"]: e["patch"] for e in got}, {
+    "README.md": None, "moved.json": None, "old/package.json": None, "package.json": None,
+    "new/Package.json": '@@ -0,0 +1 @@\n+{"a": "1",\r"test": "x"}\n',
+    "web/package.json": '@@ -6,6 +6,6 @@\n   "c": 3,\n   "scripts": {\n     "test": "a",\n-    "dev": "b"\n+    "dev": "c"\n   }\n }\n'})
+try:
+    tags.edits(repo, ["package.json"], "master", "nosuch")
+    s.ok("edits() of a range git cannot read is an error", False)
+except tags.TagsError as e:
+    s.ok("edits() of a range git cannot read is an error", "nosuch" in str(e), str(e))
 
 # a nested repository of a workspace reads its own catalogue, not the workspace's
 outer = helpers.toy_repo({".github/tags.json": json.dumps(CAT)})

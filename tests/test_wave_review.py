@@ -940,6 +940,28 @@ def case_seats(R, S):
     S.eq("a low file beside a critical one: the highest floor decides", (v.get("parcel") or {}).get("severity"), "critical")
 
 
+def case_package_json(R, S):
+    """A package.json is read by its patch: a dependency bump owes the seats of an ordinary change, an edit of a check's script those of a critical one, in the
+    parcel and in the security seat's re-read of a fix (`_critical_floor`)."""
+    text = '{\n  "scripts": {\n    "test": "a",\n    "dev": "b"\n  },\n  "dependencies": {\n    "x": "1"\n  }\n}\n'
+    sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
+    from fwx.execute import review
+    for change, critical in (('"x": "1"', False), ('"test": "a"', True)):
+        W = World(config={"project": {"checks": ["npm test"]}})
+        helpers.write(W.S.cwd, "web/package.json", text)
+        helpers.git(W.S.cwd, "add", "-A")
+        helpers.git(W.S.cwd, "commit", "-q", "-m", "the package")
+        W.frm = W.S.head()
+        helpers.write(W.S.cwd, "web/package.json", text.replace(change, change[:-2] + '2"'))
+        helpers.git(W.S.cwd, "commit", "-qam", "change")
+        W.to = W.S.head()
+        r, v = W.review(R)
+        S.eq("%s of web/package.json changed: the parcel" % change, (v.get("parcel") or {}).get("severity"), "critical" if critical else "medium")
+        cfg = {"project": {"checks": ["npm test"], "worktree_setup": [], "protected_paths": [], "default_branch": "master"}}
+        S.eq("%s of web/package.json changed: the floor of a fix is critical" % change,
+             review._critical_floor(W.S.cwd, cfg, W.frm, W.frm, W.to), critical)
+
+
 def case_seats_rise(R, S):
     """A parcel that rises between review steps adds only the seats not yet run, over the whole base..head; the seats that ran review
     the new commits. After a fix round the seats are the recheck's (case_recheck). Seen red on the code before it:
@@ -1426,7 +1448,7 @@ def case_closing_seat_kept(R, S):
     S.eq("the executor's and the verifier's limits are unchanged", (run_mod.LIMIT_S["executor"], run_mod.LIMIT_S["review-verifier"]), (5400, 900))
 
 
-CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected]
+CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_package_json, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected]
 
 if __name__ == "__main__":
     real = runner(ROOT)
