@@ -25,7 +25,7 @@ sent lands in that run's inbox (the run bound to the sender terminal) as a `stat
 its first answer and delivers nothing; `reply_fail` refuses the run's reply for good, `reply_down: N` answers the first N `runtime_unavailable` (nothing delivered), `reply_lost: N`
 delivers the first N and answers `timed out`. A `send` to `run:<id>` lands in that Run's inbox, unthreaded; `no_ids` makes a send to a chat name no message id; `start_fail:
 [unit]` refuses that unit's `worker-start`. Mode `ask` (`{mode: ask, question}`) posts a
-`question` and parks the worker (ready, idle, not waiting on a person), and a `send` to its `dispatch:<id>` (or a reply to its question) wakes it: it works (running, activity
+`question` (or Orca's own `escalation`: `{type, subject, payload}`) and parks the worker (ready, idle, not waiting on a person), and a `send` to its `dispatch:<id>` (or a reply to its question) wakes it: it works (running, activity
 working, for one `worker-show`), commits, posts its `worker_done` and settles; its `after_answer` may be `hang`, `later` or `failed-report` instead (`wake`). `merge: <unit>` makes a resolver merge that unit's branch. `reply_delay: S` keeps a `succeeded` worker's reply line out of `worker-read` for `S` seconds after its first `succeeded` `worker-show` (and drops it if `worker-release` runs early). A unit's spec may carry `tamper: [act, ...]` (see `tamper`): the worker changes the shared git setup, or leaves a file in its worktree, as it starts. The worker reads its role, run and unit from the marker `fwx-worker.json` in its git dir, as the real one does.
 """
 import json
@@ -583,8 +583,8 @@ def _dispatch(argv):
                                     "before_park": pspec.get("before_park"), "after_answer": pspec.get("after_answer"),
                                     "last_activity": pspec.get("last_activity"), "activity": pspec.get("activity")}
         if mode == "ask":  # `no_payload`: a question that names no dispatch (Orca keeps the asker as `owner`, which no row shows)
-            post(state, run=flag(argv, "--run"), type="question", subject="Question", body=pspec.get("question", "which one?"), to="run:" + str(flag(argv, "--run")),
-                 payload={} if pspec.get("no_payload") else {"dispatchId": did}, owner=did)
+            post(state, run=flag(argv, "--run"), type=pspec.get("type", "question"), subject=pspec.get("subject", "Question"), body=pspec.get("question", "which one?"),
+                 to="run:" + str(flag(argv, "--run")), payload={} if pspec.get("no_payload") else dict(pspec.get("payload") or {}, dispatchId=did), owner=did)
         elif mode in ("ok", "bad-outside", "bad-report", "failed-report", "question"):
             post(state, run=flag(argv, "--run"), type="worker_done", subject="done " + unit, to="run:" + str(flag(argv, "--run")), payload={"dispatchId": did})
         if behave.get("close_sender_after") == state["n"] and sender in state.get("terminals", {}):  # the owner closes the run's terminal after the N-th start

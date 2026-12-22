@@ -47,8 +47,8 @@ def close_world(recipe=("true",), units=None, tasks=None, files=None):
     return w
 
 
-def close(w):
-    r = helpers.fwx(w.cwd, "wave", "close", "--phase", w.part, env=w.env())
+def close(w, *flags):
+    r = helpers.fwx(w.cwd, "wave", "close", "--phase", w.part, *flags, env=w.env())
     runs = [x for x in w.runs() if (w.state(x).get("args") or {}).get("from") == "close"]
     st = w.state(runs[-1]) if runs else {}
     return r, st
@@ -271,6 +271,26 @@ def case_council_fallback(S):
             wr._cleanup_world(w)
 
 
+def case_council_usage_limit(S):
+    """A council seat Orca parks at its usage limit (an `escalation`; text and payload of a real one, Orca 1.4.310): the seat is stopped and falls back to Claude at once, and the
+    orchestrator is told once, with no reply asked of it. Seen red while an escalation was relayed as a question:
+      FAIL: usage limit: the close run is done: got ('failed', 'r1-review waited past its question limit of 15 s and was stopped'), want ('done', ...)"""
+    limit = {"mode": "ask", "type": "escalation", "subject": "Worker hit its usage limit", "question": "Error: Antigravity hit its usage limit.",
+             "payload": {"agent": "antigravity", "failureKind": "usageLimitReached", "orcaContinues": True}}
+    w = close_world(tasks=[wp.task("T1", 1, ["hooks/a.py"])], files={"T1": {"hooks/a.py": "x\n"}}, units={"r1-review": [limit, "ok"]})
+    try:
+        r, st = close(w, "--orchestrator", wr.ORCH)
+        res = st.get("result") or {}
+        S.eq("usage limit: the close run is done", (res.get("status"), res.get("why")), ("done", res.get("why")))
+        S.eq("usage limit: the seat's launches", [x["agent"] for x in w.starts() if x["unit"] == "r1-review"], ["antigravity", "claude"])
+        told = [m for m in wr.sent(w, wr.ORCH) if "usage limit" in m["body"]]
+        S.ok("usage limit: the orchestrator is told once, with Orca's text and no reply command -> %s" % told,
+             len(told) == 1 and "Error: Antigravity hit its usage limit." in told[0]["body"] and "orchestration reply" not in told[0]["body"])
+        S.eq("usage limit: no question is open for it", (st.get("relay"), [x["unit"] for x in st["workers"].values() if x.get("ask_since")]), ({}, []))
+    finally:
+        wr._cleanup_world(w)
+
+
 def case_council_fallback_resume(S):
     """F10: on --resume after fallback, replaying the failed antigravity attempt returns False to advance to the Claude attempt rather than raising Stop;
     and a configured-Claude council failure (no fallback) does not trigger fall_back."""
@@ -364,6 +384,6 @@ def case_check_edit(S):
 
 if __name__ == "__main__":
     for case in (case_fix, case_open_finding, case_own_rounds, case_every_pass, case_ci_red, case_resolved_update_base, case_update_pushed, case_end_mail, case_council_fallback,
-                 case_council_fallback_resume, case_three_part_high, case_check_edit):
+                 case_council_usage_limit, case_council_fallback_resume, case_three_part_high, case_check_edit):
         case(s)
     s.done()
