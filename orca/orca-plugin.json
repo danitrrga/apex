@@ -1,7 +1,7 @@
 {
   "manifestVersion": 2,
   "id": "apex-session",
-  "name": "apex session",
+  "name": "Apex session",
   "version": "0.1.0",
   "description": "Where the apex session of the workspace in view stands: project, stage and part, and the live apex wave run.",
   "engines": {
@@ -19,9 +19,9 @@
     "statusBarItems": [
       {
         "id": "session",
-        "text": "apex",
+        "text": "Apex",
         "icon": "hammer",
-        "tooltip": "apex session",
+        "tooltip": "Apex session",
         "command": "open"
       }
     ],
@@ -37,7 +37,7 @@
     "commands": [
       {
         "id": "open",
-        "title": "Open the apex session"
+        "title": "Open the Apex session"
       }
     ]
   },

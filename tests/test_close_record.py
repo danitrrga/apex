@@ -122,7 +122,7 @@ def case_two_part(wr):
         s.ok("close: the record is in the phase's research folder", os.path.isfile(rec_path), r.stdout)
         # where close writes it is a path the .apex naming rule of lib/apex/layout.py accepts (it refused `<phase>/close-record.json`:
         # "close-record.json is not a file of a phase; belongs in research/close-record.json of the phase")
-        apex_root = w.part[:w.part.index(os.sep + ".apex" + os.sep) + 5]
+        apex_root = w.part[:w.part.index(os.sep + ".apex" + os.sep) + len(os.sep + ".apex")]
         s.eq("close: the .apex layout check accepts the record's path",
              layout.check(apex_root, [os.path.relpath(rec_path, apex_root)])[0], [])
         s.eq("close: control, the layout check refuses the old path",

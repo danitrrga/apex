@@ -1,5 +1,7 @@
 # Apex
 
+Apex is the rules that hold the power of your agents: the tightest point of a corner, where you hold the line at speed.
+
 **Run a software project with agents in structured steps: a plan, waves of agents that carry it out in their own worktrees, and the checks that gate every wave and every merge.**
 
 Apex is a plugin for Claude Code, Codex and Antigravity, and a command line, `apex`. It takes a change from a discussion with you

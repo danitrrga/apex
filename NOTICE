@@ -19,11 +19,11 @@ used with the author's permission.
   Cases ported without a header: tests/test_evidence.py, tests/test_trusted.py and tests/test_verify.py port cases of its
   evidence and trusted-edit regression scripts.
 
-plasma, the engine that installs this plugin, commits 2c95776, 59597b2, 582258b and a10bd73b (MIT when copied) and 99fd5dc4
+plasma (named forge at these commits), the engine that installs this plugin, commits 2c95776, 59597b2, 582258b and a10bd73b (MIT when copied) and 99fd5dc4
 (Apache-2.0; plasma and this folder are one repository under Apache-2.0 since the import).
   tests/helpers.py                                              from tests/sandbox.py @2c95776
-  lib/apex/config.py (main_checkout)                             from plasma/publish.py @59597b2
-  lib/apex/sysutil.py (_exists, _zombie)                         from plasma/sysutil.py @99fd5dc4
+  lib/apex/config.py (main_checkout)                            from forge/publish.py @59597b2
+  lib/apex/sysutil.py (_exists, _zombie)                        from forge/sysutil.py @99fd5dc4
   tests/test_sysutil.py (t_pid_gone)                            from tests/test_sysutil.py @99fd5dc4
   .github/workflows/ci.yml and .github/zizmor.yml                from repo-kit/files/common/.github/ @a10bd73b; ci.yml with the default branch
                                                                 filled in, plasma's own ci.yml's current action pins, `--ignore-gitleaks-allow`

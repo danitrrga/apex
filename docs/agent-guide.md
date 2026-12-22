@@ -14,8 +14,8 @@ the tool that installs the plugin, and each row's cause and fix is in that tool'
 ## 1. Architecture: how the parts fit
 
 ```
-bin/apex            the one entry point; routes a command through lib/apex/routes.py, loads only the module that command needs
-lib/apex/           the engine: routes, config, state, layout, plan; commands/ (one file per object), core/ (the gate's
+bin/apex           the one entry point; routes a command through lib/apex/routes.py, loads only the module that command needs
+lib/apex/          the engine: routes, config, state, layout, plan; commands/ (one file per object), core/ (the gate's
                    logic: tags, record, globs, trusted, evidence, verify, arm, ci_gate, gh), execute/ (waves: prepare, spawn, run,
                    integrate, review, close, cost)
 skills/<name>/     what the owner starts: SKILL.md and the references it loads
@@ -25,7 +25,7 @@ data/              stages.json (the stage machine), tags.default.json (the tag c
 templates/         the files `phase new`, `heal new` and `milestone new` write
 gate/ and .github/ the review gate: gate/review_gate.py, the reusable workflow review-gate.yml, checks.yml, tags.json
 orca/              an Orca plugin: the status chip and the Session panel
-plasma-plugin.json  the manifest a setup tool reads: skills, harness, permissions file, settings, gate section, the guide
+plasma-plugin.json the manifest a setup tool reads: skills, harness, permissions file, settings, gate section, the guide
 permissions.json   the allow rules a project's settings.local.json gets for apex's commands
 tests/             plain scripts, one file each, run one by one or all with the loop in CONTRIBUTING.md
 ```

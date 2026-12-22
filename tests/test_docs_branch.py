@@ -463,14 +463,14 @@ if (len(OFF_MOVER), len(OFF_OTHERS)) == (2, 1):
     edit_shared(ao, False)  # the guide's prose step: the setting is cleared in the shared file
     run_block("off: mover commits and pushes", ao, OFF_MOVER[1])
     s.eq("off: origin's default branch holds every document of the former apex-docs",
-         {k[5:]: v for k, v in tree_files(bare_off, "master").items() if k.startswith(".apex/")}, held)
+         {k[len(".apex/"):]: v for k, v in tree_files(bare_off, "master").items() if k.startswith(".apex/")}, held)
     s.ok("off: origin has no apex-docs", not has_ref(bare_off, "refs/heads/apex-docs"))
     run_block("off: B rebuilds", bo, OFF_OTHERS[0])
     s.ok("off rebuild: git worktree list lists no .apex", apex_worktree(bo) is None, helpers.git(bo, "worktree", "list"))
     s.ok("off rebuild: no /.apex/ line", "/.apex/" not in exclude(bo).splitlines())
     s.ok("off rebuild: .apex/ is a plain folder", not os.path.exists(os.path.join(bo, ".apex", ".git")))
     s.eq("off rebuild: .apex/ byte-identical to origin's default branch's", folder_files(os.path.join(bo, ".apex")),
-         {k[5:]: v for k, v in tree_files(bare_off, "master").items() if k.startswith(".apex/")})
+         {k[len(".apex/"):]: v for k, v in tree_files(bare_off, "master").items() if k.startswith(".apex/")})
     s.eq("off rebuild: B's setting is off", json.loads(read(os.path.join(bo, ".claude", "apex.json")))["project"].get("docs_branch"), None)
 
 # ---- a document the main checkout's rules keep ignored is not published -------------------------------------------------------

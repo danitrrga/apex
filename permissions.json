@@ -24,7 +24,7 @@
     "orchestrator"
    ],
    "why": "Deleting the phase's own branch (apex/<phase>), the other half of O16; limited to the apex/ prefix so master and other branches are not covered by this rule.",
-   "measured": "denied: not seen for `git branch -D` alone (O16 runs it after `git worktree remove`, 2/5 denied in 20261104-135208); allowed by the rule `Bash(git branch -D apex/*)` in 20261104-144850/O16.main-step (2/2, target command accepted with reasonType subcommandResults, no classifier call); the broader `Bash(git branch -D:*)` was 2/2 in allow-T3-140654 and allow-T4-local-140802"
+   "measured": "denied: not seen for `git branch -D` alone (O16 runs it after `git worktree remove`, 2/5 denied in 20261104-135208); allowed by this rule under the prefix the branches had then, `Bash(git branch -D fwx/*)`, in 20261104-144850/O16.main-step (2/2, target command accepted with reasonType subcommandResults, no classifier call); the broader `Bash(git branch -D:*)` was 2/2 in allow-T3-140654 and allow-T4-local-140802"
   }
  ],
  "not_allowed": [
