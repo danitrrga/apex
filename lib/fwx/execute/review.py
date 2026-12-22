@@ -148,7 +148,7 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     The seats follow the parcel of the run's base..`to`, recomputed at each pass: a seat that never ran reads the whole run from its base, a seat that ran reads the
     commits since `frm`. After a fix round (DTC-304) the seats that ran are replaced by one `recheck` (unit `rN-recheck`, role reviewer) over the fix diff, whose brief names
     the fixed findings, those the fixer left unchanged with its reason (whichever seat found them; its row's `left`: its report owes a yes or a no on each), and lists the phase's files; the security reviewer is seated again, over the fix diff, only when it ran and a fixed finding is its own or the fix
-    reaches a critical floor; a seat newly owed reads the whole run. A parcel that owes no seat has `reviewers: []` and `next: done`."""
+    reaches a critical floor; a seat newly owed reads the whole run. A parcel that owes no seat has `reviewers: []` and `next: done`, but after a fix round it still gets the `recheck`."""
     top = require_top(cwd)
     for ref in (frm, to):
         if out(top, "rev-parse", "--verify", "--quiet", ref + "^{commit}") is None:
@@ -178,7 +178,7 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     made, seen = [], []
     owed = seats(p["severity"], wants)
     plan_ = []  # (seat, start, whole)
-    if fixed and owed:
+    if fixed:  # on a parcel the fix made low too: the record needs its last fix judged, and a refused finding its answer
         plan_.append(("recheck", frm, False))
     for seat in owed:
         if not prior:
