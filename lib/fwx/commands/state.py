@@ -459,6 +459,13 @@ def _publish(main, default):
     only, a commit outside `.fwx/` is not for this push, so it stops the command with the path. In a clone set up on `fwx-docs`: from
     `.fwx/`, whatever branch the main checkout is on, with a lease on the tip it rebased on so a `fwx-docs` origin no longer has is
     never recreated. Where origin keeps the documents is read again on each try, after its fetch."""
+    def read(cwd, *args):
+        """What git printed. One that fails (no `origin/<branch>` here: a clone of another single branch) stops the push: no output would read as nothing to refuse."""
+        r = state._git(cwd, *args)
+        if r.returncode:
+            raise state.StateError("git %s failed, so nothing was pushed: %s" % (args[0], (r.stderr.strip().splitlines() or ["exit %d" % r.returncode])[0]))
+        return r.stdout
+
     on_docs = config.docs_branch(main)
     own = state.PLAN_DIR + "/"
     repo, branch = (os.path.join(main, state.PLAN_DIR), docs_branch.BRANCH) if on_docs else (main, default)
@@ -474,16 +481,16 @@ def _publish(main, default):
             # every commit about to be pushed, not their net tree: a file one commit adds and the next removes would be published
             # A merge is not pushed: the rebase below flattens it (--no-rebase-merges, whatever rebase.rebaseMerges says), so only the
             # non-merge commits are judged, one git call each, with NUL-separated names that cannot be mistaken for anything else.
-            for c in state._git(main, "rev-list", "--no-merges", up + "..HEAD").stdout.split():
-                names = state._git(main, "diff-tree", "--root", "-r", "--no-renames", "--name-only", "-z", "--no-commit-id", c).stdout
+            for c in read(main, "rev-list", "--no-merges", up + "..HEAD").split():
+                names = read(main, "diff-tree", "--root", "-r", "--no-renames", "--name-only", "-z", "--no-commit-id", c)
                 for l in names.split("\0"):
                     if l and not l.startswith(own):
                         raise state.StateError("%s is changed by commit %s on the local %s outside %s: only documents are pushed from here, so nothing was pushed"
                                                % (l, c[:7], default, own))
-        tip = state._git(repo, "rev-parse", up).stdout.strip()
+        tip = read(repo, "rev-parse", up).strip()
         # nothing of origin's to take and no merge to flatten: the push needs no rebase, and so no clean tree
-        if any(state._git(repo, "rev-list", "-n", "1", *revs).stdout.strip() for revs in (["HEAD.." + up], ["--merges", up + "..HEAD"])):
-            dirty = state._git(repo, "status", "--porcelain", "--untracked-files=no").stdout.splitlines()
+        if any(read(repo, "rev-list", "-n", "1", *revs).strip() for revs in (["HEAD.." + up], ["--merges", up + "..HEAD"])):
+            dirty = read(repo, "status", "--porcelain", "--untracked-files=no").splitlines()
             if dirty:  # the rebase would refuse it without its name
                 raise state.StateError("%s is changed and not committed, and the push needs a rebase, which needs it committed: it may be another session's "
                                        "work, so leave it to that session and run this again after it commits (your documents are committed here, not pushed)"

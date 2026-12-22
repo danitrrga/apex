@@ -1121,6 +1121,29 @@ clean("no team: docs commit", commit_docs(c0, "s-0"), 0)
 s.ok("no team: committed", rev(c0) != rev(bare0, "master"))
 s.eq("no team: nothing pushed", helpers.git(bare0, "log", "--format=%s", "master").split("\n")[:1], ["toy"])
 
+# ---- docs commit where origin's default branch has no ref here (a clone of another single branch): a git call that fails is no empty answer
+# Seen red on a25b9fa, where the failed rev-list calls read as "no commit outside .fwx/, nothing to rebase":
+#   FAIL: no origin/master here: exit code: got 0, want 1
+#   FAIL: no origin/master here: origin's master is as it was: app.py was pushed
+seed = helpers.toy_repo({"README": "toy\n", ".claude/fwx.json": json.dumps({"schema": 1, "project": {"team": True, "default_branch": "master"}}) + "\n"})
+bare1 = helpers.mkdtemp("fwx-bare-")
+helpers.git(bare1, "init", "-q", "--bare", "-b", "master")
+helpers.git(seed, "push", "-q", bare1, "master", "master:refs/heads/dev")
+c1 = os.path.join(helpers.mkdtemp("fwx-clone-"), "c")
+helpers.git(os.path.dirname(c1), "clone", "-q", "--single-branch", "--branch", "dev", bare1, c1)
+who(c1, A, "Ann Ay")
+helpers.git(c1, "fetch", "-q", "origin", "master")
+helpers.git(c1, "switch", "-q", "-c", "master", "FETCH_HEAD")
+helpers.write(c1, "app.py", "1\n")
+helpers.git(c1, "add", "app.py")
+helpers.git(c1, "commit", "-q", "-m", "code")
+helpers.write(c1, ".fwx/notes.md", "n\n")
+before = helpers.git(bare1, "rev-parse", "master")
+r = st(c1, "docs", "commit", "-m", "docs", session="s-1")
+clean("no origin/master here", r, 1)
+s.ok("no origin/master here: the line says nothing was pushed and names the ref", "nothing was pushed" in r.stderr and "origin/master" in r.stderr, r.stderr)
+s.eq("no origin/master here: origin's master is as it was", (helpers.git(bare1, "rev-parse", "master"), helpers.git(bare1, "ls-tree", "--name-only", "master").split()), (before, [".claude", "README"]))
+
 # ---- phase list / phase new --issue in a team project: fetch and fast-forward the default branch first -------------------
 # Seen red before the code (neither command fetched):
 #   FAIL: C sees A's and B's phases: got [], want ['42-auth', '43-pay']
