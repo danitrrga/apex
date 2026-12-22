@@ -172,6 +172,37 @@ def case_repair_send_fails(root, S):
     S.ok("send fails: the relaunch carries the rejection note", len(starts) == 2 and "`branch`" in starts[1]["spec"])
 
 
+def case_repair_no_answer(root, S):
+    """A follow-up with no answer may have been delivered, so no second worker starts beside the one it may have reopened: the owner looks, as after a pause.
+    Seen red: FAIL: no answer: the run ends needs-owner naming the dispatch: got 'run <id> done: ...'"""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "ok"]}, "send_timeout": ["T1"]})
+    r = w.run(root=root)
+    m = line_of(r)
+    S.ok("no answer: the run ends needs-owner naming the dispatch", bool(m) and m.group(2) == "needs-owner" and "ctx_1" in m.group(3) and "T1" in m.group(3), "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
+    S.eq("no answer: no second T1", units(w), ["T1"])
+
+
+def case_progress_closed(root, S):
+    """The run's terminal is closed under it: a progress line that cannot be written ends nothing. Seen red: FAIL: progress: a closed terminal is ignored: got 'OSError', want None"""
+    from fwx.execute import run as run_mod
+
+    class Closed:
+        def write(self, text):
+            raise OSError(5, "Input/output error")
+
+        def flush(self):
+            raise OSError(5, "Input/output error")
+    real, sys.stdout = sys.stdout, Closed()
+    try:
+        run_mod.progress("worker T1 started")
+        got = None
+    except OSError as e:
+        got = type(e).__name__
+    finally:
+        sys.stdout = real
+    S.eq("progress: a closed terminal is ignored", got, None)
+
+
 def case_repair_rejected_again(root, S):
     """The repair's report is rejected again: one repair per unit, then today's relaunch (a new worker), whose good report is merged."""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "bad-report", "ok"]}})
@@ -287,7 +318,7 @@ def case_resume_unknown_dispatch(root, S):
     S.ok("unknown dispatch: needs-owner, naming the dispatch: got %r" % (m2.group(2) if m2 else r2.stdout[-200:]), bool(m2) and m2.group(2) == "needs-owner" and "dispatch" in m2.group(3), "got %r" % r2.stdout[-300:])
 
 
-CASES = [case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:

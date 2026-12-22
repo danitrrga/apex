@@ -189,16 +189,21 @@ def review(cwd, part_dir, run, frm, to, security, steps):
             plan_.append((seat, frm, False))
         elif seat == "security-reviewer" and (any((last.get("seat_of") or {}).get(i) == seat for i in last.get("ids") or []) or _critical_floor(top, cfg, base, frm, to)):
             plan_.append((seat, frm, False))
+
+    def of_fix(since):
+        """The files of the part in a fix since `since`: also those it removed, or put back as the default branch has them, which differ from it no more."""
+        rng = "%s..%s" % (since, to)
+        return sorted(set(integrate._changed(top, since, cfg, to)) | integrate._diff_names(top, "--diff-filter=D", rng)) or sorted(integrate._diff_names(top, rng))
+
     for seat, start, whole in plan_:
         suffix, name = UNIT[seat]
         kind = "security-reviewer" if seat == "security-reviewer" else "reviewer"
         unit = tag + suffix
         recheck = seat == "recheck"
-        names = sorted(integrate._diff_names(top, "%s..%s" % (start, to)))
-        diff_files = integrate._changed(top, start, cfg, to) or (names if recheck else [])  # a fix that only removes files leaves none that differ from the default branch
+        diff_files = of_fix(start) if fixed and not whole else integrate._changed(top, start, cfg, to)
         # an earlier recheck stops counting once the head moves, so a later one lists every file the fixes changed since the first review, not only its own round's
-        own = integrate._changed(top, (prior[0].get("result") or {}).get("to") or start, cfg, to) or diff_files if recheck else diff_files
-        only = diff_files if diff_files != names else None
+        own = of_fix((prior[0].get("result") or {}).get("to") or start) if recheck else diff_files
+        only = diff_files if diff_files != sorted(integrate._diff_names(top, "%s..%s" % (start, to))) else None
         want_crit = kind == "reviewer" and not recheck
         facts = brief.review_facts(kind, tag, unit, start, to, ctx, criteria=data["criteria"] if want_crit else (), protected=protected, only=only,
                                    goal=goal if want_crit else None, prototypes=prototypes if want_crit else None, whole=whole, files=own, evidence=gate_line,

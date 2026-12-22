@@ -129,7 +129,10 @@ UNCURED = {"retry": "it failed", "failed": "it failed", "owner": "it asked a que
 
 def progress(line):
     """One plain line of what the run is doing, on stdout and flushed at once: the owner watches the run scroll by in its terminal."""
-    print(" ".join(str(line).split()), flush=True)  # bin/fwx's text_streams set the encoding: a character outside the code page is escaped, not fatal
+    try:
+        print(" ".join(str(line).split()), flush=True)  # bin/fwx's text_streams set the encoding: a character outside the code page is escaped, not fatal
+    except OSError:  # the terminal was closed: the run goes on, or pauses at the signal that came with it
+        pass
 
 
 class Fenced(Exception):
@@ -805,10 +808,11 @@ class Run:
         suffix = "" if k == 1 else "-a%d" % k
         agent, model = self.seat(job)
         spec = self.spec(job, k)
+        parent = self.phase_parent()  # before the hold: with Orca down it is asked for minutes
         self.hold = True  # until `run_jobs` has the record
         wt = spawn.create(self.st, self.save, main=self.main, repo=self.repo, run=self.run, name="%s-%s%s" % (os.path.basename(self.part).split("-")[0], job.unit, suffix),
                           sha=job.head, branch="fwx-wt/%s-%s%s" % (self.run, job.unit, suffix), role=job.role, unit=job.unit,
-                          comment="%s, %s, %s" % (job.role, agent, model), parent=self.phase_parent())
+                          comment="%s, %s, %s" % (job.role, agent, model), parent=parent)
         worktree = wt["path"]
         orca.prepare_worker(self.main, worktree, job.role, self.run, job.unit)
         rec = {"unit": job.unit, "role": job.role, "worktree": os.path.realpath(worktree), "dispatch": None, "state": None, "released": False,
@@ -836,14 +840,22 @@ class Run:
         return rec
 
     def send_on(self, rec, name, subject, text):
-        """`text` as a follow-up to the worker of `rec` (kept as `told/<name>`): its new dispatch. It names the whole task too: Orca may start a fresh session, which does not hold it."""
+        """`text` as a follow-up to the worker of `rec` (kept as `told/<name>`): its new dispatch. It names the whole task too: Orca may start a fresh session, which does not hold it.
+        An OrcaError is a refusal: with no answer the worker may have been reopened and be running, so no second one may start beside it and the owner looks (Stop)."""
         path = os.path.join(self.folder, "told", name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write("%s\n\nIf you no longer have your task, it is in %s: skip its `fwx base` step, this worktree holds your work.\n" % (
                 text, os.path.join(self.folder, "specs", "%s-%d.md" % (rec["unit"], rec.get("attempt") or 1))))
         self.hold = True  # until the caller has saved the new dispatch
-        return orca.follow_up(self.st["terminal"], rec["dispatch"], subject, path)
+        try:
+            return orca.follow_up(self.st["terminal"], rec["dispatch"], subject, path)
+        except orca.OrcaError as e:
+            self._check_sender()
+            if orca.answered_no(e):
+                raise
+            raise Stop("needs-owner", "Orca did not answer the follow-up that sends %s on (%s): the owner looks at its worktree %s and its dispatch %s"
+                       % (rec["unit"], " ".join(str(e).split())[:150], rec["worktree"], rec["dispatch"]))
 
     def unpause(self, rec):
         """A worker the run stopped when it paused (`pause`): told so in a follow-up to its dispatch (Orca reopens it in the same worktree, as `repair` does) and polled again under
@@ -857,10 +869,6 @@ class Run:
         except orca.OrcaDown:
             raise
         except orca.OrcaError as e:
-            self._check_sender()
-            if not orca.answered_no(e):  # no answer: it may have been reopened and be running, so no second worker beside it
-                raise Stop("needs-owner", "%s was stopped when the run paused and Orca did not answer the follow-up that carries it on (%s): the owner looks at its worktree %s and its dispatch %s"
-                           % (rec["unit"], " ".join(str(e).split())[:150], rec["worktree"], rec["dispatch"]))
             self.note("worker %s could not be reopened after the pause (%s): it starts again in a new worktree" % (rec["unit"], " ".join(str(e).split())[:120]))
             rec.update(paused=False, state="stopped", line="failed: stopped by the run's pause and not reopened")
             self.save()
@@ -1179,9 +1187,7 @@ class Run:
         except orca.OrcaDown:
             raise
         except orca.OrcaError as e:
-            self._check_sender()
-            if orca.answered_no(e):  # Orca answered and did not reopen it: the unit is not repaired, so its relaunch's own rejection ends the run; a time-out may have reopened it, so that stays marked
-                done.remove(job.unit)
+            done.remove(job.unit)  # Orca answered and did not reopen it: the unit is not repaired, so its relaunch's own rejection ends the run
             self.note("worker %s could not be reopened for its rejected report (%s): it starts again in a new worktree" % (job.unit, " ".join(str(e).split())[:120]))
             self.save()
             self.unhold()

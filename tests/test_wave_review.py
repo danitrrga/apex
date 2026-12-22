@@ -1028,6 +1028,31 @@ def case_recheck(R, S):
     W3.more(["README2.md"])
     r, v = W3.review(R, frm=mid3, to=W3.to)
     S.eq("recheck, low parcel after a fix: the recheck alone", seats(v), [("reviewer", "r2-recheck")])
+    # a fix that removes one file and edits another: both are the fix's, and nothing was merged in. Seen red while a removed file was left out:
+    #   FAIL: recheck, a fix that removes a file and edits another: the brief names both -> ... The default branch was merged in after this run's base: ... Review only these files of the diff: README.md.
+    W4 = parcel_world(["n2.txt", "README.md"])
+    W4.review(R)
+    mid4 = W4.to
+    fixed(W4, ["r1-F1"])
+    helpers.git(W4.S.cwd, "rm", "-q", "n2.txt")
+    helpers.write(W4.S.cwd, "README.md", "edited\n")
+    helpers.git(W4.S.cwd, "commit", "-aqm", "drop n2.txt, edit README.md")
+    W4.to = W4.S.head()
+    r, v = W4.review(R, frm=mid4, to=W4.to)
+    diff = brief_of(v, "r2-recheck").split("\n## DIFF\n")[-1].split("\n## ")[0]
+    S.ok("recheck, a fix that removes a file and edits another: the brief names both -> %s" % " ".join(diff.split())[:400],
+         "\n- README.md" in diff and "\n- n2.txt" in diff and "The default branch was merged in" not in diff)
+    W5 = parcel_world(["hooks/a.py", "hooks/b.py"])
+    W5.review(R)
+    mid5 = W5.to
+    fixed(W5, ["r1-F1"], {"r1-F1": "security-reviewer"})
+    helpers.git(W5.S.cwd, "rm", "-q", "hooks/a.py")
+    helpers.git(W5.S.cwd, "commit", "-qm", "drop hooks/a.py")
+    W5.to = W5.S.head()
+    r, v = W5.review(R, frm=mid5, to=W5.to)
+    # seen red while only the re-check had it: FAIL: recheck, the lens on a fix that only removes a file: no false word of a merge
+    S.ok("recheck, the lens on a fix that only removes a file: no false word of a merge", ("security-reviewer", "r2-sec") in seats(v) and "The default branch was merged in" not in brief_of(v, "r2-sec"),
+         "%s %s" % (seats(v), brief_of(v, "r2-sec")[:900]))
     # critical: the lens whose fix it was, or a fix on a critical-floor path
     W = parcel_world(["hooks/a.py"])
     base = W.frm
