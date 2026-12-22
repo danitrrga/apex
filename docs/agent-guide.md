@@ -222,7 +222,7 @@ agent-browser 0.43.0.
 
 A project runs on five team rules when `team: true` is set, in the project file or in the shared file (it is `project.team`):
 
-1. A phase is made with the Linear issue key (`fwx phase new <slug> --issue <KEY>`, as `VIT-42`), which a number already taken refuses.
+1. A phase is made with the issue's number (`fwx phase new <slug> --issue <KEY>`: `42`, or `VIT-42` in another tracker), which a number already taken refuses.
 2. A session binds only to its own phases: another person's phase is offered and attached to no one but its author, unless `--take`
    hands it over on purpose.
 3. The `.fwx/` documents are pushed straight to origin, by design and not by pull request: to the default branch, or to `fwx-docs`
@@ -407,7 +407,7 @@ Every agent's brief is a file the launch gives by path. The roles:
 | Role | Launched by | What its brief gives |
 | --- | --- | --- |
 | `planner` | `premortem` | the phase folder: `context.md` (its `## Decisions` and `## Assumptions`) and any critique, via `fwx plan brief` |
-| `pre-mortem` | `premortem` | `context.md`, `project.md`, the milestone, the open phases (`fwx phase list --json`) and the open issues (`fwx linear list --open --json`) |
+| `pre-mortem` | `premortem` | `context.md`, `project.md`, the milestone, the open phases (`fwx phase list --json`) and the open issues (`gh issue list --state open --limit 200`) |
 | `post-mortem` | `premortem` | the plan, `context.md`; on a returned job also `git diff` of the branch |
 | `executor` | `fwx wave run` | one task of the plan: its files, tests and limits, with `context.md` and `plan.md` |
 | fixer (an `executor` mode) | `fwx wave run` | the findings to fix (one commit each) or the red check or gate, with the plan's files as scope and, when one was kept, the report of the newest earlier fixer of the same kind of failure (its `red`, `assumptions` and `outside`), as data |
@@ -514,8 +514,8 @@ names both shas), and when HEAD moved while it ran. With no CI the checks run he
 
 ### fwx discuss
 
-`fwx discuss [--json] [--phase PHASE]` is what the discuss opens with, read-only: the configuration, the phases, the models and what
-waits in Linear. `--phase` takes the same forms as `fwx phase find`.
+`fwx discuss [--json] [--phase PHASE]` is what the discuss opens with, read-only: the configuration, the phases and the
+models. `--phase` takes the same forms as `fwx phase find`.
 
 ### fwx agent
 
@@ -574,8 +574,8 @@ a task lists at most 12 files (warning), 15 (error unless `## Size` says why), 2
 `fwx tags list [--base REF] [--json]` prints the catalogue in force and where it came from. `fwx tags check [--base REF] [--phase DIR]
 [--labels a,b] [--json]` prints the parcel of `base...HEAD`. `fwx tags audit [--base REF]` warns where 10 or more non-test importers or a
 committed hook command put a file above its floor (exit 77 with no Python file). `fwx tags sync [--apply]` lists the catalogue's tags
-and severities missing as GitHub and Linear labels and, with `--apply`, adds them (never edits or deletes). `fwx tags label --pr N
-[--issue KEY]` puts the parcel on the PR and Linear issue as labels, a severity only raised, and disarms an armed PR it raises to
+and severities missing as GitHub labels and, with `--apply`, adds them (never edits or deletes). `fwx tags label --pr N
+[--base REF] [--phase DIR]` puts the parcel on the PR as labels, a severity only raised, and disarms an armed PR it raises to
 `owner_merges` or above. `fwx tags arm --pr N` arms auto-merge (section 5; exit 1 with the reason, 77 without `gh` or its login).
 `fwx tags record (--check FILE | --post --pr N FILE) [--head SHA]` judges a review record, or posts it. With no `--base` and no fwx
 configuration these verbs read the catalogue at `origin/HEAD`. A `phase:v2-14` or `phase:to-place` tag is carried in the parcel and
@@ -613,7 +613,7 @@ writes none. A comment that cannot be written is a line on stderr and never chan
 
 `fwx wave --run R [--part-dir D]` says whether a run's gate passed (`--part-dir D --facts` says what a finished part left). `wave new
 --part-dir D --plane session|factory --branch W` only validates and checks the base, printing the part's args. `wave run` runs a
-whole part (section 6). `wave close --phase D [--pr N] [--issue KEY] [--orchestrator ID]` is the one review of a phase and its record,
+whole part (section 6). `wave close --phase D [--pr N] [--orchestrator ID]` is the one review of a phase and its record,
 then labels, post and arm; with `--orchestrator` it moves into a `fwx close <phase>` terminal and sends that chat one status,
 `[<phase>] close <done|failed|needs-owner>`. `wave cost --phase D [--json]` prints what a phase cost per role for both budgets (the
 orchestrator's chat and subagents, the workers, the Gemini seats counted and never priced, the council fallbacks) in at most 8
@@ -673,5 +673,5 @@ worktree with a stray file is left (exit 1): read it first.
 never posted means the workflow did not run, so check the repository's Actions policy for `pull_request_target` on the workflow and
 that the caller's pin exists in the provider's repository. Never use the admin bypass.
 
-**`fwx` says NOT RUN or exits 77.** A tool is missing: `gh` and its login, `orca` on the `PATH`, a Linear key, or network. Install or
+**`fwx` says NOT RUN or exits 77.** A tool is missing: `gh` and its login, `orca` on the `PATH`, or network. Install or
 sign in; the code did not fail.

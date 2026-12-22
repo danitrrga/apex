@@ -1,4 +1,4 @@
-"""`fwx wave close --phase DIR [--pr N] [--issue KEY]`: the close of a phase (12.4 T4): one review record at the PR's head that the review gate accepts.
+"""`fwx wave close --phase DIR [--pr N]`: the close of a phase (12.4 T4): one review record at the PR's head that the review gate accepts.
 
 Every part's review was judged over its own diff, so the records of the parts alone cannot show that a reviewer read every file of the phase
 (core.record: `reviewer 1 (...) did not read <a file of the other part>`). The close computes the parcel of the whole phase (core.tags over the default branch's
@@ -10,11 +10,11 @@ merge-base to HEAD, with the tasks' tags and `ui` of the phase plan and its subp
   - else a closing review: a run of its own (`args.from == "close"`, run.py `close_review`) starts FRESH workers through orca.start for the seats over
     base..HEAD, then fixes any findings, runs the gate and re-checks over the fix diff (bounded by the close run's own rounds; rounds exhausted
     ends it needs-owner).
-The record is written to `<phase>/research/close-record.json`, checked by core.record, and posted with `fwx tags record --post --pr N`, the PR and the Linear issue
+The record is written to `<phase>/research/close-record.json`, checked by core.record, and posted with `fwx tags record --post --pr N`, the PR
 labelled by `fwx tags label` (a severity is only raised). With no GitHub origin, or no --pr, the post and the labels are SKIP lines and the record stays in
 the phase folder. Prints `Parcel: <severity> [<tags>]: <why>` first: the line that goes to the top of the PR body.
 
-`close(cwd, phase_dir, pr, issue, say, emit, orchestrator=None)` is the exit code (the closing run steers `orchestrator`, as `wave run --orchestrator` does), each line given to `emit` as it is known (the `Parcel:` line is the first, before the closing review's own progress lines): 0 done, 1 the record does not pass (or the closing review failed), 3 needs-owner;
+`close(cwd, phase_dir, pr, say, emit, orchestrator=None)` is the exit code (the closing run steers `orchestrator`, as `wave run --orchestrator` does), each line given to `emit` as it is known (the `Parcel:` line is the first, before the closing review's own progress lines): 0 done, 1 the record does not pass (or the closing review failed), 3 needs-owner;
 WaveError for what stops it before anything is written. Imports the standard library, fwx.config, fwx.plan, fwx.plan_step, fwx.state, fwx.core and
 execute.base, orca, prepare, review and run.
 """
@@ -208,7 +208,7 @@ def _fresh(top, cfg, phase, data, tasks, criteria, base, head, say, orchestrator
         asked = []
     run = prepare._run_id(top, os.path.basename(phase) + "-close", head)
     args = {
-        "run": run, "plane": "session", "unattended": False, "cap": prepare._cap(cfg, False), "linear": False, "part_dir": phase, "phase_dir": phase,
+        "run": run, "plane": "session", "unattended": False, "cap": prepare._cap(cfg, False), "part_dir": phase, "phase_dir": phase,
         "checkout": top, "branch": branch, "base": base,
         "paths": {"context": str(paths["context"]), "plan": str(paths["plan"]), "postmortem": str(paths["postmortem"]), "config": os.path.join(config.main_checkout(top), config.FILE)},
         "models": {"executor": {}, "fixer": prepare._model(cfg, "executor", size),
@@ -238,7 +238,7 @@ def last_line(phase_dir, code, lines):
     return "close %s %s: %s" % (os.path.basename(os.path.normpath(phase_dir)), STATUS[code], "; ".join(lines))
 
 
-def close(cwd, phase_dir, pr, issue, say, emit, orchestrator=None):
+def close(cwd, phase_dir, pr, say, emit, orchestrator=None):
     """The exit code: the module's text. With an orchestrator, the one end mail (`[<phase>] close <status>`, the last line as its body) goes from the close's own
     terminal after the last step; the closing run sends none of its own."""
     lines = []
@@ -246,7 +246,7 @@ def close(cwd, phase_dir, pr, issue, say, emit, orchestrator=None):
     def keep(line):
         lines.append(line)
         emit(line)
-    code = _close(cwd, phase_dir, pr, issue, say, keep, orchestrator)
+    code = _close(cwd, phase_dir, pr, say, keep, orchestrator)
     if orchestrator and code in (0, 1, 3):
         term = orca.own_terminal()
         if term is None:
@@ -264,7 +264,7 @@ def close(cwd, phase_dir, pr, issue, say, emit, orchestrator=None):
     return code
 
 
-def _close(cwd, phase_dir, pr, issue, say, emit, orchestrator=None):
+def _close(cwd, phase_dir, pr, say, emit, orchestrator=None):
     top = require_top(cwd)
     cfg = config.load(top)
     try:
@@ -321,7 +321,7 @@ def _close(cwd, phase_dir, pr, issue, say, emit, orchestrator=None):
         emit("labels: SKIP (no --pr)")
         return 0
     common = ["--base", base, "--phase", phase]
-    rc, text = _fwx(top, "tags", "label", "--pr", str(pr), *common, *(["--issue", issue] if issue else []))
+    rc, text = _fwx(top, "tags", "label", "--pr", str(pr), *common)
     for x in text.splitlines():
         emit("labels: " + x)
     labels_failed = bool(rc)

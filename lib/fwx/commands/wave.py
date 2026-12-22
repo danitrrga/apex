@@ -87,7 +87,7 @@ PREPARE_USAGE = ("usage: fwx wave new --part-dir D --plane session|factory --bra
 RUN_USAGE = ("usage: fwx wave run --part-dir D --plane session|factory --branch W [--unattended] [--fix F] [--revert IDS] "
              "[--from gate] [--orchestrator orca_session_id:<uuid>]   |   fwx wave run --resume R [--orchestrator orca_session_id:<uuid>]\n")
 LIST_USAGE = "usage: fwx wave list [--json]\n"
-CLOSE_USAGE = "usage: fwx wave close --phase D [--pr N] [--issue KEY] [--orchestrator orca_session_id:<uuid>]\n"
+CLOSE_USAGE = "usage: fwx wave close --phase D [--pr N] [--orchestrator orca_session_id:<uuid>]\n"
 COST_USAGE = "usage: fwx wave cost --phase D [--json]\n"
 CHECK_USAGE = "usage: fwx base <sha> [--worktree P]   (sha: 7 to 40 hex digits)\n"
 SETUP_USAGE = "usage: fwx wave setup [--force]\n"
@@ -249,9 +249,8 @@ def do_close(argv):
     refusal, 3 needs-owner (the closing review found something to fix). Prints the `Parcel:` line first, then one line per step, the cost block, and with
     `--orchestrator` (the closing run steers that chat; started outside an Orca terminal it moves into one, as `wave run` does) last the line
     `close <phase> <done|failed|needs-owner>: <the step lines joined by "; ">`, which the chat reads. A live run on the checkout's branch is exit 2 at once."""
-    parsed = _parse(argv, (), ("--phase", "--pr", "--issue", "--orchestrator"))
-    if parsed is None or parsed[1] or "--phase" not in parsed[0] or ("--pr" in parsed[0] and not re.fullmatch(r"[1-9][0-9]*", parsed[0]["--pr"], re.ASCII)) \
-            or ("--issue" in parsed[0] and not _RUN_NAME.match(parsed[0]["--issue"])):
+    parsed = _parse(argv, (), ("--phase", "--pr", "--orchestrator"))
+    if parsed is None or parsed[1] or "--phase" not in parsed[0] or ("--pr" in parsed[0] and not re.fullmatch(r"[1-9][0-9]*", parsed[0]["--pr"], re.ASCII)):
         sys.stderr.write(CLOSE_USAGE)
         return 2
     got = parsed[0]
@@ -277,7 +276,7 @@ def do_close(argv):
                                      % (live["run"], branch, live.get("pid"), live["run"]))
             if relaunch.wanted(orch, top, {}):
                 return relaunch.run_in_terminal(top, argv, got, "close", branch)
-        code = close.close(os.getcwd(), got["--phase"], got.get("--pr"), got.get("--issue"), say, emit, orch)
+        code = close.close(os.getcwd(), got["--phase"], got.get("--pr"), say, emit, orch)
     except (base.WaveError, config.ConfigError, state.StateError) as e:
         sys.stderr.write("fwx wave close: %s\n" % e)
         return 2
