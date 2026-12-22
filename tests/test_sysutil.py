@@ -101,6 +101,37 @@ def t_pid_alive():
             z.wait()
 
 
+def t_pid_gone():
+    # copied-from: forge tests/test_sysutil.py t_pid_gone @99fd5dc4, on this file's Suite
+    """A process that ends and is reaped between pid_alive's two looks: os.kill found it, /proc no longer has it. Red before the fix:
+      FAIL: pid_alive: gone before its /proc file is opened is not alive: got True, want False
+      FAIL: pid_alive: gone before its /proc file is read is not alive: got True, want False
+    A /proc mounted with hidepid lacks another user's live process too, so os.kill is asked again. Red when a missing file means ended:
+      FAIL: pid_alive: another user's process that /proc hides is alive: got False, want True"""
+    keep = sysutil.WINDOWS, sysutil.find_program, os.kill, os.path.isdir
+    try:
+        sysutil.WINDOWS, sysutil.find_program = False, lambda name: None
+        found, gone, refused = None, ProcessLookupError(), PermissionError()
+        for label, error, proc, kills, want in (  # kills: what os.kill answers, look by look
+                ("gone before its /proc file is opened is not alive", FileNotFoundError(), True, (found, gone), False),
+                ("gone before its /proc file is read is not alive", ProcessLookupError(), True, (found, gone), False),
+                ("another user's, gone before its /proc file is opened, is not alive", FileNotFoundError(), True, (refused, gone), False),
+                ("another user's process that /proc hides is alive", FileNotFoundError(), True, (refused, refused), True),
+                ("a system without /proc, and no ps to ask, stays alive", FileNotFoundError(), False, (found, found), True)):
+            def fake_open(*a, **k):
+                raise error
+
+            def fake_kill(pid, sig, answers=iter(kills)):
+                answer = next(answers)
+                if answer:
+                    raise answer
+            sysutil.open, os.path.isdir, os.kill = fake_open, lambda p: proc, fake_kill
+            s.eq("pid_alive: %s" % label, sysutil.pid_alive(4242), want)
+    finally:
+        sysutil.WINDOWS, sysutil.find_program, os.kill, os.path.isdir = keep
+        vars(sysutil).pop("open", None)
+
+
 def t_zombie_without_ps():
     # No /proc and no ps on PATH (macOS under a test's own PATH): the answer is unknown, and an unknown answer is "not a zombie", so
     # pid_alive keeps saying alive and a caller never ends or forgets a process on it.
@@ -375,7 +406,7 @@ def t_read_json():
     s.eq("read_json passes bad JSON on", got, "ValueError")
 
 
-for t in (t_lock, t_append, t_pid_alive, t_zombie_without_ps, t_group, t_private, t_read_json):
+for t in (t_lock, t_append, t_pid_alive, t_pid_gone, t_zombie_without_ps, t_group, t_private, t_read_json):
     try:
         t()
     except Exception as e:
