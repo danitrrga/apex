@@ -201,7 +201,7 @@ def play(behave, wt, marker, launch, force=None):
             json.dump({"verdicts": spec.get("verdicts") or []}, f)
         return "verdicts %s" % report, mode, spec
     findings = spec.get("findings") or []
-    rep = {"looked_at": ["a"], "findings": findings, "outside": [], "criteria": [{"id": c, "met": "yes", "evidence": "seen"} for c in behave.get("criteria", [])]}
+    rep = {"looked_at": ["a"], "findings": findings, "outside": [], "criteria": spec.get("criteria") or [{"id": c, "met": "yes", "evidence": "seen"} for c in behave.get("criteria", [])]}
     with open(report, "w", encoding="utf-8") as f:
         json.dump(rep, f)
     return "reviewed %s looked_at=1 findings=%d criteria_no=0 criteria_unproven=0" % (report, len(findings)), mode, spec

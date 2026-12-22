@@ -477,7 +477,7 @@ def case_steer_off(root, S):
     name = "01-alpha-0000000-8"
     helpers.write(os.path.join(w.common, "fwx", "runs", name), "state.json", json.dumps({
         "run": name, "branch": "phase", "part_dir": w.part, "pid": 2 ** 22 + 1, "state": "active", "step": "wave 1", "workers": {}, "worktrees": [], "steps": [],
-        "flags": {"control": None}, "args": {"plane": "factory", "unattended": True}}))
+        "flags": {}, "args": {"plane": "factory", "unattended": True}}))
     r = subprocess.run(w.argv(root, "--resume", name, "--orchestrator", ORCH), cwd=w.cwd, env=w.env(), capture_output=True, text=True, timeout=60)
     S.eq("refusals: resuming a factory run with --orchestrator: exit 2, the orchestrator named, no Orca call", (r.returncode, "orchestrator" in r.stderr, w.calls()), (2, True, []))
 

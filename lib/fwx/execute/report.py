@@ -345,10 +345,10 @@ def _setup_line(worktree, rep):
     return one_line(rep.get("reason"), 600) if SETUP_FAILED.match(str(rep.get("reason"))) else None
 
 
-def _said(rep):
-    """Why an agent did what it did, in its words: its `reason`, else what it assumed, else what it could not run."""
+def _said(rep, limit=2000):
+    """Why an agent did what it did, in its words: its `reason`, else what it assumed, else what it could not run; cut at `limit` characters (None: whole)."""
     said = rep.get("reason") or rep.get("assumptions") or rep.get("could_not_run") or "no reason given"
-    return one_line("; ".join(map(str, said)) if isinstance(said, list) else said, 2000)
+    return one_line("; ".join(map(str, said)) if isinstance(said, list) else said, limit)
 
 
 def _plan(part_dir):
@@ -482,7 +482,8 @@ def judge(cwd, part_dir, run, unit, line, plane, steps):
     branch = rep["branch"] if status == "done" else recorded_branch(top, run, unit)
     idle = FIXER.match(unit) and status in ("done", "failed") and not out(top, "rev-list", "-1", "refs/heads/%s" % branch, "--not", "HEAD")
     if status == "done" and not idle:
-        return 0, _result("merge", branch=rep["branch"], claimed=claimed, outside=rep.get("outside") or [], reason=_said(rep))
+        # `wave merge` reads in `reason` which findings the fixer refused, so its assumptions do not stand in for it and no id is cut off
+        return 0, _result("merge", branch=rep["branch"], claimed=claimed, outside=rep.get("outside") or [], reason=_said({"reason": rep.get("reason")}, None))
     if status == "question":
         return 0, _result("owner", why=rep["question"])
     # A setup that failed (exit 43 of `fwx base`) fails the same way in every new worktree: it ends the job with its own line,

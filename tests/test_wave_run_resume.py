@@ -425,8 +425,7 @@ def case_transcript(root, S):
 
 def case_review_fix(root, S):
     """A finding of the review is fixed by a fixer, merged and re-checked. A part run reviews nothing, so the review is the close's: the part runs, `wave close`
-    reviews it, fixes the finding and re-checks (the close's loop is test_close_loop.py's). The case of `--control-findings` given as a relative path from a
-    subdirectory is gone: the close passes no control file and a part run reads none (the verb `wave findings --control-findings` itself is test_wave_review.py's).
+    reviews it, fixes the finding and re-checks (the close's loop is test_close_loop.py's). 
     Seen red on the code before the fix (a part run still reviewing): FAIL: review fix: executor, r1, fix-1, r2-recheck: got ['T1'], want ['T1', 'r1', 'fix-1', 'r2-recheck']"""
     finding = {"id": "F1", "file": "src/a.py", "line": 1, "claim": "wrong value", "evidence": "seen", "severity": "high"}
     w = world(tasks=[task("T1", 1, ["src/a.py"])],

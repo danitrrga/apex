@@ -11,8 +11,8 @@ holds it) or a job folder. Its `plan.md` and `postmortem.md` must load (`plan.lo
 `postmortem.md` is accepted only for a `small` plan that says `security_review` (_security_why: the planner's answer and a task on a
 default protected path or a `project.protected_paths` glob stand in for the post-mortem's). Refused with
 exit 2, in this order of cost: no `orca` on PATH on the session plane (`need_orca`, before anything is read); a plan that does not load; a checkout that is not a worktree of the repository the part works in (the plan's `repo`,
-else the workspace: nested repos, `project.repos`); the requested branch is a default branch, or is not the one the checkout is on; the checkout holds uncommitted work; a `--fix`, `--revert` or
-`--control-findings` that cannot be read; a task file that git ignores (the executor could not commit it; of `--fix` only the files of its findings, the fixer's, and one
+else the workspace: nested repos, `project.repos`); the requested branch is a default branch, or is not the one the checkout is on; the checkout holds uncommitted work; a `--fix` or
+`--revert` that cannot be read; a task file that git ignores (the executor could not commit it; of `--fix` only the files of its findings, the fixer's, and one
 outside the checkout is refused with its id; not of `--revert`, which launches no executor, nor of a path whose every listing task is already done, nor of `--from gate`,
 which refuses a task not done itself); the effective
 `worktree.baseRef` is not `head`; the project has no checks. Why the baseRef: without it a workflow agent's worktree is made from
@@ -45,7 +45,7 @@ no task executor (`--fix` launches the fixer, `--revert` and `--from gate` nothi
 
 What else it works out: the run id `<part>-<sha7>-<n>` (n is the first number of that base whose folder is free in the git common
 dir: the folder is made at once, so two runs never share one, and a refused run removes it); the tasks already done (a commit reachable from the phase branch whose trailer says `Fwx-Task: <part>/<task>`); each
-wave's `serial` and `plan_failures` for tasks of one wave that write the same path or one inside the other (plan._clashes,
+wave's `serial` for tasks of one wave that write the same path or one inside the other (plan._clashes,
 which `load_plan` leaves to its caller); and a model for every role, from the configuration.
 
 `--from gate` (3.4 align) is the way back into the checks once every task is on the phase branch: the tree's n_C7F, where the
@@ -59,7 +59,7 @@ The briefs (3.4 U9, execute/brief.py): one file per task in `<fwx folder>/runs/<
 no path for a report: an agent writes in the folder `fwx scratch new` makes in its own worktree. They are built, and checked, before the base is run: a field that
 is empty stops the run with exit 2, naming task and field, before any file exists; the files are written once the base is green,
 so a refusal and a red base leave nothing behind. With `--fix` the one brief is the fixer's (`fix.brief`) and the tasks of the
-plan get none; with `--revert` nothing is launched, so there is none. `--fix` and `--control-findings` are lists of findings in the
+plan get none; with `--revert` nothing is launched, so there is none. `--fix` is a list of findings in the
 shape of plan C.5 (execute/brief.py `finding_problems`), `--revert` a list of finding ids; anything else is refused.
 
 Imports the standard library, fwx.plan, plan_form, plan_step, state, config, sysutil, core.ci_gate, core.evidence, core.rounds, core.verify and execute.base, execute.brief and execute.worktree_setup.
@@ -295,17 +295,17 @@ def _run_id(top, part_name, base):
         raise WaveError("cannot make the run folder in %s: %s" % (runs, e))
 
 
-def _findings(path, flag):
+def _findings(path):
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError) as e:
-        raise WaveError("%s %s cannot be read as a JSON list of findings (%s)" % (flag, path, e))
+        raise WaveError("--fix %s cannot be read as a JSON list of findings (%s)" % (path, e))
     if not isinstance(data, list):
-        raise WaveError("%s %s is not a JSON list of findings" % (flag, path))
+        raise WaveError("--fix %s is not a JSON list of findings" % path)
     problems = brief.finding_problems(data)
     if problems:
-        raise WaveError("%s %s: %s" % (flag, path, "; ".join(problems)))
+        raise WaveError("--fix %s: %s" % (path, "; ".join(problems)))
     return data
 
 
@@ -465,7 +465,7 @@ def prepare(*args, **kw):
         raise
 
 
-def _prepare(cwd, part_dir, plane, branch, unattended=False, security=False, fix=None, revert=None, control_findings=None,
+def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None, revert=None,
              start=None, environ=None, say=lambda line: None, claimed=None):
     environ = os.environ if environ is None else environ
     if plane not in PLANES:
@@ -502,8 +502,7 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, security=False, fix
     if dirty:
         raise WaveError("the integration checkout %s has uncommitted changes: commit or stash them first" % top)
     revert = _revert_ids(revert)
-    fixing = {"source": fix, "findings": _findings(fix, "--fix")} if fix else None
-    controls = _findings(control_findings, "--control-findings") if control_findings else []
+    fixing = {"source": fix, "findings": _findings(fix)} if fix else None
     if revert is None and start != "gate":  # `--revert` launches nothing; `--from gate` needs every task done (refused below), so no path is left to ask
         # `--fix` launches the fixer, whose files are the findings'; a run of the plan, the tasks'
         launched = [{"id": brief.FIX, "wave": 1, "files": _fix_files(top, fixing["findings"])}] if fixing else tasks
@@ -584,26 +583,22 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, security=False, fix
                       "tasks": [{"id": t["id"], "type": t["type"], "size": t["size"], "ui": t["ui"], "files": [plan._norm(f) for f in t["files"]],
                                  "brief": made[t["id"]][0]["brief"] if t["id"] in made else None,
                                  "trailer": "%s/%s" % (name, t["id"])} for t in tasks if t["wave"] == n]})
-    why = why + ["--security"] * bool(security)
     return {
         "run": run, "plane": plane, "unattended": plane == "factory" or unattended, "cap": cap,
         "linear": bool(cfg["project"].get("linear_project")),  # an unfixed `outside` item needs its issue key only where there is a Linear project
-        "part_dir": part, "phase_dir": phase, "checkout": top, "branch": branch, "base": base, "isolation": "native",
+        "part_dir": part, "phase_dir": phase, "checkout": top, "branch": branch, "base": base,
         "paths": {"context": str(owner["context"]),
                   "plan": str(paths["plan"]), "postmortem": str(owner["postmortem"]), "config": os.path.join(main, config.FILE)},
-        "models": {"runner": _model(cfg, "runner", "small"),
-                   "executor": {t["id"]: _model(cfg, "executor", t["size"]) for t in tasks},
+        "models": {"executor": {t["id"]: _model(cfg, "executor", t["size"]) for t in tasks},
                    "fixer": _model(cfg, "executor", size), "reviewer": _apart(cfg, "reviewer", size, tasks), "council": _model(cfg, "council", size),
                    "review_verifier": _model(cfg, "review-verifier", "small"),
                    "security_reviewer": _apart(cfg, "security-reviewer", size, tasks)},
         "agents": {r: config.agent(cfg, r) for r in ("executor", "reviewer", "council", "review-verifier", "security-reviewer")},
-        "waves": waves, "done": _done(top, branch, name, tasks), "plan_failures": [
-            {"wave": c["wave"], "tasks": c["tasks"], "files": [c["file"]]} for c in clashes],
+        "waves": waves, "done": _done(top, branch, name, tasks),
         "security": {"needed": bool(why), "why": " and ".join(why) or "not asked for"},
         "criteria": data["criteria"],
         "fix": dict(fixing, brief=made[brief.FIX][0]["brief"] if brief.FIX in made else None) if fixing else None,
         "revert": revert or [],
         "base_fix": base_fix,  # a red base the part made: {unit, brief, why, head}, the fixer `wave run` starts first; None otherwise
         "from": start,
-        "control_findings": controls,
     }

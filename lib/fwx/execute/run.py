@@ -504,6 +504,12 @@ class Run:
     def wave(self, verb, *words, echo=None):
         return self.step("wave", verb, "--run", self.run, *words, echo=echo)
 
+    def still_open(self, ids=(), before="", after="; "):
+        """`open: F2` for the end of a run: `ids`, but in a part whose fix merged only those its fixer refused (`left`). "" when there is none."""
+        if self.left and self.args.get("from") != "close":
+            ids = self.left.get("open")
+        return "%sopen: %s%s" % (before, ", ".join(ids), after) if ids else ""
+
     def spend(self, why, ids=(), mechanical=False):
         """A round for a failure (`wave fix`): ends the run when the rounds are spent. A `mechanical` one (a merge conflict, a red check or gate) spends the
         failure's own mechanical limit (`integrate.MECHANICAL_LIMIT`), never the review rounds, and its end is needs-owner naming the failure, never failed. A closing run counts its own rounds (`fix_round` reads the run's steps, not the
@@ -511,7 +517,7 @@ class Run:
         rc, r = self.step("wave", "fix", "--part-dir", self.part, "--run", self.run, "--why", " ".join(str(why).split())[:400], *(["--mechanical"] if mechanical else []))
         if rc != 0 or r.get("ok") is not True:
             closing = self.args.get("from") == "close"
-            open_ids = (" (open: %s)" % ", ".join(ids)) if closing and ids else ""
+            open_ids = self.still_open(ids, " (", ")")
             if mechanical:
                 raise Stop("needs-owner", "mechanical limit exhausted (%s)%s, a merge conflict or a red check or gate: %s" % (r.get("rounds"), open_ids, " ".join(str(why).split())[:200]))
             raise Stop("needs-owner" if closing else "failed", "rounds exhausted (%s)%s: %s" % (r.get("rounds"), open_ids, " ".join(str(why).split())[:200]))
@@ -1229,7 +1235,7 @@ class Run:
                 job.prev, job.prev_kept, job.note = r.get("last"), (job.rec or {}).get("report"), ""
                 return False
             if nxt == "owner":
-                raise Stop(self.owner_status(), ("open: %s; " % ", ".join(ids) if ids else "") + (r.get("why") or "the executor asked a question"))
+                raise Stop(self.owner_status(), self.still_open(ids) + (r.get("why") or "the executor asked a question"))
             raise Stop("failed", r.get("why") or "%s returned nothing usable" % unit)
         job.on_line = on_line
         return job
@@ -1421,7 +1427,7 @@ class Run:
             if r.get("ok") is True:
                 return r
             if nxt == "owner":
-                raise Stop(self.owner_status(), r.get("why") or "the merge failed and says why in no field")
+                raise Stop(self.owner_status(), self.still_open() + (r.get("why") or "the merge failed and says why in no field"))
             if nxt not in ("fix", "resolve"):
                 raise Stop("failed", "wave merge was not ok and said so in no field: %s" % r.get("why"))
             # A conflict or a red check or gate is mechanical, after a finding's fix too: only commits the findings check refused spend a review round.
@@ -1466,7 +1472,7 @@ class Run:
             jobs.append(job)
         self.run_jobs(jobs)
 
-    def review_pass(self, frm, first):
+    def review_pass(self, frm):
         """One review of `frm..head`: the result of `wave findings` that asks for a fixer, or None when nothing is left to fix."""
         self.at("review")
         self.note("review started on %s..%s" % (str(frm)[:8], str(self.head)[:8]))
@@ -1480,13 +1486,12 @@ class Run:
         units = [{"role": x["role"], "unit": x["unit"], "brief": x["brief"], "seat": x.get("seat")} for x in r["reviewers"]]
         lines, verifier = {}, None
         self.reviewers(units, lines)
-        control = ["--control-findings", self.flags["control"]] if first and self.flags.get("control") else []
         while True:
             if verifier:
                 rc, r = self.wave("findings", "--verdicts", lines[verifier] or "no reply")
             else:
                 said = [(" " + lines[x["unit"]]) if lines[x["unit"]].startswith("-") else (lines[x["unit"]] or "no reply") for x in units]
-                rc, r = self.wave("findings", "--report", *said, *control)
+                rc, r = self.wave("findings", "--report", *said)
             nxt = r.get("next")
             self.note("review findings: %d found, %d to fix, next %s" % (len(r.get("items") or []), len(r.get("fix") or []), nxt))
             if nxt == "verify":
@@ -1508,10 +1513,9 @@ class Run:
 
     def review(self):
         """The part loop; whether a fix's final merge (the gate, which pushes) ran."""
-        frm, first, merged = self.args["base"], True, False
+        frm, merged = self.args["base"], False
         while True:
-            fix = self.review_pass(frm, first)
-            first = False
+            fix = self.review_pass(frm)
             if fix is None:
                 return merged
             self.spend(fix["why"], fix["ids"])

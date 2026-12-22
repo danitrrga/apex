@@ -12,7 +12,7 @@ Rules (design §3): 1 gh present and logged in (else exit 77, NOT RUN, NOT ARMED
 default branch, `allow_auto_merge` on, and the rules of the default branch require `Review gate` (else SKIP); 3 the severity of the
 PR's files and labels is below the catalogue's `owner_merges` and no `review` label (else `not armed: owner merges`); 4 `Review gate`
 on the head, when there is one, names that severity (a head with no status yet is armed). Armed: GraphQL
-`enablePullRequestAutoMerge`, MERGE; GitHub's "clean status" answer: `gh pr merge N --merge --match-head-commit <sha>`, only when
+`enablePullRequestAutoMerge`, MERGE; GitHub's "clean status" or "unstable status" answer: `gh pr merge N --merge --match-head-commit <sha>`, only when
 `Review gate` is success at that sha naming that severity. Never `--admin`.
 
 Seen red before the verb existed (today's bin/fwx):
@@ -63,6 +63,8 @@ if route == "graphql":
     if "enablePullRequestAutoMerge" in q:
         if sc.get("enable") == "clean":
             fail("gh: Pull request Pull request is in clean status")
+        if sc.get("enable") == "unstable":
+            fail("gh: Pull request Pull request is in unstable status")
         if sc.get("enable") == "broken":
             fail("HTTP 502: Bad Gateway")
     out({"data": {}})
@@ -219,6 +221,13 @@ case("clean, Review gate still pending", plain, scenario(enable="clean", statuse
 case("clean, no Review gate status", plain, scenario(enable="clean"), 1, "not merged", ["graphql enablePullRequestAutoMerge"])
 case("clean, a failed merge", plain, scenario(enable="clean", statuses=status("low", "success"), merge_ok=False), 2, "merge refused",
      ["graphql enablePullRequestAutoMerge", "pr merge 7 --merge --match-head-commit " + HEAD])
+
+# GitHub's unstable-status answer (a check that is not required did not pass): the same merge under the same conditions
+# Red before: FAIL unstable, Review gate success at the head: exit: got 2, want 0 (gh: Pull request Pull request is in unstable status)
+case("unstable, Review gate success at the head", plain, scenario(enable="unstable", statuses=status("low", "success")), 0, "merged",
+     ["graphql enablePullRequestAutoMerge", "pr merge 7 --merge --match-head-commit " + HEAD])
+case("unstable, Review gate still pending", plain, scenario(enable="unstable", statuses=status("low", "pending")), 1, "not merged",
+     ["graphql enablePullRequestAutoMerge"])
 
 # a gh failure is exit 2; a missing --pr is a usage error
 case("gh refusing the mutation", plain, scenario(enable="broken"), 2, "502", ["graphql enablePullRequestAutoMerge"])

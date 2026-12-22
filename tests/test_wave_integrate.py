@@ -383,8 +383,20 @@ def case_integrate_findings(R, S):
     sz = Scene()
     b = sz.agent("fix", [("src/a.py", "a1\n", None)])
     before = sz.head()
+    plant(sz, "report", {"unit": "fix"}, {"next": "merge", "branch": b, "reason": "F1 and F9 are as the plan asks."})
     v = ok_json(S, "integrate, no finding got a commit", sz.integrate(R, b, extra=("--findings", "F1,F9")), code=2)
     S.eq("no finding got a commit: the owner's, nothing merged, both named", (v.get("next"), sz.head(), "F1, F9" in (v.get("why") or "")), ("owner", before, True))
+    # A finding with no commit that the fixer's reason does not name (a whole word: F10 is not F1) is a forgotten or mistyped trailer, not a refusal. Seen red while it counted as refused:
+    #   FAIL: integrate, a finding neither fixed nor named: exit: got (0, ''), want (2, '')
+    #   FAIL: a finding neither fixed nor named: a fixer's, nothing merged, the trailer it lacks: got ('wave', False, False), want ('fix', True, True)
+    for label, reason in (("neither fixed nor named", "F10 and r2-F1 are as the plan asks"), ("with no reason at all", None)):
+        su = Scene()
+        b = su.agent("fix", [("src/a.py", "a1\n", None), ("src/b.py", "b2\n", ["F2"])])
+        before = su.head()
+        plant(su, "report", {"unit": "fix"}, {"next": "merge", "branch": b, "reason": reason})
+        v = ok_json(S, "integrate, a finding %s" % label, su.integrate(R, b, extra=("--findings", "F1,F2")), code=2)
+        S.eq("a finding %s: a fixer's, nothing merged, the trailer it lacks" % label,
+             (v.get("next"), su.head() == before, "F1: no commit carries Fwx-Finding: F1" in (v.get("why") or "")), ("fix", True, True))
 
     s2 = Scene()
     b = s2.agent("fix", [("src/a.py", "a1\n", ["F1"]), ("src/b.py", "b2\n", ["F2"])])
@@ -466,6 +478,7 @@ def case_integrate_resume(R, S):
     s6 = Scene()
     b = s6.agent("fix", [("src/a.py", "a1\n", ["F1"])])
     merged_by_hand(s6, b)
+    plant(s6, "report", {"unit": "fix"}, {"next": "merge", "branch": b, "reason": "F9 is a scope decision"})
     v = ok_json(S, "resume with --findings, one nobody carries", s6.integrate(R, b, extra=("--findings", "F1,F9")))
     S.eq("resume with --findings: F9 is still open", (v.get("findings_check") or {}).get("open"), ["F9"])
     # the merge landed but the branch stayed (a worktree `cleanup.remove` keeps, or a death before it): already an ancestor of the phase branch
@@ -1227,7 +1240,7 @@ def case_summary(R, S):
     r = summ(R, sr, "--part-dir", sr.part)
     S.eq("summary, red evidence: gate: got %r" % (J(r) or {}).get("gate"), (J(r) or {}).get("gate"), "fail")
     S.eq("summary, red evidence: exit", r.returncode, 1)
-    S.eq("summary, red evidence: it counts as a round", (J(r) or {}).get("rounds"), "1/3")
+    S.eq("summary, red evidence: it is no round", (J(r) or {}).get("rounds"), "0/3")
 
     so = Scene()
     so.evidence(0, sha="0" * 40)
@@ -1493,6 +1506,7 @@ def case_next_rules(R, S):
         ("a red gate", {"verify": {"ran": True, "rc": 1, "line": "evidence h x=1"}}, True, "fix", "the gate failed on h: evidence h x=1"),
         ("red quick checks", {"quick": {"ran": True, "cmds": ["a", "b"], "rc": 4}}, False, "fix", "checks_quick failed with exit 4 on h: a ; b"),
         ("a quick check that timed out", {"quick": {"ran": True, "cmds": ["a"], "rc": 1, "timed_out": ["a"], "limit": 9}}, False, "fix", "stopped after 9 s"),
+        ("every finding refused", {"findings_check": {"ok": False, "problems": [], "open": ["F1"], "why": "F1 is right"}}, False, "owner", "no finding got a commit (F1): F1 is right"),
         ("a result that says nothing", {}, False, "owner", "says why in no field"),
         ("a green merge", {"ok": True}, False, "wave", "merged"),
         ("a green final", {"ok": True}, True, "review", "review"),
@@ -1510,6 +1524,9 @@ def case_next_rules(R, S):
     for (label, _over, _final, want, needle), (nxt, why) in zip(cases, got):
         S.eq("%s says next %s -> %s" % (label, want, nxt or "no next"), nxt, want)
         S.ok("%s: why has %r" % (label, needle), needle in why, repr(why))
+    # seen red while the text named only `with no commit` and `left unchanged`: FAIL: executing.md quotes the words of the end where every finding was refused
+    with open(os.path.join(ROOT, "skills", "execute", "references", "executing.md"), encoding="utf-8") as f:
+        S.ok("executing.md quotes the words of the end where every finding was refused", "`no finding got a commit`" in f.read())
 
 
 CASES = [case_integrate_clean, case_integrate_conflict, case_integrate_quick, case_quick_base, case_quick_base_origin, case_quick_base_brief, case_integrate_dirty, case_integrate_lock,
