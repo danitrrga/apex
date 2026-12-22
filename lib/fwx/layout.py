@@ -1,7 +1,7 @@
 """The naming rule of a `.fwx/` folder, and the check that reports a path outside it.
 
 A path is good when it is a file of its level (names from `state`, the one owner of a phase's files) and no component of it holds an
-upper-case letter or a space (the job key under `factory/` is a Linear key, written as it is). A bad path is reported as
+upper-case letter or a space (the job key under `factory/` is an issue key, written as it is). A bad path is reported as
 `<path>: <reason>; belongs in <where>`.
 
   root of a scope (`.fwx/`, `subprojects/<name>/`)  project.md tree.excalidraw progress.excalidraw progress.spec.json, adr/NNNN-slug.md, research/ durable/ (any file),
