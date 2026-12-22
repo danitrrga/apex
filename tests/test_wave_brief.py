@@ -466,7 +466,7 @@ def case_rules_once(R, S):
     briefs = {"task": task, "resolve": texts["resolve"], "fix": texts["fix"]}
     orders = read(os.path.join(ROOT, "agents", "executor.md"))
     for rule in ("rebase", "do not push", "retarget", "`.fwx/`", "`.git`", "`report.json`", "size: small|large", "no code change cures this:", "commits=<n>", "TMPDIR", "--trailer",
-                 "fwx linear new", "`fwx verify`", "Your branch is the one your worktree starts on"):
+                 "You file nothing", "`fwx verify`", "Your branch is the one your worktree starts on"):
         S.ok("rules once: the standing orders hold the rule on `%s`" % rule, rule in orders)
         S.eq("rules once: no brief repeats the rule on `%s`" % rule, [k for k, x in briefs.items() if rule in x], [])
     S.ok("rules once: the standing orders hold the rule on `pixel-level`", "pixel-level" in orders)  # no UI brief here: case_ui_reference holds the other half

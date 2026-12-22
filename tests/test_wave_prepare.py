@@ -226,9 +226,8 @@ def case_base(R, S):
          ("T1", "feature", "small", False, "%s/T1" % PHASE))
     S.ok("task: has a brief key (U9 fills it)", "brief" in t1, repr(t1))
     S.eq("task: its files, for the workflow to hold an executor to the files of the tasks beside it (ownership rule)", t1.get("files"), ["src/a.py"])
-    S.eq("args: linear is false for a project with no Linear project (an outside item needs no issue key there)", a.get("linear"), False)
-    lin = Scene(config={"project": {"checks": ["true"], "linear_project": "forge"}})
-    S.eq("args: linear is true for a project with a Linear project", json.loads(lin.prepare(R).stdout or "{}").get("linear"), True)
+    # Red before: FAIL: args: nothing about a tracker travels with a run: False
+    S.ok("args: nothing about a tracker travels with a run", "linear" not in a, repr(a.get("linear")))
     S.eq("prepare wrote one evidence row, the green base, and nothing else in the part",
          [x.get("kind") for x in state.read_rows(os.path.join(sc.part, "audit.tsv"))], ["evidence"])
 
