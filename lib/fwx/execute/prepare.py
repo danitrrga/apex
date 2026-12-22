@@ -585,7 +585,6 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None, revert=No
                                  "trailer": "%s/%s" % (name, t["id"])} for t in tasks if t["wave"] == n]})
     return {
         "run": run, "plane": plane, "unattended": plane == "factory" or unattended, "cap": cap,
-        "linear": bool(cfg["project"].get("linear_project")),  # an unfixed `outside` item needs its issue key only where there is a Linear project
         "part_dir": part, "phase_dir": phase, "checkout": top, "branch": branch, "base": base,
         "paths": {"context": str(owner["context"]),
                   "plan": str(paths["plan"]), "postmortem": str(owner["postmortem"]), "config": os.path.join(main, config.FILE)},

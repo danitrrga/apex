@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""`fwx wave close --phase DIR [--pr N] [--issue KEY]` (12.4 T4): lib/fwx/execute/close.py, lib/fwx/commands/wave.py, lib/fwx/routes.py,
+r"""`fwx wave close --phase DIR [--pr N]` (12.4 T4): lib/fwx/execute/close.py, lib/fwx/commands/wave.py, lib/fwx/routes.py,
 templates/phase/report.md, skills/execute/references/closing.md.
 
 A phase closes with ONE review record at its head that core.record accepts: every part's review was judged over its own diff, so the records of the parts
@@ -268,6 +268,10 @@ def case_low(wr):
              (0, ["Parcel: low [area:docs]: README.md is area:docs", "record: not owed (a low parcel needs no review)"]))
         s.eq("low: no worker is started", [x["unit"] for x in w.starts()], before)
         s.ok("low: no record file", not os.path.exists(os.path.join(w.part, "research", "close-record.json")), "")
+        # Red before: FAIL: --issue is refused: exit 2, nothing done, the usage line: got (0, 'Parcel: low [area:docs]: README.md is area:docs\nrecord: ...
+        r = close(w, "--issue", "42")
+        s.eq("--issue is refused: exit 2, nothing done, the usage line", (r.returncode, r.stdout, r.stderr),
+             (2, "", "usage: fwx wave close --phase D [--pr N] [--orchestrator orca_session_id:<uuid>]\n"))
     finally:
         wr._cleanup_world(w)
 
