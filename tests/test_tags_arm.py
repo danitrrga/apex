@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
+from fwx import routes  # noqa: E402
 s = helpers.Suite()
 
 CAT = {"schema": 1, "unmatched": "medium",
@@ -115,15 +116,15 @@ def scenario(**kw):
     return sc
 
 
-def arm(repo, sc, *argv, path=None):
-    """(exit, stdout, stderr, the gh calls as [(argv, body)]) of `fwx tags arm --pr 7 --base master` in `repo`."""
+def arm(repo, sc, *argv, path=None, default=("--pr", "7")):
+    """(exit, stdout, stderr, the gh calls as [(argv, body)]) of `fwx tags arm --pr 7` in `repo`."""
     if os.path.exists(CALLS):
         os.remove(CALLS)
     if "contents" not in sc:  # the catalogue the default branch holds: the repository's own, unless a case says otherwise
         sc = dict(sc, contents=helpers.git(repo, "show", "master:.github/tags.json"))
     p = helpers.write(d, "scenario.json", json.dumps(sc))
     env = {"FAKE_GH": p, "PATH": path or (GBIN + os.pathsep + os.environ["PATH"])}
-    r = helpers.fwx(repo, "tags", "arm", *(argv or ("--pr", "7", "--base", "master")), env=env)
+    r = helpers.fwx(repo, "tags", "arm", *(argv or default), env=env)
     calls = [json.loads(x) for x in open(CALLS).read().splitlines()] if os.path.exists(CALLS) else []
     return r.returncode, r.stdout, r.stderr, [(c["argv"], c["body"]) for c in calls]
 
@@ -184,7 +185,7 @@ case("a Review gate naming the same severity", plain, scenario(statuses=status("
 case("another context only", plain, scenario(statuses=[{"context": "All checks", "state": "success", "description": "ok"}]), 0, "armed",
      ["graphql enablePullRequestAutoMerge"])
 
-# the catalogue is the default branch's tip (the contents API), never --base: owner_merges gained after the branch was cut still counts.
+# the catalogue is the default branch's tip (the contents API), never the pull request's base: owner_merges gained after the branch was cut still counts.
 # Red before: FAIL a catalogue that gained owner_merges at the default tip: exit: got 0, want 1 (armed from the merge-base's catalogue)
 tip = json.dumps(dict(CAT, owner_merges="medium"))
 case("a catalogue that gained owner_merges at the default tip", plain, scenario(files=[{"filename": "app/x.py"}], contents=tip), 1,
@@ -231,10 +232,14 @@ case("unstable, Review gate still pending", plain, scenario(enable="unstable", s
 
 # a gh failure is exit 2; a missing --pr is a usage error
 case("gh refusing the mutation", plain, scenario(enable="broken"), 2, "502", ["graphql enablePullRequestAutoMerge"])
-code, out, err, calls = arm(plain, scenario(), "--base", "master")
+code, out, err, calls = arm(plain, scenario(), default=())
 s.eq("no --pr: usage error, no call", (code, calls), (2, []))
-code, out, err, calls = arm(plain, scenario(), "--pr", "0x7", "--base", "master")
+code, out, err, calls = arm(plain, scenario(), "--pr", "0x7")
 s.eq("--pr 0x7: usage error, no call", (code, calls), (2, []))
+for option in (("--base", "master"), ("--labels", "a"), ("--json",)):
+    code, out, err, calls = arm(plain, scenario(), "--pr", "7", *option)
+    s.eq("%s: usage error, no call" % option[0], (code, option[0] in err.split("usage:")[0], calls), (2, True, []))
+s.ok("the list of commands offers `tags arm` no --base", "--base" not in next(r[-1] for r in routes.ROWS if r[0] == "tags arm"))
 
 s.ok("no call of any case used --admin", ALL and not [c for c in ALL if "--admin" in c[0]], "%d calls" % len(ALL))
 s.done()

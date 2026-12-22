@@ -44,15 +44,14 @@ def rules():
     return tags, record, trusted
 
 
-def recipe(root):
-    """(checks, worktree_setup) of the recipe committed at HEAD of `root`, or (None, ()) when there is none."""
-    if subprocess.run(["git", "-C", root, "cat-file", "-e", "HEAD:" + RECIPE], capture_output=True).returncode:
+def recipe(root, tags):
+    """(checks, worktree_setup) of the recipe committed at HEAD of `root`, or (None, ()) when there is none, no checks being None too; `tags`
+    reads it."""
+    text = tags.read(root, "HEAD", RECIPE)
+    if text is None:
         return None, ()
-    r = subprocess.run(["git", "-C", root, "show", "HEAD:" + RECIPE], capture_output=True, text=True, encoding="utf-8")
-    if r.returncode:
-        raise RuntimeError("cannot read %s at HEAD: %s" % (RECIPE, r.stderr.strip()))
-    project = json.loads(r.stdout).get("project") or {}
-    return project.get("checks"), project.get("worktree_setup") or ()
+    project = json.loads(text).get("project") or {}
+    return project.get("checks") or None, project.get("worktree_setup") or ()
 
 
 def describe(head_part, what, tail=""):
@@ -106,9 +105,9 @@ def evaluate_head(prs, catalogue_root=None):
     comments = sorted((c for _, _, cs in prs for c in cs), key=lambda c: c.get("created_at") or "")
     paths = list(dict.fromkeys([f["filename"] for f in files] + [f["previous_filename"] for f in files if f.get("previous_filename")]))
     catalogue, source = tags.load(catalogue_root, "HEAD")
-    checks, setup = recipe(catalogue_root)
+    checks, setup = recipe(catalogue_root, tags)
     if checks is None:
-        print("checks: NOT RUN, NOT ARMED (no %s committed; trusted_edits reads the recipe paths and the workflows only)" % RECIPE)
+        print("checks: NOT RUN, NOT ARMED (no checks in a committed %s; package.json's test, lint, typecheck and build stand for them)" % RECIPE)
     changed = [{"path": f["filename"], "previous_path": f.get("previous_filename"), "patch": f.get("patch")} for f in files]
     parcel = tags.classify(paths, catalogue, labels=labels, trusted=trusted.trusted_edits(changed, checks, setup=setup))
     print("catalogue %s: %s" % (source, tags.line(parcel)))
