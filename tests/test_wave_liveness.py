@@ -197,18 +197,19 @@ def case_live_lock_holder():
     stub_bin = make_stub_orca()
     env = {"PATH": stub_bin + os.pathsep + os.environ.get("PATH", "")}
     holder_code = (
-        "import sys, time\n"
+        "import sys\n"
         "sys.path.insert(0, %r)\n"
         "from fwx.execute import run\n"
         "lock = run.lock_branch(%r, %r)\n"
         "print('LOCKED', flush=True)\n"
-        "time.sleep(60)\n"
+        "sys.stdin.read()\n"  # held until stop_proc, however slow the machine is
         % (os.path.join(ROOT, "lib"), wt, "phase")
     )
     holder = subprocess.Popen(
         [PY, "-c", holder_code],
         cwd=wt,
         env=helpers.clean_env(),
+        stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

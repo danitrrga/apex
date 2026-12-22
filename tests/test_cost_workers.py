@@ -49,7 +49,8 @@ made = []
 
 def worker(unit, role, agent="claude", model="opus", state="succeeded", attempt=1, why=None, tokens=None):
     made.append(unit)
-    wt = os.path.join(tmp, "wt", "%d-%s-%d" % (len(made), unit, attempt))
+    # a name only: under tmp the folder key of it doubled the path, over the 260 characters Windows takes (FileNotFoundError: [WinError 3])
+    wt = os.path.join(os.sep, "wt", "%d-%s-%d" % (len(made), unit, attempt))
     rec = {"unit": unit, "role": role, "worktree": wt, "dispatch": "d", "state": state, "released": True, "line": why, "agent": agent, "model": model, "attempt": attempt}
     if tokens:
         transcript(wt, *tokens)

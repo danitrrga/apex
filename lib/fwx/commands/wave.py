@@ -188,9 +188,6 @@ def do_run(argv):
     if orch and ("--unattended" in got or got.get("--plane") == "factory"):
         sys.stderr.write("fwx wave run: --orchestrator is for the session plane with its owner present: a factory or unattended run has nobody to steer it\n")
         return 2
-
-    def say(line):
-        sys.stderr.write("fwx wave run: %s\n" % line)
     try:
         top = base.require_top(os.getcwd())
         if relaunch.wanted(orch, top, got):  # the run moves into an Orca terminal of its own, where the owner watches it (execute/relaunch.py)
@@ -237,9 +234,15 @@ def do_run(argv):
     except (base.WaveError, config.ConfigError, state.StateError) as e:
         sys.stderr.write("fwx wave run: %s\n" % e)
         return 2
-    for k in kept:
-        say("kept %s: %s" % (k["worktree"], k["why"]))
-    print(line, flush=True)
+    try:
+        for k in kept:
+            sys.stderr.write("fwx wave run: kept %s: %s\n" % (k["worktree"], k["why"]))
+    except OSError:  # the terminal was closed, as in `progress`: the waiting process still gets the run's line and code
+        pass
+    try:
+        print(line, flush=True)  # as it is: `progress` would collapse its spaces
+    except OSError:
+        pass
     return {"done": 0, "failed": 1, "needs-owner": 3}[status]
 
 

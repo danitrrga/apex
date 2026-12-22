@@ -658,7 +658,8 @@ def case_usage(R, S):
     S.eq("usage: nothing was written for a refused call", W.files(), [])
     r = R(W.S.cwd, *base, env=dict(W.S.env, **IDENT))
     S.eq("usage: the good call runs", r.returncode, 0)
-    r = R(helpers.mkdtemp("fwx-nogit-"), *base, env=dict(W.S.env, **IDENT))
+    # Red with TMPDIR inside a worktree while this was a plain mkdtemp: got 0, want 2, and a toy run stood in that repository's .git/fwx/runs
+    r = R(helpers.mkdtemp_nogit(), *base, env=dict(W.S.env, **IDENT))
     S.eq("outside a repository: exit 2", r.returncode, 2)
 
 

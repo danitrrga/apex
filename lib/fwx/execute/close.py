@@ -29,7 +29,8 @@ from fwx.core import gh, record, tags, verify
 from fwx.execute import orca, prepare, review, run as run_mod
 from fwx.execute.base import WaveError, out, require_top
 
-RECORD_FILE = os.path.join("research", "close-record.json")  # where the .fwx naming rule of `forge commit` takes it
+RECORD_FILE = os.path.join("research", "close-record.json")  # where the .fwx naming rule of lib/fwx/layout.py takes it
+REASON_MAX = 2000  # characters of a fixer's reason in each row it refused: the record is posted as one comment, whose size GitHub limits
 UNIT = re.compile(r"r\d+(-review|-council|-sec|-recheck)?\Z")  # `-council` is the second seat's unit in the run folders of an earlier phase
 STATUS = {0: "done", 1: "failed", 3: "needs-owner"}
 SEATS = {"": "reviewer", "-review": "council", "-sec": "security-reviewer", "-recheck": "reviewer"}
@@ -162,7 +163,7 @@ def record_of_run(top, st, head, parcel):
                 if row["id"] in refused:  # the re-check judged the fixer's reason: a finding it still holds is a row of its own
                     again = next((i for i in rows if i.endswith("-" + row["id"])), None)
                     row.update(disposition="dismiss", why="%s; the fixer's reason: %s; %s" % (
-                        row["why"].replace("fixed:", "not fixed:", 1), refused[row["id"]], "raised again as %s" % again if again else "the re-check did not raise it again"))
+                        row["why"].replace("fixed:", "not fixed:", 1), (refused[row["id"]] or "")[:REASON_MAX], "raised again as %s" % again if again else "the re-check did not raise it again"))
                 elif row["severity"] == "blocker":
                     row["rechecked_at"] = head
             else:
