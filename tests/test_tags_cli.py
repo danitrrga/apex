@@ -107,16 +107,17 @@ from fwx.core import gh  # noqa: E402
 
 calls = []
 existing = []
+hub = {"files": ["README.md", "logo.png"], "pull": {}}  # what GitHub lists for the PR, and the PR itself
 
 
 def fake_pages(path, key=None, cwd=None):
     calls.append(("pages", path))
-    return list(existing)
+    return [f if isinstance(f, dict) else {"filename": f} for f in hub["files"]] if path.endswith("/pulls/7/files") else list(existing)
 
 
 def fake_api(path, method="GET", body=None, cwd=None):
     calls.append((method, path, body))
-    return {}
+    return hub["pull"] if (method, path) == ("GET", "repos/{owner}/{repo}/pulls/7") else {}
 
 
 gh.pages, gh.api = fake_pages, fake_api
@@ -153,7 +154,7 @@ calls.clear()
 existing.append({"id": 10, "body": record.render(rec), "author_association": "MEMBER"})
 code, out, err = run_inproc("record", "--post", "--pr", "7", good, "--base", "master")
 s.eq("record --post leaves the newest record alone when it is the same", (code, [c[0] for c in calls if c[0] != "pages"], out.strip()),
-     (0, [], "record valid; comment unchanged on #7"))
+     (0, [], "record valid; comment unchanged on #7; it starts no gate run: if the PR's base was refreshed, run the gate's last job again"))
 
 
 def not_armed(path, key=None, cwd=None):
@@ -220,6 +221,71 @@ existing[:] = [{"id": 11, "body": record.render(rec), "author_association": "NON
 calls.clear()
 code, out, err = run_inproc("record", "--post", "--pr", "7", good, "--base", "master")
 s.eq("record --post ignores a non-collaborator's copy", (code, [c[0] for c in calls if c[0] != "pages"]), (0, ["POST"]))
+
+# --post compares git's files with the ones GitHub lists for the PR, which are the ones the gate judges. A stacked PR whose parent was merged
+# keeps its old base on GitHub until someone sets it again: the parent's files are listed too and the gate refuses a record that is right.
+# Red on the code before:
+#   FAIL: record --post, GitHub's base is stale: exit and posts: got (0, ['POST']), want (1, [])
+#   FAIL: record --post, GitHub's base is stale: the line: record valid; comment created on #7
+#   FAIL: record --post, the head on GitHub is another commit: exit and posts: got (0, ['POST']), want (1, [])
+#   FAIL: record --post, the base here is behind: exit and posts: got (0, ['POST']), want (1, [])
+stack = helpers.toy_repo({"README.md": "toy\n", "old.md": "".join("line %d\n" % i for i in range(20))})
+at = {"old": helpers.git(stack, "rev-parse", "HEAD").strip()}
+helpers.git(stack, "checkout", "-q", "-b", "parent")
+helpers.write(stack, "parent.md", "x\n")
+helpers.git(stack, "add", "-A")
+helpers.git(stack, "commit", "-qm", "parent")
+at["parent"] = helpers.git(stack, "rev-parse", "HEAD").strip()
+helpers.git(stack, "checkout", "-q", "-b", "child")
+helpers.write(stack, "README.md", "more\n")
+helpers.git(stack, "mv", "old.md", "new.md")
+helpers.git(stack, "add", "-A")
+helpers.git(stack, "commit", "-qm", "child")
+at["child"] = helpers.git(stack, "rev-parse", "HEAD").strip()
+helpers.git(stack, "checkout", "-q", "master")  # master moves on, then takes the parent: GitHub's base commit is no ancestor of the merge base here
+helpers.write(stack, "other.md", "x\n")
+helpers.git(stack, "add", "-A")
+helpers.git(stack, "commit", "-qm", "other")
+at["moved"] = helpers.git(stack, "rev-parse", "HEAD").strip()
+helpers.git(stack, "merge", "-q", "--no-ff", "-m", "merge parent", "parent")
+helpers.git(stack, "checkout", "-q", "child")
+repo = stack  # run_inproc runs there from here on
+srec = dict(rec, head=at["child"], reviewers=[dict(rec["reviewers"][0], looked_at=["README.md", "new.md"])])
+stacked = helpers.write(work, "stacked.json", json.dumps(srec))
+RENAMED = {"filename": "new.md", "previous_filename": "old.md", "status": "renamed"}
+REFRESH = "gh api -X PATCH repos/o/r/pulls/7 -f base=master"
+
+
+def post(files, head="child", base="moved", ref="master"):
+    """(exit code, the writes, stdout) of a post for a PR that GitHub describes so; `base` is a name of `at`, or a commit this repository lacks."""
+    existing[:], hub["files"] = [], files
+    hub["pull"] = {"head": {"sha": at.get(head, head)}, "base": {"sha": at.get(base, base), "ref": "master", "repo": {"full_name": "o/r"}}}
+    calls.clear()
+    code, out, _ = run_inproc("record", "--post", "--pr", "7", stacked, "--base", ref)
+    return (code, [c[0] for c in calls if c[0] not in ("pages", "GET")]), out.strip()
+
+
+got, out = post(["README.md", RENAMED])
+s.eq("record --post, the same files, one of them renamed: posted", got, (0, ["POST"]))
+got, out = post(["README.md", "new.md", "old.md"])
+s.eq("record --post, a rename GitHub lists as a removed and an added file: posted", got, (0, ["POST"]))
+got, out = post(["README.md", RENAMED, "parent.md"])
+s.eq("record --post, GitHub's base is stale: exit and posts", got, (1, []))
+s.ok("record --post, GitHub's base is stale: the line: %s" % out, len(out.splitlines()) == 1 and all(
+    x in out for x in ("GitHub lists 3 files", "git 2", "parent.md", "stale", REFRESH, "never add an unread file to the record")))
+got, out = post(["README.md", RENAMED, "parent.md"], head="f" * 40)
+s.eq("record --post, the head on GitHub is another commit: exit and posts", got, (1, []))
+s.ok("record --post, the head on GitHub is another commit: the line says so, no stale base: %s" % out, "fffffff" in out and "push" in out and "stale" not in out and REFRESH not in out)
+# the base here is behind GitHub's: the parent is merged there and the child puts back a file as it was before it, which the old base does not show
+helpers.git(stack, "branch", "behind", at["old"])
+helpers.git(stack, "rm", "-q", "parent.md")
+helpers.git(stack, "commit", "-qm", "without the parent's file")
+at["child"] = helpers.git(stack, "rev-parse", "HEAD").strip()
+stacked = helpers.write(work, "stacked.json", json.dumps(dict(srec, head=at["child"])))
+for label, base in (("", "parent"), (" (its commit not fetched)", "e" * 40)):
+    got, out = post(["README.md", RENAMED, "parent.md"], base=base, ref="behind")
+    s.eq("record --post, the base here is behind%s: exit and posts" % label, got, (1, []))
+    s.ok("record --post, the base here is behind%s: the line says to fetch, no stale base: %s" % (label, out), "git fetch origin" in out and "--base origin/master" in out and "stale" not in out and REFRESH not in out)
 
 # a repository with no .claude/fwx.json (the gate's callers, any repo fwx was not set up in) names its default branch by origin/HEAD.
 # Red on the code before: FAIL check without fwx config: exit 2, fwx tags: no --base given and no project.default_branch configured:
