@@ -406,6 +406,8 @@ def _label(opts):
 def _arm(opts):
     if not re.fullmatch(r"[1-9][0-9]*", opts.get("--pr", ""), re.ASCII):
         raise Usage("arm needs --pr N, a positive number")
+    if len(opts) > 1:  # it reads the catalogue the default branch holds now: no --base, nor another verb's option
+        raise Usage("arm takes --pr N alone, not %s" % ", ".join(sorted(set(opts) - {"--pr"})))
     cfg, repo = _cfg(), _here()
     try:
         return arm.run(int(opts["--pr"]), repo, cfg["project"]["checks"], cfg["project"]["worktree_setup"],
