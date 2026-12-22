@@ -6,7 +6,7 @@
     fwx tags record --post --pr N FILE [--head SHA] [--base REF] [--phase DIR] [--labels a,b]
     fwx tags audit  [--base REF]
     fwx tags sync   [--base REF] [--apply]
-    fwx tags label  --pr N [--issue KEY] [--base REF] [--phase DIR]
+    fwx tags label  --pr N [--base REF] [--phase DIR]
     fwx tags arm    --pr N
 
 The catalogue is the one `REF` holds (core.tags.load), `REF` being `--base` or the project's `default_branch`. `check` prints the
@@ -21,22 +21,20 @@ above the file's floor in the catalogue REF holds (HEAD when no --base and no de
 it looked at (zero hook entries is NOT RUN, NOT ARMED: no hook was looked at), exits 1 when the committed settings are malformed,
 and 77 (NOT RUN, NOT ARMED) in a repository with no tracked Python file. `sync` lists, for every tag of that catalogue, fwx's own
 tags (core.tags.BUILTIN, which a parcel can carry whatever the catalogue says) and every severity (`sev:low`..`sev:critical`), the
-labels the repository on GitHub (core.gh, case ignored as GitHub does) and the project's
-Linear team (fwx.linear's sync_labels: the Severity group and its children, then the tags) lack; `--apply` adds those and nothing
-else, never editing or deleting a label. GitHub is SKIP when origin is not on github.com and NOT RUN, NOT ARMED without gh or
-its login; Linear is NOT RUN, NOT ARMED without LINEAR_API_KEY or project.linear_project; neither changes the exit code. Its
-last line says how many labels it looked at. `label` computes the parcel of REF...HEAD (as `check`, without labels) and puts its
-tags and its `sev:` label on PR N and, with `--issue`, on that Linear issue, through Client.label: a severity is only raised, the
-lower `sev:` label removed in its place, an equal or higher one (a person's `sev:critical`) left alone, and no other label is
-removed. Linear is SKIP without `--issue`; otherwise GitHub and Linear say SKIP and NOT RUN as in `sync`. A PR with auto-merge armed
-(see `arm`) whose severity `label` raises to the catalogue's `owner_merges` or above is disarmed first, before the labels are posted.
+labels the repository on GitHub (core.gh, case ignored as GitHub does) lacks; `--apply` adds those and nothing else, never
+editing or deleting a label. GitHub is SKIP when origin is not on github.com and NOT RUN, NOT ARMED without gh or its login;
+neither changes the exit code. Its last line says how many labels it looked at. `label` computes the parcel of REF...HEAD (as
+`check`, without labels) and puts its tags and its `sev:` label on PR N: a severity is only raised, the lower `sev:` label
+removed in its place, an equal or higher one (a person's `sev:critical`) left alone, and no other label is removed. GitHub
+says SKIP and NOT RUN as in `sync`. A PR with auto-merge armed (see `arm`) whose severity `label` raises to the catalogue's
+`owner_merges` or above is disarmed first, before the labels are posted.
 `arm` turns GitHub's auto-merge on for PR N as the owner when the review gate would let it merge (core.arm says the four rules):
 exit 0 armed or merged, 1 not armed (SKIP, owner merges, an untrusted `Review gate`), 77 gh missing or without a login (NOT RUN, NOT ARMED).
 
 Without `--base`, the ref is the project's `default_branch`, else `origin/HEAD`: a repository with no fwx config works.
 
-Exit 0 done (a valid record), 1 the catalogue, the parcel or the record is wrong, or Linear refused, 2 a bad option, git cannot
-say, or gh failed.
+Exit 0 done (a valid record), 1 the catalogue, the parcel or the record is wrong, 2 a bad option, git cannot say,
+or gh failed.
 """
 import glob
 import json
@@ -46,7 +44,7 @@ import subprocess
 import sys
 import urllib.parse
 
-from fwx import config, linear, plan
+from fwx import config, plan
 from fwx.core import arm, gh, reach, record, tags, trusted
 
 USAGE = ("usage: fwx tags list [--base REF] [--json]\n"
@@ -54,9 +52,9 @@ USAGE = ("usage: fwx tags list [--base REF] [--json]\n"
          "       fwx tags record (--check FILE | --post --pr N FILE) [--head SHA] [--base REF] [--phase DIR] [--labels a,b]\n"
          "       fwx tags audit [--base REF]\n"
          "       fwx tags sync [--base REF] [--apply]\n"
-         "       fwx tags label --pr N [--issue KEY] [--base REF] [--phase DIR]\n"
+         "       fwx tags label --pr N [--base REF] [--phase DIR]\n"
          "       fwx tags arm --pr N\n")
-VALUED = ("--base", "--phase", "--labels", "--check", "--pr", "--head", "--issue")
+VALUED = ("--base", "--phase", "--labels", "--check", "--pr", "--head")
 
 
 class Usage(Exception):
@@ -262,6 +260,15 @@ def _audit(opts):
 
 COLORS = {"sev:low": "0e8a16", "sev:medium": "fbca04", "sev:high": "d93f0b", "sev:critical": "b60205"}
 TAG_COLOR = "c5def5"
+SEV = "sev:"
+
+
+def severity(name):
+    """The rank of a `sev:` label (0 low .. 3 critical), or None for any other name."""
+    low = name.lower()  # GitHub folds the case of a label's name
+    if low.startswith(SEV) and low[len(SEV):] in tags.SEVERITIES:
+        return tags.rank(low[len(SEV):])
+    return None
 
 
 def _github_sync(repo, names, catalogue, apply):
@@ -281,7 +288,7 @@ def _github_sync(repo, names, catalogue, apply):
             continue
         t = catalogue["tags"].get(n)
         about = ("%s: %s" % (t["floor"], t.get("description") or n) if t else
-                 "severity %s" % n[len(linear.SEV):] if linear.severity(n) is not None else "%s: fwx's own tag" % tags.BUILTIN[n])
+                 "severity %s" % n[len(SEV):] if severity(n) is not None else "%s: fwx's own tag" % tags.BUILTIN[n])
         gh.api("repos/{owner}/{repo}/labels", "POST", {"name": n, "color": COLORS.get(n, TAG_COLOR), "description": about[:100]},
                repo)
         added.append(n)
@@ -294,47 +301,18 @@ def _tag_names(catalogue):
     return sorted(set(catalogue["tags"]) | set(tags.BUILTIN))
 
 
-def _linear(cfg, catalogue):
-    """A Linear client of the project that may add every tag of `catalogue`, or None when it is not armed (said here)."""
-    key, project = os.environ.get("LINEAR_API_KEY"), cfg["project"].get("linear_project")
-    if not key or not project:
-        print("linear: NOT RUN, NOT ARMED (%s not set)" % " and ".join(
-            n for n, v in (("LINEAR_API_KEY", key), ("project.linear_project", project)) if not v))
-        return None
-    return linear.Client(key, project, cfg, tags=_tag_names(catalogue))
-
-
-def _linear_sync(cfg, names, catalogue, apply):
-    """(looked, missing, added) in Linear, or None when it is not armed (said here)."""
-    client = _linear(cfg, catalogue)
-    if client is None:
-        return None
-    r = client.sync_labels(names, apply=apply)
-    for n in r["missing"]:
-        print("linear: %s %s" % ("added" if n in r["created"] else "missing", n))
-    return r["looked"], r["missing"], r["created"]
-
-
 def _sync(opts):
     cfg, repo = _cfg(), _here()
     catalogue, source = tags.load(repo, opts.get("--base") or cfg["project"].get("default_branch") or "HEAD")
-    names = _tag_names(catalogue) + [linear.SEV + x for x in tags.SEVERITIES]
+    names = _tag_names(catalogue) + [SEV + x for x in tags.SEVERITIES]
     apply = bool(opts.get("--apply"))
     try:
         hub = _github_sync(repo, names, catalogue, apply)
     except gh.GhError as e:
         sys.stderr.write("fwx tags sync: %s\n" % e)
         return 2
-    try:
-        lin = _linear_sync(cfg, names, catalogue, apply)
-    except linear.LinearError as e:
-        sys.stderr.write("fwx tags sync: linear: %s\n" % e)
-        return 1
-    done = [x for x in (hub, lin) if x]
     print("catalogue: %s" % source)
-    print("labels: looked at %d (github %s, linear %s), missing %d, added %d"
-          % (sum(x[0] for x in done), hub[0] if hub else "not asked", lin[0] if lin else "not asked",
-             sum(len(x[1]) for x in done), sum(len(x[2]) for x in done)))
+    print("labels: looked at %d, missing %d, added %d" % (hub[0], len(hub[1]), len(hub[2])) if hub else "labels: not asked")
     return 0
 
 
@@ -353,13 +331,13 @@ def _github_label(repo, pr, want, owner):
     except gh.GhNotArmed as e:
         print("github: NOT RUN, NOT ARMED (%s)" % e)
         return
-    sev = [n for n in want if linear.severity(n) is not None][0]
-    on = [n for n in have if linear.severity(n) is not None]
-    top = max(on, key=linear.severity) if on else None
-    keep = top if top and linear.severity(top) >= linear.severity(sev) else sev
+    sev = [n for n in want if severity(n) is not None][0]
+    on = [n for n in have if severity(n) is not None]
+    top = max(on, key=severity) if on else None
+    keep = top if top and severity(top) >= severity(sev) else sev
     if keep != sev:
         print("github: #%d keeps %s (the parcel is %s)" % (pr, keep, sev))
-    if linear.severity(keep) >= tags.rank(owner):
+    if severity(keep) >= tags.rank(owner):
         meta = gh.api("repos/{owner}/{repo}/pulls/%d" % pr, cwd=repo) or {}
         if meta.get("auto_merge"):
             arm.disarm(repo, meta["node_id"])
@@ -379,7 +357,7 @@ def _label(opts):
         raise Usage("label needs --pr N, a positive number")
     cfg, repo = _cfg(), _here()
     p = _parcel(dict(opts, **{"--labels": ""}), cfg, repo, "HEAD")
-    want = p["tags"] + [linear.SEV + p["severity"]]
+    want = p["tags"] + [SEV + p["severity"]]
     print("parcel: %s" % tags.line(p))
     catalogue, _ = tags.load(repo, p["base"])
     try:
@@ -387,19 +365,6 @@ def _label(opts):
     except gh.GhError as e:
         sys.stderr.write("fwx tags label: %s\n" % e)
         return 2
-    if not opts.get("--issue"):
-        print("linear: SKIP (no --issue)")
-        return 0
-    client = _linear(cfg, catalogue)
-    if client is None:
-        return 0
-    try:
-        r = client.label(opts["--issue"], want, [])
-    except linear.LinearError as e:
-        sys.stderr.write("fwx tags label: linear: %s\n" % e)
-        return 1
-    print("linear: %s added %s, removed %s%s" % (opts["--issue"], ", ".join(r["added"]) or "none", ", ".join(r["removed"]) or "none",
-                                                 "; keeps %s" % r["kept"][0] if r.get("kept") else ""))
     return 0
 
 
