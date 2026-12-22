@@ -234,6 +234,40 @@ def case_interrupt_start(root, S):
     S.eq("interrupt during a start: no worker was started twice", twr.units(w), ["T1", "T2"])
 
 
+def case_interrupt_terminal(root, S):
+    """The documented path: the run lives in its own terminal A and is interrupted there, `--resume` moves it to a new one, B, and a second pause to C. A Run obeys only the terminal it is
+    bound to, so the resume binds the same Run to its terminal (`run-use`) and each worker is sent on in its worktree. Seen red while a resume elsewhere made a new Run:
+      FAIL: interrupt, other terminal: T2 was sent on by term_b: got [('consumer_fenced', 'term_b')], want [(None, 'term_b')]
+      FAIL: interrupt, other terminal: T2 was started once: got ['T1', 'T2', 'T2'], want ['T1', 'T2']
+    With a Run Orca no longer has (`run_not_found`), a new one is made and said, as before."""
+    for label, gone in (("interrupt, other terminal", False), ("interrupt, the Run is gone", True)):
+        w = twr.world(tasks=[twr.task("T1", 1, ["src/a.py"]), twr.task("T2", 2, ["src/b.py"])], behave={"units": {"T2": ["hang", "ok"] if gone else ["hang", "hang", "ok"]}})
+        terms = {"term_%s" % x: {"title": x, "worktree": "path:elsewhere", "open": True} for x in "abc"}
+        helpers.write(w.dir, "state.json", json.dumps({"repos": [], "runs": 0, "n": 0, "dispatches": {}, "launches": {}, "terminals": terms, "n_terms": 7}))
+
+        def cut_run(term, *flags):
+            code = INTERRUPTED % (os.path.join(root, "lib"), w.argv(root, *flags)[1:])
+            return subprocess.run([sys.executable, "-c", code], cwd=w.cwd, env=w.env(ORCA_TERMINAL_HANDLE=term), capture_output=True, text=True, timeout=60 * T)
+        cut_run("term_a")
+        run = w.runs()[0]
+        if gone:
+            w.behave["run_use_fail"] = True
+            w.set_behave()
+        else:
+            r = subprocess.run([sys.executable, "-c", (CUT % (os.path.join(root, "lib"), "follow_up", 1, "follow_up", w.argv(root, "--resume", run)[1:]))],
+                               cwd=w.cwd, env=w.env(ORCA_TERMINAL_HANDLE="term_b"), capture_output=True, text=True, timeout=60 * T)
+            mail = [(c.get("refused"), c.get("sender")) for c in w.calls() if c.get("send") and str(c["send"]["to"]).startswith("dispatch:") or c.get("refused") == "consumer_fenced"]
+            S.eq("%s: T2 was sent on by term_b" % label, mail, [(None, "term_b")])
+            S.ok("%s: the second pause stops T2" % label, "paused by SIGINT, T2 stopped" in r.stdout, r.stdout[-300:] + r.stderr[-200:])
+        r = w.run("--resume", run, root=root, ORCA_TERMINAL_HANDLE="term_c")
+        m = twr.line_of(r)
+        S.ok("%s: the last resume reaches done" % label, bool(m) and m.group(2) == "done", "exit %d, %r" % (r.returncode, (r.stdout + r.stderr)[-300:]))
+        made = len([c for c in w.calls() if c.get("objective")])
+        S.eq("%s: T2 was started %s" % (label, "again" if gone else "once"), (twr.units(w), made), (["T1", "T2", "T2"], 2) if gone else (["T1", "T2"], 1))
+        if gone:
+            S.ok("%s: the run says so" % label, "run_not_found" in r.stdout, r.stdout[-600:])
+
+
 CTRL_C = r"""
 import os, signal, subprocess, sys, threading, time
 sys.path.insert(0, %r)
@@ -395,6 +429,7 @@ if __name__ == "__main__":
     try:
         case_interrupt(ROOT, s)
         case_interrupt_start(ROOT, s)
+        case_interrupt_terminal(ROOT, s)
         case_ctrl_c_spares_orca(ROOT, s)
         case_interrupt_in_call(ROOT, s)
     finally:

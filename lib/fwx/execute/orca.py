@@ -14,7 +14,7 @@ This is the one module that starts a worker, the seam 01-factory adds `claude -p
     from one fwx made for the run (`terminal_create`, closed when the run ends), named with `--from`,
     because with those variables gone Orca has no sender for them (`no_active_sender_terminal`; `orchestration send` takes `--from` too, fwx sends none,
     the workers do from their own terminals; worker-show, -read, -stop and -release take none); the workers' `worker_done` go to the run's inbox, not to any chat;
-  - the calls the poll loop makes (`show`, `last_text`, `peek_questions`, `peek_answers`, `send_status`, `reply`, `stop`, `release`) are asked again when Orca answers a transient
+  - the calls the poll loop makes (`show`, `last_text`, `peek_questions`, `peek_answers`, `send_status`, `reply`, `stop`, `release`) and `run_use` are asked again when Orca answers a transient
     fault (`runtime_unavailable`, a refused or reset connection, a CLI time-out), with a growing pause, for RETRY_S in all (FWX_ORCA_RETRY_S; the pause starts at
     FWX_ORCA_RETRY_POLL_S); past it `OrcaDown` (an OrcaError) is raised, and the run is fenced, not failed (execute/run.py). A call that starts something
     (`worker-start`, `run-create`, `worktree create`) is never repeated: the answer that was lost may have been a success;
@@ -218,6 +218,11 @@ def run_create(objective, sender):
     if not run:
         raise OrcaError("orca run-create named no run: %s" % json.dumps(got)[:200])
     return run
+
+
+def run_use(run, sender):
+    """Bind `run` to the terminal `sender`, which coordinates it from then on, its unread mail included; safe to repeat."""
+    retrying(lambda: result("orchestration", "run-use", "--id", run, "--from", sender))
 
 
 def _not_found(e):

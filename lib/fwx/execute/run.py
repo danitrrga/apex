@@ -134,7 +134,7 @@ def progress(line):
 
 class Fenced(Exception):
     """The run stops where it is, as a killed one does (its state stays `active`, its workers and worktrees are kept), and `--resume` carries on: the run's sender terminal is
-    gone (Orca would refuse the next `worker-start` with `consumer_fenced`; the resume makes a new terminal and a new Orca run), Orca did not answer for the whole retry bound
+    gone (Orca would refuse the next `worker-start` with `consumer_fenced`; the resume makes a new terminal and binds the Orca run to it), Orca did not answer for the whole retry bound
     (`orca.OrcaDown`), or a guard pause (the shared git setup changed, which also stops the live workers of the run; a read-only seat left changes twice)."""
 
 
@@ -1586,10 +1586,15 @@ class Run:
         if args["revert"]:
             self.sender()
             return self.revert()
-        before = self.st.get("terminal")
         term = self.sender()
-        if term != before:  # an Orca run is bound to the terminal that made it: another terminal needs its own
-            self.st["orca_run"] = None
+        if self.st.get("orca_run"):  # Orca lets only the terminal a Run is bound to send its workers a message or read its inbox, and a resume may be in another one than before
+            try:
+                orca.run_use(self.st["orca_run"], term)
+            except orca.OrcaDown:
+                raise
+            except orca.OrcaError as e:
+                self.note("the Orca run %s could not be bound to this terminal (%s): a new one is made, which cannot reach the workers of the old one" % (self.st["orca_run"], " ".join(str(e).split())[:150]))
+                self.st["orca_run"] = None
         self.orca_run = self.st.get("orca_run") or orca.run_create("fwx %s (%s)" % (os.path.basename(self.part), self.run), term)
         self.st["orca_run"] = self.orca_run
         self.save()

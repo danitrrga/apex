@@ -641,7 +641,36 @@ def case_pause_open_question(root, S):
     S.eq("open question: both answers are kept, no reply went to an old dispatch", ({u: [x["a"] for x in v] for u, v in (w.state(run).get("qa") or {}).items()}, run_replies(w)), ({"T1": ["red"], "T2": ["green"]}, []))
 
 
-CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+def case_steer_other_terminal(root, S):
+    """A run cut in terminal A and resumed in B reads the inbox it had: T1's question, already forwarded, is not sent again and the reply to that message, sent from A, still reaches
+    T1; T2's, which nobody had forwarded, is. Seen red while the resume made a new Run, whose inbox is empty:
+      FAIL: other terminal: T2's question is forwarded after the resume -> []"""
+    w = ask_world({"T1": {"mode": "ask", "question": "for one?"}, "T2": {"mode": "ask", "question": "for two?"}})
+    terms = {"term_%s" % x: {"title": x, "worktree": "path:elsewhere", "open": True} for x in "ab"}
+    helpers.write(w.dir, "state.json", json.dumps({"repos": [], "runs": 0, "n": 0, "dispatches": {}, "launches": {}, "terminals": terms, "n_terms": 7}))
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T), ORCA_TERMINAL_HANDLE="term_a")
+    path = lambda: os.path.join(w.common, "fwx", "runs", w.runs()[0], "state.json")
+    wait_for(lambda: p.poll() is not None or (w.runs() and len((sysutil.read_json(path()) or {}).get("relay") or {}) == 2))
+    kill_group(p)
+    run, st = w.runs()[0], sysutil.read_json(path())
+    one, two = status_id(w, "for one?"), status_id(w, "for two?")
+    del st["forwarded"][st["relay"].pop(two)["question"]]  # as if the run had been cut before it forwarded T2's
+    helpers.write(os.path.dirname(path()), "state.json", json.dumps(st))
+    q = start_run(w, root, "--resume", run, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T), ORCA_TERMINAL_HANDLE="term_b")
+    from_b = lambda words: [c.get("message") for c in w.calls() if c.get("send") and c.get("sender") == "term_b" and words in (c["send"]["subject"] or "")]
+    wait_for(lambda: from_b("for two?") or q.poll() is not None)
+    S.ok("other terminal: T2's question is forwarded after the resume -> %s" % from_b("for two?"), len(from_b("for two?")) == 1)
+    if from_b("for two?"):
+        orchestra(w, "orchestration", "reply", "--id", str(one), "--body", "red")
+        orchestra(w, "orchestration", "reply", "--id", str(from_b("for two?")[0]), "--body", "green")
+        r = finish_run(q, timeout=120 * T)
+        S.ok("other terminal: the run is done", bool(line_of(r)) and line_of(r).group(2) == "done", r.stdout[-300:])
+        S.eq("other terminal: each worker got its answer once", sorted(x["body"] for x in run_replies(w)), ["green\n", "red\n"])
+        S.eq("other terminal: T1's question was not sent again", from_b("for one?"), [])
+    kill_group(q)
+
+
+CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:

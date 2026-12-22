@@ -414,6 +414,14 @@ def _dispatch(argv):
             say(rc=1, error={"code": "terminal_not_found", "message": "sender %s is not a live terminal" % sender})
         return sender
 
+    def fenced(run, term):
+        """Only the terminal a Run is bound to (the one that made it, or the last `run-use`) coordinates it: any other gets Orca's refusal."""
+        bound = state.get("bound", {})
+        if term is not None and bound.get(run, term) != term:
+            mine = next((k for k, t in bound.items() if t == term), None)
+            done_log(sender=term, refused="consumer_fenced")
+            say(rc=1, error={"code": "consumer_fenced", "message": "This caller coordinates Run %s, not %s." % (mine, run) if mine else "This caller is not bound to Run %s." % run})
+
     if argv[:2] == ["orchestration", "send"]:
         sender = need_sender()
         to, typ, subject = flag(argv, "--to"), flag(argv, "--type"), flag(argv, "--subject")
@@ -441,6 +449,7 @@ def _dispatch(argv):
             if d["unit"] in behave.get("send_fail", []):  # the worker is gone: Orca cannot reopen it
                 done_log(sender=sender, send=sent, refused="send_fail")
                 say(rc=1, error={"code": "dispatch_not_found", "message": "dispatch %s cannot be reopened" % to})
+            fenced(d["orca_run"], sender)
             marker = load_abs(os.path.join(git(d["worktree"], "rev-parse", "--absolute-git-dir").stdout.strip(), "fwx-worker.json"))
             state["n"] += 1
             did = "ctx_%d" % state["n"]
@@ -478,6 +487,8 @@ def _dispatch(argv):
         if rid and rid in state.setdefault("retried", {}):  # a reissued request replays its first result: nothing is delivered twice
             done_log(reply={"id": mid, "from": sender, "body": body, "retry": rid}, replayed=True)
             say(state["retried"][rid])
+        if question is not None:
+            fenced(question["run"], sender)
         if question is not None and behave.get("reply_fail"):  # Orca refuses the run's reply for good
             done_log(reply={"id": mid, "from": sender, "body": body, "retry": rid}, refused="reply_fail")
             say(rc=1, error={"code": "message_not_found", "message": behave["reply_fail"]})
@@ -491,7 +502,7 @@ def _dispatch(argv):
             if d and d["mode"] == "ask":
                 wake(behave, state, d, did, body)
         elif status is not None:  # the chat answers the run's status (probe D): a `status` in the run's inbox, `Re: <subject>`, threaded on it
-            run = next((r for r, t in state.get("bound", {}).items() if t == status["from"]), None)
+            run = state.get("owner", {}).get(status["from"])  # also from a terminal the Run was bound to before: Orca remembers it
             post(state, run=run, type="status", subject="Re: " + (status["subject"] or ""), body=body, to="run:%s" % run, payload=None, thread_id=mid,
                  **{"from": sender or "chat"})
         else:
@@ -514,6 +525,7 @@ def _dispatch(argv):
         if term is not None and not state.get("terminals", {}).get(term, {}).get("open"):
             done_log(refused="terminal_not_found")
             say(rc=1, error={"code": "terminal_not_found", "message": "no live terminal %s" % term})
+        fenced(flag(argv, "--run"), term)
         types = flag(argv, "--types")
         rows = [m for m in state.get("inbox", []) if m["run"] == flag(argv, "--run") and (("--all" in argv) or not m["handled"]) and (not types or m["type"] in types.split(","))]
         if "--peek" not in argv and "--all" not in argv:
@@ -525,8 +537,20 @@ def _dispatch(argv):
         sender = need_sender()
         state["runs"] += 1
         state.setdefault("bound", {})["run_%d" % state["runs"]] = sender  # a Run is bound to the terminal that made it (Orca 1.4.273)
+        state.setdefault("owner", {})[sender] = "run_%d" % state["runs"]
         done_log(sender=sender, objective=flag(argv, "--objective"))
         say({"run": {"id": "run_%d" % state["runs"], "objective": flag(argv, "--objective")}})
+    if argv[:2] == ["orchestration", "run-use"]:  # binds the Run to the caller and unbinds the caller from any other (its help); `run_use_fail`: Orca does not have it
+        sender, run = need_sender(), flag(argv, "--id")
+        if behave.get("run_use_fail") or run not in state.get("bound", {}):
+            done_log(sender=sender, refused="run_not_found")
+            say(rc=1, error={"code": "run_not_found", "message": "Run %s was not found or is inspect-only." % run})
+        for k in [k for k, t in state["bound"].items() if t == sender and k != run]:
+            state["bound"][k] = None
+        state["bound"][run] = sender
+        state.setdefault("owner", {})[sender] = run
+        done_log(sender=sender, use=run)
+        say({"run": {"id": run}})
     if argv[:2] == ["orchestration", "worker-start"]:
         frm, bound = flag(argv, "--from"), state.get("bound", {}).get(flag(argv, "--run"))
         if frm is not None and (not state.get("terminals", {}).get(frm, {}).get("open") or (bound is not None and bound != frm)):
