@@ -11,8 +11,8 @@ the gate fails too, so the table cannot go stale in silence.
 
 The gate was there first. What BREAKS and the controls do not plant was seen red once, planted in the real file:
   record.py takes any commenter:    FAIL: a valid record by a contributor: got [('success', ...)], want [('pending', ...)]
-  an unreadable twin left out:     FAIL: an API error in call 4, `repos/o/r/pulls/8`: error: got [('success', ...)], want [('error', ...)]
-  a NameError before the post:      FAIL: the head moved while deciding: got [('crash', 'nothing posted')], want []
+  an unreadable twin left out:      FAIL: an API error in call 3, `repos/o/r/pulls/8`: got ([('success', ...)], False), want (...)
+  a NameError before the post:      FAIL: the head moved while deciding: got [('error', '... is not defined')], want []
   the reason of a status not cut:   FAIL: a long reason keeps who merges: critical [area:hooks]: reviewer 1 ...
   trusted.py out of area:gate:      FAIL: lib/fwx/core/trusted.py decides merges: its severity in fwx's catalogue: got 'high', want 'critical'
 """
@@ -88,12 +88,11 @@ class GitHub:
             assert len(fields["description"]) <= 140, "GitHub refuses a description over 140 characters"
             self.posts.append((fields["state"], fields["description"]))
             return "{}"
-        if args == ["repos/o/r"]:
-            return json.dumps({"default_branch": self.default})
         if len(args) == 1:
+            assert re.fullmatch(r"repos/o/r/pulls/\d+", args[0]), args
             number = int(args[0].rsplit("/", 1)[1])
-            assert args[0] == "repos/o/r/pulls/%d" % number, args
             now = dict(self.prs[number]["meta"], **(self.after.get(number, {}) if number in self.seen else {}))
+            now["base"] = dict(now["base"], repo={"default_branch": self.default})
             self.seen.add(number)
             return json.dumps(now)
         assert args[0] == "--paginate" and args[2:] == ["--jq", ".[]"], args
@@ -106,7 +105,7 @@ class GitHub:
             kind, number, what = args[1][len("repos/o/r/"):].split("/")
             assert (kind, what) in (("pulls", "files"), ("issues", "comments")), args
             rows = self.prs[int(number)][what]
-        return "\n".join(json.dumps(x) for x in rows)
+        return "\n".join(json.dumps(x, ensure_ascii=False) for x in rows)  # as `gh` prints them: text that is not ASCII stays as it is
 
 
 def posted(gate, prs, repo, **github):
@@ -190,6 +189,8 @@ CASES.update({
     "high, an unread file": ([pr(HIGH, [rec("high", HIGH[:1])])], [("pending", "high [area:core]: " + UNREAD % "core/b.py")], {}),
     "a valid record by a contributor": ([pr(MEDIUM, [rec("medium", MEDIUM, assoc="CONTRIBUTOR")])], [MED_NONE], {}),
     "a failing record after a valid one": ([pr(MEDIUM, [MED_OK, rec("medium", MEDIUM[:1], at=2)])], [MED_UNREAD], {}),
+    "a comment with line separators other than the newline": (
+        [pr(MEDIUM, [MED_OK, {"body": "a\u0085b\u2028c\u2029d", "author_association": "OWNER"}])], [MED_PASS], {}),
     # paths
     "a rename out of hooks/": ([pr([{"filename": "docs/a.md", "previous_filename": "hooks/a.py"}])], [RENAME], {}),
     "a rename into hooks/": ([pr([{"filename": "hooks/a.py", "previous_filename": "docs/a.md"}])], [RENAME], {}),
@@ -310,6 +311,13 @@ def gh_raises(gate):
     return False
 
 
+def on_api_errors(gate):
+    """Each call of a run that would pass, failed in turn: [(the call, what the gate posted, whether its run raised)]."""
+    ready = [pr(MEDIUM, [MED_OK]), pr(MEDIUM, number=8)]
+    _, _, calls = posted(gate, ready, toy())
+    return [(call,) + posted(gate, ready, toy(), fail=n)[:2] for n, call in enumerate(calls)]
+
+
 # ---- what the gate loads ---------------------------------------------------------------------------------------------
 
 LINUX_SUFFIXES = [".cpython-312-x86_64-linux-gnu.so", ".abi3.so", ".so"]  # the gate runs on Linux, whatever system runs this test
@@ -364,20 +372,26 @@ def main():
     text = "".join(what for _, what in posted(gate, [pr(files, [rec("critical", files[:1])])], toy())[0])
     s.ok("a long reason keeps who merges", len(text) == 140 and text.endswith("..." + OWNER), text)
 
-    # each call of a run that would pass, failed in turn: it never passes, and a listing or a twin that cannot be read is `error`
-    ready = [pr(MEDIUM, [MED_OK]), pr(MEDIUM, number=8)]
-    clean, _, calls = posted(gate, ready, toy())
-    s.eq("control: with no API error the PR passes", clean, [MED_PASS])
-    for n, call in enumerate(calls):
-        got, raised, _ = posted(gate, ready, toy(), fail=n)
-        label = "an API error in call %d, `%s`" % (n + 1, " ".join(call[:3]))
-        s.ok(label + ": the run fails and passes nothing", raised and not any(state == "success" for state, _ in got), repr(got))
-        if call[0] in ("--paginate", "repos/o/r/pulls/8"):
-            s.eq(label + ": error", got, [("error", CANNOT + "gh api: HTTP 502")])
-    s.eq("the API errors covered the PRs listing and both PRs' files and comments", sum(c[0] == "--paginate" for c in calls), 5)
+    # once the first call shows an open PR into the default branch, any failed call posts `error` on its head; before that, nothing
+    s.eq("control: with no API error the PR passes", posted(gate, [pr(MEDIUM, [MED_OK]), pr(MEDIUM, number=8)], toy())[0], [MED_PASS])
+    errors = on_api_errors(gate)
+    for n, (call, got, raised) in enumerate(errors):
+        s.eq("an API error in call %d, `%s`" % (n + 1, " ".join(call[:3])), (got, raised),
+             ([("error", CANNOT + "gh api: HTTP 502")] if n else NOTHING, True))
+    pull, listing = "repos/o/r/pulls/%d", "--paginate"
+    s.eq("the API errors covered: the PR, the listing, the twin, both PRs' files and comments, the PR again, the post",
+         [call[0] for call, _, _ in errors], [pull % 7, listing, pull % 8] + [listing] * 4 + [pull % 7, "-X"])
+    for name, other in (("into another branch", pr(DOCS, base="b1")), ("closed", pr(DOCS, state="closed"))):
+        s.eq("a PR %s: decided by the first call, so no later one can fail" % name,
+             posted(gate, [other, pr(MEDIUM, [MED_OK], number=8)], toy(), fail=1), (NOTHING, False, [[pull % 7]]))
+    s.eq("control: a gate that posts nothing on an API error is seen",
+         [got for _, got, _ in on_api_errors(load(broken("except Exception as e:", "except ValueError as e:")))], [NOTHING] * len(errors))
     s.ok("gh() raises when `gh` fails after a first page", gh_raises(gate))
     s.ok("control: a gh() that ignores the exit code is seen", not gh_raises(load(broken(
         'if r.returncode:\n        raise RuntimeError("gh api', 'if False:\n        raise RuntimeError("gh api'))))
+    s.eq("control: a gate that splits at every line separator cannot read that comment",
+         [state for state, _ in case(load(broken(r'.split("\n")', ".splitlines()")),
+                                     "a comment with line separators other than the newline")], ["error"])
 
     # the rules come from the gate's own checkout, and nothing beside them stands in for the standard library
     s.eq("no fwx package to import: error", in_a_copy(source, rules=False), [["error", CANNOT + "No module named 'fwx'"]])

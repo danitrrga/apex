@@ -21,8 +21,9 @@ Decision: low passes at once. Medium and high pass when the newest collaborator 
 fwx.core.record (judge). A PR at or above the catalogue's `owner_merges` (critical when it has none), or labelled `review`, never
 passes here: pending, "owner merges", and the owner's merge is what releases it. A bot's PR follows the same rules. The status reads `<severity> [<tags>]: <what passed or is owed>`.
 
-Run with GH_TOKEN, REPO and PR in the environment. Once the head is known, any failure (a failed import of the rules, an
-unreadable catalogue or recipe, a file listing that falls short) posts `error`, so a status left by an earlier run cannot stand.
+Run with GH_TOKEN, REPO and PR in the environment. Once the first read shows an open PR into the default branch, any failure (a
+failed call, a failed import of the rules, an unreadable catalogue or recipe, a file listing that falls short) posts `error` on its
+head, so a status left by an earlier run cannot stand. When the first read fails there is no head to post on.
 """
 import json
 import os
@@ -125,7 +126,7 @@ def gh(args):
 def run(repo, pr, api=gh):
     meta = json.loads(api(["repos/%s/pulls/%s" % (repo, pr)]))
     head = meta["head"]["sha"]
-    default = json.loads(api(["repos/%s" % repo]))["default_branch"]
+    default = meta["base"]["repo"]["default_branch"]
 
     def still(m):
         return m.get("state") == "open" and (m.get("base") or {}).get("ref") == default and m["head"]["sha"] == head
@@ -138,7 +139,8 @@ def run(repo, pr, api=gh):
         return 0
 
     def lines(path):
-        return [json.loads(x) for x in api(["--paginate", path, "--jq", ".[]"]).splitlines() if x]
+        # One object a line. Not splitlines(): JSON leaves other line separators as they are inside a string.
+        return [json.loads(x) for x in api(["--paginate", path, "--jq", ".[]"]).split("\n") if x]
 
     def post(state, desc):
         api(["-X", "POST", "repos/%s/statuses/%s" % (repo, head), "-f", "state=" + state, "-f", "context=" + CONTEXT,
@@ -153,16 +155,16 @@ def run(repo, pr, api=gh):
         prs = [(m, lines("repos/%s/pulls/%s/files" % (repo, m["number"])), lines("repos/%s/issues/%s/comments" % (repo, m["number"])))
                for m in metas]
         state, desc = evaluate_head(prs)
+        now = json.loads(api(["repos/%s/pulls/%s" % (repo, pr)]))
+        if not still(now):
+            print("%s: PR %s changed while deciding (now %s into %s at %s): nothing posted (its own event decides)" % (
+                CONTEXT, pr, now.get("state"), (now.get("base") or {}).get("ref"), now["head"]["sha"][:7]))
+            return 0
+        post(state, desc)
+        print("%s on %s (PRs %s): %s, %s" % (CONTEXT, head[:7], ", ".join(str(m["number"]) for m in metas), state, desc))
     except Exception as e:
         post("error", "the gate could not decide: %s" % e)
         raise
-    now = json.loads(api(["repos/%s/pulls/%s" % (repo, pr)]))
-    if not still(now):
-        print("%s: PR %s changed while deciding (now %s into %s at %s): nothing posted (its own event decides)" % (
-            CONTEXT, pr, now.get("state"), (now.get("base") or {}).get("ref"), now["head"]["sha"][:7]))
-        return 0
-    post(state, desc)
-    print("%s on %s (PRs %s): %s, %s" % (CONTEXT, head[:7], ", ".join(str(m["number"]) for m in metas), state, desc))
     return 0
 
 
