@@ -17,7 +17,7 @@ tag. GATE_PATHS match at any depth.
 
 The parcel (classify): its severity is the highest of each changed path's highest floor (`unmatched` for a path no tag names;
 the caller gives both names of a rename, as `changed` does), the floors of the planner's tags, the catalogue tags and `sev:`
-labels a person added, area:protected when a path matches `protected_paths` or DEFAULT_PROTECTED_PATHS (every caller, the gate included, classifies by the one list), area:gate when trusted_edits is non-empty, and
+labels a person added (in any case of letters), area:protected when a path matches `protected_paths` or DEFAULT_PROTECTED_PATHS (every caller, the gate included, classifies by the one list), area:gate when trusted_edits is non-empty, and
 surface:ui for a `ui: true` task. A phase tag (`phase:v2-14`, `phase:to-place`: the milestone, a hyphen and the phase number, or "place it at the next planning") names
 the phase a PR (as a label) or an issue belongs to (a plan's phase is its folder: a planner tag is refused); it has no paths and no floor, so a parcel lists it and it never changes the severity.
 Nothing lowers it: the gate's own files and fwx's recipe (GATE_PATHS) are critical whatever the
@@ -115,19 +115,28 @@ def _git(repo, *args):
     return subprocess.run(["git", "-C", repo] + list(args), capture_output=True, text=True, encoding="utf-8")
 
 
+def read(repo, ref, path):
+    """The text of the file `path` as `ref` holds it; None when git says that `ref` has no such file, TagsError when git cannot say."""
+    for args in (("ls-tree", "--full-tree", "--name-only", ref, "--", path), ("show", "%s:%s" % (ref, path))):
+        r = _git(repo, *args)
+        if r.returncode:
+            raise TagsError("cannot read %s:%s: %s" % (ref, path, r.stderr.strip()))
+        if args[0] == "ls-tree" and not r.stdout:
+            return None
+    return r.stdout
+
+
 def load(repo, ref):
     """(catalogue, source) of the repository at `repo` as `ref` holds it: source is `<ref>:.github/tags.json`, or "default"
-    when the ref has no such file. TagsError when the ref is no commit there or the file is malformed."""
+    when the ref has no such file. TagsError when the ref is no commit there or the file is malformed or cannot be read."""
     if _git(repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}").returncode:
         raise TagsError("%s is not a commit in %s: no catalogue can be read" % (ref, repo))
     spec = "%s:%s" % (ref, FILE)
-    if _git(repo, "cat-file", "-e", spec).returncode:
+    text = read(repo, ref, FILE)
+    if text is None:
         return default()
-    r = _git(repo, "show", spec)
-    if r.returncode:
-        raise TagsError("cannot read %s: %s" % (spec, r.stderr.strip()))
     try:
-        data = json.loads(r.stdout)
+        data = json.loads(text)
     except ValueError as e:
         raise TagsError("%s: (top): not JSON (%s)" % (spec, e))
     return validate(data, spec), spec
@@ -177,7 +186,7 @@ def classify(paths, catalogue, tags=(), labels=(), protected=(), trusted=(), ui=
             raise TagsError("planner tag %s is not in the catalogue" % t)
         found.add(t)
         raise_to(f, "planner tag %s" % t)
-    for name in labels:
+    for name in (label.lower() for label in labels):  # as GitHub compares them
         if name.startswith("sev:") and name[4:] in SEVERITIES:
             raise_to(name[4:], "labelled %s" % name)
         elif is_phase(name):
@@ -199,8 +208,8 @@ def line(parcel):
     return "%s [%s]: %s" % (parcel["severity"], ", ".join(parcel["tags"]), parcel["why"])
 
 
-def changed(repo, base, head="HEAD"):
-    """The paths `base...head` changes, both names of a rename. TagsError when git cannot say."""
+def _entries(repo, base, head):
+    """The names of each entry of `base...head`: one, or both of a rename. TagsError when git cannot say."""
     r = _git(repo, "diff", "--name-status", "-M", "-z", "%s...%s" % (base, head))
     if r.returncode:
         raise TagsError("git diff %s...%s failed: %s" % (base, head, r.stderr.strip()))
@@ -209,6 +218,29 @@ def changed(repo, base, head="HEAD"):
     while i < len(fields) and fields[i]:
         status = fields[i]
         n = 2 if status[0] in "RC" else 1
-        out += fields[i + 1:i + 1 + n]
+        out.append(fields[i + 1:i + 1 + n])
         i += 1 + n
-    return list(dict.fromkeys(out))
+    return out
+
+
+def changed(repo, base, head="HEAD"):
+    """The paths `base...head` changes, both names of a rename. TagsError when git cannot say."""
+    return list(dict.fromkeys(name for names in _entries(repo, base, head) for name in names))
+
+
+def edits(repo, paths, base, head="HEAD"):
+    """`paths` as core.trusted reads them, each package.json with its patch in `base...head` as GitHub shows it: three lines around a
+    change, whatever git's settings say, and none for a file that a rename moved. TagsError when git cannot say."""
+    moved = {name for names in _entries(repo, base, head) if len(names) == 2 for name in names}
+    out = []
+    for path in paths:
+        patch = None
+        if os.path.basename(path).lower() == "package.json" and path not in moved:
+            r = subprocess.run(["git", "-C", repo, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "-U3", "--inter-hunk-context=0",
+                                "%s...%s" % (base, head), "--", ":(top,literal)" + path], capture_output=True)
+            if r.returncode:
+                raise TagsError("git diff %s...%s failed: %s" % (base, head, r.stderr.decode("utf-8", "replace").strip()))
+            _, hunk, rest = r.stdout.decode("utf-8", "replace").partition("\n@@ ")  # bytes: a carriage return ends no line of a patch
+            patch = "@@ " + rest if hunk else None
+        out.append({"path": path, "patch": patch})
+    return out

@@ -197,6 +197,7 @@ CASES.update({
     "an edit of what the recipe's checks run": ([pr(["Makefile"])], [GATE_EDIT], {}),
     "an edit of what the worktree setup installs": ([pr(["package-lock.json"])], [GATE_EDIT], {"recipe": SETUP}),
     "no recipe, an edit of a default check": ([pr(package_json(SCRIPT_EDIT))], [GATE_EDIT], {"recipe": None}),
+    "a recipe with no checks, an edit of a default check": ([pr(package_json(SCRIPT_EDIT))], [GATE_EDIT], {"recipe": '{"project": {"checks": []}}'}),
     # a type change (a symlink made a file) is listed twice and counted once; neither patch may stand for both
     "a file listed twice, its first patch edits a check": ([pr(package_json(SCRIPT_EDIT, QUIET), counted=1)], [GATE_EDIT], {}),
     "a file listed twice, its second patch edits a check": ([pr(package_json(QUIET, SCRIPT_EDIT), counted=1)], [GATE_EDIT], {}),
@@ -241,8 +242,9 @@ BREAKS = [
     ("[x.lower() for x in labels]", "labels", "a reviewed PR labelled Review"),
     ("tags.rank(tags.owner_merges(catalogue))", 'tags.rank("critical")', "owner_merges medium, a valid record"),
     (' + [f["previous_filename"] for f in files if f.get("previous_filename")]', "", "a rename out of hooks/"),
-    ("checks, setup = recipe(catalogue_root)", "checks, setup = [], ()", "an edit of what the recipe's checks run"),
+    ("checks, setup = recipe(catalogue_root, tags)", "checks, setup = [], ()", "an edit of what the recipe's checks run"),
     ("setup=setup", "setup=()", "an edit of what the worktree setup installs"),
+    ('project.get("checks") or None', 'project.get("checks")', "a recipe with no checks, an edit of a default check"),
     ("return None, ()", "return [], ()", "no recipe, an edit of a default check"),
     ('merged[f["filename"]] = dict(f, patch=None) if f["filename"] in merged else f', 'merged.setdefault(f["filename"], f)',
      "a file listed twice, its second patch edits a check"),
@@ -264,9 +266,15 @@ BREAKS = [
 
 
 @functools.lru_cache(maxsize=None)
-def toy(catalogue=json.dumps(CATALOGUE), recipe=json.dumps(RECIPE)):
-    """A repository whose HEAD holds the catalogue and the recipe the gate reads (None: no recipe)."""
-    return helpers.toy_repo(dict({".github/tags.json": catalogue}, **({".claude/fwx.json": recipe} if recipe else {})))
+def toy(catalogue=json.dumps(CATALOGUE), recipe=json.dumps(RECIPE), lost=None):
+    """A repository whose HEAD holds the catalogue and the recipe the gate reads (None: no recipe); git cannot read the folder `lost`."""
+    repo = helpers.toy_repo(dict({".github/tags.json": catalogue}, **({".claude/fwx.json": recipe} if recipe else {})))
+    if lost:
+        sha = helpers.git(repo, "rev-parse", "HEAD:" + lost).strip()
+        path = os.path.join(repo, ".git", "objects", sha[:2], sha[2:])
+        os.chmod(path, 0o600)
+        os.remove(path)
+    return repo
 
 
 def case(gate, name):
@@ -392,6 +400,11 @@ def main():
     s.eq("control: a gate that splits at every line separator cannot read that comment",
          [state for state, _ in case(load(broken(r'.split("\n")', ".splitlines()")),
                                      "a comment with line separators other than the newline")], ["error"])
+
+    # a recipe or a catalogue that git cannot read is an error, not a repository without one
+    for lost, files in ((".claude", ["Makefile"]), (".github", HIGH)):
+        got, raised, _ = posted(gate, [pr(files, [rec("medium", files)])], toy(lost=lost))
+        s.ok("git cannot read %s: error" % lost, [state for state, _ in got] == ["error"] and "cannot read HEAD:" in got[0][1] and raised, repr(got))
 
     # the rules come from the gate's own checkout, and nothing beside them stands in for the standard library
     s.eq("no fwx package to import: error", in_a_copy(source, rules=False), [["error", CANNOT + "No module named 'fwx'"]])
