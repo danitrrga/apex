@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The guard of `fwx wave run` (16.1 T6): lib/fwx/execute/guard.py, called from execute/run.py around every worker.
 
-A fake worker of a harness the guard cannot fence (tests/fake_orca.py `tamper`) changes the shared git setup, or leaves a stray file; the run is read
+A fake worker of a harness the guard cannot fence (tests/fake_orca.py `tamper`) changes the shared git setup, or leaves a stray change; the run is read
 from its result line and its state. Phase 16's guard decision: a seat that changed the shared git setup (core settings, remotes, hooks path or hooks,
 the default or phase ref; not the `branch.<name>.base` lines Orca writes) fences the run (needs-owner, state active, worktree kept, `--resume` goes on); the default ref moved
-forward (the installed checkout fast-forwards master by itself) is no change; a read-only seat that left a stray file has its review discarded and
-is started once more, a second one stops the run naming the file.
+forward (the installed checkout fast-forwards master by itself) is no change; a read-only seat that changed a tracked file has its review discarded and
+is started once more, a second time stops the run naming the file; an untracked file counts for nothing.
 
 Seen red on the run.py before the guard (the three first lines are the plan's):
   FAIL: planted core.hooksPath: run ended 'run r-1 done: the gate and the review passed ...', want needs-owner naming core.hooksPath
@@ -136,6 +136,10 @@ def case_stray(root):
     w, r = closed({"r1": [stray, stray]}, "second stray file")
     S.ok("second stray file: the close ended needs-owner (exit 3) naming stray.txt: exit %d, %r" % (r.returncode, r.stdout[-300:]), r.returncode == 3 and "stray.txt" in r.stdout)
     S.eq("second stray file: two reviewer launches", len([u for u in twr.units(w) if u == "r1"]), 2)
+    # A file git does not track voids nothing: the seat's worktree is detached and never merged. Seen red while it counted (a finished 33-minute review was thrown away over one):
+    #   FAIL: reviewer untracked file: the reviewer's launches: got 2, want 1
+    w, r = closed({"r1": {"tamper": ["untracked"]}}, "reviewer untracked file")
+    S.eq("reviewer untracked file: the reviewer's launches", len([u for u in twr.units(w) if u == "r1"]), 1)
 
 
 def case_resume(root):
@@ -188,10 +192,11 @@ def case_pause(root):
     before = twr.units(w)
     wt = worktree_of(w, run, "r1")
     helpers.write(wt, "another.txt", "new\n")  # a write the owner never saw
+    helpers.git(wt, "add", "another.txt")
     r2 = w.run("--resume", run, root=root)
     m2 = twr.line_of(r2)
     S.ok("pause seat: a new stray file stops the resumed run again, naming it: %r" % (m2.group(0)[:200] if m2 else r2.stdout[-200:]), bool(m2) and m2.group(2) == "needs-owner" and "another.txt" in m2.group(3))
-    os.remove(os.path.join(wt, "another.txt"))
+    helpers.git(wt, "rm", "-q", "-f", "another.txt")
     r3 = w.run("--resume", run, root=root)
     m3 = twr.line_of(r3)
     S.ok("pause seat: with only the file the owner saw, --resume reaches done: exit %d, %r" % (r3.returncode, (r3.stdout + r3.stderr)[-200:]), bool(m3) and m3.group(2) == "done")
@@ -251,7 +256,7 @@ def case_pause_many(root):
     S.eq("pause many: stray_seen is the full list the file shows", sorted(w.state(run)["stray_seen"]["r1"]), sorted(listed))
     wt = worktree_of(w, run, "r1")
     for i in range(8):
-        os.remove(os.path.join(wt, "stray%d.txt" % i))
+        helpers.git(wt, "rm", "-q", "-f", "stray%d.txt" % i)
     r2 = w.run("--resume", run, root=root)
     m2 = twr.line_of(r2)
     S.ok("pause many: a clean resume reaches done: %r" % (r2.stdout + r2.stderr)[-200:], bool(m2) and m2.group(2) == "done")
@@ -293,9 +298,10 @@ def case_pause_cut(root):
 
 def case_pause_unpause(root):
     """The resume's follow-up to a stopped worker (Q2): Orca answered and did not reopen it -> the job starts again; an error that is no answer (a time-out may have delivered it) ->
-    the run ends needs-owner naming the worktree and the old dispatch. Seen red on the code before:
-      FAIL: unpause timeout: needs-owner naming the dispatch: got 'done'"""
-    for label, extra, want in (("refused", {"send_fail": ["T2"]}, "done"), ("timeout", {"send_timeout": ["T2"]}, "needs-owner")):
+    the run ends needs-owner naming the worktree and the old dispatch, and so does a delivery fwx does not know (Orca took the message). Seen red on the code before:
+      FAIL: unpause timeout: needs-owner naming the dispatch: got 'done'
+      FAIL: unpause unknown delivery: the resumed run ends needs-owner: got 'done'"""
+    for label, extra, want in (("refused", {"send_fail": ["T2"]}, "done"), ("timeout", {"send_timeout": ["T2"]}, "needs-owner"), ("unknown delivery", {"delivery": "queued"}, "needs-owner")):
         w, m, run = fenced_two(root)
         if not run:
             S.ok("unpause %s: the first run is fenced" % label, False)

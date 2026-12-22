@@ -179,7 +179,7 @@ def cmd_remove(a):
     changes = guard.compare(main, saved["snapshot"])
     if changes:
         raise Changed("the shared git setup changed while the seat %s lived: %s; the worktree is kept" % (path, "; ".join(changes)))
-    left = guard.stray(path, saved["head"])
+    left = guard.stray(path, saved["head"], untracked=True)
     if left:
         raise WaveError("the seat %s is read-only and left %s; the worktree is kept" % (path, ", ".join(left)))
     branch = out(path, "symbolic-ref", "--short", "-q", "HEAD") or None

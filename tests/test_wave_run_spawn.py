@@ -216,8 +216,8 @@ def case_terminal_resume(root, S):
         terms = w.terminals()
         S.eq("terminal resume (%s): terminals made" % name, len(terms), 2 if lose else 1)
         S.ok("terminal resume (%s): none left open" % name, not any(t["open"] for t in terms.values()), "terminals %r" % terms)
-        S.eq("terminal resume (%s): Orca runs made (a Run is bound to its terminal: a new terminal makes a new one)" % name,
-             len([c for c in w.calls() if c["argv"][:2] == ["orchestration", "run-create"]]), 2 if lose else 1)
+        S.eq("terminal resume (%s): one Orca run, bound to the new terminal when there is one" % name,
+             len([c for c in w.calls() if c["argv"][:2] == ["orchestration", "run-create"]]), 1)
 
 
 def case_edit_fake_state(root, S):
@@ -324,7 +324,7 @@ def case_own_terminal(root, S):
 def case_fenced(root, S):
     """The owner closes the run's sender terminal mid-run (live, run 10-nested-repos-f97847b-3: `worker-start failed (exit 1): consumer_fenced`). Before each
     worker-start and on OrcaError in steer/announce/launch, a gone sender ends the run needs-owner (exit 3) naming the terminal and the resume command,
-    leaves its state active, and `--resume` makes a new terminal and a new Orca run, then carries on.
+    leaves its state active, and `--resume` makes a new terminal, binds the Orca run to it, then carries on.
     Seen red on the code before it:
       FAIL: fenced: the run stops needs-owner naming its closed terminal: got 'run <id> failed: orca: orca orchestration worker-start failed (exit 1): consumer_fenced: worker-start needs the coordinator bound to the Run ...'
       FAIL: fenced: exit 3 -> exit 1
@@ -347,7 +347,7 @@ def case_fenced(root, S):
         m2 = line_of(r2)
         S.ok("fenced (%s): the resume goes on to done" % label, bool(m2) and m2.group(2) == "done", "got %r %r" % (r2.stdout[-300:], r2.stderr[-300:]))
         S.eq("fenced (%s): the resume started T2, not T1 again" % label, units(w), ["T1", "T2"])
-        S.eq("fenced (%s): the resume made a new terminal and a new Orca run" % label, (len(w.terminals()), len([c for c in w.calls() if c["argv"][:2] == ["orchestration", "run-create"]])), (2, 2))
+        S.eq("fenced (%s): the resume made a new terminal and kept the Orca run" % label, (len(w.terminals()), len([c for c in w.calls() if c["argv"][:2] == ["orchestration", "run-create"]])), (2, 1))
         S.ok("fenced (%s): the new terminal is closed at the end" % label, not any(t["open"] for t in w.terminals().values()), "terminals %r" % w.terminals())
 
 
