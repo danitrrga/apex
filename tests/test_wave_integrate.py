@@ -1227,7 +1227,7 @@ def case_summary(R, S):
     r = summ(R, sr, "--part-dir", sr.part)
     S.eq("summary, red evidence: gate: got %r" % (J(r) or {}).get("gate"), (J(r) or {}).get("gate"), "fail")
     S.eq("summary, red evidence: exit", r.returncode, 1)
-    S.eq("summary, red evidence: it counts as a round", (J(r) or {}).get("rounds"), "1/3")
+    S.eq("summary, red evidence: it is no round", (J(r) or {}).get("rounds"), "0/3")
 
     so = Scene()
     so.evidence(0, sha="0" * 40)

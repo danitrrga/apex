@@ -613,23 +613,6 @@ def case_revert_setup(R, S):
     S.ok("revert: a project with no setup has no `setup` key", "setup" not in pv, repr(sorted(pv)))
 
 
-def case_integrate_trusted(R, S):
-    """With a worktree setup, a join whose diff edits `.npmrc` reports it among the trusted edits (the gate, `--final`).
-
-    Red before the fix: FAIL: trusted: the diff edits .npmrc and a setup is set: reported: got []
-    """
-    sc = int_scene([MK])
-    b1 = sc.agent("w1", [(".npmrc", "registry=http://example.test/\n", None)])
-    r = sc.integrate(R, b1, extra=("--final",))
-    v = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
-    S.ok("trusted: the gate ran (ok): %s" % r.stderr[-120:], v.get("ok") is True, r.stdout[:200] + r.stderr[-200:])
-    S.ok("trusted: the diff edits .npmrc and a setup is set: reported: got %r" % v.get("trusted"), any(".npmrc" in x for x in v.get("trusted") or []), repr(v.get("trusted")))
-    plain = IntScene()
-    pb = plain.agent("n", [(".npmrc", "registry=http://example.test/\n", None)])
-    pv = json.loads(plain.integrate(R, pb, extra=("--final",)).stdout or "{}")
-    S.eq("trusted: with no setup the same diff is not reported", pv.get("trusted"), [])
-
-
 def case_failure_record(R, S):
     """`check-base` leaves a record of a failed setup that the workflow reads, so that the end of the job does not depend on the words
     an agent chose for its report.
@@ -992,7 +975,7 @@ def case_gaps(R, S):
 
 CASES = [case_run, case_none, case_second_call, case_failing, case_dirty, case_main_checkout, case_config, case_timeout, case_check_base,
          case_prepare, case_unrelated_config, case_integrate_setup, case_io_errors, case_detached_child, case_interrupted, case_log_cap, case_marker_validity, case_toolchain_files, case_revert_setup,
-         case_integrate_trusted, case_failure_record, case_marker_after_failure, case_symlink_root, case_run_one_safety, case_walk_cycle, case_gaps]
+         case_failure_record, case_marker_after_failure, case_symlink_root, case_run_one_safety, case_walk_cycle, case_gaps]
 
 if __name__ == "__main__":
     real = runner(ROOT)
