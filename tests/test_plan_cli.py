@@ -258,7 +258,7 @@ s.eq("premortem back-to-discuss with no Verdict section: the bare word", d.get("
 VALUE = "the phase repeats 12-parcel-tags. Merge its second part into 12-parcel-tags."
 repo, ph = world({"premortem.md": front({"verdict": "back-to-discuss", "size_tag": "small", "parts": 1, "round": 1},
                                         "## Verdict\n%s\n\n## Failure reasons\n- the phase repeats an open phase / evidence: phase list\n\n"
-                                        "## Size\nsmall, 1 part.\n\n## Unproven\n- open issues not read: LINEAR_API_KEY is not set\n" % VALUE)})
+                                        "## Size\nsmall, 1 part.\n\n## Unproven\n- open issues not read: gh: command not found\n" % VALUE)})
 rows(repo, ph, "premortem")
 lint = run(repo, "plan", "lint", ph)
 s.ok("premortem value reason: no lint error names premortem.md", "premortem.md" not in (lint.stdout + lint.stderr), lint.stdout + lint.stderr)
@@ -492,7 +492,7 @@ tm = brief("premortem milestone", repo, ph, "premortem").stdout
 read = re.search(r"## Read\n(.*?)(?=\n## |\Z)", tm, re.S).group(1)
 s.ok("premortem brief reads the milestone: 'milestone.md:' is in the ## Read lines", "- milestone.md: %s" % ms in read, read)
 s.ok("premortem brief reads the milestone: names `fwx phase list --json`", "`fwx phase list --json`" in read, read)
-s.ok("premortem brief reads the milestone: names `fwx linear list --open --json`", "`fwx linear list --open --json`" in read, read)
+s.ok("premortem brief reads the milestone: names `gh issue list --state open --limit 200`", "`gh issue list --state open --limit 200`" in read, read)
 # a subphase folder is one level deeper: its milestone is still the vN folder above `phases/`
 # Seen red before the code: FAIL: premortem brief of a subphase reads the milestone: '- milestone.md: <.../v1/milestone.md>' is not in the ## Read lines
 srepo, sph = world()  # its own toy: the cases below count the subphases of the first one
@@ -506,7 +506,7 @@ s.ok("premortem brief of a subphase reads the milestone: '- milestone.md: <.../v
 for step in ("plan", "postmortem"):
     other = brief("%s no milestone" % step, repo, ph, step).stdout
     s.ok("brief %s: does not read the milestone" % step, "milestone.md" not in other and "fwx phase list" not in other
-         and "fwx linear list" not in other, other)
+         and "gh issue list" not in other, other)
 t = brief("plan files", repo, ph, "plan").stdout
 s.ok("brief plan: lists premortem.md", "- premortem.md: %s" % os.path.join(ph, "premortem.md") in t, t)
 s.ok("brief plan: lists the last postmortem.md", os.path.join(ph, "postmortem.md") in t, t)

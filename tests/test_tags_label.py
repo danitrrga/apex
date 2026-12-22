@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""`fwx tags label --pr N [--issue KEY] [--phase DIR]`: the parcel of base...HEAD as labels on its PR and its Linear issue, its
-tags and one `sev:` label, a severity only ever raised.
+"""`fwx tags label --pr N [--phase DIR]`: the parcel of base...HEAD as labels on its PR, its tags and one `sev:` label, a severity
+only ever raised.
 
-The command runs in-process in a toy repository, with core.gh's api and pages replaced by a stateful fake of one PR's labels and
-fwx.linear's Client by a recorder (the client's own severity rule is test_linear.py's); no fake tool on PATH, no network.
+The command runs in-process in a toy repository, with core.gh's api and pages replaced by a stateful fake of one PR's labels; no
+fake tool on PATH, no network.
 
 Seen red before the verb existed:
   FAIL: an unlabelled PR: exit 0: got 2, want 0
@@ -21,7 +21,6 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx import linear  # noqa: E402
 from fwx.commands import tags as cmd  # noqa: E402
 from fwx.core import gh  # noqa: E402
 
@@ -64,22 +63,8 @@ class PR:
         return [i for i, c in enumerate(self.calls) if c[1] == "graphql" and "disablePullRequestAutoMerge" in c[2]["query"]]
 
 
-class Linear:
-    calls = []
-
-    def __init__(self, key, project, cfg=None, tags=(), **kw):
-        self.tags = set(tags)
-
-    def label(self, ident, add, remove):
-        Linear.calls.append((ident, list(add), list(remove), self.tags))
-        return {"added": list(add), "removed": [], "kept": []}
-
-
-def make_repo(origin="https://github.com/example/toy.git", fwx_json=None, cat=CAT):
-    files = {"README.md": "toy\n", ".github/tags.json": json.dumps(cat)}
-    if fwx_json:
-        files[".claude/fwx.json"] = json.dumps(fwx_json) + "\n"
-    repo = helpers.toy_repo(files)
+def make_repo(origin="https://github.com/example/toy.git", cat=CAT):
+    repo = helpers.toy_repo({"README.md": "toy\n", ".github/tags.json": json.dumps(cat)})
     if origin:
         helpers.git(repo, "remote", "add", "origin", origin)
     helpers.git(repo, "checkout", "-q", "-b", "work")
@@ -89,20 +74,15 @@ def make_repo(origin="https://github.com/example/toy.git", fwx_json=None, cat=CA
     return repo
 
 
-def run(repo, *argv, key=None):
+def run(repo, *argv):
     out, err = io.StringIO(), io.StringIO()
-    old, old_key = os.getcwd(), os.environ.pop("LINEAR_API_KEY", None)
-    if key:
-        os.environ["LINEAR_API_KEY"] = key
+    old = os.getcwd()
     os.chdir(repo)
     try:
         with redirect_stdout(out), redirect_stderr(err):
             code = cmd.main(["label"] + list(argv))
     finally:
         os.chdir(old)
-        os.environ.pop("LINEAR_API_KEY", None)
-        if old_key is not None:
-            os.environ["LINEAR_API_KEY"] = old_key
     return code, out.getvalue(), err.getvalue()
 
 
@@ -110,7 +90,6 @@ def use(pr):
     gh.pages, gh.api = pr.pages, pr.api
 
 
-linear.Client = Linear
 repo = make_repo()
 
 pr = PR()
@@ -119,7 +98,7 @@ code, out, err = run(repo, "--pr", "7", "--base", "master")
 s.eq("an unlabelled PR: exit 0", code, 0)
 s.eq("an unlabelled PR gets the parcel's tags and its severity", sorted(pr.names), ["area:app", "sev:medium"])
 s.ok("the parcel line is printed", "medium [area:app]" in out, out)
-s.ok("Linear without --issue is SKIP", "linear: SKIP (no --issue)" in out, out)
+s.ok("GitHub is all that is reported", "linear" not in out.lower(), out)
 pr.calls.clear()
 code, out, err = run(repo, "--pr", "7", "--base", "master")
 s.eq("a second run writes nothing", (code, pr.writes()), (0, []))
@@ -180,16 +159,13 @@ code, out, err = run(other, "--pr", "7", "--base", "master")
 s.eq("an origin that is not GitHub: SKIP, nothing asked", (code, "github: SKIP (origin is not GitHub)" in out, pr.calls),
      (0, True, []))
 
-# Linear: the issue gets the parcel's tags and its severity through the client, which keeps a higher one
-lin = make_repo("https://example.org/toy.git", {"schema": 1, "project": {"linear_project": "toy-project"}})
-code, out, err = run(lin, "--pr", "7", "--issue", "TOY-3", "--base", "master", key="key-123")
-s.eq("linear: one label call, the tags and the severity, nothing removed", (code, [c[:3] for c in Linear.calls]),
-     (0, [("TOY-3", ["area:app", "sev:medium"], [])]))
-s.ok("linear: the client may add the catalogue's tags and fwx's own", Linear.calls and {"area:app", "area:docs", "area:gate",
-     "surface:ui"} <= Linear.calls[-1][3], str(Linear.calls[-1:]))
-del Linear.calls[:]
-code, out, err = run(lin, "--pr", "7", "--issue", "TOY-3", "--base", "master", key=None)
-s.eq("linear with no key: NOT RUN, NOT ARMED, exit 0, no call", (code, "linear: NOT RUN, NOT ARMED" in out, Linear.calls), (0, True, []))
+# the parcel goes on a pull request only. Seen red while label still took an issue:
+#   FAIL: --issue is refused: exit 2, nothing printed, nothing asked of GitHub: got (0, 'parcel: medium [area:app]: ...\nlinear: NOT RUN, ...
+pr = PR()
+use(pr)
+code, out, err = run(repo, "--pr", "7", "--issue", "42", "--base", "master")
+s.eq("--issue is refused: exit 2, nothing printed, nothing asked of GitHub", (code, out, pr.calls), (2, "", []))
+s.ok("--issue is refused: the usage says what label takes", "fwx tags label --pr N [--base REF] [--phase DIR]\n" in err, err)
 
 # an armed PR that the label raises to or above the catalogue's owner_merges is disarmed first (DTC-180): the owner merges it now.
 # Red on _github_label before the disarm: FAIL armed PR raised to critical: no disablePullRequestAutoMerge in the gh calls [...]
