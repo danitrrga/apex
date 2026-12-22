@@ -178,44 +178,51 @@ s.eq("plan_root from a subfolder of a linked worktree is <main>/.apex",
      str(state.plan_root(cwd=sub)), os.path.join(main, ".apex"))
 s.eq("plan_root from the worktree root", str(state.plan_root(cwd=wt)), os.path.join(main, ".apex"))
 
-# A project whose rename waits for its pull request still has its documents in the folder's old name: a new `.apex/` beside it would
-# split the plans in two. Seen red before the check:
-#   FAIL: a project still on .fwx/: no phase is made: returned WindowsPath('<toy>/.apex/milestones/v1/phases/01-one')
-#   FAIL: a project still on .fwx/: no .apex/ appears beside it: got True, want False
-late = helpers.toy_repo()
-os.makedirs(os.path.join(late, ".fwx"))
-late_wt = os.path.join(helpers.mkdtemp("apex-late-"), "wt")
-helpers.git(late, "worktree", "add", "-q", "-b", "late-work", late_wt)
-refuses("a project still on .fwx/: no phase is made", lambda: state.new_phase("one", cwd=late, session="late-1"), "keeps its documents in .fwx/")
-refuses("a project still on .fwx/: nothing is looked up", lambda: state.plan_root(cwd=late), "move them to .apex/ first")
-refuses("a project still on .fwx/: the same from a worktree", lambda: state.new_phase("one", cwd=late_wt, session="late-2"), "keeps its documents in .fwx/")
-s.eq("a project still on .fwx/: no .apex/ appears beside it", os.path.exists(os.path.join(late, ".apex")), False)
-os.makedirs(os.path.join(late, ".apex"), exist_ok=True)  # moved, with something git does not track left behind
-s.eq("a moved project with a rest in .fwx/ works", str(state.plan_root(cwd=late)), os.path.join(late, ".apex"))
-
-
-def late_cli(*args):
-    r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "apex")] + list(args), cwd=late, capture_output=True, text=True, encoding="utf-8",
-                       env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+# The documents still in the folder's former name: a new `.apex/` beside it would split the plans in two, so `bin/apex` refuses the
+# commands that read or make plans, and only those. Seen red before the check:
+#   FAIL: phase new in a project still on .fwx/: got (0, False, True), want (1, True, False)
+# and, with the check in plan_root instead of the dispatcher:
+#   FAIL: verify runs in a project still on .fwx/: got True, want False
+#   FAIL: plan status in a project still on .fwx/: got (1, False, False), want (1, True, False)   (a traceback)
+def late_cli(at, *args):
+    entry = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "apex")
+    r = subprocess.run([sys.executable, entry] + list(args), cwd=at, capture_output=True, text=True, encoding="utf-8",
+                       env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", CLAUDE_CODE_SESSION_ID="late-1"))
     return r.returncode, r.stderr
 
 
-# Said where a session begins, once, and only for files git tracks. Red without the line: "git tracks a rest: apex session says so: got 0, want 1"
-helpers.write(late, ".fwx/note.md", "x\n")
-s.eq("a rest git does not track is not named", late_cli("session")[1].count(".fwx/"), 0)
-helpers.git(late, "add", "-f", ".fwx/note.md")
-s.eq("git tracks a rest: apex session says so", late_cli("session")[1].count("still tracks 1 file(s) in .fwx/"), 1)
-s.eq("git tracks a rest: another command does not", late_cli("phase", "list"), (0, ""))
-# The two commands that name the folder without plan_root. Red without their check: "docs commit in a project still on .fwx/: got (0, False), want (1, True)"
+def late_refused(label, at, *args):
+    code, err = late_cli(at, *args)
+    s.eq(label, (code, "keeps its documents in .fwx/" in err and len(err.splitlines()) == 1, os.path.exists(os.path.join(late, ".apex"))), (1, True, False))
+
+
+late = helpers.toy_repo()
+helpers.write(late, ".fwx/milestones/v1/phases/01-old/context.md", "x\n")
+late_wt = os.path.join(helpers.mkdtemp("apex-late-"), "wt")
+helpers.git(late, "worktree", "add", "-q", "-b", "late-work", late_wt)
+old_phase = os.path.join(late, ".fwx", "milestones", "v1", "phases", "01-old")
+for words in (("phase", "new", "one"), ("heal", "new", "a-fix"), ("milestone", "new"), ("session",), ("discuss",), ("docs", "commit", "-m", "x"), ("docs", "branch"),
+              ("plan", "status", old_phase), ("stage", old_phase, "premortem"), ("wave", "list")):
+    late_refused("%s in a project still on .fwx/" % " ".join(words[:2] if len(words) > 1 else words), late, *words)
+late_refused("phase new from a worktree of a project still on .fwx/", late_wt, "phase", "new", "one")
+s.eq("verify runs in a project still on .fwx/", ".fwx/" in late_cli(late, "verify")[1], False)
+s.eq("help is given in a project still on .fwx/", late_cli(late, "phase", "new", "--help")[0], 0)
+# With both folders `.apex/` is used. What git still tracks in the old one is said where a session begins, once; red without the line:
+#   FAIL: git tracks a rest: apex session says so: got 0, want 1
+os.makedirs(os.path.join(late, ".apex"))
+s.eq("a rest git does not track is not named", late_cli(late, "session")[1].count(".fwx/"), 0)
+helpers.git(late, "add", "-f", ".fwx")
+s.eq("git tracks a rest: apex session says so", late_cli(late, "session")[1].count("still tracks 1 file(s) in .fwx/"), 1)
+s.eq("git tracks a rest: another command does not", late_cli(late, "phase", "list"), (0, ""))
+# What the line says is enough: the folder renamed, and a session that was bound before finds its phase. Red without the reading of the
+# former name: "a session bound before the rename: got None, want '.apex/milestones/v1/phases/01-old'"
 os.rmdir(os.path.join(late, ".apex"))
-for words in (("docs", "commit", "-m", "x"), ("docs", "branch"), ("discuss",), ("heal", "new", "a-fix")):
-    code, err = late_cli(*words)
-    s.eq("%s in a project still on .fwx/" % " ".join(words[:2]), (code != 0, "keeps its documents in .fwx/" in err, os.path.exists(os.path.join(late, ".apex"))), (True, True, False))
-os.unlink(os.path.join(late, ".fwx", "note.md"))
-helpers.write(late, ".fwx/.git", "gitdir: elsewhere\n")  # a docs branch's folder is a worktree of its own
-refuses("a docs branch still on .fwx/", lambda: state.plan_root(cwd=late), "keeps its documents in .fwx/")
-os.rename(os.path.join(late, ".fwx"), os.path.join(late, ".apex"))  # what the line says is enough
-s.eq("after the folder is renamed the project works", str(state.plan_root(cwd=late)), os.path.join(late, ".apex"))
+os.rename(os.path.join(late, ".fwx"), os.path.join(late, ".apex"))
+helpers.write(late, ".apex/milestones/v1/phases/02-new/context.md", "x\n")  # two open phases, so only the binding can name one
+state.write_session(cwd=late, session="late-1", phase_dir=os.path.join(late, ".apex", "milestones", "v1", "phases", "01-old"))
+bound = os.path.join(state.sessions_dir(late), "late-1.json")
+helpers.write(os.path.dirname(bound), "late-1.json", read(bound).decode("utf-8").replace(".apex/", ".fwx/"))
+s.eq("a session bound before the rename", rel(state.resolve(cwd=late, session="late-1")["phase_dir"], late), ".apex/milestones/v1/phases/01-old")
 s.ok("plan_root creates nothing", not os.path.exists(os.path.join(main, ".apex")) and not os.path.exists(os.path.join(wt, ".apex")))
 try:
     state.plan_root(cwd=helpers.mkdtemp_nogit())
@@ -242,6 +249,15 @@ umain = helpers.toy_repo()  # protected, but `.apex/` is not tracked: the main c
 uwt = helpers.add_worktree(umain, "other")
 helpers.write(umain, ".claude/apex.json", json.dumps({"schema": 1, "project": {"default_branch_protected": True}}))
 s.eq("protected + not tracked: stays <main>/.apex", str(state.plan_root(cwd=uwt)), os.path.join(umain, ".apex"))
+# The main checkout has moved, this session's worktree tracks the former name: refused, not sent to the main checkout's plans. Red
+# while only `.apex/` was looked for: "protected, a worktree still on .fwx/: got (0, False), want (1, True)"
+omain = helpers.toy_repo({"README": "toy\n", ".fwx/project.md": "# toy\n"})
+owt = helpers.add_worktree(omain, "old-branch")
+helpers.git(omain, "mv", ".fwx", ".apex")
+helpers.write(omain, ".claude/apex.json", json.dumps({"schema": 1, "project": {"default_branch_protected": True}}))
+code, err = late_cli(owt, "phase", "list")
+s.eq("protected, a worktree still on .fwx/", (code, "keeps its documents in .fwx/" in err), (1, True))
+s.eq("protected, the main checkout has moved", late_cli(omain, "phase", "list")[0], 0)
 
 # ---- subprojects, scope_root ----------------------------------------------------------------------------------------
 sp = helpers.toy_repo()

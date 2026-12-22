@@ -86,6 +86,15 @@ def main(argv):
         verbs = sorted({r[0].split()[1] for r in routes.objects()[got[1]] if len(r[0].split()) > 1})
         sys.stderr.write("apex %s: %s (%s)\n" % (got[1], "unknown verb: %s" % argv[1] if len(argv) > 1 else "needs a verb", "|".join(verbs)))
         return 2
+    if got[0] in routes.PLANS and not {"-h", "--help"} & set(got[1]):
+        from apex import config, state
+        try:
+            state.check_moved()
+        except state.StateError as e:
+            sys.stderr.write("apex: %s\n" % e)
+            return 1
+        except config.ConfigError:
+            pass  # no repository, or a file that cannot be read: the command says that in its own words
     module = importlib.import_module("apex.commands." + got[0])
     return module.main(got[1]) or 0
 

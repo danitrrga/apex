@@ -91,6 +91,9 @@ GONE = {
 # other module the router answers with the object's table, so no handler runs (and none needs a key, a project or a configuration).
 OWN_HELP = "state"
 
+# The modules whose commands read or make plans: `bin/apex` starts none of them while the documents still have the folder's former name.
+PLANS = ("state", "discuss", "plan", "rounds", "stage", "wave", "docs_branch")
+
 
 def words(name):
     return tuple(name.split())

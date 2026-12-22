@@ -88,35 +88,33 @@ def _protected_worktree(main, cwd):
     top = os.path.normpath(r.stdout.strip()) if r.stdout.strip() else ""
     if r.returncode or not top or os.path.realpath(top) == os.path.realpath(main):
         return None
-    if not _git(top, "ls-files", "--", PLAN_DIR).stdout.strip():
+    if not _git(top, "ls-files", "--", PLAN_DIR, OLD_PLAN_DIR).stdout.strip():
         return None
     with contextlib.redirect_stderr(io.StringIO()):  # the missing-file line is for the commands that need the file
         cfg = config.load(cwd)
     return top if cfg["project"].get("default_branch_protected") is True else None
 
 
-def check_moved(top):
-    """StateError when the checkout `top` still keeps its documents under the former name alone: a new `.apex/` beside them would
-    split the project's plans in two."""
-    top = Path(top)
-    if not (top / PLAN_DIR).exists() and (top / OLD_PLAN_DIR).is_dir():
+def check_moved(cwd=None):
+    """StateError when the documents are still under the former name alone: a new `.apex/` beside them would split the project's
+    plans in two. `bin/apex` asks before every command that reads or makes plans (routes.PLANS), so the others work as ever."""
+    root = plan_root(cwd)
+    if not root.exists() and root.with_name(OLD_PLAN_DIR).is_dir():
         raise StateError("this project still keeps its documents in %s/; move them to %s/ first: pull, when that is already on its default "
                          "branch, else rename the folder" % (OLD_PLAN_DIR, PLAN_DIR))
 
 
 def left_behind(top):
     """How many files git still tracks under the former name in the checkout `top`."""
-    return len([p for p in _git(str(top), "ls-files", "-z", "--", OLD_PLAN_DIR).stdout.split("\0") if p])
+    old = os.path.join(str(top), OLD_PLAN_DIR)
+    return len([p for p in _git(old, "ls-files", "-z").stdout.split("\0") if p]) if os.path.isdir(old) else 0
 
 
 def plan_root(cwd=None):
     """`<main checkout>/.apex`, from any folder of the main tree or of a linked worktree. Creates nothing. In the
-    protected-default-branch variant (module docstring) it is the session worktree's `.apex`. StateError in a project whose
-    documents still have the old name."""
+    protected-default-branch variant (module docstring) it is the session worktree's `.apex`."""
     main = config.main_checkout(cwd)
-    root = Path(_protected_worktree(main, cwd) or main) / PLAN_DIR
-    check_moved(root.parent)
-    return root
+    return Path(_protected_worktree(main, cwd) or main) / PLAN_DIR
 
 
 def subprojects(root):
@@ -336,6 +334,8 @@ def read_session(cwd=None, session=None):
         raise StateError("%s cannot be read (%s); delete it or run `apex session attach` again" % (path, e))
     if not isinstance(data, dict) or set(data) != {"subproject", "phase_dir"}:
         raise StateError("%s is not {subproject, phase_dir}; delete it or run `apex session attach` again" % path)
+    if str(data["phase_dir"] or "").startswith(OLD_PLAN_DIR + "/"):  # bound before the folder got its name
+        data["phase_dir"] = PLAN_DIR + data["phase_dir"][len(OLD_PLAN_DIR):]
     return data
 
 

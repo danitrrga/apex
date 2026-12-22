@@ -17,6 +17,7 @@ from apex import config, docs_branch as db, state
 from apex.commands import state as state_cmd
 
 PROG = "apex docs branch"
+OLD_BRANCH = "fwx-docs"  # the former name of db.BRANCH
 NEW = ".apex-new"  # where the worktree is added, before its `.git` file moves into `.apex/`
 HELD = 32  # ERROR_SHARING_VIOLATION
 
@@ -96,6 +97,9 @@ def checks(main):
         where = db.place(main, default)
     except db.FetchError as e:
         refuse("fetch from origin failed (%s): run this again when it is reachable" % e)
+    if git(main, "ls-remote", "--exit-code", "--heads", "origin", OLD_BRANCH)[0] == 0 and git(main, "ls-remote", "--exit-code", "--heads", "origin", db.BRANCH)[0]:
+        refuse("origin still keeps the documents on the branch %s: give it its new name (`git push origin refs/remotes/origin/%s:refs/heads/%s` after a "
+               "`git fetch`), then run this again" % (OLD_BRANCH, OLD_BRANCH, db.BRANCH))
     if where == "both":
         refuse("origin keeps .apex/ on its default branch and on apex-docs: finish the move in %s, then run this again" % db.SECTION)
     if git(main, "ls-tree", "--name-only", "refs/remotes/origin/" + default, "--", state.PLAN_DIR)[1].strip():
@@ -191,7 +195,6 @@ def make_worktree(main):
 
 def run():
     main = config.main_checkout()
-    state.check_moved(main)
     git(main, "worktree", "prune")
     if config.docs_branch(main) and db.set_up(main):
         print("this clone is set up: .apex/ is a worktree of %s" % db.BRANCH)

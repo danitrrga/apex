@@ -379,7 +379,6 @@ def cmd_commit_docs(a):
     (several sessions share the checkout). In the main checkout; in a clone set
     up on `apex-docs` (project.docs_branch) in `.apex/` itself, a worktree of that branch, from a main checkout on any branch."""
     main = config.main_checkout()
-    state.check_moved(main)
     team = config.team(main)
     default = _default_branch(main) if team else None
     if team:
