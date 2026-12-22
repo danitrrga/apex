@@ -7,8 +7,8 @@ the plan format, whose frontmatter is JSON between two `---` lines (JSON is YAML
 What other parts import: PlanError, TAGS, TYPES, VERDICTS, BAND, read_frontmatter, load_plan, load_premortem,
 load_postmortem, section, check_phase. A `load_*` takes the path of the file (not of the phase folder) and returns the
 frontmatter as a dict, or raises PlanError for the first problem. `load_plan` does not look at what needs the whole folder:
-two tasks of a wave writing the same file, a subphase folder, or a subphase's task whose `part` is not that of the phase's
-task that owns it, are for `check_phase`, so a plan whose tasks clash still
+two tasks of a wave writing the same file, a `part` above `size.parts` (not asked of a subphase's folder: its tasks carry the part
+of the phase's task that owns them), or a subphase folder, are for `check_phase`, so a plan whose tasks clash still
 loads and the caller (3.4's `prepare`) decides what to do with it. `plan.md` may carry a boolean `security_review`, the planner's
 answer in a small plan that skips the post-mortem; `fwx wave new` and `fwx plan lint` read it only when there is no postmortem.md.
 `plan.md` may carry a string `repo`, the repository of `project.repos` its part works in; this module checks only that it is a string,
@@ -32,6 +32,7 @@ BAND = {"small": 4, "normal": 6, "big": 8}  # tasks per plan file (Every's bands
 CRITERIA = (2, 5)
 
 _SUBPHASE = re.compile(r"\d+\.\d+-[^/\\]+\Z")
+_SUBPHASE_DIR = re.compile(r".*[/\\]\d+(\.\d+)*-[^/\\]+[/\\]\d+\.\d+-[^/\\]+\Z")  # in a phase's folder: a phase may be named 08.1-slug too
 _OPEN_FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 _CLOSE_FENCE = re.compile(r"^[ \t]*(`+|~+)[ \t]*$")
 
@@ -444,6 +445,9 @@ def check_phase(dir):
         size = plan.get("size") if isinstance(plan, dict) and isinstance(plan.get("size"), dict) else {}
         parts = size.get("parts") if _int(size.get("parts")) else 0
         out["parts"] = parts
+        for t in _tasks_of(plan) if not _SUBPHASE_DIR.match(os.path.abspath(dir)) else ():
+            if _int(t.get("part")) and parts and t["part"] > parts:
+                errors.append("plan.md: tasks[%s].part: %d is above size.parts %d" % (t["id"], t["part"], parts))
         if parts > 1:
             subs = {}
             for t in _tasks_of(plan):
