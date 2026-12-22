@@ -566,6 +566,43 @@ def case_landed_after_ci_repair():
         close_mod.run_mod.steps = saved
 
 
+def case_security_withheld():
+    """The record is a public comment on the PR: a finding of the security seat that is not fixed keeps its id, severity and disposition there and none of its text,
+    whatever route left it open and whichever seat raised it again. Controls: a fixed one and another seat's keep their text.
+    Seen red before the code:
+      FAIL: security finding considered: its text is not in the record: got 'not fixed: LEAK considered', want no LEAK"""
+    from fwx.execute import close as close_mod
+    from fwx.core import record as record_mod
+    st = {"run": "run-s", "args": {"models": {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-sonnet-5-5"}},
+          "workers": {"a": {"unit": "r1", "started": 1, "dispatch": "d1"}, "b": {"unit": "r1-sec", "started": 2, "dispatch": "d2"}, "c": {"unit": "r2-recheck", "started": 3, "dispatch": "d3"}}}
+    row = lambda i, disp, why: {"id": i, "severity": "should", "disposition": disp, "why": why}
+    first = [row("r1-S1", "fix", "fixed: LEAK landed"), row("r1-S2", "fix", "fixed: LEAK refused"), row("r1-S3", "fix", "fixed: LEAK never merged"),
+             row("r1-SO1", "consider", "not fixed: LEAK considered"), row("r1-S4", "dismiss", "LEAK dismissed"), row("r1-F1", "consider", "not fixed: a plain nit")]
+    again = [row("r2-r1-S2", "consider", "not fixed: LEAK raised again")]  # a re-check raises a refused finding under its own seat, the general reviewer's
+    steps = [{"step": "review", "result": {"pass": "r1", "to": "H0"}},
+             {"step": "findings", "result": {"looked_at": {"r1": ["a.py"], "r1-sec": ["a.py"]}, "record": first, "next": "fix",
+                                             "seat_of": {r["id"]: "reviewer" if r["id"] == "r1-F1" else "security-reviewer" for r in first}}},
+             {"step": "integrate", "args": {"final": True, "findings": ["r1-S1", "r1-S2"]},
+              "result": {"ok": True, "findings_check": {"ok": True, "open": ["r1-S2"], "why": "LEAK of the fixer"}, "locked": []}},
+             {"step": "review", "result": {"pass": "r2", "to": "H1", "reviewers": [{"unit": "r2-recheck", "recheck": True}]}},
+             {"step": "findings", "result": {"looked_at": {"r2-recheck": ["a.py"]}, "record": again, "next": "done", "seat_of": {"r2-r1-S2": "reviewer"}}}]
+    saved = close_mod.run_mod.steps
+    close_mod.run_mod.steps = lambda top, r: steps
+    try:
+        rec = close_mod.record_of_run("/t", st, "H1", {"severity": "medium"})
+    finally:
+        close_mod.run_mod.steps = saved
+    got = {f["id"]: f for f in rec["findings"]}
+    for name, i, disp in (("considered", "r1-SO1", "consider"), ("dismissed", "r1-S4", "dismiss"), ("refused by the fixer", "r1-S2", "dismiss"),
+                          ("whose fix never merged", "r1-S3", "fix"), ("raised again by the re-check", "r2-r1-S2", "consider")):
+        why = got[i]["why"]
+        s.ok("security finding %s: its text is not in the record" % name, "LEAK" not in why and why.strip(), "got %r, want no LEAK" % why)
+        s.eq("security finding %s: its severity and disposition stay" % name, (got[i]["severity"], got[i]["disposition"]), ("should", disp))
+    s.eq("control: a fixed security finding keeps its text", got["r1-S1"]["why"], "fixed: LEAK landed")
+    s.eq("control: another seat's finding keeps its text", got["r1-F1"]["why"], "not fixed: a plain nit")
+    s.eq("the record with withheld text passes the gate's rules", record_mod.record_problems(rec, "medium", "H1", ["a.py"]), [])
+
+
 def case_text(S=s):
     tpl = open(os.path.join(ROOT, "templates", "phase", "report.md"), encoding="utf-8").read()
     body = [x for x in tpl.splitlines() if x.strip() and not x.startswith("<!--")]
@@ -584,6 +621,7 @@ if __name__ == "__main__":
     case_sec_fix()
     case_subphase_order()
     case_landed_after_ci_repair()
+    case_security_withheld()
     case_fix_head(wr)
     case_two_part(wr)
     case_reuse(wr)
