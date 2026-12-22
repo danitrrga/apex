@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "about": "fwx's default tag catalogue, used by a repository with no .github/tags.json on its base branch and copied by `forge new --framework`. A changed path takes the highest floor of the tags whose globs match it, `unmatched` when none does; a parcel's severity is the highest of its paths, its planner tags and its sev: labels, and nothing lowers it. Globs: ** crosses /, * and ? do not, a leading **/ also matches the root; no braces; every match ignores case. The agent-config, gate, hook and secret paths match at any depth, since a nested project carries its own, except the plain folder names hooks/ and githooks/, root only, since src/hooks/ is ordinary code in many projects.",
+  "about": "fwx's default tag catalogue, used by a repository with no .github/tags.json on its base branch and copied by `forge guard`. A changed path takes the highest floor of the tags whose globs match it, `unmatched` when none does; a parcel's severity is the highest of its paths, its planner tags and its sev: labels, and nothing lowers it. Globs: ** crosses /, * and ? do not, a leading **/ also matches the root; no braces; every match ignores case. The agent-config, gate, hook and secret paths match at any depth, since a nested project carries its own, except the plain folder names hooks/ and githooks/, root only, since src/hooks/ is ordinary code in many projects.",
   "unmatched": "medium",
   "tags": {
     "area:docs": {"floor": "low", "paths": ["**/*.md", "**/LICENSE", "**/LICENSE.*", "**/NOTICE", "**/NOTICE.*", "**/CHANGELOG*",

@@ -8,7 +8,7 @@ fwx runs a software project in stages. A phase is discussed, frozen, planned, ch
 Orca worker in its own worktree), reviewed, and closed with a pull request that a review gate lets merge. Every step leaves a
 file in the project's `.fwx/` folder and a row in an audit log, so a session that dies is picked up from the files.
 
-The doctor rows that check a project's fwx setup (`fwx ignore`, `fwx fields`, `fwx tags`, the harness registration) belong to
+The doctor rows that check a project's fwx setup (`framework ignore`, `framework fields`, `framework tags`, the harness registration) belong to
 the tool that installs the plugin, and each row's cause and fix is in that tool's guide; this guide covers what a row points at.
 
 ## 1. Architecture: how the parts fit
@@ -27,7 +27,7 @@ gate/ and .github/ the review gate: gate/review_gate.py, the reusable workflow r
 orca/              an Orca plugin: the status chip and the Session panel
 forge-plugin.json  the manifest a setup tool reads: skills, harness, permissions file, settings, gate section, the guide
 permissions.json   the allow rules a project's settings.local.json gets for fwx's commands
-tests/             plain scripts, one file each, run in parallel by the setup tool's runner
+tests/             plain scripts, one file each, run one by one or all with the loop in CONTRIBUTING.md
 ```
 
 The pieces and who uses them:
@@ -65,9 +65,8 @@ milestones/vN/heal/NN-slug/     plan.md status.md research/   (documents only: n
 factory/<KEY>/                  a working folder of the factory
 ```
 
-`lib/fwx/layout.py` is the naming rule: every path under `.fwx/` is lower-case with hyphens, and `forge commit` runs the rule over
-each `.fwx/` path it commits and refuses a bad one, saying where it belongs. `python3 -m fwx.layout [ROOT]` with `lib/` on
-`PYTHONPATH` checks a whole tree. Never write a `.fwx/` file by hand: its files come from commands, except the `## Decisions` and
+`lib/fwx/layout.py` is the naming rule: every path under `.fwx/` is lower-case with hyphens. No command runs it: `python3 -m fwx.layout
+[ROOT]` with `lib/` on `PYTHONPATH` checks a whole tree by hand and says where a bad path belongs. Never write a `.fwx/` file by hand: its files come from commands, except the `## Decisions` and
 `## Assumptions` of `context.md`. A one-use document (a brief, a report) lives in its run's folder, never in a general one.
 
 **Stages.** `data/stages.json` is the machine. A phase (the `session` table) starts at `discuss` and moves
@@ -91,7 +90,7 @@ run prints `NOT RUN, NOT ARMED`, and is neither a pass nor a fail.
 
 fwx reads one file, `.claude/fwx.json` of the project's main checkout, and only through `lib/fwx/config.py`. From a worktree or any
 subfolder it finds the main checkout's file through git's common directory. A setup tool (forge) generates it: `forge sync --apply
-NAME` rewrites it from the project's file and from the `framework` section of forge's own configuration, so a hand edit there is lost on
+NAME` rewrites it from the project's file and from `plugin_settings.fwx` of forge's own `config/forge.json`, so a hand edit there is lost on
 the next sync. Where no setup tool writes the file, write it by hand to the schema:
 
 ```json
@@ -193,8 +192,8 @@ The `project` table:
 
 ### Changing a key
 
-The file is generated, so change its source and not the file. For forge that is the project file's field (`config/projects/<name>.json`
-for a `project` key) or the `framework` section of forge's configuration for any other, then `forge sync --apply NAME` (plain `forge
+The file is generated, so change its source and not the file. For forge that is the project file's field (`config/projects/<name>.claude.json`
+for a `project` key) or `plugin_settings.fwx` of `config/forge.json` for any other, then `forge sync --apply NAME` (plain `forge
 sync` shows what would change). Not every key reads from there: `factory.ui_bugs` is the project file's `factory_ui_bugs`;
 `project.name` is the project file's `project`; `project.default_branch` is read from git; `project.factory_branch` is fixed at
 `"factory"`; each `integrations` switch is forge's own switch for that tool. Where no setup tool writes the file, edit
@@ -237,10 +236,11 @@ A project runs on five team rules when `team: true` is set, in the project file 
    document names as mergers.
 
 A project may keep a shared file in its checkout (forge: `.claude/forge-project.json`) that the whole team gets by `git pull`. It sets
-the project's shape and its checks only: `framework`, `factory`, `factory_ui_bugs`, `checks`, `checks_quick`, `worktree_setup`,
+the project's shape and its checks only: `plugins`, `factory`, `factory_ui_bugs`, `checks`, `checks_quick`, `worktree_setup`,
 `protected_paths`, `linear_project`, `check_timeout_s`, `default_branch_protected`, `skills_keep`, `team` and `docs_branch`. It never
-names MCP servers, and nothing in it adds a hook, a permission or an environment variable, with one exception: a shared `framework:
-true` fills `LINEAR_API_KEY` from the member's own secret and brings fwx's permission rules.
+names MCP servers, and nothing in it adds a hook, a permission or an environment variable, with one exception: a shared `plugins`
+that lists `fwx`, on a machine where the plugin is installed, fills `LINEAR_API_KEY` from the member's own secret and brings fwx's
+permission rules. `framework: true`, the old form, is refused.
 
 ### Keeping the documents on their own branch
 
@@ -484,7 +484,7 @@ plugin dev unload`. Its tests are `orca plugin test` and `orca plugin check`; `f
 One section per object of `lib/fwx/routes.py`, the one table that names a command (an object alone runs its default verb). `fwx
 --help` lists every command grouped by object; a command is a file `lib/fwx/commands/<name>.py` with a `main(argv)` and its first
 docstring line is its help, so there is no list to edit. A command asked for loads only its own module. An old name is refused with
-exit 2 and one line `fwx <old>: now 'fwx <new>'`; `fwx test` is refused with `'forge test fwx'`; `fwx decision`, `fwx state decision`
+exit 2 and one line `fwx <old>: now 'fwx <new>'`; `fwx decision`, `fwx state decision`
 and `fwx project state` are gone and refused with the line that says where their job went.
 
 ### fwx model

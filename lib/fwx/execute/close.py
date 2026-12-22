@@ -29,7 +29,7 @@ from fwx.core import gh, record, tags, verify
 from fwx.execute import orca, prepare, review, run as run_mod
 from fwx.execute.base import WaveError, out, require_top
 
-RECORD_FILE = os.path.join("research", "close-record.json")  # where the .fwx naming rule of `forge commit` takes it
+RECORD_FILE = os.path.join("research", "close-record.json")  # where the .fwx naming rule of lib/fwx/layout.py takes it
 UNIT = re.compile(r"r\d+(-review|-council|-sec|-recheck)?\Z")  # `-council` is the second seat's unit in the run folders of an earlier phase
 STATUS = {0: "done", 1: "failed", 3: "needs-owner"}
 SEATS = {"": "reviewer", "-review": "council", "-sec": "security-reviewer", "-recheck": "reviewer"}

@@ -31,7 +31,8 @@ pull request, to fwx's repository, and the next person starts from it. So the pr
 1. Work on a branch (`feat/...`, `fix/...`, `chore/...`) and open a pull request; the default branch takes changes
    by pull request only.
 2. Start with the test: a bug with a test that reproduces it, a refactor with a test that passes before and after.
-3. Run the suite: `python3 tests/test_<name>.py` for one file; the whole suite runs in CI as `checks.yml`.
+3. Run the suite: `python3 tests/test_<name>.py` for one file, or all of them one by one (77 is a file that could not run here), as CI does:
+   `for t in tests/test_*.py; do python3 "$t" || [ $? -eq 77 ] || echo "FAILED $t"; done`.
 4. A change to a command also changes its section in [docs/agent-guide.md](docs/agent-guide.md); `tests/test_agent_guide.py` fails
    when a command, agent, skill, playbook, stage or configuration key has no mention, and when the README grows a table.
 5. The review gate decides who must review it from the tags of what you changed (`.github/tags.json`); the guide's section 5 says how.

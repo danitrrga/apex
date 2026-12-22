@@ -89,8 +89,6 @@ ROWS = [
     ("scratch new", "wave scratch", "wave", ["scratch"], "the folder an agent writes its report and its TMPDIR in: <run> <unit>"),
 ]
 
-# An old name that two new ones replaced, or that is now a command of another tool: the text after "now", whole.
-OLD_EXTRA = {("test",): "'forge test fwx'"}
 # A command that is gone with no new name: the words that name it, and the one line that says where its job went. Refused like an old
 # name (exit 2, one line, `fwx <words>: <text>`), so an agent that still calls it learns what to do instead.
 _DECISIONS_NOW = "gone: a phase's decisions are lines of `## Decisions` in its context.md, and an ADR is a file in .fwx/adr/"
@@ -139,10 +137,6 @@ def refusal(argv):
         key = tuple(argv[:n])
         if len(key) == n and key in old:
             return "fwx %s: now 'fwx %s'" % (" ".join(key), old[key])
-    for n in (2, 1):
-        key = tuple(argv[:n])
-        if len(key) == n and key in OLD_EXTRA:
-            return "fwx %s: now %s" % (" ".join(key), OLD_EXTRA[key])
     for n in (2, 1):
         key = tuple(argv[:n])
         if len(key) == n and key in GONE:
