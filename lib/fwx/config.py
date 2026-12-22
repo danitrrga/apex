@@ -42,8 +42,8 @@ MAX_CHECK_TIMEOUT_S = 7 * 24 * 3600  # the most project.check_timeout_s may be; 
 
 
 def _seed():
-    """Sonnet for every role, then the seed's exceptions: the planner decides direction (Opus), the runner (an agent that only
-    runs one shell command and returns its output) is mechanical (Haiku)."""
+    """Sonnet for every role, then the seed's exceptions: the planner decides direction (Opus), `runner` is on Haiku.
+    Nothing launches a runner: the role stays because the files forge generates carry its row, and `_validate` refuses an unknown role."""
     models = {r: {z: "sonnet" for z in SIZES} for r in ROLES}
     models["planner"] = {z: "opus" for z in SIZES}
     models["runner"] = {z: "haiku" for z in SIZES}

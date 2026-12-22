@@ -5,7 +5,7 @@ brief of the reviewer, and of the security reviewer when `security` is set, the 
 `wave merge --final` named a protected path (execute.js: `A.security.needed || st.protected.length > 0`). `next` is `launch`: the session launches
 each agent of `reviewers` with its brief, then calls `findings`.
 
-`findings(cwd, part_dir, run, lines, verdicts, control, steps)` is `wave findings`. `lines` are the last lines of the reviewers' replies, every
+`findings(cwd, part_dir, run, lines, verdicts, steps)` is `wave findings`. `lines` are the last lines of the reviewers' replies, every
 reviewer of the pass each time (a reviewer whose line is missing or unusable is a miss); `verdicts` is the last line of the verifier's reply. It
 decides what reviewPass() of execute.js decides at d348f8d (readReview, validFinding, the criteria rule, asFinding, the routing of the verdicts) and
 prints `next`:
@@ -296,36 +296,30 @@ def _as_finding(ident, o):
             "evidence": "seen outside the diff or the task, not made by it; the fix its finder proposes: " + o["fix"], "severity": "low"}
 
 
-def _items(tag, units, reports, control):
+def _items(tag, units, reports):
     """(items, outside_of, criteria, seat_of): the findings of the pass in order, ids prefixed by it (`r1-F1`: a reviewer numbers from F1 every time, and
     `wave merge --findings` and `wave revert` find a commit by its id); an `outside` item of a reviewer is one too, numbered `O<k>` (`SO<k>` for the
-    security reviewer's). `seat_of` is the seat each id came from (a control finding has none)."""
-    items, outside_of, seen, criteria, seat_of, who = [], {}, set(), {}, {}, [None]
+    security reviewer's). `seat_of` is the seat each id came from."""
+    items, outside_of, seen, criteria, seat_of = [], {}, set(), {}, {}
 
-    def take(f, o=None):
+    def take(role, f, o=None):
         ident = "%s-%s" % (tag, re.sub(r"[^A-Za-z0-9._-]", "_", str(f["id"])))
         while ident in seen:
             ident += ".x"
         seen.add(ident)
         items.append(dict({k: f[k] for k in brief.FINDING_KEYS}, id=ident))
-        if who[0]:
-            seat_of[ident] = who[0]
+        seat_of[ident] = role
         if o is not None:
             outside_of[ident] = o
 
     for role, unit in units:
         rep = reports[unit]
-        who[0] = role
         for f in rep["findings"]:
-            take(f)
+            take(role, f)
         for k, o in enumerate(rep["outside"], 1):
-            take(_as_finding("%s%d" % (OUTSIDE.get(role, "SO"), k), o), o)
+            take(role, _as_finding("%s%d" % (OUTSIDE.get(role, "SO"), k), o), o)
         for c in rep["criteria"]:
             criteria[c["id"]] = {"id": c["id"], "met": c["met"], "evidence": c["evidence"]}
-    who[0] = None
-    if tag == "r1" and control:
-        for f in control:
-            take(f)
     return items, outside_of, list(criteria.values()), seat_of
 
 
@@ -444,18 +438,6 @@ def _conclude(top, part_dir, run, tag, steps, items, outside_of, criteria, group
 
 # ---------------------------------------------------------------------------------------------------- wave findings
 
-def _controls(path):
-    try:
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError) as e:
-        raise WaveError("--control-findings %s cannot be read as a JSON list of findings (%s)" % (path, e))
-    problems = brief.finding_problems(data) if isinstance(data, list) else ["it is not a list"]
-    if problems:
-        raise WaveError("--control-findings %s: %s" % (path, "; ".join(problems)))
-    return data
-
-
 def _newest(steps, step, want=None):
     for rec in reversed(steps):
         if rec.get("step") == step and (want is None or (rec.get("result") or {}).get("next") == want):
@@ -463,7 +445,7 @@ def _newest(steps, step, want=None):
     return None
 
 
-def findings(cwd, part_dir, run, lines, verdicts, control, steps):
+def findings(cwd, part_dir, run, lines, verdicts, steps):
     """(0, result) of `wave findings`: the reports of a pass (`lines`) or the verdicts of its verifier (`verdicts`), as the module's text says."""
     top = require_top(cwd)
     if verdicts is not None:
@@ -488,7 +470,7 @@ def findings(cwd, part_dir, run, lines, verdicts, control, steps):
             reports[x["unit"]] = rep
     if misses:
         return 0, _missed(steps, tag, misses)
-    items, outside_of, criteria, seat_of = _items(tag, units, reports, _controls(control) if control else [])
+    items, outside_of, criteria, seat_of = _items(tag, units, reports)
     looked = {u: list(r["looked_at"]) for u, r in reports.items()}  # and seat_of, which a later pass reads to seat the lens whose finding was fixed
     seat_of = dict(seat_of)  # what each seat read: the closing record says it (`wave close` reads it back from the run's files)
     if not items:

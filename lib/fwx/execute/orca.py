@@ -402,10 +402,6 @@ def worktree_list():
     return retrying(lambda: result("worktree", "list")).get("worktrees") or []
 
 
-def worktree_show(selector):
-    return result("worktree", "show", "--worktree", selector)
-
-
 def make_worktree(main, path, sha, branch=None):
     """A worktree of `main` at `sha` under `path`: on a new `branch` (an executor writes commits), detached otherwise."""
     args = ["worktree", "add", "-q", "-b", branch, path, sha] if branch else ["worktree", "add", "-q", "--detach", path, sha]
