@@ -204,14 +204,15 @@ def case_progress_closed(root, S):
     S.eq("progress: a closed terminal is ignored", got, None)
 
 
-def case_end_closed(root, S):
-    """The run's terminal is closed before `wave run` says its end: the waiting process still hears the run's own code and line, whether or not a worktree was kept (a line on stderr
-    each, before it). Seen red:
-      FAIL: end, closed terminal, nothing kept: the result: got {'code': 1, 'line': 'fwx wave run: OSError: [Errno 5] Input/output error'}, want {'code': 3, 'line': 'run r-1 needs-owner: a question'}
-      and the same with a kept worktree, there also with only the last line's print guarded"""
-    from fwx.commands import wave as cmd
+def raising(error):
+    def fail(*a, **kw):
+        raise error
+    return fail
+
+
+def closed_result(fn, argv, patched):
+    """What the waiting process hears of `fn(argv)` when every write to its terminal fails. `patched`: (object, name, value) rows set for the call."""
     from fwx.execute import relaunch
-    from fwx.execute import run as run_mod
 
     class Closed:
         def write(self, text):
@@ -219,26 +220,72 @@ def case_end_closed(root, S):
 
         flush = lambda self: self.write("")  # noqa: E731
     path = os.path.join(helpers.mkdtemp("fwx-end-"), "result.json")
+    patched = patched + [(relaunch, "_relaunched", False), (sys, "stdout", Closed()), (sys, "stderr", Closed())]
+    real = [(o, n, getattr(o, n)) for o, n, _ in patched]
+    os.environ["FWX_WAVE_RUN_RESULT"] = path
+    try:
+        for o, n, v in patched:
+            setattr(o, n, v)
+        fn(argv)
+    except OSError:
+        pass
+    finally:
+        for o, n, v in real:
+            setattr(o, n, v)
+        os.environ.pop("FWX_WAVE_RUN_RESULT", None)
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def case_end_closed(root, S):
+    """The run's terminal is closed before `wave run` says its end: the waiting process still hears the run's own code and line, whether or not a worktree was kept (a line on stderr
+    each, before it). Seen red:
+      FAIL: end, closed terminal, nothing kept: the result: got {'code': 1, 'line': 'fwx wave run: OSError: [Errno 5] Input/output error'}, want {'code': 3, 'line': 'run r-1 needs-owner: a question'}
+      and the same with a kept worktree, there also with only the last line's print guarded
+      FAIL: end, closed terminal, a refusal: the result: got {'code': 1, 'line': 'fwx wave run: OSError: [Errno 5] Input/output error'}, want {'code': 2, 'line': 'fwx wave run: the branch moved'}"""
+    from fwx.commands import wave as cmd
+    from fwx.execute import run as run_mod
     kept = {"worktree": "w", "why": "unmerged"}
-    patched = [(cmd, "prepared", lambda got, say: (0, {"from": "x"})), (cmd.base, "require_top", lambda cwd: cwd), (run_mod, "lock_branch", lambda top, branch: None), (run_mod, "drive", None),
-               (relaunch, "_relaunched", False), (sys, "stdout", Closed()), (sys, "stderr", Closed())]
+    patched = [(cmd, "prepared", lambda got, say: (0, {"from": "x"})), (cmd.base, "require_top", lambda cwd: cwd), (run_mod, "lock_branch", lambda top, branch: None)]
     for label, rows in (("nothing kept", []), ("a worktree kept", [kept])):
-        real = [(o, n, getattr(o, n)) for o, n, _ in patched]
-        os.environ["FWX_WAVE_RUN_RESULT"] = path
-        try:
-            for o, n, v in patched:
-                setattr(o, n, v)
-            run_mod.drive = lambda *a, rows=rows: ("needs-owner", "run r-1 needs-owner: a question", rows)
-            try:
-                cmd.do_run(["--part-dir", "p", "--plane", "session", "--branch", "b"])
-            except OSError:
-                pass
-        finally:
-            for o, n, v in real:
-                setattr(o, n, v)
-            os.environ.pop("FWX_WAVE_RUN_RESULT", None)
-        with open(path, encoding="utf-8") as f:
-            S.eq("end, closed terminal, %s: the result" % label, json.load(f), {"code": 3, "line": "run r-1 needs-owner: a question"})
+        got = closed_result(cmd.do_run, ["--part-dir", "p", "--plane", "session", "--branch", "b"],
+                            patched + [(run_mod, "drive", lambda *a, rows=rows: ("needs-owner", "run r-1 needs-owner: a question", rows))])
+        S.eq("end, closed terminal, %s: the result" % label, got, {"code": 3, "line": "run r-1 needs-owner: a question"})
+    got = closed_result(cmd.do_run, ["--part-dir", "p", "--plane", "session", "--branch", "b"], patched + [(run_mod, "drive", raising(cmd.base.WaveError("the branch moved")))])
+    S.eq("end, closed terminal, a refusal: the result", got, {"code": 2, "line": "fwx wave run: the branch moved"})
+
+
+def case_close_closed(root, S):
+    """The twin of case_end_closed for `wave close`: the chat hears the close's own code and line for each end, and a refusal's. The terminal is closed from the first step, and the
+    steps after it (the record, the labels, the post, the arm, the end mail, cost.json) are all done. Seen red:
+      FAIL: close, closed terminal, exit 0: the result: got {'code': 1, 'line': 'fwx wave close: OSError: [Errno 5] Input/output error'}
+      FAIL: close, closed terminal, exit 0: the steps after the first: got ([], False, False), want (['label', 'record', 'arm', 'mail'], True, True)
+      FAIL: close, closed terminal, a refusal: the result: got {'code': 1, 'line': 'fwx wave close: OSError: [Errno 5] Input/output error'}, want {'code': 2, 'line': 'fwx wave close: no such phase'}"""
+    from fwx.commands import wave as cmd
+    from fwx.execute import close as close_mod
+    from fwx.execute import run as run_mod
+    top = helpers.mkdtemp("fwx-close-")
+    parcel = {"severity": "medium", "tags": [], "why": "src/a.py matches no tag"}
+    common = [(cmd.base, "require_top", lambda cwd: top), (cmd.base, "out", lambda top, *a: "b"), (run_mod, "holder", lambda top, branch: None)]
+    for code, arm_rc, reuse, end in ((0, 0, ({"head": "b"}, "r-1"), "done"), (1, 2, ({"head": "b"}, "r-1"), "failed"), (3, 0, None, "needs-owner")):
+        phase, steps = os.path.join(top, str(code), "01-alpha"), []
+
+        def fwx(top, *words, arm_rc=arm_rc, steps=steps):
+            steps.append(words[1])
+            return (arm_rc if words[1] == "arm" else 0), "said"
+        got = closed_result(cmd.do_close, ["--phase", phase, "--pr", "7", "--orchestrator", ORCH], common + [
+            (close_mod, "require_top", lambda cwd: top), (close_mod, "out", lambda top, *a: "b"), (close_mod.config, "load", lambda top: {}), (close_mod.config, "fwx_dir", lambda top: top),
+            (close_mod.plan_step, "resolve", lambda d: d), (close_mod, "_merge_base", lambda *a: "a"), (close_mod, "_tasks", lambda p: ({}, [], [p], [])), (close_mod, "_files", lambda *a: []),
+            (close_mod.review, "parcel", lambda *a: parcel), (close_mod, "_reuse", lambda *a, reuse=reuse: reuse), (close_mod, "_fresh", lambda *a: ("needs-owner", "run r-1 needs-owner: a question", {})),
+            (close_mod.record, "record_problems", lambda *a: []), (close_mod.gh, "is_github", lambda top: True), (close_mod, "_fwx", fwx),
+            (close_mod.orca, "own_terminal", lambda: "t"), (close_mod.orca, "send_status", lambda *a, steps=steps: steps.append("mail")),
+            (cmd, "_phase_cost", lambda d: (d, {})), (cmd.cost, "block", lambda c: ["cost: 1"])])
+        S.ok("close, closed terminal, exit %d: the result: got %r" % (code, got), got["code"] == code and got["line"].startswith("close 01-alpha %s: Parcel: medium" % end))
+        S.eq("close, closed terminal, exit %d: the steps after the first" % code,
+             (steps, os.path.isfile(os.path.join(phase, close_mod.RECORD_FILE)), os.path.isfile(os.path.join(phase, "research", "cost.json"))),
+             (["label", "record", "arm", "mail"] if reuse else ["mail"], bool(reuse), True))
+    got = closed_result(cmd.do_close, ["--phase", "p", "--orchestrator", ORCH], common + [(close_mod, "close", raising(cmd.base.WaveError("no such phase")))])
+    S.eq("close, closed terminal, a refusal: the result", got, {"code": 2, "line": "fwx wave close: no such phase"})
 
 
 def case_repair_rejected_again(root, S):
@@ -356,7 +403,7 @@ def case_resume_unknown_dispatch(root, S):
     S.ok("unknown dispatch: needs-owner, naming the dispatch: got %r" % (m2.group(2) if m2 else r2.stdout[-200:]), bool(m2) and m2.group(2) == "needs-owner" and "dispatch" in m2.group(3), "got %r" % r2.stdout[-300:])
 
 
-CASES = [case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:
