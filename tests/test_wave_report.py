@@ -139,7 +139,7 @@ def case_good(R, S):
          ("report", 0, "T1", "merge"))
     # a fixer and a resolver (no task of the plan) have no scope: their diff is not read, but the branch they name must be one git has
     for unit in ("fix-1", "resolve-1", "T3-alone"):
-        r, v = W.judge(R, unit, branch=W.agent("x-" + unit))
+        r, v = W.judge(R, unit, branch=W.agent("x-" + unit, {"src/a.py": unit + "\n"}))
         nxt(S, "a fixer or resolver report (%s) is judged with no scope" % unit, v, "merge")
     W2 = World(tasks=[wp.task("T1", 1, ["src/a.py"])])
     r, v = W2.judge(R, "T1", branch=W2.agent("T1", {"src/a.py": "a2\n"}))
@@ -382,6 +382,35 @@ def case_setup(R, S):
     helpers.write(W.dir("T2"), ".fwx-agent/worktree-setup-failed.json", json.dumps({"setup_failed": line}))
     r, v = W.judge(R, "T2", "done", run="r-s-done", branch=W.agent("T2"))
     nxt(S, "a done report is merged even when a record lies in its worktree", v, "merge")
+
+
+def case_no_commit(R, S):
+    """A fixer or a resolver that ends with no commit leaves the head where it was, so the same check would be red again: the owner reads its own reason, with no round spent
+    and no new attempt. One that failed and left commits is tried again, and a task of the plan keeps its retry. Seen red while its empty branch was merged:
+      FAIL: fix-1 done with no commit -> next merge: want next 'owner', got 'merge'
+      FAIL: fix-2 failed with no commit -> next retry: want next 'owner', got 'retry'"""
+    W = World()
+    reason = "the test is a flake: it passed twice on this head"
+    for unit, status in (("fix-1", "done"), ("fix-2", "failed"), ("resolve-1", "done")):
+        run = "r-nm-" + unit
+        branch = W.agent(unit)
+        W.record(unit, branch, run=run)
+        r, v = W.judge(R, unit, status, run=run, branch=branch, reason=reason)
+        nxt(S, "%s %s with no commit" % (unit, status), v, "owner")
+        S.eq("%s %s with no commit: why names the unit and holds its reason" % (unit, status), (unit in v.get("why", ""), reason in v.get("why", "")), (True, True))
+    r, v = W.judge(R, "fix-1", run="r-nm-a", branch="worktree-agent-fix-1", assumptions=["read as a flake", "left alone"])
+    S.ok("a done fixer with no `reason`: its assumptions are the reason -> %s" % v.get("why"), "read as a flake; left alone" in v.get("why", ""))
+    # a merged fixer's `reason` says which findings it refused (`wave merge`), so its assumptions never stand in for it. Seen red while they did:
+    #   FAIL: a merged fixer with no `reason`: got 'F1: read as a flake', want 'no reason given'
+    r, v = W.judge(R, "fix-5", run="r-nm-m", branch=W.agent("fix-5", {"src/a.py": "f5\n"}), assumptions=["F1: read as a flake"])
+    S.eq("a merged fixer with no `reason`", v.get("reason"), "no reason given")
+    # an id past the length other texts are cut at is still a refusal. Seen red while it was cut: FAIL: a merged fixer's long `reason` keeps its last id
+    r, v = W.judge(R, "fix-6", run="r-nm-l", branch=W.agent("fix-6", {"src/a.py": "f6\n"}), reason="r1-F1: " + "x " * 1500 + "r1-F2 is right")
+    S.ok("a merged fixer's long `reason` keeps its last id", (v.get("reason") or "").endswith("r1-F2 is right"), repr((v.get("reason") or "")[-40:]))
+    branch = W.agent("fix-3", {"src/a.py": "half\n"})
+    W.record("fix-3", branch, run="r-nm-c")
+    nxt(S, "a failed fixer that left a commit is tried again", W.judge(R, "fix-3", "failed", run="r-nm-c", branch=branch, reason=reason)[1], "retry")
+    nxt(S, "a failed task of the plan with no commit is tried again", W.judge(R, "T1", "failed", run="r-nm-t", branch=W.agent("T1"), reason=reason)[1], "retry")
 
 
 def case_no_cure(R, S):
@@ -682,7 +711,7 @@ def case_branch(R, S):
          (None, "the report is JSON null"))
 
 
-CASES = [case_good, case_misses, case_outside, case_branching, case_setup, case_no_cure, case_scope, case_tag_floor, case_branch, case_usage, case_recorded]
+CASES = [case_good, case_misses, case_outside, case_branching, case_setup, case_no_commit, case_no_cure, case_scope, case_tag_floor, case_branch, case_usage, case_recorded]
 
 if __name__ == "__main__":
     real = runner(ROOT)

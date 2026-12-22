@@ -147,8 +147,8 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     """(0, result): the pass's briefs. Raises WaveError for what stops it before it writes anything.
     The seats follow the parcel of the run's base..`to`, recomputed at each pass: a seat that never ran reads the whole run from its base, a seat that ran reads the
     commits since `frm`. After a fix round (DTC-304) the seats that ran are replaced by one `recheck` (unit `rN-recheck`, role reviewer) over the fix diff, whose brief names
-    the fixed findings and lists the phase's files; the security reviewer is seated again, over the fix diff, only when it ran and a fixed finding is its own or the fix
-    reaches a critical floor; a seat newly owed reads the whole run. A parcel that owes no seat has `reviewers: []` and `next: done`."""
+    the fixed findings, those the fixer left unchanged with its reason (whichever seat found them; its row's `left`: its report owes a yes or a no on each), and lists the phase's files; the security reviewer is seated again, over the fix diff, only when it ran and a fixed finding is its own or the fix
+    reaches a critical floor; a seat newly owed reads the whole run. A parcel that owes no seat has `reviewers: []` and `next: done`, but after a fix round it still gets the `recheck`."""
     top = require_top(cwd)
     for ref in (frm, to):
         if out(top, "rev-parse", "--verify", "--quiet", ref + "^{commit}") is None:
@@ -164,6 +164,8 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     ran = {s for r in prior for s in (r.get("result") or {}).get("seats") or []}
     last = _newest(steps, "findings")
     fixed = bool(prior) and (last or {}).get("next") == "fix"
+    check = next(((r.get("result") or {}).get("findings_check") or {} for r in reversed(steps) if r.get("step") == "integrate" and (r.get("args") or {}).get("findings")), {}) if fixed else {}
+    left = check.get("open") or []
     p = parcel(top, data, cfg, base, to)
     tag = "r%d" % (1 + len(prior))
     protected = _protected(steps)
@@ -176,7 +178,7 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     made, seen = [], []
     owed = seats(p["severity"], wants)
     plan_ = []  # (seat, start, whole)
-    if fixed and owed:
+    if fixed:  # on a parcel the fix made low too: the record needs its last fix judged, and a refused finding its answer
         plan_.append(("recheck", frm, False))
     for seat in owed:
         if not prior:
@@ -199,9 +201,10 @@ def review(cwd, part_dir, run, frm, to, security, steps):
         want_crit = kind == "reviewer" and not recheck
         facts = brief.review_facts(kind, tag, unit, start, to, ctx, criteria=data["criteria"] if want_crit else (), protected=protected, only=only,
                                    goal=goal if want_crit else None, prototypes=prototypes if want_crit else None, whole=whole, files=own, evidence=gate_line,
-                                   fixed=last.get("fix") or [] if recheck else ())
+                                   fixed=[f for f in last.get("fix") or [] if f["id"] not in left] if recheck else (),
+                                   left=[f for f in last.get("fix") or [] if f["id"] in left] if recheck else (), left_why=check.get("why"))
         row = {"role": kind, "unit": unit, "brief": _write(brief.review_path(ctx["folder"], name % tag), facts, brief.render_review(facts))}
-        made.append(dict(row, seat=seat) if seat == "council" else dict(row, recheck=True) if recheck or (fixed and not whole) else row)
+        made.append(dict(row, seat=seat) if seat == "council" else dict(row, recheck=True, left=left) if recheck else dict(row, recheck=True) if fixed and not whole else row)
         seen.append(seat)
     common = {"pass": tag, "from": frm, "to": to, "reviewers": made, "seats": seen, "security": " and ".join(why) or "not asked for", "protected": protected, "parcel": p}
     if not made:
@@ -216,9 +219,10 @@ def _valid(f):
             and isinstance(f.get("line"), int) and not isinstance(f.get("line"), bool) and f.get("severity") in brief.SEVERITY)
 
 
-def _read_review(top, line, run, unit, want=()):
+def _read_review(top, line, run, unit, want=(), refused=()):
     """None when the line names no report of `unit`; else (report, rejection): the report is None for a miss, and the rejection is the
-    reason when the report was read but is one to write again. `want` are the criterion ids the report must answer (the general reviewer's)."""
+    reason when the report was read but is one to write again. `want` are the plan's criteria the report must answer (the general
+    reviewer's), `refused` the findings a fixer left unchanged (a re-check's): a yes or a no on each, never `unproven`, and a no is a finding with that `id`."""
     m, file = match_reply(REVIEW_LINE, 1, top, line, run, unit)
     if not m:
         return None
@@ -241,15 +245,20 @@ def _read_review(top, line, run, unit, want=()):
     if why:
         return None, why
     rep["outside"] = rep.get("outside", [])
+    met = ("yes", "no") if refused else MET
     for c in rep["criteria"]:
-        if not (isinstance(c, dict) and isinstance(c.get("id"), str) and c.get("met") in MET and isinstance(c.get("evidence"), str)):
-            return None, "each criterion is `{id, met (one of %s), evidence}`, got %s" % (", ".join(MET), json.dumps(c)[:80])
+        if not (isinstance(c, dict) and isinstance(c.get("id"), str) and c.get("met") in met and isinstance(c.get("evidence"), str)):
+            return None, "each criterion is `{id, met (one of %s), evidence}`, got %s" % (", ".join(met), json.dumps(c)[:80])
+        if c["id"] in refused:  # the record says a refused finding was raised again by that id
+            if c["met"] == "no" and not any(f["id"] == c["id"] for f in rep["findings"]):
+                return None, "the refused finding %s stands and no finding of the report has `%s` as its `id`" % (c["id"], c["id"])
+            continue
         # a criterion that is not met is also a finding: a report where no finding names it lacks what it was asked for
-        if c["met"] == "no" and not any(c["id"] in "%s %s" % (f["claim"], f["evidence"]) for f in rep["findings"]):
-            return None, "criterion %s is not met and no finding names it: the claim or the evidence of the finding that reports it contains `%s`" % (c["id"], c["id"])
-    left = [i for i in want if i not in {c["id"] for c in rep["criteria"]}]
+        if c["met"] == "no" and not any(integrate.named(c["id"], "%s %s %s" % (f["id"], f["claim"], f["evidence"])) for f in rep["findings"]):
+            return None, "criterion %s is not met and no finding names it: the id, the claim or the evidence of the finding that reports it contains `%s`" % (c["id"], c["id"])
+    left = [i for i in [*want, *refused] if i not in {c["id"] for c in rep["criteria"]}]
     if left:  # `criteria: []` would otherwise let a review with nothing checked end as done
-        return None, "the report has no result for criteria %s: `criteria` holds one entry per criterion of the plan" % ", ".join(left)
+        return None, "the report has no result for criteria %s: `criteria` holds one entry per id your brief asks about" % ", ".join(left)
     return rep, None
 
 
@@ -458,16 +467,17 @@ def findings(cwd, part_dir, run, lines, verdicts, steps):
     reports, misses = {}, []
     asked = [c["id"] for c in _context(top, part_dir, run)[0]["criteria"]]
     for x in passed["reviewers"]:
-        found = None
+        found, left = None, x.get("left") or []  # the findings a fixer refused
+        want = asked if x["role"] == "reviewer" and not x.get("recheck") else ()
         for line in lines:
-            found = _read_review(top, line, run, x["unit"], asked if x["role"] == "reviewer" and not x.get("recheck") else ())
+            found = _read_review(top, line, run, x["unit"], want, left)
             if found is not None:
                 break
         rep, rejected = found if found else (None, None)
         if rep is None:
             misses.append({"role": x["role"], "unit": x["unit"], "brief": x["brief"], "rejected": rejected, "note": "", "seat": x.get("seat")})
         else:
-            reports[x["unit"]] = rep
+            reports[x["unit"]] = dict(rep, criteria=[c for c in rep["criteria"] if c["id"] not in left])  # no criterion of the plan: a `no` is its finding
     if misses:
         return 0, _missed(steps, tag, misses)
     items, outside_of, criteria, seat_of = _items(tag, units, reports)

@@ -183,11 +183,11 @@ def play(behave, wt, marker, launch, force=None):
             git(wt, "commit", "--amend", "-q", "-m", "resolve\n\nFwx-Run: " + run)
         elif findings:
             for i, f in enumerate(findings):
-                commit(wt, {k: "%s%s\n" % (v, f) for k, v in files.items()}, "fix " + f, ["Fwx-Finding: " + f, "Fwx-Run: " + run])
+                commit(wt, {k: v if v is None else "%s%s\n" % (v, f) for k, v in files.items()}, "fix " + f, ["Fwx-Finding: " + f, "Fwx-Run: " + run])
         else:
             trailers = ["Fwx-Run: " + run] + ([] if unit.startswith(("fix", "resolve")) else ["Fwx-Task: %s/%s" % (part, unit)])
             commit(wt, files, "work " + unit, trailers)
-        rep = {"status": "done", "branch": branch, "outside": [{"where": "x"}] if mode == "bad-outside" else []}
+        rep = {"status": "done", "branch": branch, "outside": [{"where": "x"}] if mode == "bad-outside" else [], "reason": spec.get("reason")}
         with open(report, "w", encoding="utf-8") as f:
             json.dump(rep, f)
         return "done %s commits=%d" % (report, spec.get("commits", 1)), mode, spec  # `commits`: what the reply line says, so a repair's line can differ from the rejected one
@@ -198,7 +198,7 @@ def play(behave, wt, marker, launch, force=None):
             json.dump({"verdicts": spec.get("verdicts") or []}, f)
         return "verdicts %s" % report, mode, spec
     findings = spec.get("findings") or []
-    rep = {"looked_at": ["a"], "findings": findings, "outside": [], "criteria": [{"id": c, "met": "yes", "evidence": "seen"} for c in behave.get("criteria", [])]}
+    rep = {"looked_at": spec.get("looked_at") or ["a"], "findings": findings, "outside": [], "criteria": spec.get("criteria") or [{"id": c, "met": "yes", "evidence": "seen"} for c in behave.get("criteria", [])]}
     with open(report, "w", encoding="utf-8") as f:
         json.dump(rep, f)
     return "reviewed %s looked_at=1 findings=%d criteria_no=0 criteria_unproven=0" % (report, len(findings)), mode, spec

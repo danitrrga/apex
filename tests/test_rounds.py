@@ -1,32 +1,23 @@
 #!/usr/bin/env python3
 """core.rounds and `fwx rounds`: the per-job round counter, read from the job folder's audit rows.
 
-A round is a distinct SHA with a red `evidence` row, or a `round` row whose detail starts with the word `use`, since the
-last `round` row whose detail starts with `reset`. A green SHA does not count; a `round` row with any other detail does
-not count. The cap is the configuration's `rounds` (default 3), never a constant in the code. Rows are written with
+A round is a `round` row whose detail starts with the word `use`, since the last `round` row whose detail starts with
+`reset`. An `evidence` row, red or green, does not count; a `round` row with any other detail does not count. The cap is the configuration's `rounds` (default 3), never a constant in the code. Rows are written with
 state.append_audit and read back by the command through state.read_rows; the wiring goes through `bin/fwx rounds` on a
 toy repo.
 
 Seen red before the code existed (lib/fwx/core/rounds.py absent; the test stops at the import):
   FAIL: cannot import fwx.core.rounds: cannot import name 'rounds' from 'fwx.core' (.../lib/fwx/core/__init__.py)
 
-Controls, each seen red on a copy of the repo with one thing changed (first FAIL lines shown; 48 checks on the good code):
-  - the count is red rows, not distinct SHAs:
-      FAIL: the same red sha twice counts once: got 2, want 1
-  - the `use` rows are ignored:
-      FAIL: two red shas and one use row: got 2, want 3
-      FAIL: two red shas and one use row: rounds 3/3, exit 1: got (0, 'rounds 2/3'), want (1, 'rounds 3/3')
-  - a green row counts as a round:
-      FAIL: a green sha does not count: got 1, want 0
-      FAIL: a green sha with a use row counts 1, not 2: got 2, want 1
-  - a reset does not stop the count:
-      FAIL: after a reset: got 2, want 0
+Seen red while each red SHA of the audit was a round, spent or not (a mechanical red gate used up the review rounds):
+  FAIL: red shas alone count 0: got 3, want 0
+  FAIL: a use row counts 1 whatever evidence is beside it: got 4, want 1
+
+Controls, each seen red on a copy of the repo with one thing changed (first FAIL lines shown):
   - the cap is 3 whatever the configuration says:
       FAIL: cap 2 from .claude/fwx.json: got (0, 'rounds 1/3'), want (0, 'rounds 1/2')
   - every round row counts as a use (the detail's first word is not checked):
       FAIL: a round row that is neither use nor reset does not count: got 4, want 0
-  - exhausted exits 0:
-      FAIL: three red shas: exit 1 and the count: got (0, 'rounds 3/3'), want (1, 'rounds 3/3')
   - a folder with no audit file is read as zero rounds:
       FAIL: a folder with no audit file: exit 2: got 0, want 2
   - --use and --reset both accepted:
@@ -72,10 +63,6 @@ def red(d, sha, rc="1"):
     state.append_audit(d, "evidence", sha=sha, rc=rc, detail="{}")
 
 
-def green(d, sha):
-    red(d, sha, rc="0")
-
-
 def use(d, why="merge conflict"):
     state.append_audit(d, "round", detail="use " + why)
 
@@ -96,65 +83,34 @@ def count(d):
 # ---- the counting rule ---------------------------------------------------------------------------------------------
 
 d = job()
-red(d, "a" * 40); red(d, "b" * 40); red(d, "c" * 40)
-s.eq("three red shas count 3", count(d), 3)
-s.eq("three red shas: exit 1 and the count", run(d)[:2], (1, "rounds 3/3"))
-
-d = job()
-red(d, "a" * 40); red(d, "a" * 40)
-s.eq("the same red sha twice counts once", count(d), 1)
-s.eq("the same red sha twice: exit 0", run(d)[:2], (0, "rounds 1/3"))
-
-d = job()
-green(d, "a" * 40)
-s.eq("a green sha does not count", count(d), 0)
-s.eq("a green sha: exit 0", run(d)[:2], (0, "rounds 0/3"))
-
-d = job()
-red(d, "a" * 40); red(d, "b" * 40); reset(d)
-s.eq("after a reset", count(d), 0)
-s.eq("after --reset's row: rounds 0/3", run(d)[:2], (0, "rounds 0/3"))
-red(d, "a" * 40)
-s.eq("a sha that was red before the reset counts again after it", count(d), 1)
-
-d = job()
-red(d, "a" * 40); red(d, "b" * 40); use(d)
-s.eq("two red shas and one use row", count(d), 3)
-s.eq("two red shas and one use row: rounds 3/3, exit 1", run(d)[:2], (1, "rounds 3/3"))
-
-d = job()
+red(d, "a" * 40); red(d, "b" * 40); red(d, "c" * 40, rc="2")
+s.eq("red shas alone count 0", count(d), 0)
+s.eq("red shas alone: exit 0 and the count", run(d)[:2], (0, "rounds 0/3"))
 use(d)
-s.eq("a use row with no evidence row counts 1", count(d), 1)
+s.eq("a use row counts 1 whatever evidence is beside it", count(d), 1)
 
 d = job()
-green(d, "a" * 40); use(d)
-s.eq("a green sha with a use row counts 1, not 2", count(d), 1)
-
-d = job()
-red(d, "a" * 40); use(d); use(d, "walk fix"); reset(d)
+use(d); use(d, "walk fix"); reset(d)
 s.eq("a reset after use rows leaves 0", count(d), 0)
+s.eq("after --reset's row: rounds 0/3", run(d)[:2], (0, "rounds 0/3"))
 use(d)
 s.eq("a use row after the reset counts", count(d), 1)
 
 d = job()
+state.append_audit(d, "stage", detail="intake")
 state.append_audit(d, "round", detail="note something")
 state.append_audit(d, "round", detail="user fix")
 state.append_audit(d, "round", detail="")
 state.append_audit(d, "round", detail="resetting nothing")
-s.eq("a round row that is neither use nor reset does not count", count(d), 0)
-
-d = job()
-state.append_audit(d, "stage", detail="intake")
-red(d, "a" * 40, rc="2")
-s.eq("a stage row does not count and any non-zero rc is red", count(d), 1)
+s.eq("a stage row, or a round row that is neither use nor reset, does not count", count(d), 0)
 
 # ---- the cap comes from the configuration --------------------------------------------------------------------------
 
 helpers.write(repo, ".claude/fwx.json", json.dumps({"schema": 1, "rounds": 2}))
 d = job()
-red(d, "a" * 40)
+use(d)
 s.eq("cap 2 from .claude/fwx.json", run(d)[:2], (0, "rounds 1/2"))
-red(d, "b" * 40)
+use(d)
 s.eq("cap 2 is exhausted at 2", run(d)[:2], (1, "rounds 2/2"))
 helpers.write(repo, ".claude/fwx.json", json.dumps({"schema": 1, "rounds": 0}))
 code, out, err = run(d)
@@ -165,7 +121,7 @@ helpers.write(repo, ".claude/fwx.json", json.dumps({"schema": 1}))
 # ---- fwx rounds --use and --reset ----------------------------------------------------------------------------------
 
 d = job()
-red(d, "a" * 40); red(d, "b" * 40)
+use(d); use(d)
 code, out, err = run(d, "--use", "merge conflict")
 s.eq("--use as the third round: rounds 3/3, exit 1", (code, out), (1, "rounds 3/3"))
 rows = state.read_rows(state.phase_paths(d)["audit"])
