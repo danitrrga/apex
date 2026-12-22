@@ -473,6 +473,8 @@ os.makedirs(tmp_inside)
 tmp_probe = ("'%s' -c 'import os, subprocess, tempfile; d = tempfile.gettempdir(); print(os.environ[\"TMPDIR\"]); "
              "raise SystemExit(subprocess.run([\"git\", \"-C\", d, \"rev-parse\", \"--is-inside-work-tree\"], "
              "capture_output=True).returncode == 0)'" % sys.executable.replace("\\", "/"))
+# Red on Windows with a C:\tmp, where "/tmp" is that folder and the engine rightly uses the account's Temp (DTC-422):
+#   FAIL: TMPDIR inside a checkout: the private folder is outside the repo and gone after the check: <account's Temp>\fwx-check-vqhlw88u
 saved_tmp = os.environ.get("TMPDIR")
 saved_tempdir = tempfile.tempdir
 try:
@@ -483,14 +485,14 @@ try:
     s.eq("TMPDIR inside a checkout: the check's temp dir is outside any work tree", (res["rc"], private != tmp_inside), (0, True))
     s.ok("TMPDIR inside a checkout: the private folder is outside the repo and gone after the check",
          bool(private) and os.path.basename(private).startswith("fwx-check-")
-         and (not os.path.isdir("/tmp") or private.startswith("/tmp/")) and not os.path.exists(private), private)
+         and (helpers.WINDOWS or private.startswith("/tmp/")) and not os.path.exists(private), private)
 finally:
     tempfile.tempdir = saved_tempdir
     if saved_tmp is None:
         os.environ.pop("TMPDIR", None)
     else:
         os.environ["TMPDIR"] = saved_tmp
-with tempfile.TemporaryDirectory(dir="/tmp" if os.path.isdir("/tmp") else None, prefix="fwx-verify-out-") as tmp_outside:
+with tempfile.TemporaryDirectory(dir=core_verify._outside_temp_parent(helpers.clean_env()), prefix="fwx-verify-out-") as tmp_outside:
     try:
         os.environ["TMPDIR"] = tmp_outside
         res = core_verify.run_check(tmp_probe, tmp_toy)

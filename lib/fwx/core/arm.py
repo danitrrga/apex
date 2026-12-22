@@ -34,7 +34,7 @@ from fwx.core import gh, tags, trusted
 
 GATE = "Review gate"
 MERGEABLE = ("clean status", "unstable status")  # GitHub's refusals to arm a PR it could merge at once
-OWNER_LABEL = "review"  # the gate's own (.github/scripts/review_gate.py)
+OWNER_LABEL = "review"  # the gate's own (gate/review_gate.py)
 
 ENABLE = ("mutation($id: ID!, $sha: GitObjectID!) { enablePullRequestAutoMerge(input: "
           "{pullRequestId: $id, mergeMethod: MERGE, expectedHeadOid: $sha}) { pullRequest { number } } }")

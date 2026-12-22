@@ -108,6 +108,11 @@ for name in ("nosuch", "../commands/probe", "probe.py", "_private", "Probe", "tw
     s.eq("fwx %s: unknown command exits 2" % name, r.returncode, 2)
     s.ok("fwx %s: stderr names it and lists the commands" % name, "unknown command: " + name in r.stderr and "fwx probe" in r.stderr, r.stderr)
 
+# DTC-432: the suite is no command of a plugin installed in other people's projects. Red before: exit 2 with `fwx test: now 'forge test fwx'`,
+#   FAIL: fwx test is an unknown word like any other: got (2, True), want (2, False)
+r = helpers.fwx(work, "test")
+s.eq("fwx test is an unknown word like any other", (r.returncode, "forge" in r.stderr + r.stdout), (2, False))
+
 
 def real(*args):
     # no key: a checkout that still has the client must fail on it, not reach the network

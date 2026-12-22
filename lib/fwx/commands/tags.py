@@ -14,7 +14,7 @@ parcel of REF...HEAD as `<severity> [<tags>]: <why>`, with the `tags` and `ui` o
 subphases'), the labels given, `protected_paths` and the trusted edits of the project's checks and `worktree_setup`. `record` judges a record file by
 core.record against the parcel of REF...<head>: it prints `record valid` or the first problem; `--post` then puts it on the PR
 as its newest marked comment (core.gh; an older one is never edited, so the posted record is the one the gate reads), and posts
-nothing for an invalid record. Every verb looks at the working tree it runs in (`git rev-parse --show-toplevel`), a linked
+nothing for an invalid record, nor when GitHub lists a file for the PR that git does not (`_unlisted`). Every verb looks at the working tree it runs in (`git rev-parse --show-toplevel`), a linked
 worktree included, never the main checkout. `audit` warns, one `WARN` line per file, where reach
 (core.reach: 10 or more non-test importers, high; named by a hook command of the committed .claude/settings.json, critical) is
 above the file's floor in the catalogue REF holds (HEAD when no --base and no default_branch); it changes nothing, ends with what
@@ -101,6 +101,29 @@ def _post(pr, body, repo):
         return "unchanged"
     gh.api("repos/{owner}/{repo}/issues/%d/comments" % pr, "POST", {"body": body}, repo)
     return "created"
+
+
+def _unlisted(pr, repo, base, head, paths, count):
+    """Why the record of `head` is not posted, in one line, or None. The gate judges the files GitHub lists for the PR, so one that git does not list
+    (`paths`, both names of a rename; `count` files) would make it refuse a right record: GitHub compares another commit, or from another base."""
+    listed = [f["filename"] for f in gh.pages("repos/{owner}/{repo}/pulls/%d/files" % pr, cwd=repo)]
+    extra = [f for f in listed if f not in paths]
+    if not extra:
+        return None
+
+    def git(*args):
+        return subprocess.run(["git", "-C", repo] + list(args), capture_output=True, text=True)
+    pull = gh.api("repos/{owner}/{repo}/pulls/%d" % pr, cwd=repo)
+    at, on = pull["head"]["sha"], pull["base"]
+    ours, theirs = (git("merge-base", x, head).stdout.strip() for x in (base, on["sha"]))  # empty for a base commit that was not fetched
+    if at != head:
+        why = "the PR's head on GitHub is %s, not the record's %s: push it, then post again" % (at[:7], head[:7])
+    elif theirs and theirs != ours and git("merge-base", "--is-ancestor", theirs, ours).returncode == 0:
+        why = "the PR's base on GitHub is stale: refresh it with `gh api -X PATCH repos/%s/pulls/%d -f base=%s`, then post again" % (
+            on["repo"]["full_name"], pr, on["ref"])
+    else:
+        why = "%s here is not the base GitHub compares with (%s): `git fetch origin`, then post again with `--base origin/%s`" % (base, on["sha"][:7], on["ref"])
+    return "nothing posted: GitHub lists %d files for #%d and git %d, without %s; %s; never add an unread file to the record" % (len(listed), pr, count, extra[0], why)
 
 
 def _base(opts, cfg):
@@ -200,7 +223,8 @@ def _record(opts, rest):
         raise Usage("--head %s is not a commit here" % asked)
     head = r.stdout.strip()
     p = _parcel(opts, cfg, repo, head)
-    problems = record.record_problems(rec, p["severity"], head, _diff_files(repo, p["base"], head))
+    files = _diff_files(repo, p["base"], head)
+    problems = record.record_problems(rec, p["severity"], head, files)
     if problems:
         print(problems[0])
         return 1
@@ -208,6 +232,10 @@ def _record(opts, rest):
         print("record valid")
         return 0
     try:
+        why = _unlisted(int(opts["--pr"]), repo, p["base"], head, p["paths"], len(files))
+        if why:
+            print(why)
+            return 1
         done = _post(int(opts["--pr"]), record.render(rec), repo)
     except gh.GhNotArmed as e:
         sys.stderr.write("fwx tags record: NOT RUN, NOT ARMED (%s)\n" % e)
@@ -215,7 +243,8 @@ def _record(opts, rest):
     except gh.GhError as e:
         sys.stderr.write("fwx tags record: %s\n" % e)
         return 2
-    print("record valid; comment %s on #%s" % (done, opts["--pr"]))
+    again = "; it starts no gate run: if the PR's base was refreshed, run the gate's last job again" if done == "unchanged" else ""
+    print("record valid; comment %s on #%s%s" % (done, opts["--pr"], again))
     return 0
 
 

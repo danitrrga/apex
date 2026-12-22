@@ -196,16 +196,29 @@ def _unmerged(top):
     return [p for p in r.stdout.split("\0") if p] if r.returncode == 0 else []
 
 
+def _default_refs(top, cfg):
+    """The default branch refs that exist: `origin/<name>` and `<name>` for the names of verify.default_names."""
+    refs = [ref + n for n in sorted(verify.default_names(top, cfg)) for ref in ("refs/remotes/origin/", "refs/heads/")]
+    return [ref for ref in refs if out(top, "rev-parse", "--verify", "--quiet", ref + "^{commit}")]
+
+
+def _committed(top, base, cfg, to):
+    """The paths the commits of `base..to` touch, merges and what a default branch holds left out."""
+    r = git(top, "log", "--no-merges", "--no-renames", "--name-only", "--format=", "-z", "%s..%s" % (base, to), "--not", *_default_refs(top, cfg), "--")
+    if r.returncode:
+        raise WaveError("git log %s..%s failed: %s" % (base, to, r.stderr.strip()))
+    return {p for p in r.stdout.split("\0") if p}
+
+
 def _changed(top, base, cfg, to="HEAD"):
     """The files of the part: those that differ between `base` and `to` and also between `to` and its merge-base with each default
-    branch ref that exists (`origin/<name>` and `<name>` for the names of verify.default_names). What the default branch brought in
+    branch ref that exists (`_default_refs`). What the default branch brought in
     by a merge after the base is not the part's. With no such ref, every file that differs from the base."""
     names = _diff_names(top, "%s..%s" % (base, to))
-    for n in sorted(verify.default_names(top, cfg)):
-        for ref in ("refs/remotes/origin/" + n, "refs/heads/" + n):
-            mb = out(top, "merge-base", to, ref)
-            if mb:
-                names &= _diff_names(top, mb, to)
+    for ref in _default_refs(top, cfg):
+        mb = out(top, "merge-base", to, ref)
+        if mb:
+            names &= _diff_names(top, mb, to)
     return sorted(names)
 
 

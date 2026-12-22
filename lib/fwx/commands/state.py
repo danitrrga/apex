@@ -9,9 +9,11 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 from fwx import config, docs_branch, plan_form, routes, state
 from fwx.core import stages
@@ -277,9 +279,101 @@ def _publishable(main, repo, strip, files):
     return [f for f in files if f in tracked or (state.PLAN_DIR + "/" + f if strip else f) not in ignored]
 
 
+def _under(paths, files, root, strip):
+    """The `files` (relative to git's checkout, `strip` being what their paths there lack of `.fwx/`) that `paths`, files or folders as typed, name or hold.
+    Compared as text, so a deleted document is found too."""
+    key = lambda p: os.path.normcase(os.path.realpath(p)) + os.sep  # noqa: E731
+    top, kept = key(root), set()
+    for p in paths:
+        if not key(p).startswith(top):
+            raise state.StateError("%s is outside %s: name files or folders in it" % (p, root))
+        found = {f for f in files if key(os.path.join(root, (strip + f)[len(state.PLAN_DIR) + 1:])).startswith(key(p))}
+        if not found:
+            raise state.StateError("%s matches no document of %s that git tracks or may add" % (p, root))
+        kept |= found
+    return sorted(kept)
+
+
+INDEX_WAIT_S = 5  # for another git to end; `git status` holds the lock for an instant
+
+
+def _while_busy(do):
+    """`do()`, again while another process has the index, for INDEX_WAIT_S at most (Windows says PermissionError for a file that is open)."""
+    end = time.monotonic() + INDEX_WAIT_S
+    while True:
+        try:
+            return do()
+        except (FileExistsError, PermissionError):
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.1)
+
+
+def _commit(repo, files, message):
+    """Commit `files` as they are on disk; False when they are as in HEAD. It works on a copy of the index, so a commit git refuses (a hook)
+    leaves the checkout's own index, with what other sessions staged, as it was; `--only` keeps what they staged out of the commit.
+    The checkout's index is locked from before the copy until the copy takes its place, as git does for its own commits: a commit made
+    in between, from an index without these files, would take them back out of HEAD. So once HEAD moved the index is finished, and only
+    then does a `git commit` that failed or was interrupted raise: HEAD may hold this commit (a second run then finds nothing to commit) or another session's."""
+    def git(*args, stdin=None, env=None):
+        return subprocess.run(["git", "-C", repo] + list(args), input=stdin, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+    def named(names):  # each as it is: `[id].html` is a pattern to git. Not `--literal-pathspecs`, which reaches the hooks and makes their own patterns match nothing
+        return "\0".join(":(literal)" + n for n in names)
+
+    listed, stdin = ("--pathspec-from-file=-", "--pathspec-file-nul"), named(files)
+    index = state._git(repo, "rev-parse", "--path-format=absolute", "--git-path", "index").stdout.strip()
+    lock = index + ".lock"
+    repair = "delete %s when no git runs here, then run `fwx docs commit` before any other commit in this checkout" % lock
+    try:
+        os.close(_while_busy(lambda: os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)))
+    except OSError as e:
+        raise state.StateError("nothing was committed, the index is locked (%s): run this again; if it stays locked, %s" % (e.strerror, repair))
+    release, failed = True, None
+    try:
+        with tempfile.TemporaryDirectory(prefix="fwx-index-") as scratch:
+            env = dict(os.environ, GIT_INDEX_FILE=os.path.join(scratch, "index"))
+            if os.path.exists(index):
+                shutil.copy2(index, env["GIT_INDEX_FILE"])  # with its time: git reads a file changed after it again
+            r = git("add", *listed, stdin=stdin, env=env)
+            if r.returncode:
+                raise state.StateError("git add failed: %s" % r.stderr.strip())
+            r = git("diff", "--cached", "--name-only", "--no-renames", "-z", env=env)
+            if r.returncode:
+                raise state.StateError("git diff failed: %s" % r.stderr.strip())
+            changed = sorted(set(files) & set(r.stdout.split("\0")))  # not one staged and then removed, in neither HEAD nor the index: git refuses its path
+            if changed:
+                head = ("rev-parse", "--quiet", "--verify", "HEAD")
+                before = git(*head).stdout
+                try:
+                    r = git("commit", "-q", "-m", message, "--only", *listed, stdin=named(changed), env=env)
+                    if r.returncode:
+                        failed = state.StateError("git commit failed: %s" % (r.stderr.strip() or r.stdout.strip()))
+                except KeyboardInterrupt as e:
+                    failed = e
+                if failed and git(*head).stdout == before:
+                    raise failed
+            release = False  # HEAD may hold the files: if the index cannot take them, the lock stays and stops the commit that would undo them
+            r = git("reset", "-q", *listed, stdin=stdin, env=env)  # from HEAD: a hook may have changed what was committed
+            if r.returncode:
+                raise state.StateError("the documents are in HEAD, but the index could not take them (%s): %s" % (r.stderr.strip(), repair))
+            try:
+                shutil.copy2(env["GIT_INDEX_FILE"], lock)
+                _while_busy(lambda: os.replace(lock, index))
+            except OSError as e:
+                raise state.StateError("the documents are in HEAD, but the index could not take them (%s): %s" % (e.strerror, repair))
+    finally:
+        if release:
+            os.remove(lock)
+    if failed:
+        raise failed
+    return bool(changed)
+
+
 def cmd_commit_docs(a):
     """The documents of `.fwx/` (its .md and .tsv files and demo/ pages, no file whose name starts with a dot) committed with git alone,
-    so it runs from any shell: a log, a capture or any other file stays out, a tracked one included. In the main checkout; in a clone set
+    so it runs from any shell: a log, a capture or any other file stays out, a tracked one included. With PATHs, only what lies under them
+    (several sessions share the checkout). In the main checkout; in a clone set
     up on `fwx-docs` (project.docs_branch) in `.fwx/` itself, a worktree of that branch, from a main checkout on any branch."""
     main = config.main_checkout()
     team = config.team(main)
@@ -307,19 +401,12 @@ def cmd_commit_docs(a):
     # a tracked document deleted on disk (a removed phase) is committed too, or it stays a dirty file the rebase refuses
     gone = state._git(repo, "ls-files", "--deleted", "-z", "--", *([] if on_docs else [state.PLAN_DIR])).stdout.split("\0")
     files = sorted(set(files) | {f for f in gone if f and not os.path.basename(f).startswith(".") and DOCS.match(f[len(state.PLAN_DIR) + 1:] if not on_docs else f)})
-    if files:
-        r = subprocess.run(["git", "-C", repo, "add", "--pathspec-from-file=-", "--pathspec-file-nul"], input="\0".join(files),
-                           capture_output=True, text=True, encoding="utf-8", errors="replace")
-        if r.returncode:
-            raise state.StateError("git add failed: %s" % r.stderr.strip())
-    # Only these files: whatever else is staged in the checkout stays staged, for the commit it was staged for.
-    if not files or state._git(repo, "diff", "--cached", "--quiet", "--", *files).returncode == 0:
-        print("nothing to commit in %s" % root)
-    else:
-        r = state._git(repo, "commit", "-q", "-m", a.message, "--only", "--", *files)
-        if r.returncode:
-            raise state.StateError("git commit failed: %s" % (r.stderr.strip() or r.stdout.strip()))
+    if a.paths:
+        files = _under(a.paths, files, root, strip)
+    if files and _commit(repo, files, a.message):
         print("committed %s" % state._git(repo, "rev-parse", "--short", "HEAD").stdout.strip())
+    else:
+        print("nothing to commit in %s" % root)
     if team:
         _publish(main, default)
     return 0
@@ -380,17 +467,20 @@ def _pull_default():
 
 
 def _publish(main, default):
-    """Team project: the documents reach origin, by rebase and a push that never forces. On the default branch (part 2): documents
+    """Team project: the documents reach origin, by a push that never forces, after a rebase only when origin is ahead or a merge is to be
+    flattened. On the default branch (part 2): documents
     only, a commit outside `.fwx/` is not for this push, so it stops the command with the path. In a clone set up on `fwx-docs`: from
     `.fwx/`, whatever branch the main checkout is on, with a lease on the tip it rebased on so a `fwx-docs` origin no longer has is
     never recreated. Where origin keeps the documents is read again on each try, after its fetch."""
+    def read(cwd, *args):
+        """What git printed. One that fails (no `origin/<branch>` here: a clone of another single branch) stops the push: no output would read as nothing to refuse."""
+        r = state._git(cwd, *args)
+        if r.returncode:
+            raise state.StateError("git %s failed, so nothing was pushed: %s" % (args[0], (r.stderr.strip().splitlines() or ["exit %d" % r.returncode])[0]))
+        return r.stdout
+
     on_docs = config.docs_branch(main)
     own = state.PLAN_DIR + "/"
-    if not on_docs:
-        dirty = [l[3:] for l in state._git(main, "status", "--porcelain", "--untracked-files=no").stdout.splitlines() if not l[3:].startswith(own)]
-        if dirty:
-            raise state.StateError("%s changed outside %s: commit or restore it, then run this again (the documents are committed here, not pushed)"
-                                   % (dirty[0], state.PLAN_DIR + "/"))
     repo, branch = (os.path.join(main, state.PLAN_DIR), docs_branch.BRANCH) if on_docs else (main, default)
     for attempt in range(PUSH_TRIES):
         try:
@@ -404,17 +494,24 @@ def _publish(main, default):
             # every commit about to be pushed, not their net tree: a file one commit adds and the next removes would be published
             # A merge is not pushed: the rebase below flattens it (--no-rebase-merges, whatever rebase.rebaseMerges says), so only the
             # non-merge commits are judged, one git call each, with NUL-separated names that cannot be mistaken for anything else.
-            for c in state._git(main, "rev-list", "--no-merges", up + "..HEAD").stdout.split():
-                names = state._git(main, "diff-tree", "--root", "-r", "--no-renames", "--name-only", "-z", "--no-commit-id", c).stdout
+            for c in read(main, "rev-list", "--no-merges", up + "..HEAD").split():
+                names = read(main, "diff-tree", "--root", "-r", "--no-renames", "--name-only", "-z", "--no-commit-id", c)
                 for l in names.split("\0"):
                     if l and not l.startswith(own):
                         raise state.StateError("%s is changed by commit %s on the local %s outside %s: only documents are pushed from here, so nothing was pushed"
                                                % (l, c[:7], default, own))
-        tip = state._git(repo, "rev-parse", up).stdout.strip()
-        rc, line = docs_branch.remote(repo, "rebase", "--no-rebase-merges", up)
-        if rc:
-            docs_branch.remote(repo, "rebase", "--abort")
-            raise state.StateError("the rebase onto origin/%s stopped, nothing was pushed (the checkout is as it was): %s" % (branch, line))
+        tip = read(repo, "rev-parse", up).strip()
+        # nothing of origin's to take and no merge to flatten: the push needs no rebase, and so no clean tree
+        if any(read(repo, "rev-list", "-n", "1", *revs).strip() for revs in (["HEAD.." + up], ["--merges", up + "..HEAD"])):
+            dirty = read(repo, "status", "--porcelain", "--untracked-files=no").splitlines()
+            if dirty:  # the rebase would refuse it without its name
+                raise state.StateError("%s is changed and not committed, and the push needs a rebase, which needs it committed: it may be another session's "
+                                       "work, so leave it to that session and run this again after it commits (your documents are committed here, not pushed)"
+                                       % dirty[0][3:])
+            rc, line = docs_branch.remote(repo, "rebase", "--no-rebase-merges", up)
+            if rc:
+                docs_branch.remote(repo, "rebase", "--abort")
+                raise state.StateError("the rebase onto origin/%s stopped, nothing was pushed (the checkout is as it was): %s" % (branch, line))
         lease = ["--force-with-lease=refs/heads/%s:%s" % (branch, tip)] if on_docs else []
         rc, line = docs_branch.remote(repo, "push", "-q", *lease, "origin", "HEAD:refs/heads/" + branch)
         if rc == 0:
@@ -475,6 +572,7 @@ def parser():
     sp.add_argument("--last", type=int, default=0, metavar="N", help="only the last N rows (0: all)")
     sp = add("commit-docs", cmd_commit_docs, "commit the .md and .tsv files and the demo/ pages of .fwx/ in the main checkout")
     sp.add_argument("-m", dest="message", required=True, metavar="MESSAGE")
+    sp.add_argument("paths", nargs="*", metavar="PATH", help="only the documents, deleted ones included, under these files or folders of .fwx/")
     return p
 
 

@@ -21,7 +21,7 @@ ROWS = [
     ("discuss", "discuss start", "discuss", ["start"], "what the discuss opens with, as one JSON: [--json] [--phase PHASE]"),
     # an agent as an Orca worker, for a session that has no `Agent` tool (Codex, agy)
     ("agent start", None, "agent", ["start"], "start a role's agent as an Orca worker with the brief in a file: <role> --brief FILE [--size S] [--agent A --model M] [--worktree P] [--title T]"),
-    ("agent wait", None, "agent", ["wait"], "return once that worker settled, exit 0 when it succeeded, 124 past the timeout: <dispatch> [--timeout S] [--close TERMINAL]"),
+    ("agent wait", None, "agent", ["wait"], "return once that worker settled, exit 0 when it succeeded, 124 past the timeout: <dispatch> [--timeout S]"),
     # the session, the phases, the milestones and the files of the state
     ("session", "state resolve", "state", ["resolve"], "which phase the session is in, binding it when exactly one is open: [--json] [--session ID]"),
     ("session attach", "state use", "state", ["use"], "bind the session to a phase folder, a subproject or the root"),
@@ -33,7 +33,7 @@ ROWS = [
     ("subphase new", "state new-subphase", "state", ["new-subphase"], "make the next subphase folder of a phase"),
     ("milestone new", "state new-milestone", "state", ["new-milestone"], "make the next milestone (or vN, vN.M) of a scope"),
     ("audit", None, "state", ["audit"], "the rows of a folder's audit log, as TSV under its header: <dir> [--kind K] [--last N]"),
-    ("docs commit", None, "state", ["commit-docs"], "commit the .md and .tsv files and the demo/ pages of .fwx/ in the main checkout: -m MESSAGE"),
+    ("docs commit", None, "state", ["commit-docs"], "commit the .md and .tsv files and the demo/ pages of .fwx/ in the main checkout, or only those under PATH: -m MESSAGE [PATH...]"),
     ("docs branch", None, "docs_branch", [], "set this clone up to keep .fwx/ on origin's fwx-docs branch (project.docs_branch), once per clone"),
     # the plan
     ("plan lint", "plan check", "plan", ["check"], "lint the plan files of a phase: <dir> [--json]"),
@@ -77,8 +77,6 @@ ROWS = [
     ("scratch new", "wave scratch", "wave", ["scratch"], "the folder an agent writes its report and its TMPDIR in: <run> <unit>"),
 ]
 
-# An old name that two new ones replaced, or that is now a command of another tool: the text after "now", whole.
-OLD_EXTRA = {("test",): "'forge test fwx'"}
 # A command that is gone with no new name: the words that name it, and the one line that says where its job went. Refused like an old
 # name (exit 2, one line, `fwx <words>: <text>`), so an agent that still calls it learns what to do instead.
 _DECISIONS_NOW = "gone: a phase's decisions are lines of `## Decisions` in its context.md, and an ADR is a file in .fwx/adr/"
@@ -123,10 +121,6 @@ def refusal(argv):
         key = tuple(argv[:n])
         if len(key) == n and key in old:
             return "fwx %s: now 'fwx %s'" % (" ".join(key), old[key])
-    for n in (2, 1):
-        key = tuple(argv[:n])
-        if len(key) == n and key in OLD_EXTRA:
-            return "fwx %s: now %s" % (" ".join(key), OLD_EXTRA[key])
     for n in (2, 1):
         key = tuple(argv[:n])
         if len(key) == n and key in GONE:

@@ -166,18 +166,18 @@ s.ok("_bad(path, ...): returns ConfigError", isinstance(bad_with_path, config.Co
 s.ok("_bad(path, ...): names the path", "toy/.claude/fwx.json" in str(bad_with_path), "message: %s" % bad_with_path)
 s.ok("_bad(path, ...): names `forge sync --apply --all`",
      "forge sync --apply --all" in str(bad_with_path), "message: %s" % bad_with_path)
-s.ok("_bad(path, ...): mentions README.md", "README.md" in str(bad_with_path), "message: %s" % bad_with_path)
+s.ok("_bad(path, ...): names the place of the schema", "section 3 of fwx's docs/agent-guide.md" in str(bad_with_path), "message: %s" % bad_with_path)
 bad_no_path = config._bad(None, "limits is 'many'")
 s.ok("_bad(None, ...): returns ConfigError", isinstance(bad_no_path, config.ConfigError), repr(bad_no_path))
 s.ok("_bad(None, ...): starts with configuration", str(bad_no_path).startswith("configuration:"), "message: %s" % bad_no_path)
 s.ok("_bad(None, ...): names `forge sync --apply --all`",
      "forge sync --apply --all" in str(bad_no_path), "message: %s" % bad_no_path)
-s.ok("_bad(None, ...): does not mention README.md", "README.md" not in str(bad_no_path), "message: %s" % bad_no_path)
+s.ok("_bad(None, ...): does not send the reader to the schema", "agent-guide.md" not in str(bad_no_path), "message: %s" % bad_no_path)
 
 # --- a file that still names a role fwx dropped (state, decisions, the six reserved ones, ui-walker, ui-verifier) is refused, as any
 # unknown role is. fwx used to drop those roles on read (RETIRED_ROLES, _drop_retired) so that the files forge had written before
 # kept loading; forge no longer writes them, so the list and the dropping are gone and a stale file fails loudly, naming the role
-# and the fix (`forge sync --apply --all` after the role is out of config/forge.json's framework.models).
+# and the fix (`forge sync --apply --all` after the role is out of config/forge.json's plugin_settings.fwx.models).
 # Seen red on master (the role was dropped on read): for each of the roles below
 #   FAIL: a file whose models hold the retired `state` role is refused naming it: load returned a configuration
 #   FAIL: RETIRED_ROLES and _drop_retired are gone: still there: ['RETIRED_ROLES', '_drop_retired']
@@ -196,9 +196,9 @@ for role in GONE_ROLES:
     # the message names the place forge generates the role from: a hand edit of .claude/fwx.json is overwritten at the next session
     # start, so "edit the file by hand" alone sends the user nowhere. Seen red before the fix (the generic fix text):
     #   FAIL: the retired `state` role: the message names config/forge.json framework.models: message: <tmp>/.claude/fwx.json: unknown role 'state' in models (roles: ...); run `forge sync --apply --all`, or edit the file by hand to the schema in README.md
-    s.ok("the retired `%s` role: the message names config/forge.json framework.models" % role,
+    s.ok("the retired `%s` role: the message names config/forge.json plugin_settings.fwx.models" % role,
          isinstance(got, config.ConfigError)
-         and "remove the role from config/forge.json framework.models, then run `forge sync --apply --all`" in str(got)
+         and "remove the role from config/forge.json plugin_settings.fwx.models, then run `forge sync --apply --all`" in str(got)
          and "overwritten at the next session start" in str(got), "message: %s" % got)
 # the same file without the role loads, so the refusal above is the role's and not the file's (negative control)
 ok_repo = helpers.toy_repo()

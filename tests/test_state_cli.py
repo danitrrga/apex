@@ -998,7 +998,16 @@ s.ok("add then remove outside .fwx/: the line names the commit", rev(ca, "HEAD~1
 s.eq("add then remove outside .fwx/: origin unchanged", rev(bare, "master"), origin_before)
 helpers.git(ca, "reset", "-q", "--hard", "origin/master")
 
-# a tracked file changed outside .fwx/: stops before the rebase, the documents committed locally
+def push_file(clone, path, text, msg="up"):
+    helpers.git(clone, "pull", "-q", "--rebase", "origin", "master")
+    helpers.write(clone, path, text)
+    helpers.git(clone, "add", path)
+    helpers.git(clone, "commit", "-q", "-m", msg)
+    helpers.git(clone, "push", "-q", "origin", "master")
+
+
+# a tracked file changed outside .fwx/ with origin ahead: stops before the rebase, the documents committed locally
+push_file(cb, ".fwx/ahead.md", "1\n")
 helpers.write(ca, "README", "changed\n")
 helpers.write(ca, ".fwx/milestones/v1/phases/42-auth/notes.md", "a\n")
 origin_before, head_before = rev(bare, "master"), rev(ca)
@@ -1010,13 +1019,28 @@ s.eq("a tracked change outside .fwx/: origin unchanged", rev(bare, "master"), or
 s.ok("a tracked change outside .fwx/: no rebase in progress", not os.path.exists(os.path.join(ca, ".git", "rebase-merge")))
 helpers.git(ca, "checkout", "-q", "--", "README")
 
-def push_file(clone, path, text, msg="up"):
-    helpers.git(clone, "pull", "-q", "--rebase", "origin", "master")
-    helpers.write(clone, path, text)
-    helpers.git(clone, "add", path)
-    helpers.git(clone, "commit", "-q", "-m", msg)
-    helpers.git(clone, "push", "-q", "origin", "master")
-
+# another session's tracked document left out by PATH: with nothing to rebase onto the push needs no clean tree, and with origin ahead
+# the line names it without telling this session to throw it away. Red on 7f70921:
+#   FAIL: a document left out by PATH, origin not ahead: exit code: got 1, want 0
+#   FAIL: a document left out by PATH, origin ahead: the line leaves it to its session
+clean("A: publish both notes", commit_docs(ca, "s-a"), 0)
+helpers.write(ca, ".fwx/milestones/v1/phases/42-auth/notes.md", "another session's\n")
+mine = ".fwx/milestones/v1/phases/42-auth/mine.md"
+helpers.write(ca, mine, "m\n")
+r = st(ca, "docs", "commit", "-m", "docs", mine, session="s-a")
+clean("a document left out by PATH, origin not ahead", r, 0)
+s.eq("a document left out by PATH, origin not ahead: pushed, the other file as it was",
+     (rev(bare, "master"), helpers.git(ca, "status", "--porcelain").split()), (rev(ca), ["M", ".fwx/milestones/v1/phases/42-auth/notes.md"]))
+push_file(cb, ".fwx/ahead.md", "2\n")
+helpers.write(ca, mine, "m2\n")
+origin_before, head_before = rev(bare, "master"), rev(ca)
+r = st(ca, "docs", "commit", "-m", "docs", mine, session="s-a")
+clean("a document left out by PATH, origin ahead", r, 1)
+s.ok("a document left out by PATH, origin ahead: the line names it", "42-auth/notes.md is changed and not committed" in r.stderr, r.stderr)
+s.ok("a document left out by PATH, origin ahead: the line leaves it to its session", "another session's" in r.stderr and "restore" not in r.stderr, r.stderr)
+s.eq("a document left out by PATH, origin ahead: committed here, not pushed", (rev(ca, "HEAD~1"), rev(bare, "master")), (head_before, origin_before))
+clean("A: publish the rest", commit_docs(ca, "s-a"), 0)
+s.eq("a document left out by PATH: the next whole commit publishes both", rev(bare, "master"), rev(ca))
 
 # the guard asks git per commit, with names it can read back exactly
 # Seen red before the fix (on 0e924dc):
@@ -1095,12 +1119,47 @@ clean("an ours merge under rebase.rebaseMerges=true", r, 0)
 s.eq("an ours merge under rebase.rebaseMerges=true: origin src/app.py", helpers.git(bare, "show", "master:src/app.py").strip(), "3")
 helpers.git(ca, "config", "--unset", "rebase.rebaseMerges")
 
+# git makes the commit and still ends non-zero (test_entry.py has the hook's reason): nothing is pushed, and the next run finds nothing to commit and publishes it
+helpers.write(ca, ".fwx/late.md", "l\n")
+hook = helpers.write(ca, ".git/hooks/reference-transaction", "#!/bin/sh\n[ \"$1\" = committed ] && [ -n \"$GIT_INDEX_FILE\" ] && rm -f \"$GIT_INDEX_FILE.lock\"\nexit 0\n", mode=0o755)
+origin_before = rev(bare, "master")
+r = commit_docs(ca, "s-a")
+os.remove(hook)
+clean("the commit is made and git fails", r, 1)
+s.ok("the commit is made and git fails: not pushed", rev(ca) != origin_before and rev(bare, "master") == origin_before)
+r = commit_docs(ca, "s-a")
+clean("the commit is made and git fails: the second run", r, 0)
+s.ok("the commit is made and git fails: the second run finds nothing to commit and publishes", "nothing to commit" in r.stdout and rev(bare, "master") == rev(ca), r.stdout + r.stderr)
+
 # a project without `team` commits and does not push
 bare0, c0, _ = team_world(team=False)
 helpers.write(c0, ".fwx/milestones/v1/phases/01-x/notes.md", "n\n")
 clean("no team: docs commit", commit_docs(c0, "s-0"), 0)
 s.ok("no team: committed", rev(c0) != rev(bare0, "master"))
 s.eq("no team: nothing pushed", helpers.git(bare0, "log", "--format=%s", "master").split("\n")[:1], ["toy"])
+
+# ---- docs commit where origin's default branch has no ref here (a clone of another single branch): a git call that fails is no empty answer
+# Seen red on a25b9fa, where the failed rev-list calls read as "no commit outside .fwx/, nothing to rebase":
+#   FAIL: no origin/master here: exit code: got 0, want 1
+#   FAIL: no origin/master here: origin's master is as it was: app.py was pushed
+seed = helpers.toy_repo({"README": "toy\n", ".claude/fwx.json": json.dumps({"schema": 1, "project": {"team": True, "default_branch": "master"}}) + "\n"})
+bare1 = helpers.mkdtemp("fwx-bare-")
+helpers.git(bare1, "init", "-q", "--bare", "-b", "master")
+helpers.git(seed, "push", "-q", bare1, "master", "master:refs/heads/dev")
+c1 = os.path.join(helpers.mkdtemp("fwx-clone-"), "c")
+helpers.git(os.path.dirname(c1), "clone", "-q", "--single-branch", "--branch", "dev", bare1, c1)
+who(c1, A, "Ann Ay")
+helpers.git(c1, "fetch", "-q", "origin", "master")
+helpers.git(c1, "switch", "-q", "-c", "master", "FETCH_HEAD")
+helpers.write(c1, "app.py", "1\n")
+helpers.git(c1, "add", "app.py")
+helpers.git(c1, "commit", "-q", "-m", "code")
+helpers.write(c1, ".fwx/notes.md", "n\n")
+before = helpers.git(bare1, "rev-parse", "master")
+r = st(c1, "docs", "commit", "-m", "docs", session="s-1")
+clean("no origin/master here", r, 1)
+s.ok("no origin/master here: the line says nothing was pushed and names the ref", "nothing was pushed" in r.stderr and "origin/master" in r.stderr, r.stderr)
+s.eq("no origin/master here: origin's master is as it was", (helpers.git(bare1, "rev-parse", "master"), helpers.git(bare1, "ls-tree", "--name-only", "master").split()), (before, [".claude", "README"]))
 
 # ---- phase list / phase new --issue in a team project: fetch and fast-forward the default branch first -------------------
 # Seen red before the code (neither command fetched):
@@ -1360,6 +1419,11 @@ rows = [(p["name"], p["author"]) for m in js(st(cb, "phase", "list", "--json", s
 s.eq("B sees A's phase", [n for n, _ in rows], ["42-auth"])
 s.ok("B sees A as its author", rows and (rows[0][1] or "").startswith(A), rows)
 s.eq("B: default branch not touched by the pull", rev(cb), master0)
+helpers.write(ca, ".fwx/mine.md", "m\n")
+helpers.write(ca, ".fwx/theirs.md", "t\n")
+clean("A: docs commit of one PATH on the docs branch", st(ca, "docs", "commit", "-m", "mine", ".fwx/mine.md", session="s-a"), 0)
+s.eq("A: only that PATH is on origin's fwx-docs", [n for n in helpers.git(bare, "ls-tree", "--name-only", "fwx-docs").split() if n in ("mine.md", "theirs.md")], ["mine.md"])
+os.remove(os.path.join(ca, ".fwx", "theirs.md"))
 
 helpers.write(ca, "src/x", "code\n")
 helpers.git(ca, "add", "src/x")

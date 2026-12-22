@@ -137,6 +137,16 @@ def _parse(argv, flags, valued, many=()):
     return got, pos
 
 
+def _tell(stream, line):
+    """`line` as it is on `stream`, at once. A closed terminal is ignored: the run or the close goes on, and the waiting process (execute/relaunch.py) still gets its code and
+    line. One write, so that relaunch's copy of the stream keeps the end of the line too."""
+    try:
+        stream.write(line + "\n")
+        stream.flush()
+    except OSError:
+        pass
+
+
 def prepared(got, say):
     """(exit code, args) for the flags of `wave new`: the args of the part, or the code `wave new` exits with and nothing else (the
     reason is on stderr, a red base's JSON on stdout)."""
@@ -188,9 +198,6 @@ def do_run(argv):
     if orch and ("--unattended" in got or got.get("--plane") == "factory"):
         sys.stderr.write("fwx wave run: --orchestrator is for the session plane with its owner present: a factory or unattended run has nobody to steer it\n")
         return 2
-
-    def say(line):
-        sys.stderr.write("fwx wave run: %s\n" % line)
     try:
         top = base.require_top(os.getcwd())
         if relaunch.wanted(orch, top, got):  # the run moves into an Orca terminal of its own, where the owner watches it (execute/relaunch.py)
@@ -235,11 +242,11 @@ def do_run(argv):
             flags = {"orchestrator": orch}
         status, line, kept = run_mod.drive(args, top, flags, saved)
     except (base.WaveError, config.ConfigError, state.StateError) as e:
-        sys.stderr.write("fwx wave run: %s\n" % e)
+        _tell(sys.stderr, "fwx wave run: %s" % e)
         return 2
     for k in kept:
-        say("kept %s: %s" % (k["worktree"], k["why"]))
-    print(line, flush=True)
+        _tell(sys.stderr, "fwx wave run: kept %s: %s" % (k["worktree"], k["why"]))
+    _tell(sys.stdout, line)  # as it is: `progress` would collapse its spaces
     return {"done": 0, "failed": 1, "needs-owner": 3}[status]
 
 
@@ -261,11 +268,11 @@ def do_close(argv):
     lines = []
 
     def say(line):
-        sys.stderr.write("fwx wave close: %s\n" % line)
+        _tell(sys.stderr, "fwx wave close: %s" % line)
 
     def emit(line):
         lines.append(line)
-        print(line, flush=True)
+        _tell(sys.stdout, line)
     try:
         if orch:
             top = base.require_top(os.getcwd())
@@ -278,12 +285,12 @@ def do_close(argv):
                 return relaunch.run_in_terminal(top, argv, got, "close", branch)
         code = close.close(os.getcwd(), got["--phase"], got.get("--pr"), say, emit, orch)
     except (base.WaveError, config.ConfigError, state.StateError) as e:
-        sys.stderr.write("fwx wave close: %s\n" % e)
+        _tell(sys.stderr, "fwx wave close: %s" % e)
         return 2
     if code in (0, 1, 3):
         _close_cost(got["--phase"])
         if orch:
-            print(close.last_line(got["--phase"], code, lines), flush=True)
+            _tell(sys.stdout, close.last_line(got["--phase"], code, lines))
     return code
 
 
@@ -305,10 +312,10 @@ def _close_cost(phase_dir):
             json.dump(c, f, indent=2, sort_keys=True)
             f.write("\n")
     except Exception as e:  # noqa: BLE001
-        sys.stderr.write("fwx wave close: cost: %s\n" % e)
+        _tell(sys.stderr, "fwx wave close: cost: %s" % e)
         lines = ["cost: %s (the reader failed: %s)" % (cost.NOT_ARMED, (str(e).splitlines() or [type(e).__name__])[0])]
     for line in lines:
-        print(line, flush=True)
+        _tell(sys.stdout, line)
 
 
 def do_cost(argv):
