@@ -553,7 +553,124 @@ def case_stall_notice(root, S):
         S.ok("stall control: %s ends done" % label, bool(m) and m.group(2) == "done" and r.returncode == 0, "exit %d, %r" % (r.returncode, r.stdout[-200:]))
 
 
-CASES = [case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+def limit_stop(agent, unit, role, stop=None):
+    """What `steer` does with Orca's usage-limit escalation about one worker: (the dispatches it stopped, the notes, the ids handled, the OrcaError it let through or None)."""
+    from fwx.execute import run as run_mod
+    r = object.__new__(run_mod.Run)
+    r.st = {"terminal": "term_1", "workers": {unit + "/1": {"unit": unit, "role": role, "agent": agent, "dispatch": "ctx_1", "released": False}}}
+    r.orchestrator, r.orca_run, r.part, r.run = ORCH, "run_1", "01-a", "R"
+    stopped, notes = [], []
+    r.announce, r.save, r.note, r.relay = lambda *a, **k: None, lambda: None, notes.append, lambda: None
+    mail = {"id": "msg_1", "type": "escalation", "subject": "Worker hit its usage limit", "body": "Error: Antigravity hit its usage limit.",
+            "payload": {"taskId": "task_1", "dispatchId": "ctx_1", "handle": "structworker_1", "agent": agent, "failureKind": "usageLimitReached", "orcaContinues": True}}
+
+    def fake_stop(dispatch, retry=True):
+        stopped.append(dispatch)
+        if stop:
+            raise stop
+    real = orca_mod.peek_questions, orca_mod.stop
+    orca_mod.peek_questions, orca_mod.stop = lambda term, run: [mail], fake_stop
+    try:
+        r.steer()
+        raised = None
+    except orca_mod.OrcaError as e:
+        raised = e
+    finally:
+        orca_mod.peek_questions, orca_mod.stop = real
+    return stopped, notes, list(r.st["forwarded"]), raised
+
+
+def case_limit_stop(root, S):
+    """At its usage limit only the council seat is stopped, since only it has a fallback; any other worker waits, as Orca may continue it. Seen red while every worker of
+    another harness was stopped: FAIL: limit: an executor of another harness is not stopped: got ['ctx_1'], want []"""
+    S.eq("limit: the council seat is stopped", limit_stop("antigravity", "r1-review", "reviewer")[0], ["ctx_1"])
+    S.eq("limit: an executor of another harness is not stopped", limit_stop("antigravity", "T1", "executor")[0], [])
+    S.eq("limit: a first reviewer of another harness is not stopped", limit_stop("antigravity", "r1", "reviewer")[0], [])
+    S.eq("limit: a council seat on Claude is not stopped", limit_stop("claude", "r1-review", "reviewer")[0], [])
+    # a stop Orca refuses is said and the run goes on. Seen red while it ended the run failed: FAIL: limit: a refused stop is noted, the run goes on: got (0, [], 'orca worker-stop failed (exit 1): internal: no')
+    _, notes, done, raised = limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaError("orca worker-stop failed (exit 1): internal: no"))
+    S.eq("limit: a refused stop is noted, the run goes on", (len([n for n in notes if "internal: no" in n and "r1-review" in n]), done, raised and str(raised)), (1, ["msg_1"], None))
+    S.ok("limit: Orca down is let through, the run pauses", isinstance(limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaDown("no answer"))[3], orca_mod.OrcaDown))
+
+
+def case_worker_escalation(root, S):
+    """A worker's own escalation, as Orca's preamble tells it to send one (`--subject "Blocked: ..." --task-id --dispatch-id`: the payload holds these two and nothing else, while
+    each of Orca's own reports adds a fact, `handle` or `failureKind`), is a question: the orchestrator answers it and the worker carries on. Seen red while each escalation was only told:
+      FAIL: escalation: the orchestrator is asked for a reply -> ['Blocked: no key\\n\\nwho has it?\\n']"""
+    w = ask_world({"T1": {"mode": "ask", "type": "escalation", "subject": "Blocked: no key", "question": "who has it?", "payload": {"taskId": "task_1"}}})
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    wait_for(lambda: status_id(w, "who has it?") or p.poll() is not None)
+    told = [x["body"] for x in sent(w, ORCH)]
+    S.ok("escalation: the orchestrator is asked for a reply -> %s" % told, len(told) == 1 and "Blocked: no key" in told[0] and "orca orchestration reply" in told[0])
+    if "orca orchestration reply" not in "".join(told):
+        return kill_group(p)
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "who has it?")), "--body", "the owner")
+    r = finish_run(p, timeout=120 * T)
+    m = line_of(r)
+    S.ok("escalation: the run is done after the answer", bool(m) and m.group(2) == "done", "exit %d, %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-300:]))
+    S.eq("escalation: the worker got the answer", [x["body"] for x in run_replies(w)], ["the owner\n"])
+
+
+def case_pause_open_question(root, S):
+    """T1 and T2 wait on an answer when the run is paused (as `Run.pause` leaves it: the workers stopped and marked `paused`). T2's answer comes during the pause, T1's to the old
+    question after the resume: a new dispatch carries each worker on, so neither can be given. Each is kept in state.json, the follow-up says so and to ask again when there is none
+    yet, and T1's late one is noted. Seen red while the follow-up said nothing of it:
+      FAIL: open question: each follow-up says where the answers are and to ask again: got [False, False], want [True, True]"""
+    w = ask_world({"T1": [{"mode": "ask", "question": "for one?"}, "later"], "T2": [{"mode": "ask", "question": "for two?"}, "ok"]})
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    path = lambda: os.path.join(w.common, "fwx", "runs", w.runs()[0], "state.json")
+    wait_for(lambda: p.poll() is not None or (w.runs() and len((sysutil.read_json(path()) or {}).get("relay") or {}) == 2))
+    kill_group(p)
+    run, st = w.runs()[0], sysutil.read_json(path())
+    for rec in st["workers"].values():
+        orchestra(w, "orchestration", "worker-stop", "--dispatch", rec["dispatch"])
+        rec["paused"] = True
+    helpers.write(os.path.dirname(path()), "state.json", json.dumps(st))
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "for two?")), "--body", "green")
+    q = start_run(w, root, "--resume", run, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    mail = lambda: [c["send"]["body"] for c in w.calls() if c.get("send") and c["send"]["to"].startswith("dispatch:")]
+    wait_for(lambda: len(mail()) == 2 or q.poll() is not None)
+    S.eq("open question: each follow-up says where the answers are and to ask again", ["ask it again" in b and "state.json" in b for b in mail()], [True, True])
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "for one?")), "--body", "red")
+    wait_for(lambda: any("answer to T1" in e for e in events(w)) or q.poll() is not None, secs=15 * T)
+    late = [e for e in events(w) if "answer to T1" in e]
+    S.ok("open question: T1's late answer is noted -> %s" % late, len(late) == 1 and "kept" in late[0])
+    helpers.write(w.dir, "go-T1", "")
+    r = finish_run(q, timeout=120 * T)
+    S.ok("open question: the run is done", bool(line_of(r)) and line_of(r).group(2) == "done", r.stdout[-300:])
+    S.eq("open question: both answers are kept, no reply went to an old dispatch", ({u: [x["a"] for x in v] for u, v in (w.state(run).get("qa") or {}).items()}, run_replies(w)), ({"T1": ["red"], "T2": ["green"]}, []))
+
+
+def case_steer_other_terminal(root, S):
+    """A run cut in terminal A and resumed in B reads the inbox it had: T1's question, already forwarded, is not sent again and the reply to that message, sent from A, still reaches
+    T1; T2's, which nobody had forwarded, is. Seen red while the resume made a new Run, whose inbox is empty:
+      FAIL: other terminal: T2's question is forwarded after the resume -> []"""
+    w = ask_world({"T1": {"mode": "ask", "question": "for one?"}, "T2": {"mode": "ask", "question": "for two?"}})
+    terms = {"term_%s" % x: {"title": x, "worktree": "path:elsewhere", "open": True} for x in "ab"}
+    helpers.write(w.dir, "state.json", json.dumps({"repos": [], "runs": 0, "n": 0, "dispatches": {}, "launches": {}, "terminals": terms, "n_terms": 7}))
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T), ORCA_TERMINAL_HANDLE="term_a")
+    path = lambda: os.path.join(w.common, "fwx", "runs", w.runs()[0], "state.json")
+    wait_for(lambda: p.poll() is not None or (w.runs() and len((sysutil.read_json(path()) or {}).get("relay") or {}) == 2))
+    kill_group(p)
+    run, st = w.runs()[0], sysutil.read_json(path())
+    one, two = status_id(w, "for one?"), status_id(w, "for two?")
+    del st["forwarded"][st["relay"].pop(two)["question"]]  # as if the run had been cut before it forwarded T2's
+    helpers.write(os.path.dirname(path()), "state.json", json.dumps(st))
+    q = start_run(w, root, "--resume", run, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T), ORCA_TERMINAL_HANDLE="term_b")
+    from_b = lambda words: [c.get("message") for c in w.calls() if c.get("send") and c.get("sender") == "term_b" and words in (c["send"]["subject"] or "")]
+    wait_for(lambda: from_b("for two?") or q.poll() is not None)
+    S.ok("other terminal: T2's question is forwarded after the resume -> %s" % from_b("for two?"), len(from_b("for two?")) == 1)
+    if from_b("for two?"):
+        orchestra(w, "orchestration", "reply", "--id", str(one), "--body", "red")
+        orchestra(w, "orchestration", "reply", "--id", str(from_b("for two?")[0]), "--body", "green")
+        r = finish_run(q, timeout=120 * T)
+        S.ok("other terminal: the run is done", bool(line_of(r)) and line_of(r).group(2) == "done", r.stdout[-300:])
+        S.eq("other terminal: each worker got its answer once", sorted(x["body"] for x in run_replies(w)), ["green\n", "red\n"])
+        S.eq("other terminal: T1's question was not sent again", from_b("for one?"), [])
+    kill_group(q)
+
+
+CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:

@@ -156,8 +156,7 @@ if os.name == "nt":
 else:
     s.eq("normal worktree writes settings.local.json at 0600", os.stat(dest).st_mode & 0o777 if os.path.isfile(dest) else None, 0o600)
 text = open(dest, encoding="utf-8").read() if os.path.isfile(dest) else ""
-s.eq("normal worktree merges FORCE_PROMPT_CACHING_5M alongside env", json.loads(text) if text.strip() else text,
-     {"env": {"TOKEN": "fake-secret", "FORCE_PROMPT_CACHING_5M": "1"}})
+s.eq("normal worktree merges FORCE_PROMPT_CACHING_5M alongside env", (json.loads(text) if text.strip() else {}).get("env"), {"TOKEN": "fake-secret", "FORCE_PROMPT_CACHING_5M": "1"})
 common = helpers.git(wt, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
 exclude = os.path.join(common, "info", "exclude")
 lines = open(exclude, encoding="utf-8").read().splitlines() if os.path.isfile(exclude) else []
@@ -167,8 +166,12 @@ s.eq("normal worktree: git status in the worktree is clean", helpers.git(wt, "st
 
 def case_review_roles():
     """A review role's copy starts lean (heal 09, item 9: 18-19k of a worker's 45k start-up tokens are listings a seat never uses): every plugin off but
-    fwx and ponytail (the user scope's too), no project MCP server, every global skill off (the user skills folder under CLAUDE_CONFIG_DIR and the keys
-    already in skillOverrides). An executor's copy is the source's (negative control). Seen red before the change (python3 tests/test_worker_settings_link.py):
+    fwx and ponytail (the user scope's too), no MCP server at all, every global skill off (the user skills folder under CLAUDE_CONFIG_DIR and the keys
+    already in skillOverrides). Every role loses the bundled skills and the built-in tools no worker used, and keeps the deny rules it had. The rest of an executor's copy is the
+    source's (negative control): its MCP servers, plugins and skills. Seen red
+      FAIL: review roles: reviewer: no MCP server from any source: got None, want []
+      FAIL: every role: executor: the unused built-in tools are denied beside the rules it had: got ['Bash(rm *)', 'Workflow'], want ['Agent', ...]
+    and before the change (python3 tests/test_worker_settings_link.py):
       FAIL: review roles: reviewer: plugins off but fwx and ponytail: got {'fwx@fwx': True, 'ponytail@ponytail': True, 'design@shop': True}, want {..., 'design@shop': False, 'global@shop': False}"""
     home = helpers.mkdtemp("fwx-home-")
     for name in ("alpha", "beta"):
@@ -177,7 +180,9 @@ def case_review_roles():
     helpers.write(os.path.join(home, "skills", "synced"), "notes.txt", "x")
     helpers.write(home, "settings.json", json.dumps({"enabledPlugins": {"global@shop": True, "fwx@fwx": True}}))
     source = {"env": {"TOKEN": "fake-secret"}, "enabledPlugins": {"fwx@fwx": True, "ponytail@ponytail": True, "design@shop": True},
-              "enableAllProjectMcpServers": True, "enabledMcpjsonServers": ["db"], "skillOverrides": {"gamma": "off"}, "model": "opus"}
+              "enableAllProjectMcpServers": True, "enabledMcpjsonServers": ["db"], "skillOverrides": {"gamma": "off"}, "model": "opus",
+              "permissions": {"allow": ["Bash(ls *)"], "deny": ["Bash(rm *)", "Workflow"]}}
+    denied = ["Agent", "AskUserQuestion", "Bash(rm *)", "ListAgents", "ReportFindings", "ScheduleWakeup", "ShareOnboardingGuide", "Workflow"]
     old_dir = os.environ.get("CLAUDE_CONFIG_DIR")
     os.environ["CLAUDE_CONFIG_DIR"] = home
     try:
@@ -187,12 +192,17 @@ def case_review_roles():
             wt = helpers.add_worktree(main, "lean-" + role)
             orca.prepare_worker(main, wt, role, "run-1", "r1")
             got = json.load(open(os.path.join(wt, ".claude", "settings.local.json"), encoding="utf-8"))
+            rules = got.pop("permissions")
+            s.eq("every role: %s: the unused built-in tools are denied beside the rules it had" % role, sorted(rules["deny"]), denied)
+            s.eq("every role: %s: its allow rules are kept" % role, rules["allow"], ["Bash(ls *)"])
+            s.eq("every role: %s: no bundled skill" % role, got.pop("disableBundledSkills", None), True)
             if role == "executor":
-                s.eq("review roles, control: an executor's copy is the source's", got, dict(source, env={"TOKEN": "fake-secret", "FORCE_PROMPT_CACHING_5M": "1"}))
+                s.eq("review roles, control: the rest of an executor's copy is the source's", got,
+                     dict({k: v for k, v in source.items() if k != "permissions"}, env={"TOKEN": "fake-secret", "FORCE_PROMPT_CACHING_5M": "1"}))
                 continue
             s.eq("review roles: %s: plugins off but fwx and ponytail" % role, got.get("enabledPlugins"),
                  {"fwx@fwx": True, "ponytail@ponytail": True, "design@shop": False, "global@shop": False})
-            s.eq("review roles: %s: no project MCP server" % role, (got.get("enableAllProjectMcpServers"), got.get("enabledMcpjsonServers")), (False, []))
+            s.eq("review roles: %s: no MCP server from any source" % role, got.get("allowedMcpServers"), [])
             s.eq("review roles: %s: every global skill off" % role, got.get("skillOverrides"), {"alpha": "off", "beta": "off", "gamma": "off"})
             s.eq("review roles: %s: the rest is kept" % role, (got.get("model"), got.get("env")), ("opus", {"TOKEN": "fake-secret", "FORCE_PROMPT_CACHING_5M": "1"}))
         # PR 421 F2: a plugin the user scope sets false, with no local entry, stays false (it was read as a key and set true). Seen red before:
@@ -211,5 +221,20 @@ def case_review_roles():
             os.environ["CLAUDE_CONFIG_DIR"] = old_dir
 
 
+def case_odd_permissions():
+    """A `permissions` or a `deny` of another type is named, not overwritten: a rule of the project may be in it. Seen red with no check:
+      FAIL: odd permissions ['Bash']: refused, naming them: None"""
+    for odd in (["Bash"], {"deny": "Bash"}):
+        main = helpers.toy_repo()
+        helpers.write(main, ".claude/settings.local.json", json.dumps({"permissions": odd}), 0o600)
+        try:
+            orca.prepare_worker(main, helpers.add_worktree(main, "odd"), "executor", "run-1", "T1")
+            err = None
+        except WaveError as e:
+            err = str(e)
+        s.ok("odd permissions %r: refused, naming them" % (odd,), "permissions" in (err or ""), repr(err))
+
+
 case_review_roles()
+case_odd_permissions()
 s.done()
