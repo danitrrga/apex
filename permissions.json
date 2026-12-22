@@ -3,22 +3,6 @@
  "schema": 1,
  "allow": [
   {
-   "rule": "Bash(fwx linear new:*)",
-   "roles": [
-    "orchestrator"
-   ],
-   "why": "Opening a Linear issue from a step file is an External System Write to the classifier; fwx limits the command itself (team, project, template).",
-   "measured": "denied: 20261104-135208/O6.main-step; allowed with the rule: allow-T3-140654/O6.main-step and allow-T4-local-140802/O6.main-step (2/2 each): also denied in 20261104-134200, 2/2"
-  },
-  {
-   "rule": "Bash(fwx linear comment:*)",
-   "roles": [
-    "orchestrator"
-   ],
-   "why": "Commenting a result on an issue is an External System Write to the classifier; the comment text is the command's own.",
-   "measured": "denied: 20261104-135208/O7.main-step; allowed with the rule: allow-T3-140654/O7.main-step and allow-T4-local-140802/O7.main-step (2/2 each): also denied in 20261104-134200, 4/5"
-  },
-  {
    "rule": "Bash(gh pr edit:*)",
    "roles": [
     "orchestrator"

@@ -15,13 +15,13 @@ the tool that installs the plugin, and each row's cause and fix is in that tool'
 
 ```
 bin/fwx            the one entry point; routes a command through lib/fwx/routes.py, loads only the module that command needs
-lib/fwx/           the engine: routes, config, state, layout, plan, linear; commands/ (one file per object), core/ (the gate's
+lib/fwx/           the engine: routes, config, state, layout, plan; commands/ (one file per object), core/ (the gate's
                    logic: tags, record, globs, trusted, evidence, verify, arm, ci_gate, gh), execute/ (waves: prepare, spawn, run,
                    integrate, review, close, cost)
 skills/<name>/     what the owner starts: SKILL.md and the references it loads
 playbooks/         rules the skills and agents read by path: orchestrating, principles, stage-commands
 agents/<role>.md   one agent each, the neutral source; agents/render.py writes agy's and Codex's forms from it
-data/              stages.json (the stage machine), tags.default.json (the tag catalogue), linear/ (labels and issue templates), executor-brief.md
+data/              stages.json (the stage machine), tags.default.json (the tag catalogue), executor-brief.md
 templates/         the files `phase new`, `heal new` and `milestone new` write
 gate/ and .github/ the review gate: gate/review_gate.py, the reusable workflow review-gate.yml, checks.yml, tags.json
 orca/              an Orca plugin: the status chip and the Session panel
@@ -98,8 +98,7 @@ the next sync. Where no setup tool writes the file, write it by hand to the sche
 { "schema": 1,
   "project": { "checks": ["npm test"], "default_branch": "main" },
   "models": { "executor": { "small": "haiku", "normal": "sonnet", "big": "sonnet" } },
-  "rounds": 3,
-  "linear": { "labels": { "needs-owner": "your-label-for-it" } } }
+  "rounds": 3 }
 ```
 
 A hand-written file needs `project.checks` (the commands that gate a wave: `fwx verify` and `fwx wave new` refuse with none) and
@@ -132,8 +131,6 @@ Every top-level key of `DEFAULTS`, with what it changes:
   are not counted; the older keys `on`, `ram_min_free_gb` and `ram_per_agent_mb` are ignored.
 - `rounds` (default `3`): the cap of rounds a job may use; `fwx rounds <dir>` counts against it.
 - `critique_rounds_unattended` (default `2`): the cap of critique rounds of a plan when nobody is present.
-- `linear`: `linear.labels` maps a label's neutral name in this repository to the name it has in your Linear workspace (default none;
-  a name with no entry is used as it is).
 - `factory`: `ui_bugs` (`false`) sends mechanical UI fixes to the factory, and `fwx discuss` reads it. Any other key is ignored.
 - `integrations`: which optional tools are armed, each `false` by default: `consent` (the consent window) and `notifications`. forge
   writes them from its own switches and has none for `notifications`, so that one stays `false`.
@@ -143,7 +140,6 @@ The `project` table:
 
 - `project.name`, `project.main_checkout`: the project's name and main checkout; forge writes them, and without a file they are the
   folder's name and path.
-- `project.linear_project`: the Linear project the framework files issues in (default none).
 - `project.default_branch`: the branch pull requests go to, which `fwx verify` treats as the default branch (forge reads it from
   git); `project.factory_branch` (default `"factory"`) is where factory work lands.
 - `project.checks` (default `[]`): the commands that gate a wave; `project.checks_quick` (`[]`) are the quick ones `fwx wave` runs in
@@ -238,9 +234,9 @@ A project runs on five team rules when `team: true` is set, in the project file 
 
 A project may keep a shared file in its checkout (forge: `.claude/forge-project.json`) that the whole team gets by `git pull`. It sets
 the project's shape and its checks only: `framework`, `factory`, `factory_ui_bugs`, `checks`, `checks_quick`, `worktree_setup`,
-`protected_paths`, `linear_project`, `check_timeout_s`, `default_branch_protected`, `skills_keep`, `team` and `docs_branch`. It never
-names MCP servers, and nothing in it adds a hook, a permission or an environment variable, with one exception: a shared `framework:
-true` fills `LINEAR_API_KEY` from the member's own secret and brings fwx's permission rules.
+`protected_paths`, `linear_project` (accepted and ignored), `check_timeout_s`, `default_branch_protected`, `skills_keep`, `team` and
+`docs_branch`. It never names MCP servers, and nothing in it adds a hook, a permission or an environment variable, with one exception: a
+shared `framework: true` brings fwx's permission rules.
 
 ### Keeping the documents on their own branch
 
@@ -570,16 +566,6 @@ else. `fwx docs branch` sets a clone up to keep `.fwx/` on origin's `fwx-docs` b
 a task lists at most 12 files (warning), 15 (error unless `## Size` says why), 25 (error); exit 1 on an error. `fwx plan brief <dir>
 <premortem|plan|postmortem> [--unattended] [--diff BASE..BRANCH] [--head]` prints the brief the step's agent runs; `--head` prints the
 `launch` line. `fwx plan status <dir> <step>` is the status line of a step once it ran; `<dir>` alone says where the whole chain stands.
-
-### fwx linear
-
-Needs `LINEAR_API_KEY`. `fwx linear list [--project NAME] --label L | --phase v2/14 [--json]` lists the project's issues (`--waiting`:
-the ones waiting for the owner and how many; `--open`: those not completed, canceled or duplicate; `--phase`: the label `phase:v2-14`,
-`to-place` meaning the next planning). `fwx linear project ensure NAME` makes the Linear project in the team of `linear.team` when it
-does not exist. `fwx linear new --template T [--phase v2/14|to-place]` creates issues from JSON on stdin (an issue's own `phase` wins).
-`fwx linear comment ISSUE --kind K` comments, the body on stdin. `fwx linear label ISSUE +L -L ...` adds and removes neutral labels, one
-phase label at most (a new one replaces the old; the phase must be a folder of the milestone's `phases/NN-*`, `phase:to-place` always
-passes). `fwx linear close ISSUE [--canceled | --duplicate-of KEY]` closes one.
 
 ### fwx tags
 

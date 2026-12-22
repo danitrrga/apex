@@ -1,4 +1,4 @@
-"""The one reader of the generated .claude/fwx.json: defaults, validation, the main checkout, model and label lookups.
+"""The one reader of the generated .claude/fwx.json: defaults, validation, the main checkout, model lookups.
 
 copied-from: forge forge/publish.py @59597b2 (main_checkout), adapted: it returns the main working tree
 from anywhere (forge's returns None when already in it) and raises ConfigError outside a git repository.
@@ -54,7 +54,7 @@ def _seed():
 DEFAULTS = {
     "schema": SCHEMA,
     "framework": True,
-    "project": {"name": None, "main_checkout": None, "linear_project": None, "default_branch": None,
+    "project": {"name": None, "main_checkout": None, "default_branch": None,
                 "factory_branch": "factory", "checks": [], "protected_paths": [],
                 "production": {"branches": [], "commands": []}, "verdict_command": None, "ui": False,
                 "checks_quick": [], "worktree_setup": [], "check_timeout_s": 20 * 60, "repos": {}, "app_run": None, "team": False, "docs_branch": False, "wave_ci": False},
@@ -64,7 +64,6 @@ DEFAULTS = {
     "limits": {"per_project": {}, "default_cap": {"supervised": 3, "unattended": 4}},
     "rounds": 3,
     "critique_rounds_unattended": 2,
-    "linear": {"labels": {}},
     "integrations": {"consent": False, "notifications": False},
     "paths": {},
 }
@@ -462,26 +461,3 @@ def cap(cfg, role, unattended=False):
     if not _count(caps.get(kind)):
         raise _bad(source, "limits.default_cap.%s is %r, not a positive whole number" % (kind, caps.get(kind)))
     return caps[kind]
-
-
-def _labels(cfg):
-    labels = (cfg.get("linear") or {}).get("labels", {})
-    source = cfg.get("_source")
-    if not isinstance(labels, dict):
-        raise _bad(source, "linear.labels is not a table of neutral name to Linear name")
-    for k, v in labels.items():
-        if not isinstance(v, str) or not v:
-            raise _bad(source, "linear.labels.%s is %r, not a label name" % (k, v))
-    if len(set(labels.values())) != len(labels):
-        raise _bad(source, "linear.labels sends two names to one Linear label: %s" % sorted(labels.items()))
-    return labels
-
-
-def label_to_linear(cfg, name):
-    """The Linear name of the neutral label `name`; the same name when the mapping has no entry."""
-    return _labels(cfg).get(name, name)
-
-
-def label_from_linear(cfg, name):
-    """The neutral name of the Linear label `name`; the same name when no neutral name maps to it."""
-    return {v: k for k, v in _labels(cfg).items()}.get(name, name)

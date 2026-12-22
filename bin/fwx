@@ -7,7 +7,7 @@
 
 A command is a name of the grammar (tool, object, verb: `fwx phase new`); lib/fwx/routes.py is the one table that says which file
 of lib/fwx/commands/ runs it, what its help line is, and what each old name is now called. An old name is refused with one line
-that names the new one. An object alone runs its default verb where the table gives it one (`fwx wave`, `fwx linear`).
+that names the new one. An object alone runs its default verb where the table gives it one (`fwx wave`).
 
 Dispatch imports only the module asked for, never its neighbours: a
 neighbour that fails to import must not break the command that was asked. The listing reads the table and imports nothing.
@@ -62,8 +62,6 @@ def text_streams():
     """The one place fwx sets the encoding of its streams: every command prints through them, so none guards a write of its own."""
     for stream in (sys.stdout, sys.stderr):  # a pipe on Windows is the locale code page: a path outside it would reach a reader as mojibake
         stream.reconfigure(encoding="utf-8", errors="backslashreplace")
-    if sys.stdin is not None:  # text piped in (`fwx linear comment`'s body) is read as UTF-8 whatever the console's code page is
-        sys.stdin.reconfigure(encoding="utf-8", errors="replace")
 
 
 def main(argv):
@@ -85,7 +83,7 @@ def main(argv):
         usage(sys.stdout, got[1])
         return 0
     if got[0] == "verb?":
-        verbs = sorted({r[0].split()[1] for r in routes.objects()[got[1]] if len(r[0].split()) > 1 and not r[0].split()[1].startswith("--")})
+        verbs = sorted({r[0].split()[1] for r in routes.objects()[got[1]] if len(r[0].split()) > 1})
         sys.stderr.write("fwx %s: %s (%s)\n" % (got[1], "unknown verb: %s" % argv[1] if len(argv) > 1 else "needs a verb", "|".join(verbs)))
         return 2
     module = importlib.import_module("fwx.commands." + got[0])

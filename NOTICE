@@ -16,8 +16,6 @@ used with the author's permission.
     lib/fwx/core/tags.py     from lib/merge-decision.ts (DEFAULT_PROTECTED_PATHS only, under a copied-from comment)
     lib/fwx/core/gh.py       from lib/github/pulls.ts (upsertComment)
     lib/fwx/core/verify.py   from hooks/verify.ts, lib/evidence.ts (runChecks, outputTail) and lib/recipe.ts (redact)
-    lib/fwx/linear.py        from lib/linear.ts
-    tests/test_linear.py     from scripts/linear-regressions.ts
   Cases ported without a header: tests/test_evidence.py, tests/test_trusted.py and tests/test_verify.py port cases of its
   evidence and trusted-edit regression scripts.
 

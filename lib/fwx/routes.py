@@ -4,9 +4,7 @@ The one table. `bin/fwx` reads it to route, to list and to refuse an old name; n
 It is data and imports nothing, so a command that is asked for loads only its own module.
 
 A row is (new name, old name, module, handler arguments, help):
-  - new name: the words after `fwx`. An object alone (`wave`, `linear`, `session`) is the object's default
-    verb. A word starting with `--` makes the row apply only when that flag is among the arguments (`linear list --waiting`);
-    the flag is not passed on.
+  - new name: the words after `fwx`. An object alone (`wave`, `session`) is the object's default verb.
   - old name: what the command was called before the grammar (None: it did not change). It is refused: exit 2 and one line,
     `fwx <old>: now 'fwx <new>'`. That line is the only compatibility there is.
   - module, handler arguments: the file of lib/fwx/commands/ and the words put before the user's arguments, so the handler keeps
@@ -41,21 +39,12 @@ ROWS = [
     ("plan lint", "plan check", "plan", ["check"], "lint the plan files of a phase: <dir> [--json]"),
     ("plan brief", None, "plan", ["brief"], "the brief the agent of a step runs: <dir> <premortem|plan|postmortem> [--unattended] [--diff BASE..BRANCH] [--head]"),
     ("plan status", None, "plan", ["status"], "the status line of a step once it has run: <dir> <premortem|plan|postmortem> [--unattended]; <dir> alone: where the whole chain stands"),
-    # Linear
-    ("linear list", None, "linear", ["list"], "the issues of the project with a label, or in a phase: [--project NAME] --label L | --phase v2/14 [--json]"),
-    ("linear list --waiting", "linear waiting", "linear", ["waiting"], "the issues waiting for the owner, and how many: [--json]"),
-    ("linear list --open", None, "linear", ["open"], "the open issues of the project, labelled or not (state not completed, canceled or duplicate): [--json]"),
-    ("linear project", None, "linear", ["project"], "make the Linear project in the team linear.team of .claude/fwx.json when Linear has none, and say it exists when it has: ensure NAME"),
-    ("linear new", "linear create", "linear", ["create"], "create issues from JSON on stdin: --template T [--phase v2/14|to-place]"),
-    ("linear comment", None, "linear", ["comment"], "comment on an issue, the body on stdin: ISSUE --kind K"),
-    ("linear label", None, "linear", ["label"], "add and remove neutral labels (one phase:v2-14 or phase:to-place at most): ISSUE +L -L ..."),
-    ("linear close", None, "linear", ["close"], "close an issue (done, or --canceled, or --duplicate-of KEY): ISSUE"),
     # the parcel of a change: its tags and severity, and its review record
     ("tags list", None, "tags", ["list"], "the tag catalogue in force and where it came from: [--base REF] [--json]"),
     ("tags check", None, "tags", ["check"], "the parcel of base...HEAD, `<severity> [<tags>]: <why>`: [--base REF] [--phase DIR] [--labels a,b] [--json]"),
     ("tags audit", None, "tags", ["audit"], "warn where 10+ importers or a hook command put a file above its catalogue floor: [--base REF]"),
-    ("tags sync", None, "tags", ["sync"], "list the catalogue's tags and severities missing as GitHub and Linear labels; --apply adds them, never edits or deletes: [--base REF] [--apply]"),
-    ("tags label", None, "tags", ["label"], "put the parcel of base...HEAD on its PR and Linear issue as labels, a severity only raised: --pr N [--issue KEY] [--base REF] [--phase DIR]"),
+    ("tags sync", None, "tags", ["sync"], "list the catalogue's tags and severities missing as GitHub labels; --apply adds them, never edits or deletes: [--base REF] [--apply]"),
+    ("tags label", None, "tags", ["label"], "put the parcel of base...HEAD on its PR as labels, a severity only raised: --pr N [--base REF] [--phase DIR]"),
     ("tags arm", None, "tags", ["arm"], "arm GitHub's auto-merge on a PR as the owner when the review gate would let it merge, else say why not: --pr N [--base REF]"),
     ("tags record", None, "tags", ["record"], "check a review record, or post it on the PR: (--check FILE | --post --pr N FILE) [--head SHA] [--base REF]"),
     # the UI walk
@@ -66,12 +55,11 @@ ROWS = [
     # a pull request
     ("pr status", None, "pr", ["status"], "one line for a PR: its state, checks passed of total, the Review gate, auto-merge and head: N"),
     ("pr wait", None, "pr", ["wait"], "wait on a PR and print that line with its outcome: exit 0 merged, 1 failed or conflicting or closed, 3 the owner's move, 124 still waiting at --timeout (1500 s), 77 no gh: N [--timeout S]"),
-    # a project's GitHub and Linear state
     # the waves of a part and the checkout an agent writes in
     ("wave", "wave summary", "wave", ["summary"], "did a run's gate pass (the default of `wave`): --run R [--part-dir D]; --part-dir D --facts: what a finished part left"),
     ("wave new", "wave prepare", "wave", ["prepare"], "prepare a part for `execute`: --part-dir D --plane session|factory --branch W [...]"),
     ("wave run", None, "wave", ["run"], "run a whole part as Orca workers, with the flags of `wave new`, or resume one: --part-dir D --plane session|factory --branch W [...] | --resume R"),
-    ("wave close", None, "wave", ["close"], "close a phase: its parcel, and the one review record at the PR's head the gate accepts, posted with the labels: --phase D [--pr N] [--issue KEY]"),
+    ("wave close", None, "wave", ["close"], "close a phase: its parcel, and the one review record at the PR's head the gate accepts, posted with the labels: --phase D [--pr N]"),
     ("wave cost", None, "wave", ["cost"], "what a phase cost, per role, both budgets (the block `wave close` ends with): --phase D [--json]"),
     ("wave list", None, "wave", ["list"], "one line per run: id, part, branch, state, pid, open workers of the total, last step; `--json`: the same with the planned waves, the workers and the last events"),
     ("wave merge", "wave integrate", "wave", ["integrate"], "join the branches of a wave and run the gate: --part-dir D --run R (--branches B... | --final)"),
@@ -99,12 +87,8 @@ GONE = {
     ("state", "decision"): _DECISIONS_NOW,
     ("project", "state"): "gone: use `fwx pr status N` (one PR, its checks and its gate), `gh run list --branch <default> --limit 1` (the default branch's CI) "
                           "and the tracker's own tool (open issues)",
+    ("linear",): "gone: issues are in the project's own tracker, read and written with its own tool (`gh issue` where that is GitHub)",
 }
-# Options that come before the verb and take a value: `fwx linear --project NAME list`.
-LEADING = {"linear": ("--project",)}
-# The verb that `fwx OBJECT` alone runs, for an object whose default is one of its verbs (an object with a row of its own, such as
-# `wave` or `session`, is that row's default).
-DEFAULTS = {"linear": "list"}
 # The one module whose handlers print their own argparse help for `-h` and `--help` after a verb: `route` leaves them that. For every
 # other module the router answers with the object's table, so no handler runs (and none needs a key, a project or a configuration).
 OWN_HELP = "state"
@@ -157,30 +141,19 @@ def route(argv):
     if not argv:
         return None
     obj, rest = argv[0], list(argv[1:])
-    verbs = {w[1] for w in new if len(w) > 1 and w[0] == obj and not w[1].startswith("--")}
-    lead = []
-    while rest and (rest[0] in LEADING.get(obj, ()) or any(rest[0].startswith(o + "=") for o in LEADING.get(obj, ()))):
-        n = 1 if "=" in rest[0] else 2  # `--project NAME` or `--project=NAME`
-        lead += rest[:n]
-        rest = rest[n:]
+    verbs = {w[1] for w in new if len(w) > 1 and w[0] == obj}
     if verbs and rest and rest[0] in ("-h", "--help", "help"):
         return "help", obj
     if rest and rest[0] in verbs:
-        verb, rest = rest[0], rest[1:]
+        key, rest = (obj, rest[0]), rest[1:]
+    elif (obj,) in new:
+        key = (obj,)
     else:
-        verb = DEFAULTS.get(obj)  # no verb: the object's default, with the options that were given
-        if (obj,) not in new and verb is None:
-            return ("verb?", obj) if verbs else None
-    key = (obj, verb) if verb else (obj,)
+        return ("verb?", obj) if verbs else None
     row = new[key]
-    for k, r in new.items():  # a row that needs a flag: `linear list --waiting`
-        if len(k) == len(key) + 1 and k[:len(key)] == key and k[-1].startswith("--") and k[-1] in rest:
-            rest.remove(k[-1])
-            row = r
-            break
     if rest and rest[0] in ("-h", "--help") and row[2] != OWN_HELP:  # `fwx wave run --help`: help, and the handler never runs
         return "help", obj
-    return row[2], row[3] + lead + rest
+    return row[2], row[3] + rest
 
 
 def shown(module, handler_argv):
@@ -191,4 +164,4 @@ def shown(module, handler_argv):
         n = len(r[3])
         if r[2] == module and list(handler_argv[:n]) == r[3] and (best is None or n > len(best[3])):
             best = r
-    return best[0].split(" --")[0] if best else module.replace("_", "-")
+    return best[0] if best else module.replace("_", "-")
