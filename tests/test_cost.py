@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""lib/fwx/execute/cost.py (17 T1): one Claude Code transcript read into tokens per model id, priced from a dated table.
+r"""lib/apex/execute/cost.py (17 T1): one Claude Code transcript read into tokens per model id, priced from a dated table.
 
 A fixture transcript holds a 5-minute and a 1-hour cache write, one Opus message repeated on three lines (Claude Code writes a message once per
 content block), an Opus and a Sonnet call, a call of a model the table does not know and a line that is not JSON. It must give the exact tokens
@@ -18,7 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib"))
-from fwx.execute import cost  # noqa: E402
+from apex.execute import cost  # noqa: E402
 
 s = helpers.Suite()
 M = 1_000_000
@@ -39,7 +39,7 @@ lines = [
     msg("msg_c", "claude-mystery-9", 3 * M, 50_000, 0, 100_000, 0),
     "",
 ]
-tmp = helpers.mkdtemp("fwx-cost-")
+tmp = helpers.mkdtemp("apex-cost-")
 tr = os.path.join(tmp, "t.jsonl")
 with open(tr, "w", encoding="utf-8") as f:
     f.write("\n".join(lines) + "\n")

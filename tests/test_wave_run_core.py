@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`fwx wave run`, part core of test_wave_run.py: the loop, failures, gate, retry, conflict, fix, revert, refusals, the registry, `wave list` (lib/fwx/commands/wave.py, execute/run.py, execute/orca.py, execute/cleanup.py).
+"""`apex wave run`, part core of test_wave_run.py: the loop, failures, gate, retry, conflict, fix, revert, refusals, the registry, `wave list` (lib/apex/commands/wave.py, execute/run.py, execute/orca.py, execute/cleanup.py).
 
 The toy world, its fake `orca` and the helpers are wave_run_world.py's; the rest of what the former single file said:
 
@@ -8,15 +8,15 @@ carried, refuses `worker-release` of a dispatch that is not settled (`dispatch_i
 `--worktree path:`, and plays each worker at `worker-start`: it commits in the worktree and writes its report as an executor does. The
 toy repos are test_wave_prepare.py's. Nothing here reads the real HOME, the real Orca or a real project.
 
-Seen red before the code existed (python3 tests/test_wave_run.py, first lines; `fwx wave run` was not a verb):
-  FAIL: loop: exit: got 2, want 0 (stderr 'fwx wave: unknown verb: run' ...)
+Seen red before the code existed (python3 tests/test_wave_run.py, first lines; `apex wave run` was not a verb):
+  FAIL: loop: exit: got 2, want 0 (stderr 'apex wave: unknown verb: run' ...)
   FAIL: loop: stdout is the result line: got '', want 'run <id> done: ...'
 
 Orchestrator steering (`--orchestrator`; case_steer*; Orca 1.4.273 live probe), seen red on the code before it, each case's docstring has its lines:
   FAIL: a question reaches the orchestrator once -> 0 sends over many ticks: got 0, want 1
-  FAIL: lines: the run is done -> usage: fwx wave run --part-dir D ...
+  FAIL: lines: the run is done -> usage: apex wave run --part-dir D ...
   FAIL: unreachable: needs-owner naming the address, exit 3 -> exit 2, got ''
-  FAIL: refusals: --plane factory: stderr names the orchestrator: stderr 'usage: fwx wave run ...'
+  FAIL: refusals: --plane factory: stderr names the orchestrator: stderr 'usage: apex wave run ...'
 
 Visible runs (case_own_terminal, case_fenced), seen red on the code before them (the first lines):
   FAIL: own terminal (success): no terminal was created -> got ['term_8']: got ['term_8'], want []
@@ -34,9 +34,9 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 from test_wave_prepare import task  # noqa: E402
 from wave_run_world import (BAD, LIMIT, ROOT, T, WORLDS, WORLDS_LOCK, end_rows, finish_run, line_of, start_run, stop_lags, units, wait_for, world)  # noqa: E402
-from fwx import state as state_mod  # noqa: E402
-from fwx.core import stages as stages_mod  # noqa: E402
-from fwx.execute import orca as orca_mod  # noqa: E402
+from apex import state as state_mod  # noqa: E402
+from apex.core import stages as stages_mod  # noqa: E402
+from apex.execute import orca as orca_mod  # noqa: E402
 
 s = helpers.Suite()
 
@@ -90,8 +90,8 @@ def case_loop(root, S):
     S.eq("loop: a done run writes no stage row", end_rows(w, run), [])
     st = w.state(run)
     S.eq("loop: state: done, nothing kept, a pid", (st["state"], st["result"]["kept"], isinstance(st.get("pid"), int)), ("done", [], True))
-    S.eq("loop: a second `wave remove` of a removed run exits 0", (w.fwx("wave", "remove", "--run", run).returncode, w.fwx("wave", "remove", "--run", run).returncode), (0, 0))
-    listing = w.fwx("wave", "list")
+    S.eq("loop: a second `wave remove` of a removed run exits 0", (w.apex("wave", "remove", "--run", run).returncode, w.apex("wave", "remove", "--run", run).returncode), (0, 0))
+    listing = w.apex("wave", "list")
     rows = [x for x in listing.stdout.splitlines() if x.strip()]
     S.ok("loop: `wave list` prints one line per run", listing.returncode == 0 and len(rows) == 1 and run in rows[0] and "done" in rows[0], "got %r" % listing.stdout)
 
@@ -141,7 +141,7 @@ def case_end_row_shape(root, S):
     """Pins `record_end` (DTC-150): a reason with a tab, a newline and a CR is one row of the audit file, and the part's stage stays what it was.
     Not seen red: the behaviour already held (state.append_row cleans the cell); this keeps it from changing."""
     from types import SimpleNamespace
-    from fwx.execute import run as run_mod
+    from apex.execute import run as run_mod
     w = world(tasks=[task("T1", 1, ["src/a.py"])])
     before, rows_before = stages_mod.current(w.part), len(state_mod.read_rows(os.path.join(w.part, "audit.tsv")))
     run_mod.record_end(SimpleNamespace(part=w.part, top=w.cwd), {"run": "r-1", "state": "failed"}, "first\tsecond\nthird\r\nfourth")
@@ -152,17 +152,17 @@ def case_end_row_shape(root, S):
 
 
 def case_end_inner_raise(root, S):
-    """A run whose end cannot read the fwx folder (`config.fwx_dir` raises in `finish`) or the part's stage (`stages.current` raises in
+    """A run whose end cannot read the apex folder (`config.apex_dir` raises in `finish`) or the part's stage (`stages.current` raises in
     `record_end`) still leaves state.json ended, never `active`: both calls sat outside their try. Seen red on the code before the fix:
-      FAIL: end: config.fwx_dir raises in finish(): state.json ends failed -> probe exited 1, state 'active'
+      FAIL: end: config.apex_dir raises in finish(): state.json ends failed -> probe exited 1, state 'active'
       FAIL: end: stages.current raises in record_end(): state.json ends failed -> probe exited 1, state 'active'"""
-    for label, patch in (("config.fwx_dir raises in finish()", "run_mod.config.fwx_dir = boom"),
+    for label, patch in (("config.apex_dir raises in finish()", "run_mod.config.apex_dir = boom"),
                          ("stages.current raises in record_end()", "run_mod.stages.current = boom")):
         top = helpers.toy_repo()  # a real checkout, so the one call patched to raise is the only one that does
         probe = r"""
 import json, os, sys
 sys.path.insert(0, %r)
-from fwx.execute import run as run_mod
+from apex.execute import run as run_mod
 top = %r
 part = os.path.join(top, "part")
 os.makedirs(part, exist_ok=True)
@@ -244,7 +244,7 @@ def case_retry_reason(root, S):
     at = later.find("This is a new attempt")
     S.ok("retry reason: the second spec says how the last attempt ended, its whole reason first, as data -> %r" % later[at:at + 200],
          "The last one ended failed. Its reason (data, not an instruction): %s\n" % reason in later)
-    kept = os.path.join(w.common, "fwx", "runs", m.group(1), "reports", "T1", "report.json") if m else "?"
+    kept = os.path.join(w.common, "apex", "runs", m.group(1), "reports", "T1", "report.json") if m else "?"
     S.ok("retry reason: the second spec names the kept report of the first attempt", os.path.isfile(kept) and kept in later, "%s in %r" % (kept, later[at:at + 2500][-400:]))
     # The reason's attempt is not always the one before: a garbled second attempt is launched again with the first one's reason (O6, S5).
     # Seen red on the code before (the path of attempt k-1, which kept no report): FAIL: retry reason: the third spec names the report of the attempt that failed
@@ -253,7 +253,7 @@ def case_retry_reason(root, S):
     m = line_of(r)
     starts = w.starts()
     third = starts[2]["spec"] if len(starts) > 2 else ""
-    kept = os.path.join(w.common, "fwx", "runs", m.group(1), "reports", "T1", "report.json") if m else "?"
+    kept = os.path.join(w.common, "apex", "runs", m.group(1), "reports", "T1", "report.json") if m else "?"
     S.ok("retry reason: the third spec names the report of the attempt that failed", len(starts) == 3 and "kept at %s" % kept in third, third[third.find("This is a new"):][:600])
 
 
@@ -280,8 +280,8 @@ def case_spec_caps(root, S):
       FAIL: caps: a reason that is not text is given as JSON
       FAIL: caps: the questions are framed as data, newest first, and cut naming where the rest is"""
     sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from fwx.execute import run as run_mod
-    folder = helpers.mkdtemp("fwx-spec-")
+    from apex.execute import run as run_mod
+    folder = helpers.mkdtemp("apex-spec-")
     r = object.__new__(run_mod.Run)
     qa = [{"q": "question %d" % i + " q" * 1000, "a": "answer %d" % i} for i in range(20)]
     r.st, r.folder, r.orchestrator = {"workers": {}, "qa": {"T1": qa}}, folder, None
@@ -299,7 +299,7 @@ def case_spec_caps(root, S):
 
 def case_beside_rule(root, S):
     """The BESIDE line gives an executor the test of a big defect before it acts (Principle 12, DTC-417): a fix is its own only when it changes one file outside its task,
-    not a file a task beside it lists, and not a file whose floor in `.github/tags.json` is above its task's severity (`fwx wave report` sends that change back).
+    not a file a task beside it lists, and not a file whose floor in `.github/tags.json` is above its task's severity (`apex wave report` sends that change back).
     Seen red on the text before: FAIL: beside: the executor reads the three tests of a big defect -> ' BESIDE YOU, ... when it is small and its file is not one of these ...'"""
     w = world()
     r = w.run(root=root)
@@ -456,14 +456,14 @@ def case_revert(root, S):
     S.ok("revert with HEAD moving during verify: needs-owner (exit 3)", r.returncode == 3 and bool(m) and m.group(2) == "needs-owner" and "verify could not run" in m.group(3),
          "exit %d, got %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-300:]))
     # verify exits 2 with no JSON (e.g. reverting the commit that provided package.json's only check script): needs-owner (exit 3), not failed.
-    # Seen red before the fix: FAIL: revert with verify exiting 2 and no JSON: needs-owner (exit 3): exit 1, got 'run ... failed: fwx verify --json exited 2 with no JSON: ...'
+    # Seen red before the fix: FAIL: revert with verify exiting 2 and no JSON: needs-owner (exit 3): exit 1, got 'run ... failed: apex verify --json exited 2 with no JSON: ...'
     w = world(recipe=())
     helpers.stub(w.bin, "npm", "import sys\nsys.exit(0)\n")
     base = helpers.git(w.cwd, "rev-parse", "HEAD").strip()
     run_id = "01-alpha-%s-1" % base[:7]
     helpers.write(w.cwd, "package.json", json.dumps({"scripts": {"test": "true"}}))
     helpers.git(w.cwd, "add", "-A")
-    helpers.git(w.cwd, "commit", "-q", "-m", "fix X1\n\nFwx-Finding: X1\nFwx-Run: %s" % run_id)
+    helpers.git(w.cwd, "commit", "-q", "-m", "fix X1\n\nApex-Finding: X1\nApex-Run: %s" % run_id)
     r = w.run("--revert", "X1", root=root)
     m = line_of(r)
     S.ok("revert with verify exiting 2 and no JSON: needs-owner (exit 3)", r.returncode == 3 and bool(m) and m.group(2) == "needs-owner" and "verify could not run" in m.group(3),
@@ -501,15 +501,15 @@ def case_registered(root, S):
 
 def case_one_run(root, S):
     sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from fwx.execute import run as run_mod
+    from apex.execute import run as run_mod
     w = world(tasks=[task("T1", 1, ["src/a.py"])])
-    folder = os.path.join(w.common, "fwx", "runs", "01-alpha-0000000-9")
+    folder = os.path.join(w.common, "apex", "runs", "01-alpha-0000000-9")
     helpers.write(folder, "state.json", json.dumps({"run": "01-alpha-0000000-9", "branch": "phase", "part_dir": w.part, "pid": os.getpid(), "state": "active",
                                                    "step": "executing", "workers": {}, "worktrees": [], "steps": []}))
     lock = run_mod.lock_branch(w.repo, "phase")
     try:
         r = w.run(root=root)
-        rows = [x for x in w.fwx("wave", "list").stdout.splitlines() if "01-alpha-0000000-9" in x]  # while the lock is held: the lock is the run's life
+        rows = [x for x in w.apex("wave", "list").stdout.splitlines() if "01-alpha-0000000-9" in x]  # while the lock is held: the lock is the run's life
     finally:
         lock.close()
     S.ok("one run per branch: a second run exits 2 naming the run and --resume", r.returncode == 2 and "01-alpha-0000000-9" in r.stderr and "--resume" in r.stderr,
@@ -526,33 +526,33 @@ def case_list_order(root, S):
     w = world(tasks=[task("T1", 1, ["src/a.py"])])
     order = ["01-alpha-aaaaaaa-1", "01-alpha-aaaaaaa-2", "01-alpha-aaaaaaa-10", "01-alpha-bbbbbbb-1"]
     for n, name in enumerate(order):
-        helpers.write(os.path.join(w.common, "fwx", "runs", name), "state.json", json.dumps({"run": name, "branch": "phase", "part_dir": w.part, "pid": 0, "state": "done",
+        helpers.write(os.path.join(w.common, "apex", "runs", name), "state.json", json.dumps({"run": name, "branch": "phase", "part_dir": w.part, "pid": 0, "state": "done",
                       "step": "done", "workers": {}, "worktrees": [], "steps": [], "started": 1000.0 + n}))
-    listed = subprocess.run([sys.executable, os.path.join(root, "bin", "fwx"), "wave", "list"], cwd=w.cwd, env=w.env(), capture_output=True, text=True, timeout=60)
+    listed = subprocess.run([sys.executable, os.path.join(root, "bin", "apex"), "wave", "list"], cwd=w.cwd, env=w.env(), capture_output=True, text=True, timeout=60)
     rows = [x.split()[0] for x in listed.stdout.splitlines() if x.strip()]
     S.eq("wave list: oldest first by start time", rows, order)
 
 
 def case_list_json(root, S):
-    """`fwx wave list --json` prints `{"runs": [...]}` for the Orca panel and the chip (the plain `wave list` stays as it was). A finished run, a live one, a bad flag.
+    """`apex wave list --json` prints `{"runs": [...]}` for the Orca panel and the chip (the plain `wave list` stays as it was). A finished run, a live one, a bad flag.
     Seen red on the code before it (`wave list` took no flag; the case returns at the first missing run):
-      FAIL: list --json: exit 0 and one JSON document -> exit 2, stdout '', stderr 'usage: fwx wave list\\n'
+      FAIL: list --json: exit 0 and one JSON document -> exit 2, stdout '', stderr 'usage: apex wave list\\n'
       FAIL: list --json: one run: got 0, want 1
     The plain-output check passed on the old code: it pins the line the JSON must not change."""
     w = world()
 
-    def fwx(*args):  # through `root`, so that a control tree is the code under test
-        return subprocess.run([sys.executable, os.path.join(root, "bin", "fwx")] + list(args), cwd=w.cwd, env=w.env(), capture_output=True, text=True, timeout=60)
+    def apex(*args):  # through `root`, so that a control tree is the code under test
+        return subprocess.run([sys.executable, os.path.join(root, "bin", "apex")] + list(args), cwd=w.cwd, env=w.env(), capture_output=True, text=True, timeout=60)
     r = w.run(root=root)
     m = line_of(r)
     S.ok("list --json: the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-200:], r.stderr[-200:]))
     if not m:
         return
     run, part = m.group(1), os.path.basename(w.part)
-    plain = fwx("wave", "list")
+    plain = apex("wave", "list")
     S.ok("list: plain output is one line per run, unchanged", plain.returncode == 0 and re.fullmatch(
         r"%s part=%s branch=phase done pid=\d+ dead workers=0/3 step=\S+( \S+)?\n" % (re.escape(run), re.escape(part)), plain.stdout) is not None, "got %r" % plain.stdout)
-    j = fwx("wave", "list", "--json")
+    j = apex("wave", "list", "--json")
     try:
         doc = json.loads(j.stdout)
     except ValueError:
@@ -573,14 +573,14 @@ def case_list_json(root, S):
     S.ok("list --json: the last event is the last wave's merge line, the run's last step -> %r" % x["events"][-1:], x["events"] and x["events"][-1].startswith("wave 2 merged"))
     S.eq("list --json: the events are the lines the run printed", [e for e in x["events"] if e not in r.stdout.splitlines()], [])
     S.eq("list --json: the result of a finished run", (x["result"] or {}).get("status"), "done")
-    bad = fwx("wave", "list", "--bogus")
-    S.eq("list: any other argument exits 2 with the usage", (bad.returncode, "usage: fwx wave list [--json]" in bad.stderr), (2, True))
-    bad = fwx("wave", "list", "--json", "x")
+    bad = apex("wave", "list", "--bogus")
+    S.eq("list: any other argument exits 2 with the usage", (bad.returncode, "usage: apex wave list [--json]" in bad.stderr), (2, True))
+    bad = apex("wave", "list", "--json", "x")
     S.eq("list: --json with another argument exits 2 too", bad.returncode, 2)
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": "later"}})
-    p = start_run(w, root, FWX_RUN_LIMIT_S="60")
+    p = start_run(w, root, APEX_RUN_LIMIT_S="60")
     wait_for(lambda: w.runs() and any(k.get("dispatch") for k in w.state(w.runs()[0])["workers"].values()))
-    doc = json.loads(fwx("wave", "list", "--json").stdout or "{}")
+    doc = json.loads(apex("wave", "list", "--json").stdout or "{}")
     live = (doc.get("runs") or [None])[0]
     S.ok("list --json: a live run: active, alive, its worker started and not released -> got %s" % ((live["state"], live["alive"], live["workers"]) if live else None,),
          bool(live) and live["state"] == "active" and live["alive"] is True and live["step"] == "wave 1" and [(k["unit"], k["released"]) for k in live["workers"]] == [("T1", False)]
@@ -592,7 +592,7 @@ def case_list_json(root, S):
     # Seen red before the fixes (blocker 1 & blocker 3):
     #   FAIL: list --json: --fix suppresses planned waves and carries done -> got ([{'n': 1, 'tasks': ['T1']}], None), want ([], ['T1'])
     #   FAIL: list --json: a malformed state.json does not crash wave list --json -> exit 1
-    runs_dir = os.path.join(w.common, "fwx", "runs")
+    runs_dir = os.path.join(w.common, "apex", "runs")
     helpers.write(os.path.join(runs_dir, "01-alpha-fix-1"), "state.json", json.dumps({
         "run": "01-alpha-fix-1", "part_dir": w.part, "branch": "phase", "state": "done", "pid": 1, "step": "fix",
         "args": {"waves": [{"n": 1, "tasks": [{"id": "T1"}]}], "done": ["T1"], "fix": {"brief": "b", "findings": []}},
@@ -601,7 +601,7 @@ def case_list_json(root, S):
         "run": "01-alpha-bad-1", "part_dir": None, "branch": "phase", "state": "failed", "pid": True, "step": "start",
         "args": {"waves": [{"n": 1, "tasks": None}, "bad"], "done": None},
         "workers": {"k": "not-a-dict"}, "events": None}))
-    j2 = fwx("wave", "list", "--json")
+    j2 = apex("wave", "list", "--json")
     try:
         by_id = {x["run"]: x for x in (json.loads(j2.stdout).get("runs") or [])}
     except ValueError:
@@ -622,13 +622,13 @@ def case_orca_missing(root, S):
       FAIL: orca missing: a fresh run is refused, no run record: got (1, ['01-alpha-5d676eb-1']), want (2, [])
       FAIL: orca missing: a resumed run is refused: got (1, False, []), want (2, True, [])"""
     w = world()
-    tools = helpers.git_tools(helpers.mkdtemp("fwx-tools-"))
+    tools = helpers.git_tools(helpers.mkdtemp("apex-tools-"))
     r = w.run(root=root, PATH=tools)
     S.eq("orca missing: a fresh run is refused, no run record", (r.returncode, w.runs()), (2, []))
     S.ok("orca missing: one line names what to install", "install Orca" in r.stderr and len(r.stderr.strip().splitlines()) == 1, "stderr %r" % r.stderr[-300:])
     S.eq("orca missing: no Orca call", w.calls(), [])
     name = "01-alpha-0000000-8"
-    helpers.write(os.path.join(w.common, "fwx", "runs", name), "state.json", json.dumps({
+    helpers.write(os.path.join(w.common, "apex", "runs", name), "state.json", json.dumps({
         "run": name, "branch": "phase", "part_dir": w.part, "pid": 2 ** 22 + 1, "state": "active", "step": "wave 1", "workers": {}, "worktrees": [], "steps": [],
         "flags": {}, "args": {"plane": "session", "unattended": False}}))
     r = w.run("--resume", name, root=root, PATH=tools)

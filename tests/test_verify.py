@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""`fwx verify` and the `gh` adapter: core.verify, core.gh, commands/verify.py, on real repos and worktrees, with a fake `gh`.
+"""`apex verify` and the `gh` adapter: core.verify, core.gh, commands/verify.py, on real repos and worktrees, with a fake `gh`.
 
 Ports the CLI cases of marshal's evidence-regressions.ts:175-293 (passing, failing and dirty runs at the exact HEAD, every
-check run, a secret in the output redacted) onto `fwx verify`, and adds the worktree, `--dir`, `.fwx/`-only, HEAD-moved and
+check run, a secret in the output redacted) onto `apex verify`, and adds the worktree, `--dir`, `.apex/`-only, HEAD-moved and
 `--pr` cases. Every program a test fakes lives alone on PATH (order 10): a directory holding symlinks to python3, git and
 bash, and a fake `npm`; with `gh`, a second one that also holds the fake `gh`, which keeps its state and its calls in a JSON
 file. No network, no real `gh`.
 
 Seen red before the code existed (core/gh.py and core/verify.py absent; the test stops at the import):
-  FAIL: cannot import fwx.core.verify and fwx.core.gh: cannot import name 'gh' from 'fwx.core' (<worktree>/lib/fwx/core/__init__.py)
+  FAIL: cannot import apex.core.verify and apex.core.gh: cannot import name 'gh' from 'apex.core' (<worktree>/lib/apex/core/__init__.py)
 
 Controls, each seen red on a copy of the repo with one thing changed (first FAIL line shown):
   - the dirty-tree check is off:
@@ -21,7 +21,7 @@ Controls, each seen red on a copy of the repo with one thing changed (first FAIL
   - the phase is looked for under `git rev-parse --show-toplevel` (the worktree) and not in the main checkout (the plan's control):
       FAIL: from a worktree the row lands in the main checkout's phase, with the worktree's HEAD: got [], want ['41857de1...']
       FAIL: a dirty worktree: exit 2, no new row: got (2, 0), want (2, 1)
-  - `.fwx/` counts when asking whether the tree is clean:
+  - `.apex/` counts when asking whether the tree is clean:
       FAIL: a green run exits 0: got 2, want 0   (45 FAIL: the phase folder itself makes every run dirty)
   - an empty recipe is green:
       FAIL: no recipe and no package.json: exit 2: got 0, want 2
@@ -29,9 +29,9 @@ Controls, each seen red on a copy of the repo with one thing changed (first FAIL
       FAIL: HEAD moving while the checks run: exit 2: got 0, want 2
       FAIL: it writes a row for the sha it started from, clean false, rc 1: got ('b968d1d6...', True, '0'), want ('b968d1d6...', False, '1')
   - the tail is not redacted, or not by variable name, or not by token shape (three copies):
-      FAIL: the value of a variable named like a credential is not shown: fwx verify: running 1 check from the project at 684e4fb ...
+      FAIL: the value of a variable named like a credential is not shown: apex verify: running 1 check from the project at 684e4fb ...
       FAIL: redact: a variable named like a credential: got 'k=abcd1234efgh!', want 'k=[redacted]!'
-      FAIL: a token-shaped value is not shown: fwx verify: running 1 check from the project at a4e5a49 ...
+      FAIL: a token-shaped value is not shown: apex verify: running 1 check from the project at a4e5a49 ...
   - the tail keeps 400 lines:
       FAIL: and keeps 40 lines, not more: ...
       FAIL: tail: 40 lines: got 'l0', want 'l60'
@@ -86,23 +86,23 @@ for _k in helpers.SESSION_VARS:
     os.environ.pop(_k, None)
 s = helpers.Suite()
 try:
-    from fwx import state  # noqa: E402
-    from fwx.core import gh  # noqa: E402
-    from fwx.core import verify as core_verify  # noqa: E402
+    from apex import state  # noqa: E402
+    from apex.core import gh  # noqa: E402
+    from apex.core import verify as core_verify  # noqa: E402
 except ImportError as e:
-    print("FAIL: cannot import fwx.core.verify and fwx.core.gh: %s" % e)
+    print("FAIL: cannot import apex.core.verify and apex.core.gh: %s" % e)
     sys.exit(1)
 
 # ---- a PATH that holds only what a test puts there (order 10): python3, git, bash, and fakes of gh and npm ------------
 
-NO_GH = helpers.mkdtemp("fwx-bin-")
-WITH_GH = helpers.mkdtemp("fwx-bin-gh-")
+NO_GH = helpers.mkdtemp("apex-bin-")
+WITH_GH = helpers.mkdtemp("apex-bin-gh-")
 PATHS = {}
 for d in (NO_GH, WITH_GH):
     helpers.link_tool(d, "python3", sys.executable)
     PATHS[d] = helpers.git_tools(d)
     helpers.stub(d, "npm", "import sys\nsys.exit(0)\n")
-GH_STATE = os.path.join(helpers.mkdtemp("fwx-ghstate-"), "state.json")
+GH_STATE = os.path.join(helpers.mkdtemp("apex-ghstate-"), "state.json")
 FAKE_GH = r'''#!%s
 import json, os, re, sys
 path_state = os.environ["FAKE_GH_STATE"]
@@ -155,7 +155,7 @@ def gh_reset(**fields):
 
 
 def pr_routes(repo, n=7, sha=None):
-    """What GitHub says of pull request `n`: its head is `sha`, else the checkout's HEAD (`fwx verify --pr` posts only on a PR whose head is the commit it proved)."""
+    """What GitHub says of pull request `n`: its head is `sha`, else the checkout's HEAD (`apex verify --pr` posts only on a PR whose head is the commit it proved)."""
     return {"routes": {"repos/{owner}/{repo}/pulls/%d" % n: {"head": {"sha": sha or head(repo)}}}}
 
 
@@ -174,9 +174,9 @@ GH_ENV = dict(ENV, PATH=PATHS[WITH_GH])
 
 
 def make(recipe, files=None, project=None):
-    """A toy repo whose committed `.claude/fwx.json` has `recipe` as its checks (and the other `project` keys given), and the phase folder `.fwx` holds."""
+    """A toy repo whose committed `.claude/apex.json` has `recipe` as its checks (and the other `project` keys given), and the phase folder `.apex` holds."""
     f = {"README": "toy\n", "sub/x.txt": "x\n",
-         ".claude/fwx.json": json.dumps({"schema": 1, "project": dict(project or {}, checks=recipe)})}
+         ".claude/apex.json": json.dumps({"schema": 1, "project": dict(project or {}, checks=recipe)})}
     f.update(files or {})
     repo = helpers.toy_repo(f)
     return repo, str(state.new_phase("work", cwd=repo))
@@ -187,7 +187,7 @@ def rows(phase):
 
 
 def run(cwd, *args, env=None):
-    return helpers.fwx(cwd, "verify", *args, env=dict(ENV, **(env or {})))
+    return helpers.apex(cwd, "verify", *args, env=dict(ENV, **(env or {})))
 
 
 def head(cwd):
@@ -209,7 +209,7 @@ s.eq("the detail is the evidence: sha, clean, source, commands, rc", detail,
       "commands": [{"cmd": "true", "rc": 0}, {"cmd": "echo hello", "rc": 0}], "rc": 0})
 s.eq("stdout is the line for the phase report", r.stdout.strip(), "evidence %s true=0 echo hello=0" % sha)
 s.ok("progress goes to stderr, with the short sha", "at %s" % sha[:7] in r.stderr, r.stderr)
-s.eq("a second run on the same phase is not dirty because of `.fwx/` (the row it wrote)", run(repo).returncode, 0)
+s.eq("a second run on the same phase is not dirty because of `.apex/` (the row it wrote)", run(repo).returncode, 0)
 s.eq("and writes a second row", len(rows(phase)), 2)
 
 repo, phase = make(["exit 1", "echo second; exit 0"])
@@ -235,11 +235,11 @@ s.eq("an untracked file: exit 2", run(repo).returncode, 2)
 os.remove(os.path.join(repo, "new-file.txt"))
 
 repo, phase = make(["true"])
-helpers.write(repo, ".fwx/notes.md", "only documents changed\n")
-s.eq("a change only under `.fwx/` is not dirty", run(repo).returncode, 0)
-helpers.write(repo, ".fwx/notes.md", "again\n")
+helpers.write(repo, ".apex/notes.md", "only documents changed\n")
+s.eq("a change only under `.apex/` is not dirty", run(repo).returncode, 0)
+helpers.write(repo, ".apex/notes.md", "again\n")
 helpers.write(repo, "sub/y.txt", "y\n")
-s.eq("a change under `.fwx/` and another elsewhere is dirty", run(repo).returncode, 2)
+s.eq("a change under `.apex/` and another elsewhere is dirty", run(repo).returncode, 2)
 
 repo, phase = make([])
 r = run(repo)
@@ -268,7 +268,7 @@ s.ok("the move is said on stderr", "HEAD moved" in r.stderr, r.stderr)
 # HEAD moving while GitHub CI runs (the CI path of the gate, not the local one): CodeRabbit 4696262703. A fake `ci_gate.run` commits while
 # it "waits" and returns green for the sha it started from. Seen red on the code before the fix:
 #   FAIL: HEAD moving while CI ran: exit 2: got 0, want 2
-from fwx.core import ci_gate  # noqa: E402
+from apex.core import ci_gate  # noqa: E402
 repo, phase = make(["true"])
 before = head(repo)
 real_ci = ci_gate.run
@@ -305,7 +305,7 @@ got = rows(phase)
 s.eq("from a worktree the row lands in the main checkout's phase, with the worktree's HEAD",
      [x["sha"] for x in got], [head(wt)])
 s.ok("the worktree's HEAD is not the main checkout's", head(wt) != head(repo))
-s.ok("the worktree gets no `.fwx` of its own", not os.path.exists(os.path.join(wt, ".fwx")))
+s.ok("the worktree gets no `.apex` of its own", not os.path.exists(os.path.join(wt, ".apex")))
 helpers.write(wt, "README", "dirty in the worktree\n")
 s.eq("a dirty worktree: exit 2, no new row", (run(wt).returncode, len(rows(phase))), (2, 1))
 helpers.git(wt, "checkout", "--", "README")
@@ -316,7 +316,7 @@ s.eq("a red check from a worktree: exit 1", run(wt_red).returncode, 1)
 s.eq("and its row is in the main checkout's phase", [x["rc"] for x in rows(phase_red)], ["1"])
 
 repo, phase = make(["true"])
-job = os.path.join(repo, ".fwx", "factory", "KEY-1")
+job = os.path.join(repo, ".apex", "factory", "KEY-1")
 os.makedirs(job)
 r = run(repo, "--dir", job)
 s.eq("--dir: exit 0", r.returncode, 0)
@@ -326,11 +326,11 @@ s.eq("--dir with no such folder: exit 2", r.returncode, 2)
 s.ok("--dir with no such folder creates nothing", not os.path.exists(os.path.join(repo, "nowhere")))
 s.eq("and runs no check, writes no row", (len(rows(job)), len(rows(phase))), (1, 0))
 
-repo = helpers.toy_repo({"README": "toy\n", ".claude/fwx.json": json.dumps({"schema": 1, "project": {"checks": ["true"]}})})
+repo = helpers.toy_repo({"README": "toy\n", ".claude/apex.json": json.dumps({"schema": 1, "project": {"checks": ["true"]}})})
 r = run(repo)
 s.eq("no phase for the session and no --dir: the exit is the checks' (0)", r.returncode, 0)
 s.ok("it says no row was written", "no evidence row was written" in r.stderr, r.stderr)
-s.ok("and it makes no `.fwx`", not os.path.exists(os.path.join(repo, ".fwx")))
+s.ok("and it makes no `.apex`", not os.path.exists(os.path.join(repo, ".apex")))
 
 r = run(helpers.mkdtemp_nogit())
 s.eq("outside a git repository: exit 2", r.returncode, 2)
@@ -356,7 +356,7 @@ if isinstance(parsed, dict):
 # ---- the time limit of a check is the project's: project.check_timeout_s (DTC-113) ---------------------------------------
 # Seen red on master (the limit was the constant CHECK_TIMEOUT_S, 20 minutes, whatever the file said):
 #   FAIL: a check of 2 s with check_timeout_s 1: exit 1 and rc none: got (0, [0]), want (1, [None])
-#   FAIL: a check of 2 s with check_timeout_s 1: the limit actually used is named: fwx verify: running 1 check from the project at 8b3f2e7 ...
+#   FAIL: a check of 2 s with check_timeout_s 1: the limit actually used is named: apex verify: running 1 check from the project at 8b3f2e7 ...
 #   FAIL: check_timeout_s 0 is a configuration error: exit 2, no row: got (0, [{'date': ..., 'kind': 'evidence', ...}]), want (2, [])
 
 NAP = "%s -c 'import time; time.sleep(2)'" % shlex.quote(sys.executable)
@@ -366,7 +366,7 @@ got = rows(phase)
 s.eq("a check of 2 s with check_timeout_s 1: exit 1 and rc none",
      (r.returncode, [c["rc"] for c in json.loads(got[-1]["detail"])["commands"]] if got else []), (1, [None]))
 s.ok("a check of 2 s with check_timeout_s 1: the limit actually used is named", "timed out after 1 s" in r.stderr, r.stderr)
-# PR 223 review. Seen red: FAIL: a timed-out check says to raise project.check_timeout_s: fwx verify: running 1 check from the project at ...
+# PR 223 review. Seen red: FAIL: a timed-out check says to raise project.check_timeout_s: apex verify: running 1 check from the project at ...
 s.ok("a timed-out check says to raise project.check_timeout_s", "raise `project.check_timeout_s`" in r.stderr, r.stderr)
 repo, phase = make([NAP])
 s.eq("the same check with no configured limit passes (the default is 1200 s)", run(repo).returncode, 0)
@@ -376,11 +376,11 @@ s.eq("check_timeout_s 0 is a configuration error: exit 2, no row", (r.returncode
 s.ok("and the error names the key", "project.check_timeout_s" in r.stderr, r.stderr)
 
 # ---- no built-in file-name check: the gate holds the project's checks only -----------------------------------------------
-# D2 of 09.4: a one-use or old-version file name never caught an agent's own mistake, so `fwx verify` no longer reads the names of the
+# D2 of 09.4: a one-use or old-version file name never caught an agent's own mistake, so `apex verify` no longer reads the names of the
 # files a branch adds. Seen red on the code that still had the check (d348f8d):
-#   FAIL: a branch adding handoff.md, plan-v2.md (beside plan.md), notes.md.bak, brief and checkpoint passes when the project's check passes: got (1, 1, [{'cmd': 'true', 'rc': 0}, {'cmd': 'fwx added-files', 'rc': 1}]), want (0, 0, [{'cmd': 'true', 'rc': 0}])
-#   FAIL: a red project check still fails it, and it is the only command of the evidence: got (1, [{'cmd': 'false', 'rc': 1}, {'cmd': 'fwx added-files', 'rc': 1}]), want (1, [{'cmd': 'false', 'rc': 1}])
-# Control: `verify` appending a red `fwx added-files` result again for such names brings both back.
+#   FAIL: a branch adding handoff.md, plan-v2.md (beside plan.md), notes.md.bak, brief and checkpoint passes when the project's check passes: got (1, 1, [{'cmd': 'true', 'rc': 0}, {'cmd': 'apex added-files', 'rc': 1}]), want (0, 0, [{'cmd': 'true', 'rc': 0}])
+#   FAIL: a red project check still fails it, and it is the only command of the evidence: got (1, [{'cmd': 'false', 'rc': 1}, {'cmd': 'apex added-files', 'rc': 1}]), want (1, [{'cmd': 'false', 'rc': 1}])
+# Control: `verify` appending a red `apex added-files` result again for such names brings both back.
 
 
 def on_branch(files, recipe=("true",), base_files=None):
@@ -437,8 +437,8 @@ s.eq("tail: 40 lines", core_verify.tail("\n".join("l%d" % n for n in range(100))
 t = core_verify.tail("ab " * 5000)
 s.ok("tail: 4000 characters at most", 0 < len(t) <= 4000, str(len(t)))
 
-repo, phase = make(['echo "name rule: $FWX_TEST_SECRET_TOKEN"; echo "shape rule: $FWX_TEST_PLAIN"; exit 1'])
-r = run(repo, env={"FWX_TEST_SECRET_TOKEN": "hunter2hunter2", "FWX_TEST_PLAIN": "ghp_abcdefghijklmnopqrst"})
+repo, phase = make(['echo "name rule: $APEX_TEST_SECRET_TOKEN"; echo "shape rule: $APEX_TEST_PLAIN"; exit 1'])
+r = run(repo, env={"APEX_TEST_SECRET_TOKEN": "hunter2hunter2", "APEX_TEST_PLAIN": "ghp_abcdefghijklmnopqrst"})
 s.eq("the secret test run is red", r.returncode, 1)
 s.ok("the output of the red check is shown", "name rule:" in r.stderr and "shape rule:" in r.stderr, r.stderr)
 s.ok("the value of a variable named like a credential is not shown", "hunter2hunter2" not in r.stderr, r.stderr)
@@ -474,7 +474,7 @@ tmp_probe = ("'%s' -c 'import os, subprocess, tempfile; d = tempfile.gettempdir(
              "raise SystemExit(subprocess.run([\"git\", \"-C\", d, \"rev-parse\", \"--is-inside-work-tree\"], "
              "capture_output=True).returncode == 0)'" % sys.executable.replace("\\", "/"))
 # Red on Windows with a C:\tmp, where "/tmp" is that folder and the engine rightly uses the account's Temp (DTC-422):
-#   FAIL: TMPDIR inside a checkout: the private folder is outside the repo and gone after the check: <account's Temp>\fwx-check-vqhlw88u
+#   FAIL: TMPDIR inside a checkout: the private folder is outside the repo and gone after the check: <account's Temp>\apex-check-vqhlw88u
 saved_tmp = os.environ.get("TMPDIR")
 saved_tempdir = tempfile.tempdir
 try:
@@ -484,7 +484,7 @@ try:
     private = res["output"].strip().splitlines()[0] if res["output"].strip() else ""
     s.eq("TMPDIR inside a checkout: the check's temp dir is outside any work tree", (res["rc"], private != tmp_inside), (0, True))
     s.ok("TMPDIR inside a checkout: the private folder is outside the repo and gone after the check",
-         bool(private) and os.path.basename(private).startswith("fwx-check-")
+         bool(private) and os.path.basename(private).startswith("apex-check-")
          and (helpers.WINDOWS or private.startswith("/tmp/")) and not os.path.exists(private), private)
 finally:
     tempfile.tempdir = saved_tempdir
@@ -492,7 +492,7 @@ finally:
         os.environ.pop("TMPDIR", None)
     else:
         os.environ["TMPDIR"] = saved_tmp
-with tempfile.TemporaryDirectory(dir=core_verify._outside_temp_parent(helpers.clean_env()), prefix="fwx-verify-out-") as tmp_outside:
+with tempfile.TemporaryDirectory(dir=core_verify._outside_temp_parent(helpers.clean_env()), prefix="apex-verify-out-") as tmp_outside:
     try:
         os.environ["TMPDIR"] = tmp_outside
         res = core_verify.run_check(tmp_probe, tmp_toy)
@@ -513,7 +513,7 @@ r = run(repo, "--pr", "7", env=GH_ENV)
 st = gh_state()
 s.eq("--pr 7 on a green run: exit 0", r.returncode, 0)
 s.eq("--pr 7 created one comment, on PR 7", [(c["pr"], c["body"].split("\n")[0]) for c in st["comments"]],
-     [(7, "<!-- fwx:evidence -->")])
+     [(7, "<!-- apex:evidence -->")])
 s.ok("the comment carries the evidence line", "evidence %s true=0" % head(repo) in st["comments"][0]["body"] if st["comments"] else False)
 s.eq("gh ran in the repository's checkout", {c["cwd"] for c in st["log"]}, {repo})
 s.eq("gh was asked for the PR's head, then for the comments, then to create", [(c["method"], c["path"]) for c in st["log"]],
@@ -564,7 +564,7 @@ gh_reset()
 saved = {k: os.environ.get(k) for k in ("PATH", "FAKE_GH_STATE")}
 os.environ["PATH"], os.environ["FAKE_GH_STATE"] = PATHS[WITH_GH], GH_STATE
 try:
-    marker = "<!-- fwx:evidence -->"
+    marker = "<!-- apex:evidence -->"
     fillers = [{"id": n, "pr": 9, "body": "chatter %d" % n} for n in range(1, 101)]
     gh_reset(comments=fillers + [{"id": 101, "pr": 9, "body": marker + "\nold"}])
     s.eq("the marked comment on the second page is edited", gh.upsert_comment(9, marker, marker + "\nnew", cwd=ROOT), "updated")
@@ -604,7 +604,7 @@ finally:
         else:
             os.environ[k] = v
 
-r = helpers.fwx(ROOT, "help")
-s.ok("`fwx help` lists verify", any(line.split()[:2] == ["fwx", "verify"] for line in r.stdout.splitlines()), r.stdout)
+r = helpers.apex(ROOT, "help")
+s.ok("`apex help` lists verify", any(line.split()[:2] == ["apex", "verify"] for line in r.stdout.splitlines()), r.stdout)
 
 s.done()

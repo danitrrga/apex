@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-r"""`fwx wave report` (09.5 T51): lib/fwx/execute/report.py, lib/fwx/commands/wave.py, lib/fwx/routes.py.
+r"""`apex wave report` (09.5 T51): lib/apex/execute/report.py, lib/apex/commands/wave.py, lib/apex/routes.py.
 
 One command judges an executor's report (a task's, a fixer's, a resolver's) and says what comes next: `merge` its branch,
-`relaunch` it once (with the rejection note), `retry` (spend a round with `fwx wave fix`, start a new attempt with `last`),
+`relaunch` it once (with the rejection note), `retry` (spend a round with `apex wave fix`, start a new attempt with `last`),
 `owner` or `stop`. It decides what execute.js decides at d348f8d (readExec, outsideProblem, waveScope, setupRecord and the
 branching of job()), so every case below ends as the scenario of tests/test_execute_workflow.py named in its comment ends there:
 status and reason recorded first. A miss is counted from the run's own files (`<n>-report.json`), never from the session's words.
 
-Builds a toy repo (tests/test_wave_prepare.py `Scene`: a linked worktree on `phase`, the part's plan in `.fwx/`) and, for each
+Builds a toy repo (tests/test_wave_prepare.py `Scene`: a linked worktree on `phase`, the part's plan in `.apex/`) and, for each
 fake executor, a linked worktree on `worktree-agent-<unit>` born from `phase` that holds its commits and its
-`.fwx-agent/<run>/<unit>/report.json`, and asks the command through `bin/fwx`. Nothing here reads the real HOME or configuration.
+`.apex-agent/<run>/<unit>/report.json`, and asks the command through `bin/apex`. Nothing here reads the real HOME or configuration.
 
-Seen red before the code existed (python3 tests/test_wave_report.py: `wave report` was no verb, `fwx wave` read it as the summary's
+Seen red before the code existed (python3 tests/test_wave_report.py: `wave report` was no verb, `apex wave` read it as the summary's
 first word and exited 2 with its usage):
   FAIL: a good report: exit: got 2, want 0
   FAIL: a good report: stdout is JSON: got <not JSON: ''>, want an object
@@ -28,7 +28,7 @@ from test_wave_prepare import runner  # noqa: E402
 
 ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
-from fwx.execute import facts, integrate, report  # noqa: E402
+from apex.execute import facts, integrate, report  # noqa: E402
 
 s = helpers.Suite()
 RUN = "01-alpha-abc1234-1"
@@ -61,7 +61,7 @@ class World:
     def agent(self, unit, changes=None):
         """A worktree on `worktree-agent-<unit>` from `phase`, one commit for `changes` ({path: text, or None to delete}); its branch."""
         branch = "worktree-agent-" + unit
-        wt = os.path.join(helpers.mkdtemp("fwx-agent-"), unit)
+        wt = os.path.join(helpers.mkdtemp("apex-agent-"), unit)
         helpers.git(self.S.repo, "worktree", "add", "-q", "-b", branch, wt, "phase")
         self.dirs[unit] = os.path.realpath(wt)
         for rel, text in (changes or {}).items():
@@ -71,7 +71,7 @@ class World:
                 helpers.write(wt, rel, text)
         if changes:
             helpers.git(wt, "add", "-A")
-            helpers.git(wt, "commit", "-q", "-m", "work\n\nFwx-Task: 01-alpha/%s\nFwx-Run: %s" % (unit, RUN))
+            helpers.git(wt, "commit", "-q", "-m", "work\n\nApex-Task: 01-alpha/%s\nApex-Run: %s" % (unit, RUN))
         return branch
 
     def orphan(self, name):
@@ -84,19 +84,19 @@ class World:
         """The run's state.json as `wave run` leaves it: the unit's worker, its worktree entry with `branch`, and `args.base`."""
         st = {"workers": {unit + "/1": {"unit": unit, "worktree": self.dir(unit), "attempt": 1}}, "worktrees": [{"path": self.dir(unit), "branch": branch, "unit": unit}],
               "args": {"base": base}}
-        helpers.write(os.path.join(self.S.repo, ".git", "fwx", "runs", run), "state.json", json.dumps(st))
+        helpers.write(os.path.join(self.S.repo, ".git", "apex", "runs", run), "state.json", json.dumps(st))
 
     def dir(self, unit):
-        return self.dirs.setdefault(unit, helpers.mkdtemp("fwx-report-"))
+        return self.dirs.setdefault(unit, helpers.mkdtemp("apex-report-"))
 
     def write(self, unit, status="done", run=RUN, branch=None, **fields):
         rep = {"status": status, "branch": branch if branch is not None else "worktree-agent-" + unit, "worktree": self.dir(unit), "head": "abc",
                "commits": 2, "outside": [], "could_not_run": []}
         rep.update(fields)
-        return helpers.write(os.path.join(self.dir(unit), ".fwx-agent", run, unit), "report.json", json.dumps(rep))
+        return helpers.write(os.path.join(self.dir(unit), ".apex-agent", run, unit), "report.json", json.dumps(rep))
 
     def line(self, unit, status="done", run=RUN):
-        return "%s %s commits=2" % (status, os.path.join(self.dir(unit), ".fwx-agent", run, unit, "report.json"))
+        return "%s %s commits=2" % (status, os.path.join(self.dir(unit), ".apex-agent", run, unit, "report.json"))
 
     def say(self, R, unit, line, plane="session", run=RUN):
         r = R(self.S.cwd, "wave", "report", "--part-dir", self.S.part, "--run", run, "--unit", unit, "--line", line, "--plane", plane, env=dict(self.S.env, **IDENT))
@@ -108,7 +108,7 @@ class World:
         return self.say(R, unit, self.line(unit, status, run), plane, run)
 
     def files(self, run=RUN):
-        d = os.path.join(self.S.repo, ".git", "fwx", "runs", run)
+        d = os.path.join(self.S.repo, ".git", "apex", "runs", run)
         return sorted(os.listdir(d)) if os.path.isdir(d) else []
 
 
@@ -130,7 +130,7 @@ def case_good(R, S):
     S.eq("a good report: the branch, no note, nothing to quote", (v.get("branch"), v.get("note"), v.get("last"), v.get("why")), (br, "", None, ""))
     S.eq("a good report: the call is one file of the run", W.files(), ["1-report.json"])
     try:
-        rec = json.load(open(os.path.join(W.S.repo, ".git", "fwx", "runs", RUN, "1-report.json"), encoding="utf-8"))
+        rec = json.load(open(os.path.join(W.S.repo, ".git", "apex", "runs", RUN, "1-report.json"), encoding="utf-8"))
     except OSError:
         rec = {}
     S.eq("a good report: the file keeps the step, the arguments and the result", (rec.get("step"), rec.get("exit"), (rec.get("args") or {}).get("unit"), (rec.get("result") or {}).get("next")),
@@ -164,7 +164,7 @@ BROKEN = {"a report that is not JSON": "not JSON", "a report that is a list": "J
 
 def miss_line(W, label, run):
     """The reply line of the report that is not one, `label` saying how, written for `run`; T1 is the unit."""
-    folder = os.path.join(W.dir("T1"), ".fwx-agent", run, "T1")
+    folder = os.path.join(W.dir("T1"), ".apex-agent", run, "T1")
     if label == "a line that is not a report":
         return "I finished the work"
     if label == "an empty reply":
@@ -172,14 +172,14 @@ def miss_line(W, label, run):
     if label == "a report that is not there":
         return "done /elsewhere/T1.json commits=2"
     if label.startswith("a report in the run folder"):
-        return "done %s/.git/fwx/runs/%s/reports/T1.json commits=2" % (W.S.repo, run)
+        return "done %s/.git/apex/runs/%s/reports/T1.json commits=2" % (W.S.repo, run)
     if label == "the report of another unit":
         return "done %s commits=2" % W.write("T2", run=run)
     if label.startswith("a path that climbs"):
         # the report is there, at the end of a path that goes through a folder and back: only the `..` makes it a miss
         os.makedirs(os.path.join(W.dir("T1"), "x"), exist_ok=True)
         W.write("T1", run=run)
-        return "done %s/x/../.fwx-agent/%s/T1/report.json commits=2" % (W.dir("T1"), run)
+        return "done %s/x/../.apex-agent/%s/T1/report.json commits=2" % (W.dir("T1"), run)
     if label == "a report that is not JSON":
         helpers.write(folder, "report.json", "{not json")
     elif label == "a report that is a list":
@@ -358,12 +358,12 @@ def case_branching(R, S):
 # ---------------------------------------------------------------------------------------------------- setup
 
 def case_setup(R, S):
-    """check_setup_failed: a setup that failed (exit 43 of `fwx base`) fails the same way in every new worktree: the job ends with its own line,
-    no round, no new attempt; needs-owner on the session plane, failed (stop) on the factory's. The signal is the record `fwx base` leaves in the
+    """check_setup_failed: a setup that failed (exit 43 of `apex base`) fails the same way in every new worktree: the job ends with its own line,
+    no round, no new attempt; needs-owner on the session plane, failed (stop) on the factory's. The signal is the record `apex base` leaves in the
     worktree; the start of the reason is only the second net."""
-    line = "worktree setup failed: npm ci (exit 1, log /w/.fwx-agent/worktree-setup.log)"
+    line = "worktree setup failed: npm ci (exit 1, log /w/.apex-agent/worktree-setup.log)"
     W = World()
-    helpers.write(W.dir("T1"), ".fwx-agent/worktree-setup-failed.json", json.dumps({"setup_failed": line}))
+    helpers.write(W.dir("T1"), ".apex-agent/worktree-setup-failed.json", json.dumps({"setup_failed": line}))
     for plane, want in (("session", "owner"), ("factory", "stop")):
         r, v = W.judge(R, "T1", "failed", plane=plane, run="r-s-" + plane, reason="check-base exit 43")
         nxt(S, "a setup record in the worktree (%s)" % plane, v, want)
@@ -383,14 +383,14 @@ def case_setup(R, S):
     # a failure that is not the setup's: no record, another reason: a round, a new attempt
     r, v = W2.judge(R, "T2", "failed", run="r-n-x", reason="check-base exit 43: worktree setup failed: npm ci (exit 1)")
     nxt(S, "the phrase inside other words is an ordinary failure", v, "retry")
-    helpers.write(W2.dir("T3"), ".fwx-agent/worktree-setup-failed.json", json.dumps({"setup_failed": " "}))
+    helpers.write(W2.dir("T3"), ".apex-agent/worktree-setup-failed.json", json.dumps({"setup_failed": " "}))
     r, v = W2.judge(R, "T3", "failed", run="r-n-e", reason="no test can fail")
     nxt(S, "an empty record is no record", v, "retry")
-    helpers.write(W2.dir("T4"), ".fwx-agent/worktree-setup-failed.json", "not json")
+    helpers.write(W2.dir("T4"), ".apex-agent/worktree-setup-failed.json", "not json")
     r, v = W2.judge(R, "T4", "failed", run="r-n-j", reason="no test can fail")
     nxt(S, "a record that is not JSON is no record", v, "retry")
     # only a failed report is read for a record: a done one is merged whatever the worktree holds
-    helpers.write(W.dir("T2"), ".fwx-agent/worktree-setup-failed.json", json.dumps({"setup_failed": line}))
+    helpers.write(W.dir("T2"), ".apex-agent/worktree-setup-failed.json", json.dumps({"setup_failed": line}))
     r, v = W.judge(R, "T2", "done", run="r-s-done", branch=W.agent("T2"))
     nxt(S, "a done report is merged even when a record lies in its worktree", v, "merge")
 
@@ -665,31 +665,31 @@ def case_usage(R, S):
              ("an option nobody knows", base + ["--now"]), ("a stray word", base + ["T1"])]
     for label, argv in cases:
         r = R(W.S.cwd, *argv, env=dict(W.S.env, **IDENT))
-        S.eq("usage (%s): exit 2 with the usage on stderr" % label, (r.returncode, "usage: fwx wave report" in r.stderr, r.stdout), (2, True, ""))
+        S.eq("usage (%s): exit 2 with the usage on stderr" % label, (r.returncode, "usage: apex wave report" in r.stderr, r.stdout), (2, True, ""))
     S.eq("usage: nothing was written for a refused call", W.files(), [])
     r = R(W.S.cwd, *base, env=dict(W.S.env, **IDENT))
     S.eq("usage: the good call runs", r.returncode, 0)
-    # Red with TMPDIR inside a worktree while this was a plain mkdtemp: got 0, want 2, and a toy run stood in that repository's .git/fwx/runs
+    # Red with TMPDIR inside a worktree while this was a plain mkdtemp: got 0, want 2, and a toy run stood in that repository's .git/apex/runs
     r = R(helpers.mkdtemp_nogit(), *base, env=dict(W.S.env, **IDENT))
     S.eq("outside a repository: exit 2", r.returncode, 2)
 
 
 def case_recorded(R, S):
     """`wave run` records each unit's worktree in state.json (`workers`, newest attempt last): the report is read from there, and the path the agent
-    echoes is a hint (a worker that echoed `.claude/worktrees/x/.fwx-agent/...` or `.fwx-agent/...` relative to its own worktree had finished work
+    echoes is a hint (a worker that echoed `.claude/worktrees/x/.apex-agent/...` or `.apex-agent/...` relative to its own worktree had finished work
     counted as missing)."""
     W = World()
     br = W.agent("T1", {"src/a.py": "a2\n"})
-    old = helpers.mkdtemp("fwx-old-")
-    helpers.write(os.path.join(old, ".fwx-agent", RUN, "T1"), "report.json", json.dumps({"status": "failed", "reason": "boom"}))
+    old = helpers.mkdtemp("apex-old-")
+    helpers.write(os.path.join(old, ".apex-agent", RUN, "T1"), "report.json", json.dumps({"status": "failed", "reason": "boom"}))
     W.write("T1", branch=br)
     workers = {"T1/1": {"unit": "T1", "worktree": old}, "T1/2": {"unit": "T1", "worktree": W.dir("T1")}}
-    helpers.write(os.path.join(W.S.repo, ".git", "fwx", "runs", RUN), "state.json", json.dumps({"workers": workers}))
-    for label, path in (("no folder before .fwx-agent", ".fwx-agent/%s/T1/report.json" % RUN),
-                        ("a relative folder", ".claude/worktrees/%s-T1/.fwx-agent/%s/T1/report.json" % (RUN, RUN))):
+    helpers.write(os.path.join(W.S.repo, ".git", "apex", "runs", RUN), "state.json", json.dumps({"workers": workers}))
+    for label, path in (("no folder before .apex-agent", ".apex-agent/%s/T1/report.json" % RUN),
+                        ("a relative folder", ".claude/worktrees/%s-T1/.apex-agent/%s/T1/report.json" % (RUN, RUN))):
         r, v = W.say(R, "T1", "done %s commits=2" % path)
         nxt(S, "a recorded unit is read from its newest worktree, whatever path the line echoes (%s)" % label, v, "merge")
-    r, v = W.say(R, "T1", "done %s commits=2" % os.path.join(old, ".fwx-agent", RUN, "T1", "report.json"))
+    r, v = W.say(R, "T1", "done %s commits=2" % os.path.join(old, ".apex-agent", RUN, "T1", "report.json"))
     nxt(S, "the echoed path of an older attempt is not read", v, "merge")
 
 
@@ -701,11 +701,11 @@ def case_branch(R, S):
     W = World()
     for i, (label, br) in enumerate((("blank", ""), ("whitespace", " "), ("no such branch", "no-such-branch"), ("a name with a NUL", "a\u0000b"), ("a name that is a path", "../x"))):
         run = "r-b%d" % i
-        W.record("T1", branch="fwx-wt/%s-T1" % run, run=run)
+        W.record("T1", branch="apex-wt/%s-T1" % run, run=run)
         r, v = W.judge(R, "T1", run=run, branch=br)
         nxt(S, "a done report with a branch that is %s is rejected" % label, v, "relaunch")
         S.ok("branch %s: the note names `branch` and the branch the run made for the worker" % label,
-             "`branch`" in v.get("note", "") and "fwx-wt/%s-T1" % run in v.get("note", "") and v.get("rejected") and v.get("branch") is None, repr(v.get("note")))
+             "`branch`" in v.get("note", "") and "apex-wt/%s-T1" % run in v.get("note", "") and v.get("rejected") and v.get("branch") is None, repr(v.get("note")))
     W2 = World()
     r, v = W2.judge(R, "T1", run="r-b-norec", branch="no-such-branch")
     S.ok("branch: with no record of the worker the note still names `branch`", v.get("next") == "relaunch" and "`branch`" in v.get("note", "") and "no such branch" in v.get("note", ""), repr(v))
@@ -715,11 +715,11 @@ def case_branch(R, S):
     nxt(S, "branch: only a done report's branch is looked up", v, "retry")
     # a path that cannot be compared with its worktree is a miss
     from unittest import mock
-    folder = helpers.mkdtemp("fwx-rj-")
-    helpers.write(os.path.join(folder, ".fwx-agent", "r", "u"), "report.json", "{}")
+    folder = helpers.mkdtemp("apex-rj-")
+    helpers.write(os.path.join(folder, ".apex-agent", "r", "u"), "report.json", "{}")
     with mock.patch.object(os.path, "relpath", side_effect=ValueError("path is on mount 'C:', start on mount 'D:'")):
-        S.eq("read_report: relpath refusing two drives is a miss, not `not JSON`", report.read_report(os.path.join(folder, ".fwx-agent", "r", "u", "report.json"), folder), (None, None))
-    S.eq("read_report: a file of JSON null says so (it was read)", report.read_report(helpers.write(os.path.join(folder, ".fwx-agent", "r", "n"), "report.json", "null"), folder),
+        S.eq("read_report: relpath refusing two drives is a miss, not `not JSON`", report.read_report(os.path.join(folder, ".apex-agent", "r", "u", "report.json"), folder), (None, None))
+    S.eq("read_report: a file of JSON null says so (it was read)", report.read_report(helpers.write(os.path.join(folder, ".apex-agent", "r", "n"), "report.json", "null"), folder),
          (None, "the report is JSON null"))
 
 

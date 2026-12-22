@@ -12,7 +12,7 @@ A thread is one unit of work: a branch with its worktree and PR, an issue, a pha
 
 ## 1. Is the thread still needed?
 
-Run `git fetch origin` and check against the live default branch, `gh` and the tracker, never against memory or the `.fwx/` documents alone:
+Run `git fetch origin` and check against the live default branch, `gh` and the tracker, never against memory or the `.apex/` documents alone:
 
 - Did its PR already merge or close?
 - Does the problem it fixes still exist on the default branch, or did a later change fix it, remove the code, or replace the design under it?

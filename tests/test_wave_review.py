@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-r"""`fwx wave review` and `fwx wave findings` (09.5 T53): lib/fwx/execute/review.py, lib/fwx/execute/brief.py, lib/fwx/commands/wave.py,
-lib/fwx/routes.py.
+r"""`apex wave review` and `apex wave findings` (09.5 T53): lib/apex/execute/review.py, lib/apex/execute/brief.py, lib/apex/commands/wave.py,
+lib/apex/routes.py.
 
 A review pass is read by two commands instead of reviewPass() of workflows/execute.js:
   wave review --part-dir D --run R --from A --to B [--security]   writes the reviewer's brief (and the security reviewer's when
@@ -14,11 +14,11 @@ A review pass is read by two commands instead of reviewPass() of workflows/execu
       `outside` item to `file`; `next` is `fix` when any is left to fix, `done` otherwise (`owner` when the last final merge named a
       protected path, as the flow ends in execute.js).
 
-Builds a toy repo (tests/test_wave_prepare.py `Scene`) and writes each fake reviewer's `.fwx-agent/<run>/<unit>/report.json`; the commands
-run through `bin/fwx`. Nothing here reads the real HOME or configuration. The two commands record their results in the run's own files
+Builds a toy repo (tests/test_wave_prepare.py `Scene`) and writes each fake reviewer's `.apex-agent/<run>/<unit>/report.json`; the commands
+run through `bin/apex`. Nothing here reads the real HOME or configuration. The two commands record their results in the run's own files
 (`<n>-review.json`, `<n>-findings.json`), from which the next call reads the pass, the items and the misses.
 
-Seen red before the code existed (python3 tests/test_wave_review.py: `review` and `findings` were no verbs of `wave`, `fwx wave` read
+Seen red before the code existed (python3 tests/test_wave_review.py: `review` and `findings` were no verbs of `wave`, `apex wave` read
 them as the summary's first word and exited 2 with its usage):
   FAIL: wave review: exit: got (2, ...), want (0, '')
 
@@ -73,7 +73,7 @@ class World:
         self.to = self.S.head()
         self.dirs = {}
         self.env = dict(self.S.env)
-        self.runs = os.path.join(self.S.repo, ".git", "fwx", "runs")
+        self.runs = os.path.join(self.S.repo, ".git", "apex", "runs")
 
     def run_dir(self, run=RUN):
         return os.path.join(self.runs, run)
@@ -87,11 +87,11 @@ class World:
         return r, J(r) or {}
 
     def dir_of(self, unit):
-        return self.dirs.setdefault(unit, helpers.mkdtemp("fwx-review-"))
+        return self.dirs.setdefault(unit, helpers.mkdtemp("apex-review-"))
 
     def path(self, unit, run=RUN):
-        d = self.dirs.setdefault(unit, helpers.mkdtemp("fwx-review-"))
-        return os.path.join(d, ".fwx-agent", run, unit, "report.json")
+        d = self.dirs.setdefault(unit, helpers.mkdtemp("apex-review-"))
+        return os.path.join(d, ".apex-agent", run, unit, "report.json")
 
     def reply(self, unit, findings=(), crit=None, out=(), looked=("src/a.py",), run=RUN, **override):
         """Write the unit's report and return the last line of its reply."""
@@ -151,7 +151,7 @@ def case_review(R, S):
     for label, want in (("the diff of the pass", "%s..%s" % (W.frm, W.to)), ("the whole of the run on the first pass", "the whole of this run"),
                         ("the plan's first criterion", "C1"), ("its measure", "m1"), ("the second criterion", "C2"),
                         ("context.md", os.path.join(W.S.phase, "context.md")), ("plan.md", os.path.join(W.S.part, "plan.md")),
-                        ("the scratch order", "fwx scratch new %s r1" % RUN), ("report.json in the scratch folder", "report.json"),
+                        ("the scratch order", "apex scratch new %s r1" % RUN), ("report.json in the scratch folder", "report.json"),
                         ("the reply line it must give", "reviewed <report path> looked_at=")):
         S.ok("wave review: the reviewer's brief names %s" % label, want in text, "missing %r" % want)
     S.ok("wave review: the reviewer's brief names no decisions.tsv", "decisions.tsv" not in text, text[:300])
@@ -175,7 +175,7 @@ def case_review(R, S):
         args = ["wave", "review", "--part-dir", W2.S.part, "--run", RUN, "--from", W2.frm, "--to", W2.to]
         i = args.index(opt)
         r = R(W2.S.cwd, *(args[:i] + args[i + 2:]), env=W2.env)
-        S.eq("wave review without %s: exit 2 with the usage" % opt, (r.returncode, "usage: fwx wave review" in r.stderr, r.stdout), (2, True, ""))
+        S.eq("wave review without %s: exit 2 with the usage" % opt, (r.returncode, "usage: apex wave review" in r.stderr, r.stdout), (2, True, ""))
     r = R(helpers.mkdtemp_nogit(), "wave", "review", "--part-dir", W2.S.part, "--run", RUN, "--from", W2.frm, "--to", W2.to, env=W2.env)
     S.eq("wave review outside a repository: exit 2", r.returncode, 2)
 
@@ -212,7 +212,7 @@ def case_security(R, S):
     sec = next((x["brief"] for x in v.get("reviewers", []) if x["role"] == "security-reviewer"), "")
     text = read(sec) if os.path.isfile(sec) else ""
     S.ok("the security reviewer's brief names its diff, `report.json` and the scratch order for r1-sec",
-         all(w in text for w in ("%s..%s" % (W.frm, W.to), "report.json", "fwx scratch new %s r1-sec" % RUN)), text[:300])
+         all(w in text for w in ("%s..%s" % (W.frm, W.to), "report.json", "apex scratch new %s r1-sec" % RUN)), text[:300])
     got, _ = roles(World(security=True))
     S.eq("the post-mortem's security_review launches the security reviewer", got, both)
     W = World()
@@ -264,8 +264,8 @@ def case_threshold(R, S):
     fb = v.get("brief") or ""
     S.ok("3 findings: the fixer's brief is the next free `_fix-<n>.md`", os.path.basename(fb) == "_fix-2.md" and os.path.isfile(fb), fb)
     text = read(fb) if os.path.isfile(fb) else ""
-    for label, want in (("each id", "r1-F3"), ("each claim", "claim of F2"), ("the id in its commit trailer", "Fwx-Finding: <id>"), ("the run's trailer", "Fwx-Run: " + RUN),
-                        ("the scratch order of the fixer", "fwx scratch new %s fix-2" % RUN), ("the file of a finding", "src/a.py"), ("the plan", "plan.md")):
+    for label, want in (("each id", "r1-F3"), ("each claim", "claim of F2"), ("the id in its commit trailer", "Apex-Finding: <id>"), ("the run's trailer", "Apex-Run: " + RUN),
+                        ("the scratch order of the fixer", "apex scratch new %s fix-2" % RUN), ("the file of a finding", "src/a.py"), ("the plan", "plan.md")):
         S.ok("3 findings: the fixer's brief names %s" % label, want in text, "missing %r" % want)
     S.eq("3 findings: the head the fixer starts from", v.get("head"), W.to)
     # G1: `unit` is the agent that follows (what `wave report --unit` reads), the fixer here
@@ -284,7 +284,7 @@ def case_threshold(R, S):
     S.ok("4 findings: the verifier's brief is a file of the run", os.path.isfile(vb), vb)
     text = read(vb) if os.path.isfile(vb) else ""
     for label, want in (("every finding id", "r1-F4"), ("a claim", "claim of F3"), ("its diff", "%s..%s" % (W.frm, W.to)),
-                        ("the scratch order of the verifier", "fwx scratch new %s r1-verifier" % RUN), ("the reply line", "verdicts <report path>")):
+                        ("the scratch order of the verifier", "apex scratch new %s r1-verifier" % RUN), ("the reply line", "verdicts <report path>")):
         S.ok("4 findings: the verifier's brief names %s" % label, want in text, "missing %r" % want)
     S.eq("4 findings: the unit of the verifier", v.get("unit"), "r1-verifier")
     S.eq("4 findings: the items are in the result", [i["id"] for i in v.get("items") or []], ["r1-F1", "r1-F2", "r1-F3", "r1-F4"])
@@ -428,7 +428,7 @@ def case_misses(R, S):
 
     def climbing(W, good):
         os.makedirs(os.path.join(W.dirs["r1"], "sub"))
-        climbed = good.replace(os.path.join(W.dirs["r1"], ".fwx-agent"), os.path.join(W.dirs["r1"], "sub", "..", ".fwx-agent"))
+        climbed = good.replace(os.path.join(W.dirs["r1"], ".apex-agent"), os.path.join(W.dirs["r1"], "sub", "..", ".apex-agent"))
         S.ok("the climbing line differs from the good one", climbed != good)  # it did not on Windows when built with /
         return climbed
     not_read("the report of another unit", lambda W, good: W.reply("r9", [finding("F1")]))
@@ -598,7 +598,7 @@ def case_usage(R, S):
                         ("an option nobody knows", base + ["--nope"]),
                         ("--report with no word", ["wave", "findings", "--run", RUN, "--report"])):
         r = R(W.S.cwd, *args, env=W.env)
-        S.eq("usage (%s): exit 2 with the usage on stderr, nothing on stdout" % label, (r.returncode, "usage: fwx wave findings" in r.stderr, r.stdout), (2, True, ""))
+        S.eq("usage (%s): exit 2 with the usage on stderr, nothing on stdout" % label, (r.returncode, "usage: apex wave findings" in r.stderr, r.stdout), (2, True, ""))
     S.eq("usage: nothing was written for a refused call", W.files(), ["1-review.json", "briefs"])
     r = R(W.S.cwd, *base, env=W.env)
     S.eq("usage: the good call runs", r.returncode, 0)
@@ -611,7 +611,7 @@ def case_fixer_retry(R, S):
     unit from the brief files alone and opens its source exclusively. In process (the fault is a write that fails). Seen red on the code before
     the fix: FAIL: the failed brief leaves no findings file -> ['_findings-fix-1.json'] and FAIL: the retry after it works -> FileExistsError."""
     sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from fwx.execute import brief as brief_mod, review as review_mod
+    from apex.execute import brief as brief_mod, review as review_mod
     W = World()
     saved_env = dict(os.environ)
     os.environ.update(W.env)
@@ -644,7 +644,7 @@ def case_fixer_quick_base(R, S):
     """The review pass's fixer brief shows `checks_quick` with `{base}` filled in, like every other fixer's (`integrate.fill_base`). In process. Seen red on the code before:
     FAIL: the review fixer's brief has no literal {base}: ... echo {base} ..."""
     sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from fwx.execute import review as review_mod
+    from apex.execute import review as review_mod
     W = World(config={"project": {"checks_quick": ["echo {base}"]}})
     saved_env = dict(os.environ)
     os.environ.update(W.env)
@@ -662,7 +662,7 @@ def case_fixer_previous(R, S):
     cause 2b); never one of another kind of failure (a gate fixer), a report that was never copied, or the file of another unit. A fixer of another kind between two of the same kind is passed over; the `--fix` run's fixer (`_fix.md`) has no kind and passes none on. In process. Seen red on the code before:
     FAIL: the second review fixer's brief names the first fixer's report"""
     sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from fwx.execute import review as review_mod
+    from apex.execute import review as review_mod
     W = World()
     saved_env = dict(os.environ)
     os.environ.update(W.env)
@@ -713,31 +713,31 @@ def case_recorded(R, S):
     W.review(R)
     line = W.reply("r1", [finding("F1")])
     helpers.write(W.run_dir(), "state.json", json.dumps({"workers": {"r1/1": {"unit": "r1", "worktree": W.dirs["r1"]}, "r1-verifier/1": {"unit": "r1-verifier", "worktree": W.dir_of("r1-verifier")}}}))
-    r, v = W.find(R, line.replace(W.path("r1"), ".fwx-agent/%s/r1/report.json" % RUN))
-    nxt(S, "a recorded reviewer is read though its line has no folder before .fwx-agent", v, "fix")
+    r, v = W.find(R, line.replace(W.path("r1"), ".apex-agent/%s/r1/report.json" % RUN))
+    nxt(S, "a recorded reviewer is read though its line has no folder before .apex-agent", v, "fix")
     W = World()
     W.review(R)
     W.find(R, W.reply("r1", [finding("F%d" % i) for i in range(1, 5)]))
     rows = [{"id": "r1-F%d" % i, "verdict": "fix", "severity": "medium", "reason": "x"} for i in range(1, 5)]
     helpers.write(os.path.dirname(W.path("r1-verifier")), "report.json", json.dumps({"verdicts": rows}))
     helpers.write(W.run_dir(), "state.json", json.dumps({"workers": {"r1-verifier/1": {"unit": "r1-verifier", "worktree": W.dirs["r1-verifier"]}}}))
-    r, v = W.say_verdicts(R, "verdicts .fwx-agent/%s/r1-verifier/report.json" % RUN)
-    nxt(S, "a recorded verifier is read though its line has no folder before .fwx-agent", v, "fix")
+    r, v = W.say_verdicts(R, "verdicts .apex-agent/%s/r1-verifier/report.json" % RUN)
+    nxt(S, "a recorded verifier is read though its line has no folder before .apex-agent", v, "fix")
 
 
 def case_routes(R, S):
-    """A finding on a file under `.fwx/` (executors may not write there) goes to `consider` before the verifier threshold, and an unverified `low`
+    """A finding on a file under `.apex/` (executors may not write there) goes to `consider` before the verifier threshold, and an unverified `low`
     one goes to `consider` instead of a fix round."""
     W = World()
     W.review(R)
-    fx = [finding("F%d" % i, file=f) for i, f in enumerate((".fwx/milestones/v1/plan.md", "/abs/repo/.fwx/ctx.md", "sub/.fwx/x.md"), 1)]
+    fx = [finding("F%d" % i, file=f) for i, f in enumerate((".apex/milestones/v1/plan.md", "/abs/repo/.apex/ctx.md", "sub/.apex/x.md"), 1)]
     r, v = W.find(R, W.reply("r1", fx + [finding("F4")]))
-    nxt(S, "3 findings under .fwx/ and 1 real one: no verifier, the real one is fixed", v, "fix")
-    S.eq("findings under .fwx/: only the real one is fixed, the others are listed", (v.get("ids"), [c["id"] for c in v.get("consider") or []]), (["r1-F4"], ["r1-F1", "r1-F2", "r1-F3"]))
+    nxt(S, "3 findings under .apex/ and 1 real one: no verifier, the real one is fixed", v, "fix")
+    S.eq("findings under .apex/: only the real one is fixed, the others are listed", (v.get("ids"), [c["id"] for c in v.get("consider") or []]), (["r1-F4"], ["r1-F1", "r1-F2", "r1-F3"]))
     W = World()
     W.review(R)
-    r, v = W.find(R, W.reply("r1", [finding("F1", file=".fwx/plan.md")], out=[outside(where=".fwx/plan.md:93", size="large")]))
-    S.eq("a finding and a large outside item under .fwx/ are both listed, none fixed or filed", (v.get("next"), v.get("ids"), len(v.get("consider") or []), v.get("file")), ("done", [], 2, []))
+    r, v = W.find(R, W.reply("r1", [finding("F1", file=".apex/plan.md")], out=[outside(where=".apex/plan.md:93", size="large")]))
+    S.eq("a finding and a large outside item under .apex/ are both listed, none fixed or filed", (v.get("next"), v.get("ids"), len(v.get("consider") or []), v.get("file")), ("done", [], 2, []))
     W = World()
     W.review(R)
     r, v = W.find(R, W.reply("r1", [finding("F1", severity="low"), finding("F2", severity="medium")]))
@@ -749,12 +749,12 @@ def case_routes(R, S):
     W = World()
     r, v = W.review(R)
     text = read(v["reviewers"][0]["brief"])
-    S.ok("the reviewer's brief says `.fwx/` files are not reviewable", "not reviewable" in text, text[-500:])
+    S.ok("the reviewer's brief says `.apex/` files are not reviewable", "not reviewable" in text, text[-500:])
 
 
 def case_uncommittable(R, S):
     """A finding on a file no commit of the worktree can carry (git-ignored and untracked, or outside the worktree: `~/...`, `../x`, `/abs`) goes to
-    `consider` and counts nothing towards the verifier threshold, as one under `.fwx/` does; a tracked file, and a file that does not exist yet,
+    `consider` and counts nothing towards the verifier threshold, as one under `.apex/` does; a tracked file, and a file that does not exist yet,
     are still fixed. The `where` of an `outside` item is judged as the reviewer wrote it: its `file` has lost the leading `/` and the `..`.
     Seen red against the code before `_uncommittable` (5 FAILs, among them):
       FAIL: 3 uncommittable findings and a tracked one: no verifier, the tracked one is fixed -> next verify: want next 'fix', got 'verify'
@@ -762,13 +762,13 @@ def case_uncommittable(R, S):
       FAIL: a pass of one ignored-file finding is done, listed: got ('fix', ['r1-F1'], []), want ('done', [], ['r1-F1'])"""
     W = World()
     W.review(R)
-    bad = ["config/forge.json", "~/.claude/settings.json", "../outside.py"]
+    bad = ["config/plasma.json", "~/.claude/settings.json", "../outside.py"]
     r, v = W.find(R, W.reply("r1", [finding("F%d" % i, file=f) for i, f in enumerate(bad, 1)] + [finding("F4")]))
     nxt(S, "3 uncommittable findings and a tracked one: no verifier, the tracked one is fixed", v, "fix")
     S.eq("uncommittable findings are listed, the tracked one is fixed", (v.get("ids"), [c["id"] for c in v.get("consider") or []]), (["r1-F4"], ["r1-F1", "r1-F2", "r1-F3"]))
     W = World()
     W.review(R)
-    wh = ["config/forge.json:2", "~/.claude/settings.json:5", "../outside.py:3", "/etc/hosts:1"]
+    wh = ["config/plasma.json:2", "~/.claude/settings.json:5", "../outside.py:3", "/etc/hosts:1"]
     r, v = W.find(R, W.reply("r1", [finding("F1")], out=[outside(where=w) for w in wh]))
     nxt(S, "4 uncommittable outside items and a tracked finding: no verifier, the finding is fixed", v, "fix")
     S.eq("uncommittable outside items are listed, the finding is fixed", (v.get("ids"), [c["id"] for c in v.get("consider") or []]), (["r1-F1"], ["r1-O1", "r1-O2", "r1-O3", "r1-O4"]))
@@ -778,13 +778,13 @@ def case_uncommittable(R, S):
     S.eq("a file that does not exist yet is fixed, like a tracked one", (v.get("next"), v.get("ids")), ("fix", ["r1-F1", "r1-F2"]))
     W = World()
     W.review(R)
-    r, v = W.find(R, W.reply("r1", [finding("F1", file="config/forge.json")]))
+    r, v = W.find(R, W.reply("r1", [finding("F1", file="config/plasma.json")]))
     S.eq("a pass of one ignored-file finding is done, listed", (v.get("next"), v.get("ids"), [c["id"] for c in v.get("consider") or []]), ("done", [], ["r1-F1"]))
     # a verifier's dismiss or note stands on an uncommittable finding: only a `fix` verdict is demoted to consider
     # Red before: FAIL: the verifier's dismiss and note stand on uncommittable findings: got (['r1-F3', 'r1-F4', 'r1-F5', 'r1-F6'], ['r1-F1', 'r1-F2'], [], []), want (['r1-F3', 'r1-F4', 'r1-F5', 'r1-F6'], [], ['r1-F1'], ['r1-F2'])
     W = World()
     W.review(R)
-    fs = [finding("F1", file="config/forge.json"), finding("F2", file="~/.claude/settings.json")] + [finding("F%d" % i) for i in (3, 4, 5, 6)]
+    fs = [finding("F1", file="config/plasma.json"), finding("F2", file="~/.claude/settings.json")] + [finding("F%d" % i) for i in (3, 4, 5, 6)]
     r, v = W.find(R, W.reply("r1", fs))
     nxt(S, "4 committable findings and 2 uncommittable: the verifier runs", v, "verify")
     r, v = W.verdicts(R, {"r1-F1": "dismiss", "r1-F2": "note", "r1-F3": "fix", "r1-F4": "fix", "r1-F5": "fix", "r1-F6": "fix"})
@@ -820,36 +820,36 @@ def case_echoed_path(R, S):
       FAIL: echoed path refused: UNC with slashes: got ACCEPTED, want refused
       FAIL: echoed path refused: another drive: got ACCEPTED, want refused"""
     sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from fwx.execute import report as report_mod, review as review_mod
+    from apex.execute import report as report_mod, review as review_mod
     W = World()
     run, unit = RUN, "r1"
     tail = "%s/%s/report.json" % (run, unit)
     here = os.path.abspath(W.S.cwd)
-    other = ("D:" if here[:1].upper() != "D" else "E:") + "\\x\\.fwx-agent\\" + tail.replace("/", "\\")
-    cases = [("UNC with backslashes", "\\\\server\\share\\.fwx-agent\\" + tail.replace("/", "\\"), False),
-             ("UNC with slashes", "//server/share/.fwx-agent/" + tail, False),
-             ("root-relative with backslash", "\\evil\\.fwx-agent\\" + tail.replace("/", "\\"), False),
-             ("drive-relative", "C:foo\\.fwx-agent\\" + tail.replace("/", "\\"), False),
-             ("a path in the checkout", os.path.join(here, ".fwx-agent", run, unit, "report.json"), True)]
+    other = ("D:" if here[:1].upper() != "D" else "E:") + "\\x\\.apex-agent\\" + tail.replace("/", "\\")
+    cases = [("UNC with backslashes", "\\\\server\\share\\.apex-agent\\" + tail.replace("/", "\\"), False),
+             ("UNC with slashes", "//server/share/.apex-agent/" + tail, False),
+             ("root-relative with backslash", "\\evil\\.apex-agent\\" + tail.replace("/", "\\"), False),
+             ("drive-relative", "C:foo\\.apex-agent\\" + tail.replace("/", "\\"), False),
+             ("a path in the checkout", os.path.join(here, ".apex-agent", run, unit, "report.json"), True)]
     if os.name == "nt":
         cases.append(("another drive", other, False))
-        cases.append(("root-relative with slash (Windows)", "/evil/.fwx-agent/" + tail, False))
+        cases.append(("root-relative with slash (Windows)", "/evil/.apex-agent/" + tail, False))
     for label, path, ok in cases:
         line = "reviewed %s looked_at=1 findings=0 criteria_no=0 criteria_unproven=0" % path
         m, _ = report_mod.match_reply(review_mod.REVIEW_LINE, 1, W.S.cwd, line, run, unit)
         S.eq("echoed path %s: %s" % ("read" if ok else "refused", label), "ACCEPTED" if m else "refused", "ACCEPTED" if ok else "refused")
 
-    # SF3: .fwx-agent junction (Windows) or symlink (POSIX) pointing outside the worktree must never be read.
+    # SF3: .apex-agent junction (Windows) or symlink (POSIX) pointing outside the worktree must never be read.
     import subprocess
-    outside = helpers.mkdtemp("fwx-rep-outside-")
-    wt_junc = helpers.mkdtemp("fwx-rep-wt-")
+    outside = helpers.mkdtemp("apex-rep-outside-")
+    wt_junc = helpers.mkdtemp("apex-rep-wt-")
     esc_exec = helpers.write(os.path.join(outside, run, "T1"), "report.json",
                              json.dumps({"status": "done", "branch": "worktree-agent-T1", "worktree": wt_junc, "head": "abc", "commits": 1, "outside": []}))
     helpers.write(os.path.join(outside, run, "r1"), "report.json",
                   json.dumps({"looked_at": ["src/a.py"], "findings": [], "criteria": criteria(), "outside": []}))
     helpers.write(os.path.join(outside, run, "r1-verifier"), "report.json",
                   json.dumps({"verdicts": [{"id": "r1-F1", "verdict": "fix", "severity": "medium", "reason": "ok"}]}))
-    link = os.path.join(wt_junc, ".fwx-agent")
+    link = os.path.join(wt_junc, ".apex-agent")
     made = False
     if helpers.WINDOWS:
         subprocess.run(["cmd", "/c", "mklink", "/J", link, outside], check=True, capture_output=True)
@@ -859,13 +859,13 @@ def case_echoed_path(R, S):
         made = True
     if made:
         try:
-            exec_p = os.path.join(wt_junc, ".fwx-agent", run, "T1", "report.json")
+            exec_p = os.path.join(wt_junc, ".apex-agent", run, "T1", "report.json")
             rep = report_mod._read(W.S.cwd, "done %s commits=1" % exec_p, run, "T1")[0]
             S.eq("SF3 junction/symlink escape refused in report._read", rep, None)
-            rev_p = os.path.join(wt_junc, ".fwx-agent", run, "r1", "report.json")
+            rev_p = os.path.join(wt_junc, ".apex-agent", run, "r1", "report.json")
             got_rev = review_mod._read_review(W.S.cwd, "reviewed %s looked_at=1 findings=0 criteria_no=0 criteria_unproven=0" % rev_p, run, "r1", ())
             S.ok("SF3 junction/symlink escape refused in review._read_review", got_rev is None or got_rev[0] is None, repr(got_rev))
-            ver_p = os.path.join(wt_junc, ".fwx-agent", run, "r1-verifier", "report.json")
+            ver_p = os.path.join(wt_junc, ".apex-agent", run, "r1-verifier", "report.json")
             got_ver, _ = review_mod._read_verdicts(W.S.cwd, "verdicts %s" % ver_p, run, "r1-verifier", [{"id": "r1-F1"}])
             S.eq("SF3 junction/symlink escape refused in review._read_verdicts", got_ver, None)
         finally:
@@ -930,7 +930,7 @@ def case_seats(R, S):
     S.eq("high (the repository's own catalogue): reviewer and council seat", seats(v), [("reviewer", "r1"), ("council", "r1-review")])
     council = next((x["brief"] for x in v.get("reviewers", []) if x.get("seat") == "council"), "")
     S.ok("high: the council seat has its own brief, written as a reviewer's (criteria and scratch order of r1-review)",
-         os.path.isfile(council) and "C1" in read(council) and "fwx scratch new %s r1-review" % RUN in read(council), council)
+         os.path.isfile(council) and "C1" in read(council) and "apex scratch new %s r1-review" % RUN in read(council), council)
     S.eq("high: the council seat is a reviewer of the standing orders", [x.get("role") for x in v.get("reviewers") or []], ["reviewer", "reviewer"])
     W = parcel_world(["hooks/a.py"])
     r, v = W.review(R)
@@ -946,7 +946,7 @@ def case_package_json(R, S):
     parcel and in the security seat's re-read of a fix (`_critical_floor`)."""
     text = '{\n  "scripts": {\n    "test": "a",\n    "dev": "b"\n  },\n  "dependencies": {\n    "x": "1"\n  }\n}\n'
     sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-    from fwx.execute import review
+    from apex.execute import review
     for change, critical in (('"x": "1"', False), ('"test": "a"', True)):
         W = World(config={"project": {"checks": ["npm test"]}})
         helpers.write(W.S.cwd, "web/package.json", text)
@@ -1017,7 +1017,7 @@ def case_recheck(R, S):
     S.ok("recheck: it reads the fix diff only", "%s..%s, the commits of a fix only" % (mid, W.to) in text, text[:300])
     S.ok("recheck: its brief names the fixed finding and its claim", "r1-F1" in text and "claim of r1-F1" in text, text[:600])
     S.ok("recheck: its brief lists only the fix's files, not the phase's", "- src/core/y.py" in text and "- src/core/x.py" not in text, text[:900])
-    S.ok("recheck: its scratch order is its own unit", "fwx scratch new %s r2-recheck" % RUN in text, text[-700:])
+    S.ok("recheck: its scratch order is its own unit", "apex scratch new %s r2-recheck" % RUN in text, text[-700:])
     # a second fix round: the first fix's file was read only by r2-recheck, which stops counting once the head moves, so r3-recheck lists it too.
     # Seen red on the code before it: FAIL: recheck, second fix round: its brief lists the first fix's file too -> "- src/core/y.py" missing from r3-recheck's brief
     W.step_file("3-findings.json", {"step": "findings", "result": {"next": "fix", "ids": ["r2-F1"], "fix": [{"id": "r2-F1", "file": "src/a.py", "line": 3, "claim": "c", "evidence": "e", "severity": "high"}], "seat_of": {}}})
@@ -1213,11 +1213,11 @@ def case_refused(R, S):
 
 def close_run(w):
     """A part run reviews nothing: the seats run in the close run. (the close's process)"""
-    return helpers.fwx(w.cwd, "wave", "close", "--phase", w.part, env=w.env())
+    return helpers.apex(w.cwd, "wave", "close", "--phase", w.part, env=w.env())
 
 
 def case_run_seats(R, S):
-    """`fwx wave run` follows the parcel (run.py's review loop): no reviewer worker for a low part, the council and the security lens for a
+    """`apex wave run` follows the parcel (run.py's review loop): no reviewer worker for a low part, the council and the security lens for a
     critical one. Seen red on the code before it:
       FAIL: run, low part (README.md): the workers started -> got ['T1', 'r1'], want ['T1']
       FAIL: run, critical part (hooks/a.py): the three seats -> got ['T1', 'r1'], want ['T1', 'r1', 'r1-review', 'r1-sec']"""
@@ -1311,7 +1311,7 @@ def case_owner_record(R, S):
     """A part that ends done with a high finding that is blocker plus consider says at the end of the part that its record cannot pass without the owner
     (council fix O7), now in the line of the closing run, since a part run reviews nothing. Seen red on 53df866: FAIL: the run's line says the record cannot pass -> got 'run ... done: the gate and the review passed on ...'"""
     import wave_run_world as wr
-    f = finding("F1", file=".fwx/x.txt", severity="high", line=1)
+    f = finding("F1", file=".apex/x.txt", severity="high", line=1)
     w = wr.world(tasks=[wp.task("T1", 1, ["src/a.py"])], behave={"units": {"r1": {"mode": "ok", "findings": [f]}}})
     try:
         wr.line_of(w.run(root=ROOT))
@@ -1374,7 +1374,7 @@ def case_critical_done(R, S):
     nxt(S, "critical, nothing to fix, a protected path named by the last final merge", v, "done")
     S.eq("critical: the parcel is in the result", (v.get("parcel") or {}).get("severity"), "critical")
     sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from fwx.execute import integrate
+    from apex.execute import integrate
     ok = {"ok": True, "merged": ["T1"], "head": "abc", "locked": [], "conflict": None}
     S.eq("control: a green final merge goes on to the review", integrate.next_step(ok, True)[0], "review")
     ex = read(os.path.join(ROOT, "skills", "execute", "references", "executing.md"))
@@ -1424,7 +1424,7 @@ def case_findings_not_public(R, S):
 def case_default_protected(R, S):
     """A project with no `protected_paths` of its own still has the default list (auth, permissions, billing, payments, migrations, drizzle): the review's
     parcel of `src/auth/login.py` is critical, as `wave integrate` and `wave new` judge it (PR 369 had dropped the needs-owner stop and left this caller
-    on the project's own list alone). Seen red before the fix (python3 plugins/fwx/tests/test_wave_review.py):
+    on the project's own list alone). Seen red before the fix (python3 plugins/apex/tests/test_wave_review.py):
       FAIL: default protected path (src/auth/login.py), no protected_paths of the project: critical -> got 'medium', want 'critical'"""
     W = parcel_world(["src/auth/login.py"])
     r, v = W.review(R)
@@ -1437,7 +1437,7 @@ def case_default_protected(R, S):
 def case_close_brief(R, S):
     """A review or fixer brief over a phase folder with subphases (the close of a phase reviewed at its end) holds the phase's criteria plus each subpart's,
     namespaced `<part>/C<n>`, and every subpart's tasks and tests; the fixer is told to update callers across the phase; a one-part phase's briefs are unchanged.
-    Seen red before the code (python3 plugins/fwx/tests/test_wave_review.py):
+    Seen red before the code (python3 plugins/apex/tests/test_wave_review.py):
       FAIL: close brief criteria: '18.2/C1' not in brief"""
     W = World()
     for n, slug in (("18.1", "one"), ("18.2", "two")):
@@ -1471,13 +1471,13 @@ def case_close_brief(R, S):
 def case_closing_seat_kept(R, S):
     """DTC-211, DTC-200: a closing review seat's work is not lost. A rejected report says why (as the verifier's does) so the seat is relaunched with the
     reason and a second miss stops naming it; a report whose worktree file is gone is read from the run's kept copy; a whole-phase reviewer has an hour.
-    Seen red on master (python3 plugins/fwx/tests/test_wave_review.py):
+    Seen red on master (python3 plugins/apex/tests/test_wave_review.py):
       FAIL: a security report without criteria: rejected names criteria: got None, want a reason naming `criteria`
       FAIL: a second rejected report stops naming the reason: got 'security-reviewer did not return', want 'security-reviewer returned a report that was rejected: ...'
       FAIL: the worktree file gone, the kept copy is read -> next relaunch (... 'no usable report' ...)
       FAIL: a whole-phase reviewer's limit: got 1800, want 3600"""
     sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from fwx.execute import run as run_mod
+    from apex.execute import run as run_mod
 
     def why_of(v, unit="r1-sec"):
         return next((x.get("rejected") for x in v.get("relaunch") or [] if x.get("unit") == unit), None)

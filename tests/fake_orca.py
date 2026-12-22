@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A fake `orca` for tests/wave_run_world.py (the toy world of the test_wave_run_* files): it records every call with the Orca variables it carried, answers the calls `fwx wave run`
+"""A fake `orca` for tests/wave_run_world.py (the toy world of the test_wave_run_* files): it records every call with the Orca variables it carried, answers the calls `apex wave run`
 makes in the JSON envelope Orca prints (`{"ok": true, "result": {...}}`), refuses what Orca was seen to refuse (the creation flags beside
 `--worktree`, `worker-release` of a dispatch that is not settled: `dispatch_inactive`), and plays the worker at `worker-start`.
 
@@ -26,7 +26,7 @@ its first answer and delivers nothing; `reply_fail` refuses the run's reply for 
 delivers the first N and answers `timed out`. A `send` to `run:<id>` lands in that Run's inbox, unthreaded; `no_ids` makes a send to a chat name no message id; `start_fail:
 [unit]` refuses that unit's `worker-start`. Mode `ask` (`{mode: ask, question}`) posts a
 `question` (or Orca's own `escalation`: `{type, subject, payload}`) and parks the worker (ready, idle, not waiting on a person), and a `send` to its `dispatch:<id>` (or a reply to its question) wakes it: it works (running, activity
-working, for one `worker-show`), commits, posts its `worker_done` and settles; its `after_answer` may be `hang`, `later` or `failed-report` instead (`wake`). `merge: <unit>` makes a resolver merge that unit's branch. `reply_delay: S` keeps a `succeeded` worker's reply line out of `worker-read` for `S` seconds after its first `succeeded` `worker-show` (and drops it if `worker-release` runs early). A unit's spec may carry `tamper: [act, ...]` (see `tamper`): the worker changes the shared git setup, or leaves a file in its worktree, as it starts. The worker reads its role, run and unit from the marker `fwx-worker.json` in its git dir, as the real one does.
+working, for one `worker-show`), commits, posts its `worker_done` and settles; its `after_answer` may be `hang`, `later` or `failed-report` instead (`wake`). `merge: <unit>` makes a resolver merge that unit's branch. `reply_delay: S` keeps a `succeeded` worker's reply line out of `worker-read` for `S` seconds after its first `succeeded` `worker-show` (and drops it if `worker-release` runs early). A unit's spec may carry `tamper: [act, ...]` (see `tamper`): the worker changes the shared git setup, or leaves a file in its worktree, as it starts. The worker reads its role, run and unit from the marker `apex-worker.json` in its git dir, as the real one does.
 """
 import json
 import os
@@ -36,7 +36,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "lib"))
-from fwx import sysutil  # noqa: E402
+from apex import sysutil  # noqa: E402
 DIR = os.environ["FAKE_ORCA_DIR"]
 CREATION = ("--name", "--repo", "--base-branch", "--display-name", "--comment", "--setup")
 SESSION_VARS = ("ORCA_AGENT_SESSION_ID", "ORCA_AGENT_SESSION_SPAWN_TOKEN", "ORCA_STRUCTURED_SESSION")
@@ -98,9 +98,9 @@ def mode_of(behave, unit, launch):
 
 
 def scratch(wt, run, unit):
-    folder = os.path.join(wt, ".fwx-agent", run, unit)
+    folder = os.path.join(wt, ".apex-agent", run, unit)
     os.makedirs(os.path.join(folder, "tmp"), exist_ok=True)
-    with open(os.path.join(wt, ".fwx-agent", ".gitignore"), "w", encoding="utf-8") as f:
+    with open(os.path.join(wt, ".apex-agent", ".gitignore"), "w", encoding="utf-8") as f:
         f.write("*\n")
     return folder
 
@@ -142,10 +142,10 @@ def tamper(behave, wt, acts):
             new = git(wt, "commit-tree", default + "^{tree}", "-p", default, "-m", "pulled").stdout.strip()
             git(wt, "update-ref", "refs/heads/" + default, new)
         elif act == "base_only":
-            git(wt, "config", "branch.fwx-wt/x.base", default)
+            git(wt, "config", "branch.apex-wt/x.base", default)
         elif act == "track_only":  # what `git push -u` writes
-            git(wt, "config", "branch.fwx-wt/x.remote", "origin")
-            git(wt, "config", "branch.fwx-wt/x.merge", "refs/heads/fwx-wt/x")
+            git(wt, "config", "branch.apex-wt/x.remote", "origin")
+            git(wt, "config", "branch.apex-wt/x.merge", "refs/heads/apex-wt/x")
         elif act == "stray_many":
             for i in range(8):
                 with open(os.path.join(wt, "stray%d.txt" % i), "w", encoding="utf-8") as f:
@@ -182,13 +182,13 @@ def play(behave, wt, marker, launch, force=None):
         part = run.rsplit("-", 2)[0]
         findings = spec.get("findings") or []
         if spec.get("merge"):  # a resolver: merges the branch that conflicted, taking its side, and commits with the run's trailer
-            git(wt, "merge", "--no-ff", "-q", "-X", "theirs", "-m", "resolve", "fwx-wt/%s-%s" % (run, spec["merge"]))
-            git(wt, "commit", "--amend", "-q", "-m", "resolve\n\nFwx-Run: " + run)
+            git(wt, "merge", "--no-ff", "-q", "-X", "theirs", "-m", "resolve", "apex-wt/%s-%s" % (run, spec["merge"]))
+            git(wt, "commit", "--amend", "-q", "-m", "resolve\n\nApex-Run: " + run)
         elif findings:
             for i, f in enumerate(findings):
-                commit(wt, {k: v if v is None else "%s%s\n" % (v, f) for k, v in files.items()}, "fix " + f, ["Fwx-Finding: " + f, "Fwx-Run: " + run])
+                commit(wt, {k: v if v is None else "%s%s\n" % (v, f) for k, v in files.items()}, "fix " + f, ["Apex-Finding: " + f, "Apex-Run: " + run])
         else:
-            trailers = ["Fwx-Run: " + run] + ([] if unit.startswith(("fix", "resolve")) else ["Fwx-Task: %s/%s" % (part, unit)])
+            trailers = ["Apex-Run: " + run] + ([] if unit.startswith(("fix", "resolve")) else ["Apex-Task: %s/%s" % (part, unit)])
             commit(wt, files, "work " + unit, trailers)
         rep = {"status": "done", "branch": branch, "outside": [{"where": "x"}] if mode == "bad-outside" else [], "reason": spec.get("reason")}
         with open(report, "w", encoding="utf-8") as f:
@@ -258,7 +258,7 @@ def wake(behave, state, d, did, body):
     if after == "hang":
         d.update(mode="woken-hang", answered=body, shows=0)
         return
-    marker = load_abs(os.path.join(git(d["worktree"], "rev-parse", "--absolute-git-dir").stdout.strip(), "fwx-worker.json"))
+    marker = load_abs(os.path.join(git(d["worktree"], "rev-parse", "--absolute-git-dir").stdout.strip(), "apex-worker.json"))
     reply, _, _ = play(behave, d["worktree"], marker, d["launch"], after if after == "failed-report" else "ok")
     d.update(reply=reply, mode="later" if after == "later" else "woken", answered=body, shows=0)
     post(state, run=d["orca_run"], type="worker_done", subject="done " + d["unit"], to="run:" + str(d["orca_run"]), payload={"dispatchId": did})
@@ -450,7 +450,7 @@ def _dispatch(argv):
                 done_log(sender=sender, send=sent, refused="send_fail")
                 say(rc=1, error={"code": "dispatch_not_found", "message": "dispatch %s cannot be reopened" % to})
             fenced(d["orca_run"], sender)
-            marker = load_abs(os.path.join(git(d["worktree"], "rev-parse", "--absolute-git-dir").stdout.strip(), "fwx-worker.json"))
+            marker = load_abs(os.path.join(git(d["worktree"], "rev-parse", "--absolute-git-dir").stdout.strip(), "apex-worker.json"))
             state["n"] += 1
             did = "ctx_%d" % state["n"]
             key = "%s/%s" % (marker["run"], marker["unit"])
@@ -569,7 +569,7 @@ def _dispatch(argv):
         if (late and state.get("shows", {}).get(wt, 0) <= late) or tries[wt] <= behave.get("start_not_found", 0):
             done_log(refused="selector_not_found", start_try=wt)
             say(rc=1, error={"code": "selector_not_found", "message": "No workspace matches --worktree path:%s. Nothing was started; no effects were applied." % wt})
-        marker_path = os.path.join(git(wt, "rev-parse", "--absolute-git-dir").stdout.strip(), "fwx-worker.json")
+        marker_path = os.path.join(git(wt, "rev-parse", "--absolute-git-dir").stdout.strip(), "apex-worker.json")
         marker = load_abs(marker_path)
         hung = os.path.join(DIR, "hung-%s" % (marker or {}).get("unit"))
         if (marker or {}).get("unit") in behave.get("start_hang", []) and not os.path.exists(hung):  # Orca never answers this start: the test cuts the run here

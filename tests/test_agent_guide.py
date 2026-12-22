@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The agent guide (docs/agent-guide.md) says what fwx is made of, and the README stays a README.
+"""The agent guide (docs/agent-guide.md) says what apex is made of, and the README stays a README.
 
-The guide has one `### fwx <object>` section per object of `routes.py` (the first word of each row's name), and names every
+The guide has one `### apex <object>` section per object of `routes.py` (the first word of each row's name), and names every
 agent, skill, playbook and stage of the plugin and every top-level key of `config.DEFAULTS` in backticks. The manifest's
-`guide` names the file and it exists. The README keeps a short `## Use` list and a minimal `.claude/fwx.json` and holds no
+`guide` names the file and it exists. The README keeps a short `## Use` list and a minimal `.claude/apex.json` and holds no
 table and no key-by-key list of the configuration. AGENTS.md and CONTRIBUTING.md exist and point at the guide.
 
 No doctor-row sections: no manifest key declares doctor rows (the part's context says so), so there is nothing to match them
@@ -11,8 +11,8 @@ against; a manifest that grows a `doctor` list makes this test fail until the gu
 
 Seen red before the guide existed (the first run, with this file alone):
   FAIL: docs/agent-guide.md: no such file
-  FAIL: forge-plugin.json: guide is '' not docs/agent-guide.md
-Seen red with the guide written and the `### fwx tags` section deleted (the negative control below does the same on a copy):
+  FAIL: plasma-plugin.json: guide is '' not docs/agent-guide.md
+Seen red with the guide written and the `### apex tags` section deleted (the negative control below does the same on a copy):
   FAIL: routes.py object tags has no section in docs/agent-guide.md
 Negative controls, in this file: a guide without one object's section, with a heading for an object routes.py lacks, without
 an agent, a skill, a playbook, a stage and a config key named; a README with a table, with a configuration list and with
@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx import config, routes  # noqa: E402
+from apex import config, routes  # noqa: E402
 
 GUIDE = "docs/agent-guide.md"
 USE_MAX = 16  # lines of the README's `## Use` block: a short list, never the command table
@@ -68,12 +68,12 @@ def check_guide(text, objects, parts, manifest):
     """The problems of a guide: an object without its section, a section of no object, a part never named, a doctor row of the
     manifest without its section."""
     problems = []
-    sections = headings(text, "fwx")
+    sections = headings(text, "apex")
     for o in objects:
         if o not in sections:
             problems.append("routes.py object %s has no section in %s" % (o, GUIDE))
     for h in sorted(sections - set(objects)):
-        problems.append("%s has a section '### fwx %s' for no routes.py object" % (GUIDE, h))
+        problems.append("%s has a section '### apex %s' for no routes.py object" % (GUIDE, h))
     for kind, items in parts:
         for item in items:
             if "`%s`" % item not in text:
@@ -86,7 +86,7 @@ def check_guide(text, objects, parts, manifest):
 
 
 def check_manifest(manifest):
-    return [] if manifest.get("guide") == GUIDE else ["forge-plugin.json: guide is %r, not %s" % (manifest.get("guide", ""), GUIDE)]
+    return [] if manifest.get("guide") == GUIDE else ["plasma-plugin.json: guide is %r, not %s" % (manifest.get("guide", ""), GUIDE)]
 
 
 def section(text, title):
@@ -95,7 +95,7 @@ def section(text, title):
 
 
 def check_readme(text):
-    """A README with a short `## Use` list and a minimal `.claude/fwx.json`, and no table or configuration listing."""
+    """A README with a short `## Use` list and a minimal `.claude/apex.json`, and no table or configuration listing."""
     problems = []
     use = section(text, "Use")
     if use is None:
@@ -117,11 +117,11 @@ def check_readme(text):
         if isinstance(doc, dict) and "schema" in doc:
             cfg = doc
     if cfg is None:
-        problems.append("README.md has no minimal .claude/fwx.json (a json block with `schema`)")
+        problems.append("README.md has no minimal .claude/apex.json (a json block with `schema`)")
     elif cfg.get("schema") != 1 or any(k not in config.DEFAULTS for k in cfg):
-        problems.append("README.md .claude/fwx.json example has a key config.DEFAULTS lacks, or a schema other than 1")
+        problems.append("README.md .claude/apex.json example has a key config.DEFAULTS lacks, or a schema other than 1")
     elif len(cfg) > 4:
-        problems.append("README.md .claude/fwx.json example has %d keys: minimal is at most 4" % len(cfg))
+        problems.append("README.md .claude/apex.json example has %d keys: minimal is at most 4" % len(cfg))
     if re.search(r"^\|.*\|\s*$", text, re.M):
         problems.append("README.md holds a table: commands and keys live in %s" % GUIDE)
     listed = [k for k in config.DEFAULTS if re.search(r"^- `%s`" % re.escape(k), text, re.M)]
@@ -161,15 +161,15 @@ parts = (("agent", names("agents")), ("skill", names("skills")), ("playbook", na
 s.ok("routes.py has objects", len(objects) > 0, "0 objects read")
 for kind, items in parts:
     s.ok("%s names read" % kind, len(items) > 0, "0 read")
-manifest = json.loads(read("forge-plugin.json"))
+manifest = json.loads(read("plasma-plugin.json"))
 
 # the controls, on fixtures: each must fail with its message, and the clean text must pass
 toy_objects, toy_parts = ["tags", "wave"], (("agent", ["executor"]), ("skill", ["discuss"]), ("playbook", ["style"]), ("stage", ["closed"]), ("config key", ["rounds"]))
-toy = "### fwx tags\n### fwx wave\n`executor` `discuss` `style` `closed` `rounds`\n"
+toy = "### apex tags\n### apex wave\n`executor` `discuss` `style` `closed` `rounds`\n"
 s.eq("toy guide passes", check_guide(toy, toy_objects, toy_parts, {}), [])
 for label, text, want in (
-    ("a missing object section", toy.replace("### fwx tags\n", ""), "routes.py object tags has no section in docs/agent-guide.md"),
-    ("a section of no object", toy + "### fwx gone\n", "a section '### fwx gone' for no routes.py object"),
+    ("a missing object section", toy.replace("### apex tags\n", ""), "routes.py object tags has no section in docs/agent-guide.md"),
+    ("a section of no object", toy + "### apex gone\n", "a section '### apex gone' for no routes.py object"),
     ("an unnamed agent", toy.replace("`executor`", ""), "agent executor is not named"),
     ("an unnamed skill", toy.replace("`discuss`", ""), "skill discuss is not named"),
     ("an unnamed playbook", toy.replace("`style`", ""), "playbook style is not named"),
@@ -178,20 +178,20 @@ for label, text, want in (
 ):
     probs = check_guide(text, toy_objects, toy_parts, {})
     s.ok("control: %s fails" % label, any(want in p for p in probs), repr(probs))
-probs = check_guide(toy, toy_objects, toy_parts, {"doctor": ["fwx ignore"]})
-s.ok("control: a doctor row without its section fails", any("doctor row fwx ignore has no section" in p for p in probs), repr(probs))
-s.eq("a doctor row with its section passes", check_guide(toy + "### doctor: fwx ignore\n", toy_objects, toy_parts, {"doctor": ["fwx ignore"]}), [])
+probs = check_guide(toy, toy_objects, toy_parts, {"doctor": ["apex ignore"]})
+s.ok("control: a doctor row without its section fails", any("doctor row apex ignore has no section" in p for p in probs), repr(probs))
+s.eq("a doctor row with its section passes", check_guide(toy + "### doctor: apex ignore\n", toy_objects, toy_parts, {"doctor": ["apex ignore"]}), [])
 s.ok("control: a manifest naming no guide fails", check_manifest({}) != [] and check_manifest({"guide": "other.md"}) != [])
 s.eq("a manifest naming the guide passes", check_manifest({"guide": GUIDE}), [])
 
-ok_readme = "## Use\n\n```\nfwx help\n```\n\nSee docs/agent-guide.md.\n\n```json\n{ \"schema\": 1, \"rounds\": 3 }\n```\n"
+ok_readme = "## Use\n\n```\napex help\n```\n\nSee docs/agent-guide.md.\n\n```json\n{ \"schema\": 1, \"rounds\": 3 }\n```\n"
 s.eq("toy README passes", check_readme(ok_readme), [])
 for label, text, want in (
     ("a table", ok_readme + "\n| a | b |\n| - | - |\n", "holds a table"),
     ("a key list", ok_readme + "\n- `rounds` (default `3`): the cap\n", "lists configuration keys one by one"),
-    ("a long Use block", ok_readme.replace("fwx help\n", "fwx help\n" * 40), "over %d" % USE_MAX),
+    ("a long Use block", ok_readme.replace("apex help\n", "apex help\n" * 40), "over %d" % USE_MAX),
     ("no Use section", ok_readme.replace("## Use", "## Using"), "no '## Use' section"),
-    ("no config example", ok_readme.replace("\"schema\"", "\"other\""), "no minimal .claude/fwx.json"),
+    ("no config example", ok_readme.replace("\"schema\"", "\"other\""), "no minimal .claude/apex.json"),
     ("a config example of many keys", ok_readme.replace("\"rounds\": 3 }", "\"rounds\": 3, \"limits\": {}, \"paths\": {}, \"factory\": {}, \"agents\": {} }"), "minimal is at most 4"),
     ("no pointer to the guide", ok_readme.replace("docs/agent-guide.md", "elsewhere"), "does not point at"),
 ):
@@ -209,15 +209,15 @@ if not os.path.isfile(os.path.join(helpers.ROOT, GUIDE)):
     s.ok("%s exists" % GUIDE, False, "no such file")
 else:
     guide = read(GUIDE)
-    s.ok("the guide holds object sections", len(headings(guide, "fwx")) > 0, "0 sections read")
+    s.ok("the guide holds object sections", len(headings(guide, "apex")) > 0, "0 sections read")
     # Red before: FAIL: the guide names every command that is gone: got ['linear'], want []
-    s.eq("the guide names every command that is gone", [" ".join(k) for k in routes.GONE if "`fwx %s`" % " ".join(k) not in guide], [])
+    s.eq("the guide names every command that is gone", [" ".join(k) for k in routes.GONE if "`apex %s`" % " ".join(k) not in guide], [])
     for p in check_guide(guide, objects, parts, manifest):
         s.ok("guide", False, p)
     # the real guide minus one section fails with the message of the part's red
-    cut = re.sub(r"^### fwx tags\s*$.*?(?=^### |^## |\Z)", "", guide, flags=re.M | re.S)
+    cut = re.sub(r"^### apex tags\s*$.*?(?=^### |^## |\Z)", "", guide, flags=re.M | re.S)
     probs = check_guide(cut, objects, parts, manifest)
-    s.ok("control: the real guide without '### fwx tags' fails", "routes.py object tags has no section in docs/agent-guide.md" in probs, repr(probs))
+    s.ok("control: the real guide without '### apex tags' fails", "routes.py object tags has no section in docs/agent-guide.md" in probs, repr(probs))
 for p in check_manifest(manifest):
     s.ok("manifest", False, p)
 for p in check_readme(read("README.md")):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`fwx pr status N` and `fwx pr wait N [--timeout S]`: one GraphQL read of a PR, through the real bin/fwx and a fake `gh` on PATH.
+"""`apex pr status N` and `apex pr wait N [--timeout S]`: one GraphQL read of a PR, through the real bin/apex and a fake `gh` on PATH.
 
 The fake answers the one GraphQL read (`gh api --method POST graphql --input -`, the flags of the real `gh api --help` of gh 2.106.0; any
 other argument, any path but `graphql` and any query that is not a `query` it refuses) from a scenario file: a list of answers, one per
@@ -16,10 +16,10 @@ gh that failed; 77 no gh or no login (NOT RUN, NOT ARMED). Nothing here writes t
 
 A check counts when GitHub says it is required (`isRequired(pullRequestNumber:)`, on both kinds of context, the Review gate's included), a
 name counts once by its newest run, the contexts are paged by their cursor, and with none required every check counts. `wait` leaves the PR's
-one status comment (marker `<!-- fwx:pr-status -->`, edited in place, never a failure of the exit code); `status` writes nothing. The fake
+one status comment (marker `<!-- apex:pr-status -->`, edited in place, never a failure of the exit code); `status` writes nothing. The fake
 also answers the comments of PR 7 as the issues API does, and holds the cursor of each read to what the scenario expects.
 
-Seen red before the command existed (every case, `fwx: unknown command: pr`, exit 2):
+Seen red before the command existed (every case, `apex: unknown command: pr`, exit 2):
   FAIL: merged: exit: got 2, want 0
 Seen red on a planted wait that treats `all green, not armed` as pending (the owner's move missed):
   FAIL: all green, not armed is the owner's move: exit: got 124, want 3
@@ -153,11 +153,11 @@ pr = ans if v.get("number") == sc["number"] else None
 print(json.dumps({"data": {"repository": {"pullRequest": pr}}}))
 '''
 HEAD = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
-d = helpers.mkdtemp("fwx-pr-")
+d = helpers.mkdtemp("apex-pr-")
 GBIN = os.path.join(d, "bin")
 helpers.stub(GBIN, "gh", FAKE)
 CALLS = os.path.join(d, "calls.log")
-NOGH = helpers.git_tools(helpers.mkdtemp("fwx-nogh-"))
+NOGH = helpers.git_tools(helpers.mkdtemp("apex-nogh-"))
 repo = helpers.toy_repo()
 helpers.git(repo, "remote", "add", "origin", "https://github" + ".com/example/toy.git")
 nogithub = helpers.toy_repo()
@@ -214,7 +214,7 @@ def FIRST():
 
 
 def ask(*argv, answers=None, cwd=None, path=None, comments=(), **extra):
-    """(exit, stdout, stderr, the GraphQL reads as [argv, body]) of `fwx pr ARGV` in `cwd`; the scenario's answers come in turn, and the
+    """(exit, stdout, stderr, the GraphQL reads as [argv, body]) of `apex pr ARGV` in `cwd`; the scenario's answers come in turn, and the
     PR starts with the `comments` (as {id, body}). REST and COMMENTS hold the other calls and the comments left."""
     global REST, RULES, COMMENTS
     if os.path.exists(CALLS):
@@ -225,8 +225,8 @@ def ask(*argv, answers=None, cwd=None, path=None, comments=(), **extra):
         extra["rules"] = flagged  # a toy world where the base branch requires what the rollup flags
     sc = dict({"log": CALLS, "number": 7, "answers": answers or [pull()],
                "comments": helpers.write(d, "comments.json", json.dumps(list(comments)))}, **extra)
-    env = {"FAKE_GH": helpers.write(d, "scenario.json", json.dumps(sc)), "PATH": path or (GBIN + os.pathsep + os.environ["PATH"]), "FWX_PR_POLL_S": "0.05", "FWX_GH_BACKOFF_S": "0.01"}
-    r = helpers.fwx(cwd or repo, "pr", *argv, env=env)
+    env = {"FAKE_GH": helpers.write(d, "scenario.json", json.dumps(sc)), "PATH": path or (GBIN + os.pathsep + os.environ["PATH"]), "APEX_PR_POLL_S": "0.05", "APEX_GH_BACKOFF_S": "0.01"}
+    r = helpers.apex(cwd or repo, "pr", *argv, env=env)
     every = [json.loads(x) for x in open(CALLS).read().splitlines()] if os.path.exists(CALLS) else []
     calls = [x for x in every if x["argv"][3:4] == ["graphql"]]
     REST = [[x["argv"][2], x["argv"][3], x["body"]] for x in every if "/issues/" in x["argv"][3]]
@@ -365,7 +365,7 @@ code, out, err, calls = ask("wait", "7", "--timeout", "0", answers=[pull(checks=
 s.ok("a Review gate that is required says so in its row", "| Review gate | yes | passed |" in FIRST(), FIRST())
 
 # only a comment that starts with the marker is the status comment: a review record that quotes the marker is left alone
-QUOTE = {"id": 5, "body": "Reviewed.\n> <!-- fwx:pr-status -->\n> **Owner merges.**\nthe table above is stale"}
+QUOTE = {"id": 5, "body": "Reviewed.\n> <!-- apex:pr-status -->\n> **Owner merges.**\nthe table above is stale"}
 code, out, err, calls = ask("wait", "7", "--timeout", "0", comments=[QUOTE], answers=[pull(checks=OK, gate_=GREEN_GATE, armed=False)])
 s.eq("a comment that only quotes the marker: a new comment is created, the quote is untouched", ([r[0] for r in REST], COMMENTS[0], len(COMMENTS)), (["GET", "POST"], QUOTE, 2))
 
@@ -455,7 +455,7 @@ code, out, err, calls = ask("wait", "7", "--timeout", "0", answers=[pull(checks=
 s.ok("pages with no end stop at a bound: pending", code == 124 and 1 < len(calls) <= 20, "%s %d" % (code, len(calls)))
 
 # the status comment: `wait` leaves one, found again by its marker, updated in place; `status` writes nothing
-MARK = "<!-- fwx:pr-status -->"
+MARK = "<!-- apex:pr-status -->"
 BUSY = [check("All checks", req=True), check("GitGuardian Security Checks", "FAILURE"), check("CodeRabbit", status="IN_PROGRESS")]
 OWNER = gate("PENDING", "critical [area:gate, area:app]: owner merges", req=True)
 code, out, err, calls = ask("wait", "7", "--timeout", "0", answers=[pull(checks=BUSY, gate_=OWNER, armed=False)])
@@ -464,7 +464,7 @@ s.eq("the comment is one, with the marker", (len(COMMENTS), bool(COMMENTS) and C
 text = COMMENTS[0]["body"] if COMMENTS else ""
 for field in ("owner merges", "critical", "area:gate", "area:app", "Still owed", "| All checks | yes |", "| GitGuardian Security Checks | no | failed", "| CodeRabbit | no | running", "| Review gate | yes | pending"):
     s.ok("the comment has %r" % field, field.lower() in text.lower(), text)
-s.eq("wait still prints its one line, and the comment is not on stdout", (len(out.splitlines()), "fwx:pr-status" in out), (1, False))
+s.eq("wait still prints its one line, and the comment is not on stdout", (len(out.splitlines()), "apex:pr-status" in out), (1, False))
 mine = {"id": 100, "body": text}
 other = {"id": 5, "body": "looks good to me"}
 code, out, err, calls = ask("wait", "7", "--timeout", "0", comments=[other, mine], answers=[pull(checks=BUSY, gate_=OWNER, armed=False)])
@@ -510,7 +510,7 @@ for label, argv in [("a non-number N", ("status", "seven")), ("no N", ("status",
                     ("a negative timeout", ("wait", "7", "--timeout", "-1")), ("an unknown option", ("status", "7", "--now")), ("an unknown verb", ("later", "7"))]:
     code, out, err, calls = ask(*argv)
     s.eq("%s: exit 2, no call" % label, (code, calls), (2, []))
-    s.ok("%s: says what it wants" % label, "usage: fwx pr" in err or "fwx pr" in err, err)
+    s.ok("%s: says what it wants" % label, "usage: apex pr" in err or "apex pr" in err, err)
 code, out, err, calls = ask("status", "8")
 s.ok("a PR the read does not find: exit 2, says so", code == 2 and "no pull request #8" in err, "%s %r" % (code, err))
 code, out, err, calls = ask("wait", "8", "--timeout", "0")
@@ -529,8 +529,8 @@ code, out, err, calls = ask("status", "7", no_login=True)
 s.ok("no login: exit 77, one call", code == 77 and "NOT RUN, NOT ARMED" in err and len(calls) == 1, "%s %r %d" % (code, err, len(calls)))
 
 # the help line is in the listing
-r = helpers.fwx(repo, "pr", "--help")
-s.ok("fwx pr --help lists status and wait", r.returncode == 0 and "pr status" in r.stdout and "pr wait" in r.stdout, r.stdout + r.stderr)
-r = helpers.fwx(repo, "project", "state")
-s.ok("the retired `project state` points at `fwx pr status N`", r.returncode == 2 and "fwx pr status" in r.stderr, r.stdout + r.stderr)
+r = helpers.apex(repo, "pr", "--help")
+s.ok("apex pr --help lists status and wait", r.returncode == 0 and "pr status" in r.stdout and "pr wait" in r.stdout, r.stdout + r.stderr)
+r = helpers.apex(repo, "project", "state")
+s.ok("the retired `project state` points at `apex pr status N`", r.returncode == 2 and "apex pr status" in r.stderr, r.stdout + r.stderr)
 s.done()

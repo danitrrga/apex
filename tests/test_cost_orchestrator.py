@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""lib/fwx/execute/cost.py (17 T3): the orchestrator of a phase, found from the session files and read from the phase's first audit row.
+r"""lib/apex/execute/cost.py (17 T3): the orchestrator of a phase, found from the session files and read from the phase's first audit row.
 
 A toy projects folder holds the transcript of a session bound to the phase (in a project folder of its own, not the worktree's), one of a session bound to
 another phase, and the subagents of the first with their meta files. It must count only the main-chat calls from the first audit row (a streamed message
@@ -18,16 +18,16 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib"))
-from fwx.execute import cost  # noqa: E402
+from apex.execute import cost  # noqa: E402
 
 DAY = datetime.date(2030, 1, 2).isoformat()  # built, not written: a literal date is a lint hit
 s = helpers.Suite()
 M = 1_000_000
-tmp = helpers.mkdtemp("fwx-cost-orch-")
+tmp = helpers.mkdtemp("apex-cost-orch-")
 proj = os.path.join(tmp, "projects")
-sess = os.path.join(tmp, "fwx", "sessions")
+sess = os.path.join(tmp, "apex", "sessions")
 os.makedirs(sess)
-PHASE = ".fwx/milestones/v2/phases/20-toy"
+PHASE = ".apex/milestones/v2/phases/20-toy"
 audit = os.path.join(tmp, "audit.tsv")
 with open(audit, "w", encoding="utf-8") as f:
     f.write("date\tkind\tsha\tdetail\trc\n" + DAY + "T10:00:00Z\tstage\tabc\texecuting\t\n" + DAY + "T11:00:00Z\tstage\tabc\treview\t\n")
@@ -66,16 +66,16 @@ main = [
 put("C--toy-main", "sid-main.jsonl", main)
 put("C--toy-main", "sid-other.jsonl", [msg("o1", DAY + "T10:05:00Z", inp=1 * M)])
 sub = os.path.join("C--toy-main", "sid-main", "subagents")
-for n, kind, model, inp in (("agent-1", "fwx:reviewer", "claude-opus-5-5", 1 * M), ("agent-2", "fwx:reviewer", "claude-opus-5-5", 1 * M),
+for n, kind, model, inp in (("agent-1", "apex:reviewer", "claude-opus-5-5", 1 * M), ("agent-2", "apex:reviewer", "claude-opus-5-5", 1 * M),
                             ("agent-3", "Explore", "claude-sonnet-5-5", 1 * M)):
     put(sub, n + ".jsonl", [msg("s-" + n, DAY + "T10:10:00Z", model=model, inp=inp)])
     with open(os.path.join(proj, sub, n + ".meta.json"), "w", encoding="utf-8") as f:
         json.dump({"agentType": kind, "description": "SECRET TEXT", "model": model}, f)
 put(sub, "agent-0.jsonl", [msg("s-old", DAY + "T07:00:00Z", model="claude-opus-5-5", inp=9 * M)])  # before the phase
 with open(os.path.join(proj, sub, "agent-0.meta.json"), "w", encoding="utf-8") as f:
-    json.dump({"agentType": "fwx:reviewer"}, f)
+    json.dump({"agentType": "apex:reviewer"}, f)
 bind("sid-main", PHASE)
-bind("sid-other", ".fwx/milestones/v2/phases/21-other")
+bind("sid-other", ".apex/milestones/v2/phases/21-other")
 with open(os.path.join(sess, "sid-main.budget.json"), "w") as f:  # a leftover of an old hook is no session
     f.write("{not json")
 
@@ -88,8 +88,8 @@ s.eq("cache rewrites", got["rewrites"]["count"], 1)
 s.eq("rewrite tokens", got["rewrites"]["tokens"], 200_000)
 s.eq("rewrite $", round(got["rewrites"]["usd"], 4), round(200_000 * 4.0 * 2.0 / 1e6, 4))
 s.eq("subagents", {k: {m: x["input"] for m, x in v["tokens"].items()} for k, v in got["subagents"].items()},
-     {"fwx:reviewer": {"claude-opus-5-5": 2 * M}, "Explore": {"claude-sonnet-5-5": 1 * M}})
-s.eq("subagent $", {k: round(v["usd"], 2) for k, v in got["subagents"].items()}, {"fwx:reviewer": 8.0, "Explore": 2.0})
+     {"apex:reviewer": {"claude-opus-5-5": 2 * M}, "Explore": {"claude-sonnet-5-5": 1 * M}})
+s.eq("subagent $", {k: round(v["usd"], 2) for k, v in got["subagents"].items()}, {"apex:reviewer": 8.0, "Explore": 2.0})
 s.ok("no transcript text kept", "SECRET" not in json.dumps(got))
 # r1-F4: the chat shows its tokens (4 + 600 + 580,000 + 210,000) beside the $
 s.ok("line", cost.orchestrator_text(got).startswith("claude-opus-5-5 790.6k tok $"), cost.orchestrator_text(got))
@@ -133,8 +133,8 @@ s.eq("no audit row", cost.orchestrator_cost(sess, PHASE, os.path.join(tmp, "none
 # o-r2-CO2: a cache rewrite of a model without a price says so, never $0.00
 put("C--toy-mys", "sid-mys.jsonl", [msg("y1", DAY + "T10:01:00Z", model="claude-mystery-9", inp=1, read=200_000),
                                     msg("y2", DAY + "T10:30:00Z", model="claude-mystery-9", inp=1, write=200_000)])
-bind("sid-mys", ".fwx/milestones/v2/phases/22-mys")
-my = cost.orchestrator_cost(sess, ".fwx/milestones/v2/phases/22-mys", audit, proj)
+bind("sid-mys", ".apex/milestones/v2/phases/22-mys")
+my = cost.orchestrator_cost(sess, ".apex/milestones/v2/phases/22-mys", audit, proj)
 # red: ... 2 calls; cache rewrites after a gap: 1, 200,000 tokens written, $0.00
 s.eq("unpriced rewrite", cost.orchestrator_text(my).split("; ")[-1], "cache rewrites after a gap: 1, 200,000 tokens written, no price for claude-mystery-9")
 s.ok("priced rewrite keeps its $", cost.orchestrator_text(got).endswith("200,000 tokens written, $1.60"), cost.orchestrator_text(got))
@@ -145,8 +145,8 @@ os.remove(os.path.join(sess, "sid-mys.json"))
 put("C--toy-syn", "sid-syn.jsonl", [msg("n1", DAY + "T10:01:00Z", inp=1, read=200_000),
                                     msg("n2", DAY + "T10:16:00Z", model="<synthetic>"),
                                     msg("n3", DAY + "T10:16:05Z", inp=1, write=200_000)])
-bind("sid-syn", ".fwx/milestones/v2/phases/23-syn")
-sy = cost.orchestrator_cost(sess, ".fwx/milestones/v2/phases/23-syn", audit, proj)
+bind("sid-syn", ".apex/milestones/v2/phases/23-syn")
+sy = cost.orchestrator_cost(sess, ".apex/milestones/v2/phases/23-syn", audit, proj)
 s.eq("synthetic: calls and unpriced", (sy["calls"], sy["unpriced"]), (2, []))
 s.eq("synthetic: the real rewrite is found", (sy["rewrites"]["count"], sy["rewrites"]["tokens"], sy["rewrites"]["unpriced"]), (1, 200_000, []))
 os.remove(os.path.join(sess, "sid-syn.json"))
@@ -180,7 +180,7 @@ s.eq("reopened phase: wall runs to now", wall(reopened, NOW), NOW - cost._when(D
 
 # r1-F1 (close review): a bound chat's calls, and its subagents', after the close row are no cost of the closed phase
 # red: FAIL: closed phase: calls after the close row: got (2, 2000000), want (1, 1000000)
-LATE = ".fwx/milestones/v2/phases/24-late"
+LATE = ".apex/milestones/v2/phases/24-late"
 put("C--toy-late", "sid-late.jsonl", [msg("l1", DAY + "T10:30:00Z", inp=1), msg("l2", DAY + "T11:30:00Z", inp=1)])
 put(os.path.join("C--toy-late", "sid-late", "subagents"), "agent-1.jsonl",
     [msg("ls1", DAY + "T10:40:00Z", inp=1 * M), msg("ls2", DAY + "T11:40:00Z", inp=1 * M)])
@@ -196,13 +196,13 @@ os.remove(os.path.join(sess, "sid-late.json"))
 # r1-F2.x: the block names the models of the chat's subagents (an unpriced one with its tokens, beside the priced one of the same type) and each run's wall
 tk = lambda n: dict.fromkeys(cost.FIELDS, 0) | {"input": n}  # noqa: E731
 subs = {"Explore": {"tokens": {"claude-sonnet-5-5": tk(M), "claude-mystery-9": tk(500_000)}, "usd": 2.0},
-        "fwx:planner": {"tokens": {"claude-mystery-9": tk(500_000)}, "usd": None}}
+        "apex:planner": {"tokens": {"claude-mystery-9": tk(500_000)}, "usd": None}}
 c = {"wall": 3600.0, "orchestrator": dict(got, subagents=subs), "sessions_looked": 1, "readable": True, "total": {"usd": 4.0, "unread": []},
      "workers": {"roles": {}, "gemini": {"seats": 0, "failed": []}, "fallbacks": [], "passes": {},
                  "runs": [{"run": "20.1-first-aaa-1", "wall": 4200.0}, {"run": "20.2-second-bbb-1", "wall": None}]}}
 lines = cost.block(c)
 s.eq("subagents line", [x for x in lines if "subagents" in x],
-     ["cost: orchestrator's subagents Explore claude-sonnet-5-5 1.0M tok $2.00 + no price for claude-mystery-9 (500.0k tok), fwx:planner no price for claude-mystery-9 (500.0k tok)"])
+     ["cost: orchestrator's subagents Explore claude-sonnet-5-5 1.0M tok $2.00 + no price for claude-mystery-9 (500.0k tok), apex:planner no price for claude-mystery-9 (500.0k tok)"])
 s.eq("runs line", [x for x in lines if x.startswith("cost: runs")], ["cost: runs 20.1-first-aaa-1 1h10m, 20.2-second-bbb-1 unknown"])
 s.ok("at most 8 lines", len(lines) <= 8, "got %d" % len(lines))
 

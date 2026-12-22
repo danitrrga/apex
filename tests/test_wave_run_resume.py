@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`fwx wave run`, part resume of test_wave_run.py: --resume, kept reports, the lock and release, liveness, settings, transcripts, review fixes, discovery (lib/fwx/commands/wave.py, execute/run.py, execute/orca.py, execute/cleanup.py).
+"""`apex wave run`, part resume of test_wave_run.py: --resume, kept reports, the lock and release, liveness, settings, transcripts, review fixes, discovery (lib/apex/commands/wave.py, execute/run.py, execute/orca.py, execute/cleanup.py).
 
 The toy world, its fake `orca` and the helpers are wave_run_world.py's; the rest of what the former single file said:
 
@@ -8,15 +8,15 @@ carried, refuses `worker-release` of a dispatch that is not settled (`dispatch_i
 `--worktree path:`, and plays each worker at `worker-start`: it commits in the worktree and writes its report as an executor does. The
 toy repos are test_wave_prepare.py's. Nothing here reads the real HOME, the real Orca or a real project.
 
-Seen red before the code existed (python3 tests/test_wave_run.py, first lines; `fwx wave run` was not a verb):
-  FAIL: loop: exit: got 2, want 0 (stderr 'fwx wave: unknown verb: run' ...)
+Seen red before the code existed (python3 tests/test_wave_run.py, first lines; `apex wave run` was not a verb):
+  FAIL: loop: exit: got 2, want 0 (stderr 'apex wave: unknown verb: run' ...)
   FAIL: loop: stdout is the result line: got '', want 'run <id> done: ...'
 
 Orchestrator steering (`--orchestrator`; case_steer*; Orca 1.4.273 live probe), seen red on the code before it, each case's docstring has its lines:
   FAIL: a question reaches the orchestrator once -> 0 sends over many ticks: got 0, want 1
-  FAIL: lines: the run is done -> usage: fwx wave run --part-dir D ...
+  FAIL: lines: the run is done -> usage: apex wave run --part-dir D ...
   FAIL: unreachable: needs-owner naming the address, exit 3 -> exit 2, got ''
-  FAIL: refusals: --plane factory: stderr names the orchestrator: stderr 'usage: fwx wave run ...'
+  FAIL: refusals: --plane factory: stderr names the orchestrator: stderr 'usage: apex wave run ...'
 
 Visible runs (case_own_terminal, case_fenced), seen red on the code before them (the first lines):
   FAIL: own terminal (success): no terminal was created -> got ['term_8']: got ['term_8'], want []
@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 from test_wave_prepare import task  # noqa: E402
 from wave_run_world import (ORCH, ROOT, T, WORLDS, WORLDS_LOCK, finish_run, journal_units, kill_group, line_of, orchestra, recorded, sent, start_run, units, wait_for, world)  # noqa: E402
-from fwx import sysutil  # noqa: E402
+from apex import sysutil  # noqa: E402
 
 s = helpers.Suite()
 
@@ -42,7 +42,7 @@ s = helpers.Suite()
 def held_gate():
     """A part run ends at its gate and reviews nothing, so a run is cut during the gate. The project's one check passes the first time it runs (the base
     checks of `wave new`); the second time (the gate) it says so (`gating`) and waits for `go-gate`. (the check, the folder of the two files)"""
-    d = helpers.mkdtemp("fwx-gate-").replace(os.sep, "/")
+    d = helpers.mkdtemp("apex-gate-").replace(os.sep, "/")
     return ("if [ -f %s/seen ]; then touch %s/gating; while [ ! -f %s/go-gate ]; do sleep 0.1; done; else touch %s/seen; fi" % (d, d, d, d)), d
 
 
@@ -52,7 +52,7 @@ def gating(d):
 
 def case_resume(root, S):
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": "later"}})
-    p = subprocess.Popen(w.argv(root), cwd=w.cwd, env=w.env(FWX_RUN_LIMIT_S=str(60 * T)), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    p = subprocess.Popen(w.argv(root), cwd=w.cwd, env=w.env(APEX_RUN_LIMIT_S=str(60 * T)), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     w.procs.append(p)
     end = time.time() + 20 * T
     while time.time() < end and not (w.runs() and any(x.get("dispatch") for x in w.state(w.runs()[0])["workers"].values())):
@@ -83,7 +83,7 @@ def case_resume_order(root, S):
       01-alpha-<sha>-1 has `wave report` at step 0 and the run now makes `wave report`: it cannot be resumed' ''"""
     gate, gd = held_gate()
     w = world(cap=2, tasks=[task("T1", 1, ["src/a.py"]), task("T2", 1, ["src/b.py"])], recipe=[gate], behave={"units": {"T1": "later", "T2": "later"}})
-    p = start_run(w, root, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, APEX_RUN_LIMIT_S=str(60 * T))
     S.ok("resume order: both tasks were started", bool(wait_for(lambda: len(units(w)) == 2 or p.poll() is not None)) and p.poll() is None, "units %r" % units(w))
     helpers.write(w.dir, "go-T2", "")
     wait_for(lambda: journal_units(w) == ["T2"] or p.poll() is not None)
@@ -93,7 +93,7 @@ def case_resume_order(root, S):
     kill_group(p)
     run = w.runs()[0] if w.runs() else ""
     helpers.write(gd, "go-gate", "")
-    r = w.run("--resume", run, root=root, FWX_RUN_LIMIT_S=str(60 * T))
+    r = w.run("--resume", run, root=root, APEX_RUN_LIMIT_S=str(60 * T))
     m = line_of(r)
     S.ok("resume order: the resumed run goes on to done", bool(m) and m.group(2) == "done" and m.group(1) == run, "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
     S.eq("resume order: no worker the state already held is started again", units(w), ["T1", "T2"])
@@ -117,13 +117,13 @@ def case_report_kept(root, S):
 
     def kept(unit):
         try:
-            with open(os.path.join(w.common, "fwx", "runs", run, "reports", unit, "report.json"), encoding="utf-8") as f:
+            with open(os.path.join(w.common, "apex", "runs", run, "reports", unit, "report.json"), encoding="utf-8") as f:
                 return json.load(f)
         except (OSError, ValueError):
             return None
     got = kept("T1")
     S.eq("report kept: T1's report.json is in the run's folder, as the executor wrote it", got and got.get("status"), "done")
-    S.eq("report kept: the state names where each was kept", sorted(os.path.relpath(x["report"], os.path.join(w.common, "fwx", "runs", run)).replace(os.sep, "/")
+    S.eq("report kept: the state names where each was kept", sorted(os.path.relpath(x["report"], os.path.join(w.common, "apex", "runs", run)).replace(os.sep, "/")
                                                                  for x in w.state(run)["workers"].values() if x.get("report")),
          ["reports/T1/report.json"])
 
@@ -136,7 +136,7 @@ def case_resume_retry(root, S):
     gate, gd = held_gate()
     w = world(cap=2, tasks=[task("T1", 1, ["src/a.py"]), task("T2", 1, ["src/b.py"])], recipe=[gate],
               behave={"units": {"T1": "later", "T2": ["failed-report", "ok"]}})
-    p = start_run(w, root, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: journal_units(w) == ["T2", "T2"] or p.poll() is not None)
     helpers.write(w.dir, "go-T1", "")
     wait_for(lambda: gating(gd) or p.poll() is not None, secs=60 * T)  # a bound, not a pace: about 20 s to reach the gate on Windows
@@ -146,7 +146,7 @@ def case_resume_retry(root, S):
     run = w.runs()[0] if w.runs() else ""
     fixes = [x["words"][:2] for x in w.state(run)["steps"]].count(["wave", "fix"]) if run else None
     helpers.write(gd, "go-gate", "")
-    r = w.run("--resume", run, root=root, FWX_RUN_LIMIT_S=str(60 * T))
+    r = w.run("--resume", run, root=root, APEX_RUN_LIMIT_S=str(60 * T))
     m = line_of(r)
     S.ok("resume retry: the resumed run goes on to done", bool(m) and m.group(2) == "done" and m.group(1) == run, "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
     S.eq("resume retry: no worker the state already held is started again", units(w), ["T1", "T2", "T2"])
@@ -163,14 +163,14 @@ def case_resume_retry_mirror(root, S):
     gate, gd = held_gate()
     w = world(cap=2, tasks=[task("T1", 1, ["src/a.py"]), task("T2", 1, ["src/b.py"])], recipe=[gate],
               behave={"units": {"T1": [{"mode": "failed-report", "reply_delay": 1.0 * T}, "ok"], "T2": "ok"}})
-    p = start_run(w, root, FWX_RUN_LIMIT_S=str(60 * T), FWX_RUN_IDLE_S=str(4 * T))
+    p = start_run(w, root, APEX_RUN_LIMIT_S=str(60 * T), APEX_RUN_IDLE_S=str(4 * T))
     wait_for(lambda: gating(gd) or p.poll() is not None, secs=60 * T)  # a bound, not a pace: about 20 s to reach the gate on Windows
     S.eq("resume retry mirror: the first run's reports came T2, T1 (retry), T1, and it was cut during the gate", (journal_units(w), units(w), p.poll()),
          (["T2", "T1", "T1"], ["T1", "T2", "T1"], None))
     kill_group(p)
     run = w.runs()[0] if w.runs() else ""
     helpers.write(gd, "go-gate", "")
-    r = w.run("--resume", run, root=root, FWX_RUN_LIMIT_S=str(60 * T))
+    r = w.run("--resume", run, root=root, APEX_RUN_LIMIT_S=str(60 * T))
     m = line_of(r)
     S.ok("resume retry mirror: the resumed run goes on to done", bool(m) and m.group(2) == "done" and m.group(1) == run, "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
     S.eq("resume retry mirror: no worker the state already held is started again", units(w), ["T1", "T2", "T1"])
@@ -185,14 +185,14 @@ def case_resume_cut_start(root, S):
     which keeps one only when it is dirty). The fake's `start_hang` holds the start, so the cut always falls there.
     Seen red against an adopting launch (the first commit of this change): FAIL: cut start: the resume fails closed on T1's worktree: got 'run 01-alpha-<sha>-1 done: ...'"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {}, "start_hang": ["T1"]})
-    p = start_run(w, root, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, APEX_RUN_LIMIT_S=str(60 * T))
     got = wait_for(lambda: os.path.exists(os.path.join(w.dir, "hung-T1")) or p.poll() is not None)
     S.ok("cut start: the first run is cut while Orca starts T1", bool(got) and p.poll() is None, "run exited %r before Orca hung the start" % p.poll())
     kill_group(p)
     run = w.runs()[0] if w.runs() else ""
     st = w.state(run) if run else {}
     S.eq("cut start: T1's worktree is made and recorded, no worker is", (sorted(x["unit"] for x in st.get("worktrees", [])), sorted(st.get("workers", {}))), (["T1"], []))
-    r = w.run("--resume", run, root=root, FWX_RUN_LIMIT_S=str(60 * T))
+    r = w.run("--resume", run, root=root, APEX_RUN_LIMIT_S=str(60 * T))
     m = line_of(r)
     S.ok("cut start: the resume fails closed on T1's worktree", bool(m) and m.group(2) == "failed" and "no worker is" in m.group(3),
          "got %r %r; the cut run's state was %r, why %r" % (r.stdout[-300:], r.stderr[-300:], st.get("state"), (st.get("result") or {}).get("why")))
@@ -203,7 +203,7 @@ def case_replay_merge_fence(root, S):
     """The replay never looks past a `wave merge` (DTC-190, second review): with the journal [report T1, merge, report T2, merge], a run that now makes T2's report
     where the journal holds the first merge cannot be resumed, though an identical report lies past that merge; the same journal replayed in its own order passes.
     Seen red on the code before the one rule: FAIL: merge fence: a report asked at a merge entry cannot be resumed: got 'replayed entry 2', want 'cannot be resumed'"""
-    from fwx.execute import run as run_mod
+    from apex.execute import run as run_mod
 
     def words(*w):
         return ["wave"] + list(w)
@@ -227,13 +227,13 @@ def case_replay_merge_fence(root, S):
 
 def case_report_contained(root, S):
     """`keep_report` copies only a report.json whose real path stays in the worker's worktree (report.read_report_json's rule) and of at most REPORT_MAX bytes
-    (DTC-190 review): a `.fwx-agent/<run>` that is a link (a symlink, or an NTFS junction on Windows) to a folder outside is not followed, a larger report is
+    (DTC-190 review): a `.apex-agent/<run>` that is a link (a symlink, or an NTFS junction on Windows) to a folder outside is not followed, a larger report is
     not copied and is named in `report_errors`; a plain report is copied.
-    Seen red on the code before the fix: FAIL: contained: a report behind a linked .fwx-agent/<run> is not copied: got True, want False"""
+    Seen red on the code before the fix: FAIL: contained: a report behind a linked .apex-agent/<run> is not copied: got True, want False"""
     import types
-    from fwx.execute import run as run_mod
+    from apex.execute import run as run_mod
     run = "01-alpha-0000000-1"
-    base = helpers.mkdtemp("fwx-keep-")
+    base = helpers.mkdtemp("apex-keep-")
 
     def keep(wt, unit):
         ns = types.SimpleNamespace(run=run, folder=os.path.join(base, "runfolder-%s" % unit), st={})
@@ -242,12 +242,12 @@ def case_report_contained(root, S):
         return ns, rec, os.path.join(ns.folder, "reports", unit, "report.json")
 
     wt = os.path.join(base, "wt", "%s-T1" % run)
-    helpers.write(os.path.join(wt, ".fwx-agent", run, "T1"), "report.json", json.dumps({"status": "done"}))
+    helpers.write(os.path.join(wt, ".apex-agent", run, "T1"), "report.json", json.dumps({"status": "done"}))
     ns, rec, dest = keep(wt, "T1")
     S.ok("contained: a plain report is copied and named", os.path.isfile(dest) and rec.get("report") == dest and not ns.st.get("report_errors"), "rec %r st %r" % (rec, ns.st))
 
     big = os.path.join(base, "wt", "%s-T2" % run)
-    helpers.write(os.path.join(big, ".fwx-agent", run, "T2"), "report.json", "{\"x\": \"" + "a" * (run_mod.REPORT_MAX + 1) + "\"}")
+    helpers.write(os.path.join(big, ".apex-agent", run, "T2"), "report.json", "{\"x\": \"" + "a" * (run_mod.REPORT_MAX + 1) + "\"}")
     ns, rec, dest = keep(big, "T2")
     S.ok("contained: a report over REPORT_MAX is not copied and is named in report_errors", not os.path.exists(dest) and "report" not in rec
          and any("T2" in e and "bytes" in e for e in ns.st.get("report_errors") or []), "rec %r st %r" % (rec, ns.st))
@@ -255,21 +255,21 @@ def case_report_contained(root, S):
     outside = os.path.join(base, "outside")
     helpers.write(os.path.join(outside, "T3"), "report.json", json.dumps({"status": "secret"}))
     lwt = os.path.join(base, "wt", "%s-T3" % run)
-    os.makedirs(os.path.join(lwt, ".fwx-agent"))
-    link = os.path.join(lwt, ".fwx-agent", run)
+    os.makedirs(os.path.join(lwt, ".apex-agent"))
+    link = os.path.join(lwt, ".apex-agent", run)
     if helpers.can_symlink():
         os.symlink(outside, link, target_is_directory=True)
     elif sysutil.WINDOWS:
         subprocess.run(["cmd", "/c", "mklink", "/J", link, outside], capture_output=True)
     if not os.path.isdir(link):
-        helpers.not_run_case("contained: a report behind a linked .fwx-agent/<run>", helpers.NO_LINK)
+        helpers.not_run_case("contained: a report behind a linked .apex-agent/<run>", helpers.NO_LINK)
         return
     ns, rec, dest = keep(lwt, "T3")
-    S.eq("contained: a report behind a linked .fwx-agent/<run> is not copied", os.path.exists(dest), False)
+    S.eq("contained: a report behind a linked .apex-agent/<run> is not copied", os.path.exists(dest), False)
 
 
 def case_cleanup_keeps_reports(root, S):
-    """`fwx wave remove --run R` (the `cleanup` step) keeps the workers' reports too (DTC-190 follow-up): a run whose coordinator was killed outright released nobody, so no report.json
+    """`apex wave remove --run R` (the `cleanup` step) keeps the workers' reports too (DTC-190 follow-up): a run whose coordinator was killed outright released nobody, so no report.json
     was copied, and the cleanup removed worktrees whose report.json (git-ignored, so not "uncommitted work") was the only copy. Two worker worktrees of a finished
     run (state.json names them): T8's report is not in the run's folder, T9's is, with other content. After the cleanup both worktrees are gone, T8's report
     is in `reports/T8/report.json` as written, and T9's copy is untouched (never overwritten).
@@ -280,15 +280,15 @@ def case_cleanup_keeps_reports(root, S):
     if not S.ok("cleanup keeps reports: the toy run ends", bool(m), "got %r %r" % (r.stdout[-300:], r.stderr[-300:])):
         return
     run = m.group(1)
-    folder = os.path.join(w.common, "fwx", "runs", run)
-    base = helpers.mkdtemp("fwx-keepclean-")
+    folder = os.path.join(w.common, "apex", "runs", run)
+    base = helpers.mkdtemp("apex-keepclean-")
     st = w.state(run)
     wts = {}
     for unit in ("T8", "T9"):
         wt = os.path.realpath(os.path.join(base, "%s-%s" % (run, unit)))
         helpers.git(w.cwd, "worktree", "add", "-q", "--detach", wt)
-        helpers.write(os.path.join(wt, ".fwx-agent"), ".gitignore", "*\n")
-        helpers.write(os.path.join(wt, ".fwx-agent", run, unit), "report.json", json.dumps({"status": "done", "who": unit}))
+        helpers.write(os.path.join(wt, ".apex-agent"), ".gitignore", "*\n")
+        helpers.write(os.path.join(wt, ".apex-agent", run, unit), "report.json", json.dumps({"status": "done", "who": unit}))
         st["worktrees"].append({"path": wt, "branch": None, "role": "executor", "unit": unit})
         wts[unit] = wt
     helpers.write(folder, "state.json", json.dumps(st))
@@ -300,7 +300,7 @@ def case_cleanup_keeps_reports(root, S):
                 return json.load(f)
         except (OSError, ValueError):
             return None
-    c = w.fwx("wave", "remove", "--run", run)
+    c = w.apex("wave", "remove", "--run", run)
     S.ok("cleanup keeps reports: the command exits 0 and removes both worktrees", c.returncode == 0 and not any(os.path.exists(p) for p in wts.values()),
          "exit %d, %r %r, worktrees %r" % (c.returncode, c.stdout[-300:], c.stderr[-300:], {u: os.path.exists(p) for u, p in wts.items()}))
     S.eq("cleanup keeps reports: T8's report is in the run's folder, as the worker wrote it", kept("T8"), {"status": "done", "who": "T8"})
@@ -311,7 +311,7 @@ def case_lock(root, S):
     """Two `wave run` on one branch cannot both pass the check for a live run before either is recorded (CodeRabbit 4696262872): a branch lock held
     for the whole command. Seen red on the code before the fix: FAIL: a branch whose lock is held: the run exits 2 and starts nobody -> got (0, ['T1', 'r1'])."""
     sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from fwx.execute import run as run_mod
+    from apex.execute import run as run_mod
     w = world(tasks=[task("T1", 1, ["src/a.py"])])
     if not S.ok("run.py names the branch lock", hasattr(run_mod, "lock_path")):
         return
@@ -323,7 +323,7 @@ def case_lock(root, S):
         S.eq("a branch whose lock is held: the run exits 2 and starts nobody", (r.returncode, "starting or running" in r.stderr, units(w)), (2, True, []))
     r = w.run(root=root)
     S.eq("the lock released (its holder gone): the run goes", (r.returncode, units(w)), (0, ["T1"]))
-    S.ok("the lock file does not read as a run", [x for x in w.fwx("wave", "list").stdout.splitlines() if x.strip()] != [] and ".lock" not in w.fwx("wave", "list").stdout)
+    S.ok("the lock file does not read as a run", [x for x in w.apex("wave", "list").stdout.splitlines() if x.strip()] != [] and ".lock" not in w.apex("wave", "list").stdout)
 
 
 def case_release(root, S):
@@ -351,7 +351,7 @@ def case_alive(root, S):
     """A pid whose signal 0 is refused (EPERM; ERROR_ACCESS_DENIED on Windows) is a live process (CodeRabbit 4696262805). Seen red on the code before the fix:
     FAIL: alive(pid) when kill answers EPERM -> False"""
     sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from fwx.execute import run as run_mod
+    from apex.execute import run as run_mod
     if sysutil.WINDOWS:
         import ctypes
         real_k32 = sysutil._kernel32
@@ -435,19 +435,19 @@ def case_review_fix(root, S):
     m = line_of(r)
     S.ok("review fix: the part run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
     S.eq("review fix: the part run starts the executor only", units(w), ["T1"])
-    c = helpers.fwx(w.cwd, "wave", "close", "--phase", w.part, env=w.env())
+    c = helpers.apex(w.cwd, "wave", "close", "--phase", w.part, env=w.env())
     S.eq("review fix: the close starts r1, fix-1 and the re-check", units(w), ["T1", "r1", "fix-1", "r2-recheck"])
-    S.ok("review fix: Fwx-Finding trailer merged on phase branch", "Fwx-Finding: r1-F1" in helpers.git(w.cwd, "log", "-n", "8"), "close exit %d, %r" % (c.returncode, c.stdout[-300:]))
+    S.ok("review fix: Apex-Finding trailer merged on phase branch", "Apex-Finding: r1-F1" in helpers.git(w.cwd, "log", "-n", "8"), "close exit %d, %r" % (c.returncode, c.stdout[-300:]))
 
 
 def case_discover(root, S):
-    """Orca knows a worktree only once it has discovered it: `worker-start` of one fwx had just made with `git worktree add` answered
+    """Orca knows a worktree only once it has discovered it: `worker-start` of one apex had just made with `git worktree add` answered
     `selector_not_found` (live, Orca 1.4.273, run 10-nested-repos-f97847b-1: `orca orchestration worker-start failed (exit 1): selector_not_found: No workspace
     matches --worktree path:.../10-nested-repos-f97847b-1-T5. Nothing was started; no effects were applied.`). Orca has no command that makes it discover a path at once
-    (`orca help worktree`, `orca help repo`: only `worktree create` and `repo add`), so fwx polls `worktree show` and retries a `selector_not_found` of `worker-start`.
+    (`orca help worktree`, `orca help repo`: only `worktree create` and `repo add`), so apex polls `worktree show` and retries a `selector_not_found` of `worker-start`.
     Seen red on the code before the fix (the fake knows a worktree only after 2 `worktree show` calls):
     FAIL: discover: the run is done -> got 'run <id> failed: orca orchestration worker-start failed (exit 1): selector_not_found: No workspace matches --worktree path:...'."""
-    fast = {"FWX_ORCA_DISCOVER_POLL_S": "0.05"}
+    fast = {"APEX_ORCA_DISCOVER_POLL_S": "0.05"}
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"discover_after": 2})
     r = w.run(root=root, **fast)
     m = line_of(r)
@@ -461,7 +461,7 @@ def case_discover(root, S):
     S.ok("discover: a selector_not_found of worker-start itself is retried and the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
     S.eq("discover: the first worker-start of a worktree was tried 3 times", w.state_json()["start_tries"].get(w.starts()[0]["worktree"]) if w.starts() else None, 3)
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"discover_after": 10 ** 6})
-    r = w.run(root=root, FWX_ORCA_DISCOVER_POLL_S="0.05", FWX_ORCA_DISCOVER_S=str(0.4 * T))
+    r = w.run(root=root, APEX_ORCA_DISCOVER_POLL_S="0.05", APEX_ORCA_DISCOVER_S=str(0.4 * T))
     m = line_of(r)
     S.ok("discover: a worktree Orca never knows ends the run failed, naming it", bool(m) and m.group(2) == "failed" and "-T1" in m.group(3) and "never discovered" in m.group(3),
          "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
@@ -473,7 +473,7 @@ def case_relay_resume(root, S):
     A state written before the relay (`forwarded` only, no `relay`) resumes too (case_steer_resume).
     Seen red on the code before the relay: FAIL: relay resume: the first run gave the answer to the worker and recorded it -> replies [], relay {}"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": {"mode": "ask", "question": "which colour?", "after_answer": "later"}}})
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
 
     def status():
         return next((c.get("message") for c in w.calls() if c.get("send") and c["send"]["to"] == ORCH and "which colour?" in c["send"]["subject"]), None)
@@ -492,7 +492,7 @@ def case_relay_resume(root, S):
          p.poll() is None and len(given()) == 1 and any(relayed().values()))
     kill_group(p)
     run = w.runs()[0] if w.runs() else ""
-    r = sysutil.spawn_group(w.argv(root, "--resume", run, "--orchestrator", ORCH), cwd=w.cwd, env=w.env(FWX_RUN_LIMIT_S=str(60 * T)), stdout=subprocess.PIPE,
+    r = sysutil.spawn_group(w.argv(root, "--resume", run, "--orchestrator", ORCH), cwd=w.cwd, env=w.env(APEX_RUN_LIMIT_S=str(60 * T)), stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True)
     w.procs.append(r)
     time.sleep(1.0 * T)  # ticks of the resumed run: the reply is still unread in the run's inbox

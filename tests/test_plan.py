@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""lib/fwx/plan.py and `fwx plan lint`: the plan files of a phase read, validated and checked for structure.
+"""lib/apex/plan.py and `apex plan lint`: the plan files of a phase read, validated and checked for structure.
 
 Every case builds a phase folder in a temp dir from one valid base plan, changes one thing, and looks at what
-`plan.check_phase` returns and at what `bin/fwx plan lint` prints and exits with (an error is exit 1 and a line
+`plan.check_phase` returns and at what `bin/apex plan lint` prints and exits with (an error is exit 1 and a line
 `error: <file>: <field>: <reason>`, a warning is exit 0 and a `warning:` line, and the count line is always there).
 
-Seen red before the code existed (lib/fwx/plan.py absent; the test stops at the import):
-  FAIL: cannot import fwx.plan: cannot import name 'plan' from 'fwx' (.../lib/fwx/__init__.py)
+Seen red before the code existed (lib/apex/plan.py absent; the test stops at the import):
+  FAIL: cannot import apex.plan: cannot import name 'plan' from 'apex' (.../lib/apex/__init__.py)
 
 Controls, each seen red on a copy of the repo with one thing changed (424 checks on the good code; FAIL lines quoted):
   - a `load_plan` that returns the frontmatter without validating it (the plan's control):
@@ -48,9 +48,9 @@ ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 s = helpers.Suite()
 try:
-    from fwx import plan  # noqa: E402
+    from apex import plan  # noqa: E402
 except ImportError as e:
-    print("FAIL: cannot import fwx.plan: %s" % e)
+    print("FAIL: cannot import apex.plan: %s" % e)
     sys.exit(1)
 
 BODY = "## Goal\nBuild it.\n\n## Approach\nT1 and T2 first, T3 after; carries out D1.\n\n## Size\nNormal.\n"
@@ -60,7 +60,7 @@ TBODY = "## Goal\nBuild it.\n\n## Approach\nT1, then T2; carries out D1.\n\n## S
 PREB = "## Verdict\nok\n\n## Failure reasons\nNone.\n\n## Size\nNormal.\n"
 POSTB = ("## Verdict\nok\n\n## Findings\nNone.\n\n## Criteria\nC1.\n\n## Checked\nAll.\n\n"
          "## Needs from the owner before executing\nNone\n\n## Not found wrong\nNothing.\n")
-REPO = helpers.toy_repo({"README": "toy\n", ".claude/fwx.json": '{"schema": 1}'})  # a phase is in a repository with its configuration
+REPO = helpers.toy_repo({"README": "toy\n", ".claude/apex.json": '{"schema": 1}'})  # a phase is in a repository with its configuration
 
 
 def test(run="python3 t.py"):
@@ -95,7 +95,7 @@ _made = [0]
 def phase(fm=None, body=BODY, raw=None, extra=None):
     """A phase folder with plan.md (frontmatter `fm`, or the text `raw`)."""
     _made[0] += 1
-    d = os.path.join(REPO, ".fwx", "p%d" % _made[0])
+    d = os.path.join(REPO, ".apex", "p%d" % _made[0])
     helpers.write(d, "plan.md", raw if raw is not None else fm_text(fm if fm is not None else base()) + body)
     for rel, text in (extra or {}).items():
         helpers.write(d, rel, text)
@@ -103,11 +103,11 @@ def phase(fm=None, body=BODY, raw=None, extra=None):
 
 
 def cli(d, *args):
-    return subprocess.run([sys.executable, os.path.join(ROOT, "bin", "fwx"), "plan", "lint", d] + list(args), cwd=WORK,
+    return subprocess.run([sys.executable, os.path.join(ROOT, "bin", "apex"), "plan", "lint", d] + list(args), cwd=WORK,
                           env=helpers.clean_env(), capture_output=True, text=True)
 
 
-WORK = helpers.mkdtemp("fwx-plan-cwd-")
+WORK = helpers.mkdtemp("apex-plan-cwd-")
 COUNT = re.compile(r"checked (\d+) plan file\(s\): (\d+) tasks, (\d+) waves, (\d+) parts; (\d+) errors, (\d+) warnings\Z")
 
 
@@ -177,7 +177,7 @@ raises("read_frontmatter: no frontmatter raises", lambda: plan.read_frontmatter(
 case("no frontmatter", phase(raw="## Goal\nx\n"), ["plan.md: frontmatter: missing"])
 case("frontmatter that is not JSON", phase(raw="---\nsize: {tag: normal}\n---\n" + BODY), ["plan.md: frontmatter: is not JSON"])
 case("frontmatter that is a list", phase(raw="---\n[1]\n---\n" + BODY), ["plan.md: frontmatter: is not a JSON object"])
-case("no plan.md", helpers.mkdtemp("fwx-plan-"), ["plan.md: file: missing"])
+case("no plan.md", helpers.mkdtemp("apex-plan-"), ["plan.md: file: missing"])
 case("a missing top-level field", mutated(lambda f: f.pop("size")), ["plan.md: size: missing"])
 case("a missing later", mutated(lambda f: f.pop("later")), ["plan.md: later: missing"])
 # 08.3 T31: the planner's security_review, optional (a small plan that skips the post-mortem carries it)
@@ -240,8 +240,8 @@ case("depends_on a later wave", mutated(lambda f: task(f, "T1").update(depends_o
 case("a bug with ui false and no tests", mutated(lambda f: task(f, "T2").update(tests=[])), ["plan.md: tasks[T2].tests: empty (a bug task with ui false needs a test: add one with run, measures and red)"])
 case("a refactor with ui false and no tests", mutated(lambda f: task(f, "T1").update(type="refactor", tests=[])), ["plan.md: tasks[T1].tests: empty (a refactor task with ui false needs a test: add one with run, measures and red)"])
 case("a bug with ui true needs no tests", mutated(lambda f: task(f, "T2").update(tests=[], ui=True)), exact=(0, 0))
-# DTC-70. Before the fix this printed no error: `fwx plan lint` accepted a feature with ui false and tests [] and only
-# `fwx wave new` refused it later ("task T11: ACCEPTANCE is empty / VERIFY is empty"); the case failed with "expected 1 error(s), got 0".
+# DTC-70. Before the fix this printed no error: `apex plan lint` accepted a feature with ui false and tests [] and only
+# `apex wave new` refused it later ("task T11: ACCEPTANCE is empty / VERIFY is empty"); the case failed with "expected 1 error(s), got 0".
 case("a feature with ui false and no tests", mutated(lambda f: task(f, "T1").update(tests=[])), ["plan.md: tasks[T1].tests: empty (a feature task with ui false needs a test: add one with run, measures and red)"])
 case("a feature with ui true needs no tests", mutated(lambda f: task(f, "T1").update(tests=[], ui=True)), exact=(0, 0))
 case("a test without run", mutated(lambda f: task(f, "T1")["tests"][0].pop("run")), ["plan.md: tasks[T1].tests[0].run: missing"])
@@ -332,7 +332,7 @@ case("a phase named 08.1-slug, a part above size.parts", os.path.join(phase(extr
 
 # ---- the command
 d = phase()
-s.eq("no subcommand: exit 2", subprocess.run([sys.executable, os.path.join(ROOT, "bin", "fwx"), "plan"], capture_output=True, text=True, env=helpers.clean_env()).returncode, 2)
+s.eq("no subcommand: exit 2", subprocess.run([sys.executable, os.path.join(ROOT, "bin", "apex"), "plan"], capture_output=True, text=True, env=helpers.clean_env()).returncode, 2)
 p = cli("/nonexistent/phase")
 s.eq("a folder that does not exist: exit 2", p.returncode, 2)
 s.ok("a folder that does not exist: says so", "is not a folder" in p.stderr, p.stderr)
@@ -344,7 +344,7 @@ s.ok("--json: the count line is the summary", j["summary"].startswith("checked 1
 bad = mutated(lambda f: task(f, "T2").update(files=[]))
 s.eq("--json with an error: exit", cli(bad, "--json").returncode, 1)
 s.eq("--json with an error: errors", json.loads(cli(bad, "--json").stdout)["errors"], ["plan.md: tasks[T2].files: empty"])
-s.ok("the help lists plan", "plan " in subprocess.run([sys.executable, os.path.join(ROOT, "bin", "fwx"), "--help"], capture_output=True, text=True).stdout)
+s.ok("the help lists plan", "plan " in subprocess.run([sys.executable, os.path.join(ROOT, "bin", "apex"), "--help"], capture_output=True, text=True).stdout)
 
 # ---- section: pstack's check-plan.test.ts cases, on a plan file
 def sec(text, heading):

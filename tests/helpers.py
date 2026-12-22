@@ -4,7 +4,7 @@ what a test looked at.
 
 copied-from: forge tests/sandbox.py @2c95776, adapted (git(), mkdtemp(), cleanup(); the rest is new)
 
-The name does not match test_*.py, so `forge test fwx` never runs it; the tests import it.
+The name does not match test_*.py, so `plasma test apex` never runs it; the tests import it.
 """
 import atexit
 import math
@@ -30,8 +30,8 @@ _nogit = set()  # the parents of the dirs mkdtemp_nogit made: git must not climb
 def clean_env(**extra):
     """This process's environment without GIT_* (a hook or a test run inside a repo exports GIT_DIR
     and GIT_INDEX_FILE, which would send a toy repo's commit into that repo), harness session ID
-    variables or FWX_WAVE_RUN_RESULT (execute/relaunch.py), plus the two variables that turn off the user's and the system's git configuration. `extra` goes on top."""
-    e = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k not in SESSION_VARS and k != "FWX_WAVE_RUN_RESULT"}  # a relaunched run's result file is its own
+    variables or APEX_WAVE_RUN_RESULT (execute/relaunch.py), plus the two variables that turn off the user's and the system's git configuration. `extra` goes on top."""
+    e = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k not in SESSION_VARS and k != "APEX_WAVE_RUN_RESULT"}  # a relaunched run's result file is its own
     e.update(GIT_ENV)
     if _nogit:
         e["GIT_CEILING_DIRECTORIES"] = os.pathsep.join(_nogit)
@@ -57,11 +57,11 @@ QUIET_SPAWN_S = 0.06  # a Python child starts and ends in 0.02 s on a quiet mach
 
 def time_scale():
     """How many times longer than a quiet machine a wall-clock bound of a test must be here: 1 on a quiet machine, more when this process
-    is starved of CPU. forge test runs every file at nice 19 with idle I/O, so beside any busy process of nice 0 (another agent's suite)
+    is starved of CPU. plasma test runs every file at nice 19 with idle I/O, so beside any busy process of nice 0 (another agent's suite)
     a child that starts in 0.02 s takes a second, and a 2.5 s limit that a fake worker must beat cannot hold. The scale is how long the
     median of five `python -c pass` children takes against QUIET_SPAWN_S, measured at this process's own priority, rounded up, at most 20.
-    FWX_TEST_TIME_SCALE=N (a number of 1 or more) replaces the measurement."""
-    forced = os.environ.get("FWX_TEST_TIME_SCALE")
+    APEX_TEST_TIME_SCALE=N (a number of 1 or more) replaces the measurement."""
+    forced = os.environ.get("APEX_TEST_TIME_SCALE")
     if forced:
         try:
             return max(1.0, float(forced))
@@ -80,8 +80,8 @@ PORT_LOW, PORT_HIGH = 12000, 32000  # below Linux's ephemeral range (32768 and u
 
 
 def deliberate_kill(where):
-    """Say, on stdout, that this test kills a process on purpose (a hang it checks for): forge test's rerun of a file that a system SIGKILL
-    cut (forge/testgroup.py `killed`) ignores the -9 texts of a file that printed this line."""
+    """Say, on stdout, that this test kills a process on purpose (a hang it checks for): plasma test's rerun of a file that a system SIGKILL
+    cut (plasma/testgroup.py `killed`) ignores the -9 texts of a file that printed this line."""
     print("DELIBERATE-KILL: %s" % where, flush=True)
 
 
@@ -94,7 +94,7 @@ def free_port():
         port = random.randint(PORT_LOW, PORT_HIGH)
         claim = socket.socket(socket.AF_UNIX)
         try:
-            claim.bind("\0fwx-test-port-%d" % port)
+            claim.bind("\0apex-test-port-%d" % port)
         except OSError:
             claim.close()
             continue
@@ -118,27 +118,27 @@ def free_port():
     return port
 
 
-KEEP_ENV = "FWX_TEST_KEEP"
+KEEP_ENV = "APEX_TEST_KEEP"
 
 
 def keeping():
-    """Whether the run was asked to keep its temp dirs for a look: FWX_TEST_KEEP=1 in the environment. Off by default:
+    """Whether the run was asked to keep its temp dirs for a look: APEX_TEST_KEEP=1 in the environment. Off by default:
     /tmp is RAM on this machine, so a failing run must not leave its toy repos there."""
     return os.environ.get(KEEP_ENV) == "1"
 
 
 def mkdtemp(prefix):
     """A temp dir removed when the process ends however it ends (cleanup(), a failing check, an uncaught exception,
-    sys.exit, SIGTERM), unless FWX_TEST_KEEP=1. SIGKILL and os._exit skip it."""
+    sys.exit, SIGTERM), unless APEX_TEST_KEEP=1. SIGKILL and os._exit skip it."""
     d = os.path.realpath(tempfile.mkdtemp(prefix=prefix))
     with _made_lock:
         _made.append(d)
     return d
 
 
-def mkdtemp_nogit(prefix="fwx-nogit-"):
-    """A temp dir that git finds no repository from, for the cases that expect "not a git repository". An fwx executor's TMPDIR is inside
-    its worktree (on purpose: Claude Code refuses an isolated agent's writes outside it), where fwx would resolve .fwx/ to the real main
+def mkdtemp_nogit(prefix="apex-nogit-"):
+    """A temp dir that git finds no repository from, for the cases that expect "not a git repository". An apex executor's TMPDIR is inside
+    its worktree (on purpose: Claude Code refuses an isolated agent's writes outside it), where apex would resolve .apex/ to the real main
     checkout and write into it (seen: a real milestone, phase and run). So GIT_CEILING_DIRECTORIES names the dir's parent, in this
     process and in clean_env(): git does not look there or above. The dir itself would not do, git ignores a ceiling it starts in."""
     d = mkdtemp(prefix)
@@ -165,7 +165,7 @@ def rmtree(d):
 
 def remove(d):
     """Remove one dir mkdtemp made now, for a test that makes many (the peak in /tmp is what fills the RAM); kept with
-    FWX_TEST_KEEP=1."""
+    APEX_TEST_KEEP=1."""
     if not keeping():
         rmtree(d)
         with _made_lock:
@@ -174,7 +174,7 @@ def remove(d):
 
 
 def cleanup(failed=False, label="kept:"):
-    """Remove every dir mkdtemp made so far. With FWX_TEST_KEEP=1 they are printed instead, so they can be looked at.
+    """Remove every dir mkdtemp made so far. With APEX_TEST_KEEP=1 they are printed instead, so they can be looked at.
     `failed` is accepted for the callers that pass it and changes nothing: a failing run cleans too."""
     with _made_lock:
         dirs = list(_made)
@@ -208,7 +208,7 @@ def stub(d, name, code):
     """A fake tool `name` in the folder `d` that the OS runs from PATH: `code` is Python, run by this interpreter with the tool's
     arguments in sys.argv[1:]. POSIX: an extensionless executable whose first line names this interpreter. Windows: `<name>.exe`,
     the console-script launcher pip installs scripts with (distlib's t64.exe, then `#!"<python>"` and a zip holding the code as
-    __main__.py): CreateProcess, fwx's sysutil.program and Git's bash all find it by name, and its arguments reach the code whole (a
+    __main__.py): CreateProcess, apex's sysutil.program and Git's bash all find it by name, and its arguments reach the code whole (a
     .cmd would hand them to cmd.exe, which cuts them at an `&`). The path of the tool."""
     os.makedirs(d, exist_ok=True)
     if not WINDOWS:
@@ -244,7 +244,7 @@ def link_tool(d, name, target=None):
 
 def can_symlink():
     """Whether this account can make a symbolic link (not on Windows without Developer Mode)."""
-    probe = os.path.join(tempfile.mkdtemp(prefix="fwx-link-probe-"), "l")
+    probe = os.path.join(tempfile.mkdtemp(prefix="apex-link-probe-"), "l")
     try:
         os.symlink(".", probe)
         return True
@@ -260,19 +260,19 @@ def not_run_case(what, why):
 
 
 NO_LINK = "this account cannot make a symbolic link (Windows without Developer Mode)"
-NO_FAKE_GIT = "a fake git on PATH: fwx starts git by name, and Windows runs a program by name only as an .exe"
+NO_FAKE_GIT = "a fake git on PATH: apex starts git by name, and Windows runs a program by name only as an .exe"
 
 
 def git_tools(d):
     """git, bash and sh reachable from a PATH that holds only the test's own folder `d`: the PATH value to use. POSIX: they are linked
-    into `d`, which is the value. Windows: `d` and Git's own bin folder, which holds those three programs and nothing else (fwx starts
+    into `d`, which is the value. Windows: `d` and Git's own bin folder, which holds those three programs and nothing else (apex starts
     git by name, and Windows runs a program by name only as an .exe)."""
     if not WINDOWS:
         for tool in ("git", "bash", "sh"):
             if shutil.which(tool):
                 link_tool(d, tool)
         return d
-    from fwx import sysutil  # the tests put lib/ on sys.path before calling this
+    from apex import sysutil  # the tests put lib/ on sys.path before calling this
     return d + os.pathsep + os.path.dirname(sysutil.posix_shell())
 
 
@@ -294,7 +294,7 @@ def toy_repo(files=None):
     items = tuple((files or {"README": "toy\n"}).items())
     tmpl = _TOY_CACHE.get(items)
     if tmpl is None or not os.path.isdir(tmpl):
-        tmpl = mkdtemp("fwx-toy-base-")
+        tmpl = mkdtemp("apex-toy-base-")
         git(tmpl, "init", "-q", "-b", "master")
         for rel, text in items:
             write(tmpl, rel, text)
@@ -302,22 +302,22 @@ def toy_repo(files=None):
         git(tmpl, "commit", "-q", "-m", "toy")
         if len(_TOY_CACHE) < 16:
             _TOY_CACHE[items] = tmpl
-    repo = mkdtemp("fwx-toy-")
+    repo = mkdtemp("apex-toy-")
     shutil.copytree(tmpl, repo, dirs_exist_ok=True)
     return repo
 
 
 def add_worktree(repo, name):
     """A linked worktree of `repo` on a new branch `name`, in its own temp dir."""
-    wt = os.path.join(mkdtemp("fwx-wt-"), name)
+    wt = os.path.join(mkdtemp("apex-wt-"), name)
     git(repo, "worktree", "add", "-q", "-b", name, wt)
     return os.path.realpath(wt)
 
 
-def fwx(cwd, *args, input=None, env=None):
-    """This repo's bin/fwx run in cwd with clean_env(**env). The CompletedProcess, whatever its exit."""
+def apex(cwd, *args, input=None, env=None):
+    """This repo's bin/apex run in cwd with clean_env(**env). The CompletedProcess, whatever its exit."""
     # bytes in, so Windows' text-mode pipe does not turn the input's \n into \r\n; out, the text with universal newlines as before
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "bin", "fwx")] + list(args), cwd=cwd,
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "bin", "apex")] + list(args), cwd=cwd,
                        env=clean_env(**(env or {})), input=None if input is None else input.encode("utf-8"), capture_output=True)
     text = lambda b: b.decode("utf-8", "replace").replace("\r\n", "\n")
     return subprocess.CompletedProcess(r.args, r.returncode, text(r.stdout), text(r.stderr))
@@ -396,7 +396,7 @@ class Suite:
 
 def inproc_runner(root=ROOT):
     """In-process equivalent of `runner(root)` for tests against `ROOT`: switches cwd and env cleanly,
-    calls bin/fwx's own main(argv) (with text_streams neutralised and config._warned reset), and returns
+    calls bin/apex's own main(argv) (with text_streams neutralised and config._warned reset), and returns
     subprocess.CompletedProcess. With `replace_env=True`, `env` is used verbatim instead of merging into clean_env()."""
     import contextlib
     import importlib.machinery
@@ -406,12 +406,12 @@ def inproc_runner(root=ROOT):
     if lib_dir not in sys.path:
         sys.path.insert(0, lib_dir)
     spec = importlib.util.spec_from_loader(
-        "_fwx_bin_inproc",
-        importlib.machinery.SourceFileLoader("_fwx_bin_inproc", os.path.join(root, "bin", "fwx")),
+        "_apex_bin_inproc",
+        importlib.machinery.SourceFileLoader("_apex_bin_inproc", os.path.join(root, "bin", "apex")),
     )
-    fwx_bin = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(fwx_bin)
-    fwx_bin.text_streams = lambda: None
+    apex_bin = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(apex_bin)
+    apex_bin.text_streams = lambda: None
 
     def run(cwd, *args, env=None, input=None, replace_env=False):
         argv = list(args)
@@ -427,12 +427,12 @@ def inproc_runner(root=ROOT):
             os.environ.update(new_env)
             if input is not None:
                 sys.stdin = io.StringIO(input)
-            cfg = sys.modules.get("fwx.config")
+            cfg = sys.modules.get("apex.config")
             if cfg is not None:
                 cfg._warned = False
             with contextlib.redirect_stdout(so), contextlib.redirect_stderr(se):
                 try:
-                    rc = fwx_bin.main(argv) or 0
+                    rc = apex_bin.main(argv) or 0
                 except SystemExit as e:
                     if e.code is None:
                         rc = 0
@@ -446,7 +446,7 @@ def inproc_runner(root=ROOT):
             os.chdir(old_cwd)
             os.environ.clear()
             os.environ.update(old_env)
-        return subprocess.CompletedProcess(["fwx"] + argv, rc, so.getvalue(), se.getvalue())
+        return subprocess.CompletedProcess(["apex"] + argv, rc, so.getvalue(), se.getvalue())
 
     run.root = root
     return run

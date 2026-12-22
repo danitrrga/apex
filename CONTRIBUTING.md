@@ -1,14 +1,14 @@
-# Contributing to fwx
+# Contributing to apex
 
-Thank you for sending a change. fwx is small on purpose and gets better by being used: the people who run it on their own
+Thank you for sending a change. apex is small on purpose and gets better by being used: the people who run it on their own
 projects find what is missing, and they are the ones who fix it.
 
 ## Philosophy
 
-fwx is modular and improved over time by the people who use it. A teammate or a stranger who hits a problem sends the fix as a
-pull request, to fwx's repository, and the next person starts from it. So the project is written to be changed:
+apex is modular and improved over time by the people who use it. A teammate or a stranger who hits a problem sends the fix as a
+pull request, to apex's repository, and the next person starts from it. So the project is written to be changed:
 
-- **One place for each thing.** A command is named once, in `lib/fwx/routes.py`, and is one file in `lib/fwx/commands/`. A rule is
+- **One place for each thing.** A command is named once, in `lib/apex/routes.py`, and is one file in `lib/apex/commands/`. A rule is
   said once and the rest point to it. A stage change is a row of `data/stages.json`. If you must edit three files to add one
   thing, say so in the pull request: the design is wrong, not you.
 - **Put a fix at the strongest layer that works.** Code first (make the mistake impossible), then a check that fails with a message
@@ -40,5 +40,5 @@ pull request, to fwx's repository, and the next person starts from it. So the pr
 
 ## Reporting a problem
 
-Open an issue with what you ran, what you expected and what happened, and the output of `fwx --help` for the version. A security
+Open an issue with what you ran, what you expected and what happened, and the output of `apex --help` for the version. A security
 problem goes to the maintainers privately, not in a public issue.

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-r"""The council's second seat (12.4 T2): lib/fwx/config.py, lib/fwx/execute/prepare.py, lib/fwx/execute/run.py.
+r"""The council's second seat (12.4 T2): lib/apex/config.py, lib/apex/execute/prepare.py, lib/apex/execute/run.py.
 
 A high or critical parcel owes two model families (core.record). The seat is the role `council`: its worker agent defaults to antigravity and its
-model to gemini-4-neon (Gemini 4 Neon), and `fwx wave run` starts it through `orca.start` like any role. When Orca cannot start that agent the seat
+model to gemini-4-neon (Gemini 4 Neon), and `apex wave run` starts it through `orca.start` like any role. When Orca cannot start that agent the seat
 becomes the other Claude model of Opus and Sonnet beside the reviewer (core.record's one fallback pair) and the run says why in its state (`fallback`), where the close reads the
 text the record carries. Haiku is never a council seat: config refuses it. A reviewer whose model would be the executor's own is moved up to Opus
 by prepare.py, so a medium record never fails on "every reviewer is the author's own model".
@@ -30,7 +30,7 @@ from test_wave_prepare import ok_args, runner  # noqa: E402
 
 ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
-from fwx import config  # noqa: E402
+from apex import config  # noqa: E402
 
 for k in [k for k in os.environ if k.startswith("GIT_")]:  # a hook run exports GIT_DIR: not for these toy repos
     del os.environ[k]
@@ -48,7 +48,7 @@ def load(cwd):
 
 
 def put(main, data):
-    helpers.write(main, ".claude/fwx.json", json.dumps(dict({"schema": 1}, **data)))
+    helpers.write(main, ".claude/apex.json", json.dumps(dict({"schema": 1}, **data)))
 
 
 def case_config(S):
@@ -80,7 +80,7 @@ def case_config(S):
 def _set_scene_cfg(sc, cfg):
     doc = {"schema": 1, "project": {"checks": ["true"]}}
     doc.update(cfg)
-    helpers.write(sc.repo, ".claude/fwx.json", json.dumps(doc))
+    helpers.write(sc.repo, ".claude/apex.json", json.dumps(doc))
 
 
 def case_prepare(R, S):
@@ -135,7 +135,7 @@ def close_all(w):
     """A part run reviews nothing: the part runs, then `wave close` runs the seats. (the close's process, the Closed match or None)"""
     import wave_run_world as wr
     wr.line_of(w.run(root=ROOT))
-    r = helpers.fwx(w.cwd, "wave", "close", "--phase", w.part, env=w.env())
+    r = helpers.apex(w.cwd, "wave", "close", "--phase", w.part, env=w.env())
     ids = [x for x in w.runs() if (w.state(x).get("args") or {}).get("from") == "close"]
     return r, (Closed(ids[-1], w.state(ids[-1])["state"]) if ids else None)
 
@@ -176,7 +176,7 @@ def case_run(S):
                 fb = (w.state(m.group(1)).get("fallback") or {}) if m else {}
                 S.ok("%s: the run records why" % label, "antigravity" in str(fb.get("why")) and fb.get("model") == "sonnet", str(fb))
                 S.ok("%s: Haiku is never the stand-in" % label, all("haiku" not in str(x.get("model")) for x in by.values()), str([x.get("model") for x in by.values()]))
-                from fwx.execute import close
+                from apex.execute import close
                 head = helpers.git(w.cwd, "rev-parse", "HEAD").strip()
                 rec = close.record_of_run(w.cwd, w.state(m.group(1)), head, {"severity": "critical"}) if m else {}
                 S.ok("a council that fell back: the record carries `fallback` with the reason", "antigravity" in str(rec.get("fallback")), str(rec.get("fallback")))
@@ -186,7 +186,7 @@ def case_run(S):
 
 
 def set_models(w, models=None, agents=None):
-    p = os.path.join(w.scene.repo, ".claude", "fwx.json")
+    p = os.path.join(w.scene.repo, ".claude", "apex.json")
     cfg = json.load(open(p))
     cfg.setdefault("models", {}).update(models or {})
     cfg.setdefault("agents", {}).update(agents or {})
@@ -200,7 +200,7 @@ def case_seat_record(S):
       FAIL: a council configured on Claude: the record carries `fallback` -> got None"""
     import wave_run_world as wr
     sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from fwx.execute import close
+    from apex.execute import close
     crit = [wp.task("T1", 1, ["hooks/a.py"])]
     behave = {"files": {"T1": {"hooks/a.py": "x\n"}}}
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`fwx tags label --pr N [--phase DIR]`: the parcel of base...HEAD as labels on its PR, its tags and one `sev:` label, a severity
+"""`apex tags label --pr N [--phase DIR]`: the parcel of base...HEAD as labels on its PR, its tags and one `sev:` label, a severity
 only ever raised.
 
 The command runs in-process in a toy repository, with core.gh's api and pages replaced by a stateful fake of one PR's labels; no
@@ -21,8 +21,8 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx.commands import tags as cmd  # noqa: E402
-from fwx.core import gh  # noqa: E402
+from apex.commands import tags as cmd  # noqa: E402
+from apex.core import gh  # noqa: E402
 
 s = helpers.Suite()
 CAT = {"schema": 1, "unmatched": "medium",
@@ -165,7 +165,7 @@ pr = PR()
 use(pr)
 code, out, err = run(repo, "--pr", "7", "--issue", "42", "--base", "master")
 s.eq("--issue is refused: exit 2, nothing printed, nothing asked of GitHub", (code, out, pr.calls), (2, "", []))
-s.ok("--issue is refused: the usage says what label takes", "fwx tags label --pr N [--base REF] [--phase DIR]\n" in err, err)
+s.ok("--issue is refused: the usage says what label takes", "apex tags label --pr N [--base REF] [--phase DIR]\n" in err, err)
 
 # an armed PR that the label raises to or above the catalogue's owner_merges is disarmed first (DTC-180): the owner merges it now.
 # Red on _github_label before the disarm: FAIL armed PR raised to critical: no disablePullRequestAutoMerge in the gh calls [...]

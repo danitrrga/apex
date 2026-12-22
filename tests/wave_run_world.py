@@ -1,4 +1,4 @@
-"""The toy world of the `fwx wave run` tests (test_wave_run_core, _resume, _steer, _terminal and _signals; test_wave_review, test_close_record, test_council_seat,
+"""The toy world of the `apex wave run` tests (test_wave_run_core, _resume, _steer, _terminal and _signals; test_wave_review, test_close_record, test_council_seat,
 test_guard and scripts/bench/wave_cost.py import it): a Scene with a fake `orca` (tests/fake_orca.py) on a PATH of its own, and the helpers that
 start, steer, stop and read a run. It holds no case and runs nothing: each test file builds its own `helpers.Suite()` and its own CASES.
 Split out of test_wave_run.py, whose cases now sit in the test_wave_run_* files."""
@@ -26,15 +26,15 @@ ROOT = helpers.ROOT
 
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 
-from fwx import state as state_mod, sysutil  # noqa: E402
+from apex import state as state_mod, sysutil  # noqa: E402
 
-from fwx.core import stages as stages_mod  # noqa: E402
+from apex.core import stages as stages_mod  # noqa: E402
 
-from fwx.execute import orca as orca_mod  # noqa: E402
+from apex.execute import orca as orca_mod  # noqa: E402
 
 FAKE = os.path.join(ROOT, "tests", "fake_orca.py")
 
-T = helpers.time_scale()  # 1 on a quiet machine; a starved one (forge test runs at nice 19) makes every child of the toy run slower, so every wall-clock bound below grows with it
+T = helpers.time_scale()  # 1 on a quiet machine; a starved one (plasma test runs at nice 19) makes every child of the toy run slower, so every wall-clock bound below grows with it
 
 LIMIT = 2.5 * T
 
@@ -58,12 +58,12 @@ class World:
                            config=dict({"limits": {"per_project": {"executor": cap}, "default_cap": {"supervised": 3, "unattended": 4}}}, **({"rounds": rounds} if rounds else {})))
         sc = self.scene
         self.repo, self.cwd, self.part = sc.code, sc.cwd, sc.part  # the repository the part works in: the workspace's own, or a nested one
-        self.dir = helpers.mkdtemp("fwx-orca-")
+        self.dir = helpers.mkdtemp("apex-orca-")
         self.bin = os.path.join(self.dir, "bin")
         helpers.stub(self.bin, "orca", "import runpy, sys\nsys.argv[0] = %r\nrunpy.run_path(%r, run_name='__main__')\n" % (FAKE, FAKE))
         self.behave = dict({"files": FILES, "criteria": [c["id"] for c in CRIT], "registered": list(registered)}, **(behave or {}))
         self.set_behave()
-        self.common = os.path.join(sc.repo, ".git")  # fwx's folder is the workspace's, whichever repo the part works in
+        self.common = os.path.join(sc.repo, ".git")  # apex's folder is the workspace's, whichever repo the part works in
         self.procs = []
         self._lock = threading.Lock()
         self._stopped = False
@@ -82,13 +82,13 @@ class World:
 
     def env(self, **extra):
         e = {"PATH": self.bin + os.pathsep + os.environ["PATH"], "FAKE_ORCA_DIR": self.dir, "CLAUDE_CONFIG_DIR": self.scene.conf,
-             "FWX_RUN_POLL_S": "0.05", "FWX_RUN_IDLE_S": str(IDLE), "FWX_RUN_LIMIT_S": str(LIMIT),
+             "APEX_RUN_POLL_S": "0.05", "APEX_RUN_IDLE_S": str(IDLE), "APEX_RUN_LIMIT_S": str(LIMIT),
              "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
              "ORCA_AGENT_SESSION_ID": "leak", "ORCA_AGENT_SESSION_SPAWN_TOKEN": "leak", "ORCA_STRUCTURED_SESSION": "leak",
              # Every run here is a relaunched one (execute/relaunch.py), so `--orchestrator` stays in this process: this fake orca never runs a
              # `terminal create --command`, and a relaunch would wait on it forever. In production a run with `--orchestrator` always arrives with
              # a terminal handle of its own (the one it relaunched itself into); test_wave_run_terminal.py has the relaunch.
-             "FWX_WAVE_RUN_RESULT": os.path.join(self.dir, "result.json")}
+             "APEX_WAVE_RUN_RESULT": os.path.join(self.dir, "result.json")}
         e.update(extra)
         env = helpers.clean_env(**e)
         if "ORCA_TERMINAL_HANDLE" not in extra:  # a suite run inside a real Orca terminal inherits its handle: only a case that sets it may have it
@@ -96,7 +96,7 @@ class World:
         return env
 
     def argv(self, root, *flags, part=None):
-        return [sys.executable, os.path.join(root, "bin", "fwx"), "wave", "run", "--part-dir", part or self.part, "--plane", "session", "--branch", "phase"] + list(flags)
+        return [sys.executable, os.path.join(root, "bin", "apex"), "wave", "run", "--part-dir", part or self.part, "--plane", "session", "--branch", "phase"] + list(flags)
 
     def run(self, *flags, root=ROOT, cwd=None, part=None, **env):
         p = self._track(sysutil.spawn_group(self.argv(root, *flags, part=part), cwd=cwd or self.cwd, env=self.env(**env),
@@ -114,7 +114,7 @@ class World:
         plan naming the repo and its post-mortem. (the worktree, the part's folder)"""
         sc = self.scene
         cwd = sc.worktree(repo)
-        part = os.path.join(sc.repo, ".fwx", "milestones", "v1", "phases", phase)
+        part = os.path.join(sc.repo, ".apex", "milestones", "v1", "phases", phase)
         plan = {"size": {"tag": "normal", "parts": 1, "agents": 2}, "criteria": CRIT, "tasks": tasks or [task("T1", 1, ["src/a.py"])],
                 "not_built": [], "later": [], "repo": repo}
         helpers.write(part, "plan.md", front(plan))
@@ -122,8 +122,8 @@ class World:
         helpers.write(part, "context.md", "# context\n")
         return cwd, part
 
-    def fwx(self, *args):
-        return helpers.fwx(self.cwd, *args, env={"CLAUDE_CONFIG_DIR": self.scene.conf})
+    def apex(self, *args):
+        return helpers.apex(self.cwd, *args, env={"CLAUDE_CONFIG_DIR": self.scene.conf})
 
     def calls(self):
         try:
@@ -145,14 +145,14 @@ class World:
             return {}
 
     def runs(self):
-        folder = os.path.join(self.common, "fwx", "runs")
+        folder = os.path.join(self.common, "apex", "runs")
         return sorted(d for d in os.listdir(folder) if os.path.exists(os.path.join(folder, d, "state.json"))) if os.path.isdir(folder) else []
 
     def state(self, run):
-        return sysutil.read_json(os.path.join(self.common, "fwx", "runs", run, "state.json"))
+        return sysutil.read_json(os.path.join(self.common, "apex", "runs", run, "state.json"))
 
     def steps(self, run, step):
-        folder = os.path.join(self.common, "fwx", "runs", run)
+        folder = os.path.join(self.common, "apex", "runs", run)
         found = []
         for name in sorted(os.listdir(folder), key=lambda n: int(n.split("-")[0]) if n.split("-")[0].isdigit() else 0):
             if re.match(r"\d+-%s\.json\Z" % step, name):
@@ -197,18 +197,18 @@ class World:
                 sysutil.unlock(lock_f)
 
     def put_done(self, tasks=("T1", "T2", "T3"), findings=()):
-        """Tasks already on the phase branch, committed as an executor's merge leaves them (`Fwx-Task` and `Fwx-Run`)."""
+        """Tasks already on the phase branch, committed as an executor's merge leaves them (`Apex-Task` and `Apex-Run`)."""
         base = helpers.git(self.cwd, "rev-parse", "HEAD").strip()
         run = "01-alpha-%s-1" % base[:7]
         for t in tasks:
             for rel, text in FILES[t].items():
                 helpers.write(self.cwd, rel, text)
             helpers.git(self.cwd, "add", "-A")
-            helpers.git(self.cwd, "commit", "-q", "-m", "work %s\n\nFwx-Task: 01-alpha/%s\nFwx-Run: %s" % (t, t, run))
+            helpers.git(self.cwd, "commit", "-q", "-m", "work %s\n\nApex-Task: 01-alpha/%s\nApex-Run: %s" % (t, t, run))
         for f in findings:
             helpers.write(self.cwd, "src/f-%s.txt" % f, "x\n")
             helpers.git(self.cwd, "add", "-A")
-            helpers.git(self.cwd, "commit", "-q", "-m", "fix %s\n\nFwx-Finding: %s\nFwx-Run: %s" % (f, f, run))
+            helpers.git(self.cwd, "commit", "-q", "-m", "fix %s\n\nApex-Finding: %s\nApex-Run: %s" % (f, f, run))
 
     def stop(self):
         with self._lock:
@@ -247,10 +247,10 @@ def _cleanup_world(w):
             WORLDS.remove(w)
     dirs = [w.dir, w.scene.repo, w.scene.conf]
     wt_parent = os.path.dirname(w.scene.cwd)
-    if os.path.basename(wt_parent).startswith("fwx-wt-"):
+    if os.path.basename(wt_parent).startswith("apex-wt-"):
         dirs.append(wt_parent)
     stub = w.scene.env.get("PATH", "").split(os.pathsep)[0]
-    if stub and os.path.basename(stub).startswith("fwx-orca-stub-"):
+    if stub and os.path.basename(stub).startswith("apex-orca-stub-"):
         dirs.append(stub)
     for d in dirs:
         helpers.remove(d)

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""`fwx tags sync [--apply]`: every catalogue tag and every severity as a label of the repository on GitHub, shown
+"""`apex tags sync [--apply]`: every catalogue tag and every severity as a label of the repository on GitHub, shown
 first and only added.
 
 The command runs in-process in a toy repository, with core.gh's api and pages replaced by a stateful fake of GitHub's labels
 (no fake tool on PATH, no network).
 
 Seen red before the verb existed:
-  FAIL: dry run: exit 0: got 2, want 0  (stderr: fwx tags: unknown verb or argument)
+  FAIL: dry run: exit 0: got 2, want 0  (stderr: apex tags: unknown verb or argument)
 Seen red on a sync that posts every wanted label, not only the missing ones (the in-process stub's second-apply count):
   FAIL: github: a second --apply creates nothing: want 0 creates, got 7
 """
@@ -20,8 +20,8 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx.commands import tags as cmd  # noqa: E402
-from fwx.core import gh  # noqa: E402
+from apex.commands import tags as cmd  # noqa: E402
+from apex.core import gh  # noqa: E402
 
 s = helpers.Suite()
 CAT = {"schema": 1, "unmatched": "medium",
@@ -29,7 +29,7 @@ CAT = {"schema": 1, "unmatched": "medium",
                 "area:core": {"floor": "high", "paths": ["lib/**"]},
                 "surface:ui": {"floor": "medium", "paths": []}}}
 SEVS = ["sev:low", "sev:medium", "sev:high", "sev:critical"]
-BUILTIN = ["area:gate", "area:hooks", "area:protected", "area:secrets"]  # fwx's own tags, which a parcel can carry
+BUILTIN = ["area:gate", "area:hooks", "area:protected", "area:secrets"]  # apex's own tags, which a parcel can carry
 TAGS = sorted(["area:core", "area:docs", "surface:ui"] + BUILTIN)
 WANT = TAGS + SEVS
 
@@ -102,8 +102,8 @@ s.eq("--apply: exit 0", code, 0)
 s.eq("--apply: one create for each missing label, nothing else written", ([c[2]["name"] for c in made], len(hub.writes())),
      (["area:core"] + BUILTIN + ["surface:ui", "sev:medium", "sev:high", "sev:critical"], 9))
 s.ok("--apply: each create carries a color", all(c[2].get("color") for c in made), str(made))
-s.eq("--apply: fwx's own tag says so", [c[2].get("description") for c in made if c[2]["name"] == "area:protected"],
-     ["critical: fwx's own tag"])
+s.eq("--apply: apex's own tag says so", [c[2].get("description") for c in made if c[2]["name"] == "area:protected"],
+     ["critical: apex's own tag"])
 s.eq("--apply: a catalogue tag's description goes with it", [c[2].get("description") for c in made if c[2]["name"] == "area:core"],
      ["high: area:core"])
 s.ok("--apply: says what it added", "github: added sev:critical" in out, out)
@@ -133,7 +133,7 @@ for origin in ("https://example.org/toy.git", None):
     code, out, err = run(other, "--base", "master")
     s.eq("origin %s: github SKIP, exit 0, nothing asked" % origin,
          (code, "github: SKIP (origin is not GitHub)" in out, hub.calls), (0, True, []))
-SSH = "@".join(("git", "github.com"))  # GitHub's SSH user and host, joined here so forge's lint does not read it as an address
+SSH = "@".join(("git", "github.com"))  # GitHub's SSH user and host, joined here so plasma's lint does not read it as an address
 for origin in (SSH + ":example/toy.git", "ssh://" + SSH + "/example/toy.git"):
     s.ok("%s is GitHub" % origin, gh.is_github(repo_with(origin)))
 s.ok("a host that only ends in github.com is not GitHub", not gh.is_github(repo_with("https://notgithub.com/x/y.git")))

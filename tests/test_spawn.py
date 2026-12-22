@@ -19,8 +19,8 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx.execute import spawn  # noqa: E402
-from fwx.execute.base import WaveError  # noqa: E402
+from apex.execute import spawn  # noqa: E402
+from apex.execute.base import WaveError  # noqa: E402
 
 FAKE = os.path.join(helpers.ROOT, "tests", "fake_orca.py")
 s = helpers.Suite()
@@ -31,7 +31,7 @@ real_name = os.path.realpath
 def world(**behave):
     """A toy repo, a fake orca on a PATH of its own (with git) and the state a run keeps: (repo, dir, st, saves)."""
     repo = real_name(helpers.toy_repo())
-    d = helpers.mkdtemp("fwx-spawn-orca-")
+    d = helpers.mkdtemp("apex-spawn-orca-")
     helpers.stub(os.path.join(d, "bin"), "orca", "import runpy, sys\nsys.argv[0] = %r\nrunpy.run_path(%r, run_name='__main__')\n" % (FAKE, FAKE))
     helpers.write(d, "behave.json", json.dumps(behave))
     os.environ["FAKE_ORCA_DIR"] = d
@@ -51,7 +51,7 @@ def asked(d, *prefix):
     return [a for a in calls(d) if a[:len(prefix)] == list(prefix)]
 
 
-def make(repo, d, st, name="T1", sha=None, branch="fwx-wt/r-1-T1", saves=None, **kw):
+def make(repo, d, st, name="T1", sha=None, branch="apex-wt/r-1-T1", saves=None, **kw):
     sha = sha or helpers.git(repo, "rev-parse", "HEAD").strip()
     seen = saves if saves is not None else []
 
@@ -73,35 +73,35 @@ rec = make(repo, d, st, saves=saves, parent="/phase/worktree")
 workspaces = real_name(os.path.join(d, "workspaces"))
 s.ok("orca: the worktree is under Orca's workspaces", real_name(rec["path"]).startswith(workspaces + os.sep), rec["path"])
 s.ok("orca: the folder exists and holds the branch asked for",
-     os.path.isdir(rec["path"]) and helpers.git(rec["path"], "symbolic-ref", "--short", "HEAD").strip() == "fwx-wt/r-1-T1")
-s.eq("orca: the record names the branch", rec["branch"], "fwx-wt/r-1-T1")
+     os.path.isdir(rec["path"]) and helpers.git(rec["path"], "symbolic-ref", "--short", "HEAD").strip() == "apex-wt/r-1-T1")
+s.eq("orca: the record names the branch", rec["branch"], "apex-wt/r-1-T1")
 s.ok("orca: the record holds Orca's id", bool(rec.get("id")) and rec["id"].startswith("wt_"), repr(rec.get("id")))
 s.eq("orca: the state holds that one record", [(w["path"], w["branch"], w["id"]) for w in st["worktrees"]], [(rec["path"], rec["branch"], rec["id"])])
 create = asked(d, "worktree", "create")
 s.eq("orca: one worktree create", len(create), 1)
 argv = create[0] if create else []
-for flag_, want in (("--repo", "path:" + repo), ("--name", "T1"), ("--branch", "fwx-wt/r-1-T1"), ("--base-branch", head), ("--setup", "skip"),
+for flag_, want in (("--repo", "path:" + repo), ("--name", "T1"), ("--branch", "apex-wt/r-1-T1"), ("--base-branch", head), ("--setup", "skip"),
                     ("--comment", "executor claude sonnet"), ("--parent-worktree", "path:/phase/worktree")):
     s.eq("orca create %s" % flag_, argv[argv.index(flag_) + 1] if flag_ in argv else None, want)
 s.ok("orca create asks for json and names one parent", "--json" in argv and "--no-parent" not in argv, repr(argv))
 s.eq("orca: the record was saved before Orca was asked (no path yet), and again once it answered",
      [(n, [w["path"] for w in rows]) for rows, n in saves], [(0, [None]), (1, [rec["path"]])])
-s.ok("orca: the pending record names the branch it will hold", saves and saves[0][0][0]["branch"] == "fwx-wt/r-1-T1", repr(saves[:1]))
+s.ok("orca: the pending record names the branch it will hold", saves and saves[0][0][0]["branch"] == "apex-wt/r-1-T1", repr(saves[:1]))
 
-rec0 = make(repo, d, st, name="T0", branch="fwx-wt/r-1-T0", parent=None)  # no parent: `--no-parent`
+rec0 = make(repo, d, st, name="T0", branch="apex-wt/r-1-T0", parent=None)  # no parent: `--no-parent`
 argv = asked(d, "worktree", "create")[-1]
 s.ok("orca: no parent asks `--no-parent` and no `--parent-worktree`", "--no-parent" in argv and "--parent-worktree" not in argv, repr(argv))
 
 # a taken name with a new branch: Orca answers `-2` on the folder and the branch (Orca 1.4.291), and the record says so
-rec2 = make(repo, d, st, name="T1", branch="fwx-wt/r-1-T1b")
+rec2 = make(repo, d, st, name="T1", branch="apex-wt/r-1-T1b")
 s.ok("taken name: record path %s, want %s" % (rec2["path"], rec["path"] + "-2"), real_name(rec2["path"]) == real_name(rec["path"]) + "-2")
-s.eq("taken name: the record's branch is the one Orca made", rec2["branch"], "fwx-wt/r-1-T1b-2")
+s.eq("taken name: the record's branch is the one Orca made", rec2["branch"], "apex-wt/r-1-T1b-2")
 s.ok("taken name: the folder of the record exists", os.path.isdir(rec2["path"]))
 
 # an existing branch is checked out as it is, never renamed: one already checked out in another worktree is refused and leaves no record
 n = len(st["worktrees"])
 try:
-    make(repo, d, st, name="T1", branch="fwx-wt/r-1-T1")
+    make(repo, d, st, name="T1", branch="apex-wt/r-1-T1")
     s.ok("branch checked out elsewhere: raised", False, "no WaveError")
 except WaveError as e:
     s.ok("branch checked out elsewhere: a WaveError (%s)" % e, "orca" in str(e).lower())
@@ -135,16 +135,16 @@ s.eq("orca failing: the state keeps no record of a worktree that was never made"
 
 # ---- no orca on PATH: a git worktree under the main checkout ---------------------------------------------------------
 repo = real_name(helpers.toy_repo())
-only_git = helpers.mkdtemp("fwx-spawn-nogit-")
+only_git = helpers.mkdtemp("apex-spawn-nogit-")
 os.environ["PATH"] = helpers.git_tools(only_git)
 st = {"worktrees": []}
 head = helpers.git(repo, "rev-parse", "HEAD").strip()
 saves = []
-rec = spawn.create(st, lambda: saves.append(len(st["worktrees"])), main=repo, repo=repo, run="r-1", name="T1", sha=head, branch="fwx-wt/r-1-T1",
+rec = spawn.create(st, lambda: saves.append(len(st["worktrees"])), main=repo, repo=repo, run="r-1", name="T1", sha=head, branch="apex-wt/r-1-T1",
                    role="executor", unit="T1", comment="c")
 s.eq("no orca: the path is <main>/.claude/worktrees/<run>-<name>", real_name(rec["path"]), real_name(os.path.join(repo, ".claude", "worktrees", "r-1-T1")))
 s.ok("no orca: it is a worktree of the repo on the branch asked for", rec["path"] in worktree_list(repo) and
-     helpers.git(rec["path"], "symbolic-ref", "--short", "HEAD").strip() == "fwx-wt/r-1-T1")
+     helpers.git(rec["path"], "symbolic-ref", "--short", "HEAD").strip() == "apex-wt/r-1-T1")
 s.ok("no orca: the record has no Orca id", rec.get("id") is None, repr(rec.get("id")))
 s.ok("no orca: the state holds the record", [w["path"] for w in st["worktrees"]] == [rec["path"]] and saves != [], repr(st))
 det = spawn.create(st, lambda: None, main=repo, repo=repo, run="r-1", name="R1", sha=head, branch=None, role="reviewer", unit="R1", comment="c")
@@ -152,10 +152,10 @@ s.ok("no orca: no branch asked makes a detached worktree", helpers.git(det["path
 
 # git remove: the worktree and the branch it merged
 helpers.git(rec["path"], "commit", "-q", "--allow-empty", "-m", "work")
-helpers.git(repo, "merge", "-q", "--no-edit", "fwx-wt/r-1-T1")
+helpers.git(repo, "merge", "-q", "--no-edit", "apex-wt/r-1-T1")
 notes = spawn.remove(rec, repo)
 s.ok("git remove: the folder is gone", not os.path.exists(rec["path"]))
-s.ok("git remove: the merged branch is deleted", "fwx-wt/r-1-T1" not in helpers.git(repo, "branch", "--list", "fwx-wt/*"), "")
+s.ok("git remove: the merged branch is deleted", "apex-wt/r-1-T1" not in helpers.git(repo, "branch", "--list", "apex-wt/*"), "")
 s.eq("git remove: nothing left to say", notes, [])
 
 # ---- remove of an Orca record ---------------------------------------------------------------------------------------------
@@ -171,13 +171,13 @@ s.ok("orca remove: the folder is gone", not os.path.exists(rec["path"]))
 s.ok("orca remove: Orca kept the branch (merged only into the phase branch) and git branch -d took it",
      helpers.git(repo, "branch", "--list", rec["branch"]).strip() == "" and notes == [], repr(notes))
 
-rec = make(repo, d, st, name="T2", branch="fwx-wt/r-1-T2")  # unmerged: the branch stays and the note says so
+rec = make(repo, d, st, name="T2", branch="apex-wt/r-1-T2")  # unmerged: the branch stays and the note says so
 helpers.git(rec["path"], "commit", "-q", "--allow-empty", "-m", "unmerged work")
 notes = spawn.remove(rec, phase)
 s.ok("orca remove of an unmerged branch: the branch stays and the note names it", helpers.git(repo, "branch", "--list", rec["branch"]).strip() != ""
      and len(notes) == 1 and rec["branch"] in notes[0], repr(notes))
 
-rec = make(repo, d, st, name="T3", branch="fwx-wt/r-1-T3")  # dirty: Orca refuses without --force and so does spawn
+rec = make(repo, d, st, name="T3", branch="apex-wt/r-1-T3")  # dirty: Orca refuses without --force and so does spawn
 helpers.write(rec["path"], "dirty.txt", "x\n")
 try:
     spawn.remove(rec, phase)

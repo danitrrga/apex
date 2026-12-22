@@ -2,17 +2,17 @@
 """core.globs and core.trusted: which paths a glob names, and which edits of a PR hand the merge to a person.
 
 Ports marshal's three glob cases (merge-decision-regressions.ts:83-85) and the eleven trusted-edit cases
-(evidence-regressions.ts:153-165, package.json read from its patch) with the recipe at `.claude/fwx.json` in place of `.factory/setup.json`, plus what
-marshal has not: a case per executor in the data table (Makefile with `make test`, conftest.py with `pytest`, `bin/fwx`
-with `python3 bin/fwx test`, and one row each for tox, nox, ruff, mypy, eslint, tsc, vitest, jest), renames, and a runner that is not in the check.
+(evidence-regressions.ts:153-165, package.json read from its patch) with the recipe at `.claude/apex.json` in place of `.factory/setup.json`, plus what
+marshal has not: a case per executor in the data table (Makefile with `make test`, conftest.py with `pytest`, `bin/apex`
+with `python3 bin/apex test`, and one row each for tox, nox, ruff, mypy, eslint, tsc, vitest, jest), renames, and a runner that is not in the check.
 
-Seen red before the code existed (lib/fwx/core/globs.py and trusted.py absent; the test stops at the import):
-  FAIL: cannot import fwx.core.globs / fwx.core.trusted: cannot import name 'globs' from 'fwx.core' (unknown location)
+Seen red before the code existed (lib/apex/core/globs.py and trusted.py absent; the test stops at the import):
+  FAIL: cannot import apex.core.globs / apex.core.trusted: cannot import name 'globs' from 'apex.core' (unknown location)
 
 Controls, each seen red on a copy of the repo with one thing changed (first FAIL line shown):
   - `trusted_edits` that looks at package.json only (the plan's control), as three one-line changes:
       executors off:    FAIL: Makefile edited, check `make test`: one reason naming it: got []
-      first-arg paths off: FAIL: bin/fwx edited, check `python3 bin/fwx test`: one reason naming it: got []
+      first-arg paths off: FAIL: bin/apex edited, check `python3 bin/apex test`: one reason naming it: got []
       recipe and CI off:   FAIL: the recipe: got []
   - `**` made `[^/]*` (stays in one dir):
       FAIL: ** inside a name spans dirs
@@ -40,9 +40,9 @@ ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 s = helpers.Suite()
 try:
-    from fwx.core import globs, trusted  # noqa: E402
+    from apex.core import globs, trusted  # noqa: E402
 except ImportError as e:
-    print("FAIL: cannot import fwx.core.globs / fwx.core.trusted: %s" % e)
+    print("FAIL: cannot import apex.core.globs / apex.core.trusted: %s" % e)
     sys.exit(1)
 
 # ---- globs ---------------------------------------------------------------------------------------------------------
@@ -61,7 +61,7 @@ s.ok("matches_any of nothing is False", globs.matches_any("a.ts", []) is False)
 
 # ---- marshal's eleven cases ----------------------------------------------------------------------------------------
 
-RECIPE = ".claude/fwx.json"
+RECIPE = ".claude/apex.json"
 
 
 def scripts(**over):
@@ -129,7 +129,7 @@ for files, command, want in (
     (["Makefile"], "make test", "Makefile"),
     (["conftest.py"], "pytest", "conftest.py"),
     (["tests/unit/conftest.py"], "python3 -m pytest -q", "tests/unit/conftest.py"),
-    (["bin/fwx"], "python3 bin/fwx test", "bin/fwx"),
+    (["bin/apex"], "python3 bin/apex test", "bin/apex"),
     (["scripts/x.sh"], "./scripts/x.sh", "scripts/x.sh"),
     (["scripts/x.sh"], "bash scripts/x.sh --fast", "scripts/x.sh"),
     (["pyproject.toml"], "pytest", "pyproject.toml"),
@@ -151,14 +151,14 @@ for files, command, want in (
 
 # the same file with a check that does not run its runner is an ordinary change
 for files, command in (
-    (["Makefile"], "pytest"), (["conftest.py"], "make test"), (["bin/fwx"], "python3 bin/other test"),
+    (["Makefile"], "pytest"), (["conftest.py"], "make test"), (["bin/apex"], "python3 bin/other test"),
     (["tox.ini"], "ruff check ."), (["tsconfig.json"], "pytest"), (["scripts/x.sh"], "./scripts/y.sh"),
     (["Makefile"], "echo remake"), (["noxfile.py"], "pytest"),
 ):
     s.eq("%s edited, check `%s`: nothing" % (files[0], command), one(files, command), [])
 s.eq("an absolute path is not the repo's", one(["x/y"], "/usr/bin/x/y test"), [])
-s.eq("no checks: only the recipe and CI count", trusted.trusted_edits(["Makefile", "bin/fwx"], []), [])
-r = trusted.trusted_edits(["Makefile", ".github/workflows/a.yml", "bin/fwx"], ["make test", "python3 bin/fwx test"])
+s.eq("no checks: only the recipe and CI count", trusted.trusted_edits(["Makefile", "bin/apex"], []), [])
+r = trusted.trusted_edits(["Makefile", ".github/workflows/a.yml", "bin/apex"], ["make test", "python3 bin/apex test"])
 s.ok("one reason per thing touched, checks given as plain commands", len(r) == 3, "got %r" % r)
 r = trusted.trusted_edits([{"path": "src/new.py", "previous_path": "Makefile"}], ["make test"])
 s.ok("a rename out of a trusted file counts through previous_path", len(r) == 1 and "Makefile" in r[0], "got %r" % r)
@@ -398,7 +398,7 @@ for path, command in (("web/x.sh", "cd web && ./x.sh"), ("web/a/x.sh", "cd web &
 ROWS["`cd web && ./x.sh` does not start api/x.sh"] = (["api/x.sh"], ["cd web && ./x.sh"], [], [])
 # a path in another case of letters is the same file on some systems
 ROWS.update({
-    "the recipe, in any case of letters": ([".Claude/FWX.json"], [], [], ["The pull request edits the recipe its checks come from: .Claude/FWX.json."]),
+    "the recipe, in any case of letters": ([".Claude/APEX.json"], [], [], ["The pull request edits the recipe its checks come from: .Claude/APEX.json."]),
     "a workflow, in any case of letters": ([".GitHub/Workflows/ci.yml"], [], [], ["The pull request edits CI workflows (.GitHub/Workflows/ci.yml)."]),
     "a Makefile, in any case of letters": (["MAKEFILE"], OTHER, [], ["The pull request edits MAKEFILE, which `make test` reads (make)."]),
     "a check's file, in any case of letters": (["Scripts/B.sh"], ["./scripts/b.sh"], [], [
@@ -422,7 +422,7 @@ for name, (_, _, _, want) in ROWS.items():
 LIMIT_S = 5 * helpers.time_scale()
 CHAIN = ['     "s%d": "npm run s%d",' % (n, n + 1) for n in range(3000)]
 DEPENDENCIES = ['+    "d%d": "^1.0.%d",' % (n, n) for n in range(3000)]
-READ = "import json, sys; sys.path.insert(0, sys.argv[1]); from fwx.core import trusted; print(json.dumps(trusted.trusted_edits(*json.load(sys.stdin))))"
+READ = "import json, sys; sys.path.insert(0, sys.argv[1]); from apex.core import trusted; print(json.dumps(trusted.trusted_edits(*json.load(sys.stdin))))"
 for name, lines, want in (
     ("a chain of 3000 scripts", CHAIN + ['+    "s3000": "b"'], runs("s3000")),
     ("a chain of 3000 scripts with a space in the name", [x.replace('"s', '"s ').replace("run s", "run 's ").replace('",', "'\",") for x in CHAIN]

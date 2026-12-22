@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""data/stages.json, its validator, core.stages and `fwx stage`.
+"""data/stages.json, its validator, core.stages and `apex stage`.
 
 The table is checked against transitions listed by hand in this file (the allowed ones) and against the cartesian
 product of every stage pair of a machine (everything else is forbidden), the shape of marshal's stages-regressions.ts.
-The wiring goes through `bin/fwx stage` on a toy repo; the rows are read back with state.read_rows.
+The wiring goes through `bin/apex stage` on a toy repo; the rows are read back with state.read_rows.
 
-Seen red before the code existed (lib/fwx/core/stages.py and data/stages.json absent; the test stops at the import):
-  FAIL: cannot import fwx.core.stages: No module named 'fwx.core'
+Seen red before the code existed (lib/apex/core/stages.py and data/stages.json absent; the test stops at the import):
+  FAIL: cannot import apex.core.stages: No module named 'apex.core'
 
 Controls, each seen red on a copy of the repo with one thing changed (351 checks on the good code; first FAIL line shown):
   - `allowed` always says yes (250 failed):
@@ -22,7 +22,7 @@ Controls, each seen red on a copy of the repo with one thing changed (351 checks
       FAIL: a NN.M folder directly under phases/ starts in discuss: got 'executing', want 'discuss'
   - the machine is always `session` (6 failed):
       FAIL: a factory job starts in claimed: got 'discuss', want 'claimed'
-  - `fwx stage` exits 0 on a refusal (1 failed):
+  - `apex stage` exits 0 on a refusal (1 failed):
       FAIL: discuss -> executing: exit 1: got 0, want 1
   - the table lets premortem go to executing (6 failed):
       FAIL: session: premortem -> executing is forbidden: got True
@@ -40,7 +40,7 @@ Controls, each seen red on a copy of the repo with one thing changed (351 checks
   - the validator does not look for unreachable stages (1 failed):
       FAIL: validator: a stage nobody reaches: wanted 'island' in []
   - the command names the audit file in its own source (1 failed):
-      FAIL: outside state.py, lib/ never names the audit file: got ['lib/fwx/commands/stage.py'], want []
+      FAIL: outside state.py, lib/ never names the audit file: got ['lib/apex/commands/stage.py'], want []
 """
 import itertools
 import json
@@ -55,10 +55,10 @@ ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 s = helpers.Suite()
 try:
-    from fwx import state  # noqa: E402
-    from fwx.core import stages  # noqa: E402
+    from apex import state  # noqa: E402
+    from apex.core import stages  # noqa: E402
 except ImportError as e:
-    print("FAIL: cannot import fwx.core.stages: %s" % e)
+    print("FAIL: cannot import apex.core.stages: %s" % e)
     sys.exit(1)
 
 # ---- the allowed transitions, by hand ------------------------------------------------------------------------------
@@ -159,7 +159,7 @@ s.ok("validator: a table that is not an object", bool(stages.validate([])))
 
 repo = helpers.toy_repo()
 head = helpers.git(repo, "rev-parse", "HEAD").strip()
-phase = os.path.join(repo, ".fwx", "milestones", "v1", "phases", "01-x")
+phase = os.path.join(repo, ".apex", "milestones", "v1", "phases", "01-x")
 os.makedirs(phase)
 s.eq("current of a new phase", stages.current(phase), "discuss")
 
@@ -201,7 +201,7 @@ os.makedirs(nested)
 s.eq("a nested subphase with no rows starts in executing", stages.current(nested), "executing")
 step(nested, "reviewing", cwd=repo)
 s.eq("a nested subphase can go to reviewing", state.last_stage(nested), "reviewing")
-direct = os.path.join(repo, ".fwx", "milestones", "v1", "phases", "02.5-x")
+direct = os.path.join(repo, ".apex", "milestones", "v1", "phases", "02.5-x")
 os.makedirs(direct)
 s.eq("a NN.M folder directly under phases/ starts in discuss", stages.current(direct), "discuss")
 try:
@@ -210,7 +210,7 @@ try:
 except state.StateError as e:
     s.eq("the refusal", str(e), "discuss -> reviewing is not in data/stages.json (session)")
 
-job = os.path.join(repo, ".fwx", "factory", "KEY-1")
+job = os.path.join(repo, ".apex", "factory", "KEY-1")
 os.makedirs(job)
 s.eq("a factory job starts in claimed", stages.current(job), "claimed")
 step(job, "intake", cwd=repo)
@@ -223,93 +223,93 @@ try:
 except state.StateError as e:
     s.eq("the refusal names the factory machine", str(e), "claimed -> pr is not in data/stages.json (factory)")
 
-# ---- fwx stage -----------------------------------------------------------------------------------------------------
+# ---- apex stage -----------------------------------------------------------------------------------------------------
 
-cli = os.path.join(repo, ".fwx", "milestones", "v1", "phases", "04-cli")
+cli = os.path.join(repo, ".apex", "milestones", "v1", "phases", "04-cli")
 os.makedirs(cli)
-r = helpers.fwx(repo, "stage", cli, "executing")
+r = helpers.apex(repo, "stage", cli, "executing")
 s.eq("discuss -> executing: exit 1", r.returncode, 1)
 s.ok("discuss -> executing: the refusal on stderr", "discuss -> executing is not in data/stages.json (session)" in r.stderr,
      r.stderr)
 s.eq("discuss -> executing: no row", state.read_rows(state.phase_paths(cli)["audit"]), [])
 s.ok("discuss -> executing: no file made", not os.path.exists(state.phase_paths(cli)["audit"]))
-r = helpers.fwx(repo, "stage", cli, "premortem", "--why", "first pass")
+r = helpers.apex(repo, "stage", cli, "premortem", "--why", "first pass")
 s.eq("discuss -> premortem: exit 0", (r.returncode, r.stderr), (0, ""))
 s.ok("discuss -> premortem: says what it did", "discuss -> premortem" in r.stdout, r.stdout)
 rows = state.read_rows(state.phase_paths(cli)["audit"])
 s.eq("discuss -> premortem: the row", [(x["kind"], x["detail"], x["sha"]) for x in rows],
      [("stage", "premortem first pass", head)])
 # A small phase skips the critiques (08.3 T31): discuss -> planning -> executing, and the planner can send the phase back to discuss.
-small = os.path.join(repo, ".fwx", "milestones", "v1", "phases", "06-small")
+small = os.path.join(repo, ".apex", "milestones", "v1", "phases", "06-small")
 os.makedirs(small)
 for code, to in ((0, "planning"), (0, "discuss"), (0, "planning"), (1, "closed"), (0, "executing")):
-    r = helpers.fwx(repo, "stage", small, to)
+    r = helpers.apex(repo, "stage", small, to)
     s.eq("small phase: -> %s: exit" % to, r.returncode, code)
     if code:
         s.ok("small phase: -> %s: the refusal names the table" % to,
              "planning -> closed is not in data/stages.json (session)" in r.stderr, r.stderr)
 s.eq("small phase: the stage is executing and the refused move left no row", state.last_stage(small), "executing")
 s.eq("small phase: four moves, four rows", len(state.read_rows(state.phase_paths(small)["audit"])), 4)
-# `--why=TEXT` is `--why TEXT`, as `fwx rounds --use=TEXT` takes it (a why that starts with `-` is still a why). Seen red on master:
-#   FAIL: premortem -> planning with --why=TEXT: exit 0: got (2, 'usage: fwx stage <dir> <stage> [--why TEXT | --why-file PATH|-]\n'), want (0, '')
-r = helpers.fwx(repo, "stage", cli, "planning", "--why=-1 task, D3")
+# `--why=TEXT` is `--why TEXT`, as `apex rounds --use=TEXT` takes it (a why that starts with `-` is still a why). Seen red on master:
+#   FAIL: premortem -> planning with --why=TEXT: exit 0: got (2, 'usage: apex stage <dir> <stage> [--why TEXT | --why-file PATH|-]\n'), want (0, '')
+r = helpers.apex(repo, "stage", cli, "planning", "--why=-1 task, D3")
 s.eq("premortem -> planning with --why=TEXT: exit 0", (r.returncode, r.stderr), (0, ""))
 s.eq("premortem -> planning with --why=TEXT: the row carries the why", state.read_rows(state.phase_paths(cli)["audit"])[-1]["detail"],
      "planning -1 task, D3")
-r = helpers.fwx(repo, "stage", cli, "postmortem", "--why=")
+r = helpers.apex(repo, "stage", cli, "postmortem", "--why=")
 s.eq("--why= with no text: exit 0, a row with no why (as `--why ''`)", (r.returncode, state.last_stage(cli)), (0, "postmortem"))
-r = helpers.fwx(repo, "stage", cli)
+r = helpers.apex(repo, "stage", cli)
 s.eq("a missing stage is a usage error", r.returncode, 2)
-r = helpers.fwx(repo, "stage", cli, "premortem", "--bogus")
+r = helpers.apex(repo, "stage", cli, "premortem", "--bogus")
 s.eq("an unknown flag is a usage error", r.returncode, 2)
-r = helpers.fwx(repo, "stage", os.path.join(repo, "nowhere"), "premortem")
+r = helpers.apex(repo, "stage", os.path.join(repo, "nowhere"), "premortem")
 s.eq("a folder that is not there: exit 2, not a refusal by the table", r.returncode, 2)
-r = helpers.fwx(repo, "help")
-s.ok("`fwx help` lists stage", any(line.split()[:2] == ["fwx", "stage"] for line in r.stdout.splitlines()), r.stdout)
+r = helpers.apex(repo, "help")
+s.ok("`apex help` lists stage", any(line.split()[:2] == ["apex", "stage"] for line in r.stdout.splitlines()), r.stdout)
 
 # ---- the UI walk's stage is gone with the walk (deleted as parked code): the table refuses it and writes no row ------------
 
 # Seen red on master (the stage `ui-walk` was in the table):
 #   FAIL: phase-review -> ui-walk: refused, exit 1: got (0, 'phase-review -> ui-walk'), want (1, '')
-rev = os.path.join(repo, ".fwx", "milestones", "v1", "phases", "05-review")
+rev = os.path.join(repo, ".apex", "milestones", "v1", "phases", "05-review")
 os.makedirs(rev)
 for to in ("premortem", "planning", "postmortem", "executing", "phase-review"):
     step(rev, to, cwd=repo)
 rows_before = len(state.read_rows(state.phase_paths(rev)["audit"]))
-r = helpers.fwx(repo, "stage", rev, "ui-walk", "--why", "part 1 re-walk")
+r = helpers.apex(repo, "stage", rev, "ui-walk", "--why", "part 1 re-walk")
 s.eq("phase-review -> ui-walk: refused, exit 1", (r.returncode, r.stdout.strip()), (1, ""))
 s.eq("phase-review -> ui-walk: no row written", len(state.read_rows(state.phase_paths(rev)["audit"])), rows_before)
 # a decision of the owner's review that changes a fact the plan states sends the phase back to planning (the way the post-mortem's
 # replan goes), and the amended plan passes the post-mortem again before anything executes.
 # Seen red on master: FAIL: session: phase-review -> planning is allowed: got False
-#                     FAIL: phase-review -> planning: exit 0: got (1, 'fwx stage: phase-review -> planning is not in data/stages.json (session)\n'), want (0, '')
-amend = os.path.join(repo, ".fwx", "milestones", "v1", "phases", "07-amend")
+#                     FAIL: phase-review -> planning: exit 0: got (1, 'apex stage: phase-review -> planning is not in data/stages.json (session)\n'), want (0, '')
+amend = os.path.join(repo, ".apex", "milestones", "v1", "phases", "07-amend")
 os.makedirs(amend)
 for to in ("premortem", "planning", "postmortem", "executing", "phase-review"):
     step(amend, to, cwd=repo)
-r = helpers.fwx(repo, "stage", amend, "planning", "--why", "D10 replaces D2")
+r = helpers.apex(repo, "stage", amend, "planning", "--why", "D10 replaces D2")
 s.eq("phase-review -> planning: exit 0", (r.returncode, r.stderr), (0, ""))
 s.eq("phase-review -> planning: the row", state.read_rows(state.phase_paths(amend)["audit"])[-1]["detail"], "planning D10 replaces D2")
 step(amend, "postmortem", cwd=repo)
-r = helpers.fwx(repo, "stage", amend, "executing")
+r = helpers.apex(repo, "stage", amend, "executing")
 s.eq("planning -> postmortem -> executing again: exit 0", (r.returncode, r.stderr), (0, ""))
-closed = os.path.join(repo, ".fwx", "milestones", "v1", "phases", "06-closed")
+closed = os.path.join(repo, ".apex", "milestones", "v1", "phases", "06-closed")
 os.makedirs(closed)
 for to in ("premortem", "planning", "postmortem", "executing", "phase-review", "closed"):
     step(closed, to, cwd=repo)
-r = helpers.fwx(repo, "stage", closed, "planning")
+r = helpers.apex(repo, "stage", closed, "planning")
 s.eq("closed -> planning stays refused (negative control)", r.returncode, 1)
 
 # ---- a stage change refreshes nothing else ------------------------------------------------------------------------------
-# The base-context file (`<fwx folder>/context-base/`) is gone: `fwx phase new` and `fwx stage` write only the audit row and the stage
+# The base-context file (`<apex folder>/context-base/`) is gone: `apex phase new` and `apex stage` write only the audit row and the stage
 # line. Seen red while the refresh existed (the same sequence left the file behind):
-#   FAIL: new phase and a stage change leave no context-base folder: got ['fwx__milestones__v1__phases__01-alpha.md'], want []
+#   FAIL: new phase and a stage change leave no context-base folder: got ['apex__milestones__v1__phases__01-alpha.md'], want []
 none_repo = helpers.toy_repo()
 none_env = dict({k: "" for k in helpers.SESSION_VARS}, CLAUDE_CODE_SESSION_ID="sess-none")
-none_phase = helpers.fwx(none_repo, "phase", "new", "alpha", env=none_env).stdout.strip()
-r = helpers.fwx(none_repo, "stage", none_phase, "premortem", "--why", "first pass", env=none_env)
+none_phase = helpers.apex(none_repo, "phase", "new", "alpha", env=none_env).stdout.strip()
+r = helpers.apex(none_repo, "stage", none_phase, "premortem", "--why", "first pass", env=none_env)
 s.eq("stage premortem: exit 0, nothing on stderr, the line says what it did", (r.returncode, r.stderr, r.stdout.strip()), (0, "", "discuss -> premortem"))
-leftover = os.path.join(none_repo, ".git", "fwx", "context-base")
+leftover = os.path.join(none_repo, ".git", "apex", "context-base")
 s.eq("new phase and a stage change leave no context-base folder", sorted(os.listdir(leftover)) if os.path.isdir(leftover) else [], [])
 
 # ---- no one else writes the audit file -----------------------------------------------------------------------------
@@ -319,7 +319,7 @@ hits, scanned = [], 0
 for dirpath, _, files in os.walk(os.path.join(ROOT, "lib")):
     for f in files:
         p = os.path.join(dirpath, f)
-        if f.endswith(".py") and os.path.relpath(p, os.path.join(ROOT, "lib")) != os.path.join("fwx", "state.py"):
+        if f.endswith(".py") and os.path.relpath(p, os.path.join(ROOT, "lib")) != os.path.join("apex", "state.py"):
             scanned += 1
             with open(p, encoding="utf-8") as fh:
                 if needle in fh.read():

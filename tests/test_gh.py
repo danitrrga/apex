@@ -3,9 +3,9 @@
 
 A read is a GET, or a POST to `graphql` whose query, past leading whitespace and `#` comments, does not start with `mutation`; `api`
 decides it from the method, the path and the body. A read that fails on a transient error (a timeout, an HTTP 5xx, a connection reset
-or an EOF in gh's message) is tried again, 3 tries in all, with a backoff (FWX_GH_BACKOFF_S, here 0). A write, an HTTP 4xx and a missing
+or an EOF in gh's message) is tried again, 3 tries in all, with a backoff (APEX_GH_BACKOFF_S, here 0). A write, an HTTP 4xx and a missing
 `gh` or login are called once. The fake takes the flags of the real `gh api --help` of gh 2.106.0 (`--method`, `--input`, `--jq`) and
-refuses any other. The real gh ran once by hand through `fwx pr status` (a GraphQL read of a public pull request: answered, and a missing
+refuses any other. The real gh ran once by hand through `apex pr status` (a GraphQL read of a public pull request: answered, and a missing
 number gives `Could not resolve to a PullRequest`), which is where `api` meets it.
 
 Seen red before the rule existed (master's gh.api raises at the first failure):
@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx.core import gh  # noqa: E402
+from apex.core import gh  # noqa: E402
 
 s = helpers.Suite()
 FAKE = r'''
@@ -43,11 +43,11 @@ if ans.get("rc"):
     sys.stderr.write(ans["err"] + "\n"); sys.exit(ans["rc"])
 print(json.dumps(ans["out"]))
 '''
-d = helpers.mkdtemp("fwx-gh-")
+d = helpers.mkdtemp("apex-gh-")
 BIN = os.path.join(d, "bin")
 helpers.stub(BIN, "gh", FAKE)
 LOG = os.path.join(d, "calls.log")
-os.environ["FWX_GH_BACKOFF_S"] = "0"
+os.environ["APEX_GH_BACKOFF_S"] = "0"
 os.environ["PATH"] = BIN + os.pathsep + os.environ["PATH"]
 SLEPT = []
 # the backoff, counted and not waited for: only gh's own sleeps, since subprocess polls with time.sleep on newer Pythons
@@ -139,7 +139,7 @@ gh.subprocess.run = real_run
 
 # no gh at all: GhNotArmed, no retry, no wait
 saved = os.environ["PATH"]
-os.environ["PATH"] = helpers.mkdtemp("fwx-nogh-")
+os.environ["PATH"] = helpers.mkdtemp("apex-nogh-")
 del SLEPT[:]
 try:
     gh.api(PULL)

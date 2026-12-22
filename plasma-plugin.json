@@ -1,0 +1,24 @@
+{
+  "harness": [
+    "claude",
+    "codex",
+    "agy"
+  ],
+  "permissions_file": "permissions.json",
+  "guide": "docs/agent-guide.md",
+  "ignore": true,
+  "settings": true,
+  "worktrees": true,
+  "catalogue": [
+    "bin/apex",
+    "tags",
+    "list",
+    "--json"
+  ],
+  "gate": {
+    "workflow": ".github/workflows/review-gate.yml",
+    "script": "gate/review_gate.py",
+    "catalogue": "data/tags.default.json",
+    "lib": "lib"
+  }
+}

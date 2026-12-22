@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""`fwx walk` (commands/walk.py) on a toy local app (python's http.server, started by `app_run.up` in the checkout `--repo` names; its page
-shows the ready text only with the cookie `up` leaves in FWX_WALK_STATE) and the fake agent-browser (fake_agent_browser.py), each program alone
+"""`apex walk` (commands/walk.py) on a toy local app (python's http.server, started by `app_run.up` in the checkout `--repo` names; its page
+shows the ready text only with the cookie `up` leaves in APEX_WALK_STATE) and the fake agent-browser (fake_agent_browser.py), each program alone
 on a PATH of the test's own folders; nothing reads the real home, Orca or a real browser.
 
-Seen red before the code existed (every `fwx walk` was "unknown command"): `FAIL: no driver: exit 2, want 77`, `FAIL: a start of the toy
+Seen red before the code existed (every `apex walk` was "unknown command"): `FAIL: no driver: exit 2, want 77`, `FAIL: a start of the toy
 app: exit 2, want 0`. One-line mutants of walk.py seen red: the version not compared (`FAIL: agent-browser 0.42.0 armed a run: exit 0, want
 77`); stop leaving login.json (`FAIL: login.json left in the phase folder`); AGENT_BROWSER_SOCKET_DIR unset (`FAIL: AGENT_BROWSER_SOCKET_DIR not
 set: ...`); a cookie set with --domain (`FAIL: cookies set with --domain 127.0.0.1`); NOT RUN returning 0 (`FAIL: no driver: exit 0, want 77`).
 
 The toy app binds without HTTPServer.server_bind, whose socket.getfqdn("127.0.0.1") took 35 s on the macOS runner before the app
-listened (DTC-192). Red there (run 48295937523): `FAIL: mise's pinned agent-browser is the driver: exit 1, want 0: fwx walk:
+listened (DTC-192). Red there (run 48295937523): `FAIL: mise's pinned agent-browser is the driver: exit 1, want 0: apex walk:
 http://127.0.0.1:49276/ did not answer within 20 s (up exited 0; ...)`; diagnosed in run 48410145981 (getfqdn 35.01 s, the app without it
 answering after 0.3 s). With the app answering, stop on macOS could not read a daemon's start, since `ps` was not on the test's PATH (run
 48415531723: `FAIL: a process no younger than its pid file is ended by stop: got True, want False`, `FAIL: stop exit 1, want 0`), so BIN
@@ -33,13 +33,13 @@ sys.path.insert(0, os.path.join(ROOT, "lib"))
 for _k in helpers.SESSION_VARS:
     os.environ.pop(_k, None)
 s = helpers.Suite()
-from fwx import sysutil  # noqa: E402
+from apex import sysutil  # noqa: E402
 
 TESTS = os.path.dirname(os.path.realpath(__file__))
 FAKE_ORCA = os.path.join(TESTS, "fake_orca.py")
 SCALE = helpers.time_scale()
 READY = "READY-TEXT"
-NO_DRIVER = "NOT RUN, NOT ARMED: no agent-browser 0.43.0 (found: %s): run forge toolchain --fix, or install agent-browser 0.43.0 on PATH"
+NO_DRIVER = "NOT RUN, NOT ARMED: no agent-browser 0.43.0 (found: %s): run plasma toolchain --fix, or install agent-browser 0.43.0 on PATH"
 NO_CHROME = "NOT RUN, NOT ARMED: agent-browser found no Chrome: install Google Chrome or Chromium, or run %s install (Chrome for Testing)"
 
 
@@ -56,9 +56,9 @@ def note(name, text, mode="a"):
             f.write(text)
 note("up-cwd.txt", os.getcwd() + "\n")
 note("up-count", "x")
-note("up-env.json", json.dumps({"FWX_WALK_STATE": os.environ.get("FWX_WALK_STATE")}), "w")
-if os.environ.get("FWX_WALK_STATE") and not os.environ.get("TOY_NO_LOGIN"):
-    with open(os.environ["FWX_WALK_STATE"], "w", encoding="utf-8") as f:
+note("up-env.json", json.dumps({"APEX_WALK_STATE": os.environ.get("APEX_WALK_STATE")}), "w")
+if os.environ.get("APEX_WALK_STATE") and not os.environ.get("TOY_NO_LOGIN"):
+    with open(os.environ["APEX_WALK_STATE"], "w", encoding="utf-8") as f:
         json.dump({"cookies": [{"name": "sess", "value": "abc", "expires": -1}, {"name": "keep", "value": "k1", "expires": int(time.time()) + 3600}], "origins": []}, f)
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -78,8 +78,8 @@ srv = Server(("127.0.0.1", port), H)
 srv.serve_forever()
 '''
 
-BIN = helpers.mkdtemp("fwx-walk-bin-")
-APPDIR = helpers.mkdtemp("fwx-walk-app-")
+BIN = helpers.mkdtemp("apex-walk-bin-")
+APPDIR = helpers.mkdtemp("apex-walk-app-")
 helpers.write(APPDIR, "app.py", APP)
 PATH = helpers.git_tools(BIN)
 if os.name != "nt":  # stop reads a daemon's start with `ps` where there is no /proc (macOS); without it every stop said "could not verify"
@@ -117,15 +117,15 @@ def quit_app(url):
 
 
 class World:
-    """A toy repo whose .claude/fwx.json names the toy app, a phase folder, a state folder for the app and the fake's log."""
+    """A toy repo whose .claude/apex.json names the toy app, a phase folder, a state folder for the app and the fake's log."""
 
     def __init__(self, app_run=None, with_app_run=True, path=PATH, env=None, orca=False, setup=None):
         self.port = helpers.free_port()
         self.url = "http://127.0.0.1:%d/" % self.port
-        self.state = helpers.mkdtemp("fwx-walk-state-")
-        self.default_dir = helpers.mkdtemp("fwx-walk-default-")  # stands for ~/.agent-browser
-        self.tmp = helpers.mkdtemp("fwx-walk-tmp-")
-        self.phase = helpers.mkdtemp("fwx-walk-phase-")
+        self.state = helpers.mkdtemp("apex-walk-state-")
+        self.default_dir = helpers.mkdtemp("apex-walk-default-")  # stands for ~/.agent-browser
+        self.tmp = helpers.mkdtemp("apex-walk-tmp-")
+        self.phase = helpers.mkdtemp("apex-walk-phase-")
         self.log = os.path.join(self.state, "ab.log")
         app = {"up": "%s %s %d >%s 2>&1 &" % (shlex.quote(SHELL_SAFE), shlex.quote(fwd(os.path.join(APPDIR, "app.py"))), self.port,
                                                     shlex.quote(fwd(os.path.join(self.state, "app.log")))),
@@ -137,15 +137,15 @@ class World:
         cfg = {"project": {"app_run": app}} if with_app_run else {"project": {}}
         if setup:
             cfg["project"]["worktree_setup"] = setup
-        files = {"README": "toy\n", ".claude/fwx.json": json.dumps(cfg)}
+        files = {"README": "toy\n", ".claude/apex.json": json.dumps(cfg)}
         if setup:
             files[".gitignore"] = "deps.ok\n"
         self.orca_dir = None
         if orca:  # a fake orca first on PATH; the repository is named alpha, as Orca names the folder of its worktrees after it
-            self.orca_dir = helpers.mkdtemp("fwx-walk-orca-")
+            self.orca_dir = helpers.mkdtemp("apex-walk-orca-")
             helpers.stub(os.path.join(self.orca_dir, "bin"), "orca", "import runpy, sys\nsys.argv[0] = %r\nrunpy.run_path(%r, run_name='__main__')\n" % (FAKE_ORCA, FAKE_ORCA))
             path = os.path.join(self.orca_dir, "bin") + os.pathsep + path
-            self.repo = os.path.join(helpers.mkdtemp("fwx-walk-ws-"), "alpha")
+            self.repo = os.path.join(helpers.mkdtemp("apex-walk-ws-"), "alpha")
             os.makedirs(self.repo)
             helpers.git(self.repo, "init", "-q", "-b", "master")
             for rel, text in files.items():
@@ -163,7 +163,7 @@ class World:
         self.run_dir = os.path.join(self.phase, "ui-walk", "1-1")
 
     def walk(self, *args, cwd=None, env=None):
-        return helpers.fwx(cwd or self.repo, "walk", *args, env=dict(self.env, **(env or {})))
+        return helpers.apex(cwd or self.repo, "walk", *args, env=dict(self.env, **(env or {})))
 
     def start(self, *extra, **kw):
         return self.walk("start", "--dir", self.phase, "--part", "1", "--round", "1", *extra, **kw)
@@ -198,7 +198,7 @@ class World:
 
     def phase_worktree(self, commit=True):
         """An Orca worktree of the repository on a branch of its own, one commit ahead of master: what `--repo` names in a phase."""
-        r = subprocess.run([sys.executable, FAKE_ORCA, "worktree", "create", "--repo", "path:" + self.repo, "--name", "phase", "--branch", "fwx/phase",
+        r = subprocess.run([sys.executable, FAKE_ORCA, "worktree", "create", "--repo", "path:" + self.repo, "--name", "phase", "--branch", "apex/phase",
                             "--base-branch", "master", "--setup", "skip", "--comment", "", "--no-parent"],
                            env=helpers.clean_env(**self.env), capture_output=True, text=True, encoding="utf-8")
         wt = os.path.realpath(json.loads(r.stdout)["result"]["worktree"]["path"])
@@ -246,36 +246,36 @@ def same(a, b):
 
 # ---- finding the driver (D14, C3) ---------------------------------------------------------------------------------------------
 
-with World(path=helpers.git_tools(helpers.mkdtemp("fwx-walk-empty-"))) as w:
+with World(path=helpers.git_tools(helpers.mkdtemp("apex-walk-empty-"))) as w:
     r = w.start()
     s.eq("no driver: exit %d, want 77" % r.returncode, r.returncode, 77)
     s.ok("no driver: the line names the fix", NO_DRIVER % "none" in out(r), out(r))
     s.eq("no driver: up never ran", w.count("up-count"), 0)
 
-old_dir = helpers.mkdtemp("fwx-walk-old-")
+old_dir = helpers.mkdtemp("apex-walk-old-")
 fake_ab(old_dir, version="0.42.0")
-with World(path=old_dir + os.pathsep + helpers.git_tools(helpers.mkdtemp("fwx-walk-git-"))) as w:
+with World(path=old_dir + os.pathsep + helpers.git_tools(helpers.mkdtemp("apex-walk-git-"))) as w:
     r = w.start()
     s.eq("agent-browser 0.42.0 armed a run: exit %d, want 77" % r.returncode, r.returncode, 77)
     s.ok("0.42.0: the line says what was found", "(found: " in out(r) and "0.42.0" in out(r) and "no agent-browser 0.43.0" in out(r), out(r))
     s.eq("0.42.0: up never ran", w.count("up-count"), 0)
 
-home = helpers.mkdtemp("fwx-walk-home-")
+home = helpers.mkdtemp("apex-walk-home-")
 ran = os.path.join(home, "ran")
 for rel in ("Programs/orca/resources", "orca/resources", "Orca/resources", ".local/share/orca/resources", "opt/Orca/resources"):
     for name in ("agent-browser-win32-x64", "agent-browser-linux-x64", "agent-browser-darwin-arm64"):
         helpers.stub(os.path.join(home, rel), name, "open(%r, 'a').write('x')\nprint('agent-browser 0.43.0')\n" % ran)
-with World(path=helpers.git_tools(helpers.mkdtemp("fwx-walk-empty-")), env={"HOME": home, "USERPROFILE": home, "LOCALAPPDATA": home, "APPDATA": home, "XDG_DATA_HOME": home}) as w:
+with World(path=helpers.git_tools(helpers.mkdtemp("apex-walk-empty-")), env={"HOME": home, "USERPROFILE": home, "LOCALAPPDATA": home, "APPDATA": home, "XDG_DATA_HOME": home}) as w:
     r = w.start()
     s.ok("the resources/ agent-browser ran", not os.path.exists(ran), "Orca's install folder was searched")
     s.eq("Orca's resources/ present, nothing on PATH: exit %d, want 77" % r.returncode, r.returncode, 77)
 
-mise_dir = helpers.mkdtemp("fwx-walk-mise-")
-pinned = fake_ab(helpers.mkdtemp("fwx-walk-pinned-"))
+mise_dir = helpers.mkdtemp("apex-walk-mise-")
+pinned = fake_ab(helpers.mkdtemp("apex-walk-pinned-"))
 helpers.stub(mise_dir, "mise", "import sys\nsys.exit(3) if sys.argv[1:] != ['which', 'agent-browser'] else print(%r)\n" % pinned)
-path_dir = helpers.mkdtemp("fwx-walk-pathab-")
+path_dir = helpers.mkdtemp("apex-walk-pathab-")
 fake_ab(path_dir, version="0.42.0")
-with World(path=mise_dir + os.pathsep + path_dir + os.pathsep + helpers.git_tools(helpers.mkdtemp("fwx-walk-git-"))) as w:
+with World(path=mise_dir + os.pathsep + path_dir + os.pathsep + helpers.git_tools(helpers.mkdtemp("apex-walk-git-"))) as w:
     r = w.start()
     run = w.json("run.json") or {}
     s.eq("mise's pinned agent-browser is the driver: exit %d, want 0: %s %s" % (r.returncode, out(r)[-600:], (open(os.path.join(w.state, "app.log"), encoding="utf-8", errors="replace").read()[-800:] if os.path.exists(os.path.join(w.state, "app.log")) else "no app.log")), r.returncode, 0)
@@ -285,7 +285,7 @@ with World(path=mise_dir + os.pathsep + path_dir + os.pathsep + helpers.git_tool
 # ---- start: the order of the probe, the isolation, the repo ------------------------------------------------------------------
 
 with World(env={"AGENT_BROWSER_SESSION": "evil", "AGENT_BROWSER_HEADED": "1", "AGENT_BROWSER_PROFILE": "evil"}) as w:
-    wt = helpers.add_worktree(w.repo, "work")  # another checkout of the project than the one the command runs in: it carries the project's .claude/fwx.json
+    wt = helpers.add_worktree(w.repo, "work")  # another checkout of the project than the one the command runs in: it carries the project's .claude/apex.json
     r = w.start("--repo", wt)
     s.eq("a start of the toy app: exit %d, want 0" % r.returncode, r.returncode, 0)
     run = w.json("run.json") or {}
@@ -296,10 +296,10 @@ with World(env={"AGENT_BROWSER_SESSION": "evil", "AGENT_BROWSER_HEADED": "1", "A
     s.ok("up ran in %s, not %s" % (cwd_up, wt), cwd_up is not None and same(cwd_up, wt), "up ran in %r, want %r" % (cwd_up, wt))
     s.eq("up ran once", w.count("up-count"), 1)
     login = os.path.join(w.run_dir, "login.json")
-    seen = json.load(open(os.path.join(w.state, "up-env.json"), encoding="utf-8")).get("FWX_WALK_STATE") if w.count("up-count") else None
-    s.ok("up ran with FWX_WALK_STATE=<run>/login.json", seen is not None and same(seen, login), "got %r" % (seen,))
+    seen = json.load(open(os.path.join(w.state, "up-env.json"), encoding="utf-8")).get("APEX_WALK_STATE") if w.count("up-count") else None
+    s.ok("up ran with APEX_WALK_STATE=<run>/login.json", seen is not None and same(seen, login), "got %r" % (seen,))
     sock = run.get("socket_dir", "")
-    s.ok("the socket folder is fwxw-<8 hex> in the system temp dir", re.fullmatch(r"fwxw-[0-9a-f]{8}", os.path.basename(sock)) is not None
+    s.ok("the socket folder is apexw-<8 hex> in the system temp dir", re.fullmatch(r"apexw-[0-9a-f]{8}", os.path.basename(sock)) is not None
          and same(os.path.dirname(sock), w.tmp), sock)
     calls = w.calls()
     s.ok("the probe made calls", len(calls) >= 4, str(len(calls)))
@@ -372,7 +372,7 @@ finally:
 # ---- an url that is not local is exit 2, NOT RUN is exit 77, never 0 (D5, D8); `up` never runs ---------------------------------------
 for label, kw, needles, code in (
         ("an url that is not local", {"app_run": {"url": "http://example.com/"}}, (), 2),
-        ("the factory container", {"env": {"FWX_FACTORY_CONTAINER": "1"}}, ("NOT RUN, NOT ARMED",), 77),
+        ("the factory container", {"env": {"APEX_FACTORY_CONTAINER": "1"}}, ("NOT RUN, NOT ARMED",), 77),
         ("no app_run", {"with_app_run": False}, ("NOT RUN, NOT ARMED", "app_run"), 77),
         ("app_run.run set", {"app_run": {"run": "rig run --"}}, ("NOT RUN, NOT ARMED", "app_run.run", "ports"), 77)):
     w = World(**kw)
@@ -390,7 +390,7 @@ with World(env={"FAKE_AB_NO_CHROME": "1"}) as w:
     s.eq("no Chrome: down ran", w.count("down-count"), 1)
     s.ok("no Chrome: nothing answers on the app's port", not answers(w.url))
     s.ok("no Chrome: no login.json, no socket folder left", not os.path.exists(os.path.join(w.run_dir, "login.json"))
-         and not any(n.startswith("fwxw-") for n in os.listdir(w.tmp)), str(os.listdir(w.tmp)))
+         and not any(n.startswith("apexw-") for n in os.listdir(w.tmp)), str(os.listdir(w.tmp)))
 
 with World(env={"TOY_NO_LOGIN": "1"}) as w:
     r = w.start()
@@ -399,7 +399,7 @@ with World(env={"TOY_NO_LOGIN": "1"}) as w:
 
 # ---- stop --------------------------------------------------------------------------------------------------------------------
 
-other = helpers.mkdtemp("fwx-walk-orca-daemons-")  # stands for ~/.agent-browser, which Orca uses
+other = helpers.mkdtemp("apex-walk-orca-daemons-")  # stands for ~/.agent-browser, which Orca uses
 with World() as w:
     s.eq("start before stop", w.start().returncode, 0)
     run = w.json("run.json") or {}
@@ -448,7 +448,7 @@ for stale in (False, True):
 
 # a pid whose start cannot be read is neither killed nor counted closed (r2c-2). Red before: FAIL: stop with an unreadable start: exit 0,
 # sessions_left [], want 1 and ['w9']
-from fwx.commands import walk as walk_cmd  # noqa: E402
+from apex.commands import walk as walk_cmd  # noqa: E402
 import tempfile  # noqa: E402
 with World(env={"FAKE_AB_CLOSE_LEAVES": "1"}) as w:
     s.eq("start before the unreadable start", w.start().returncode, 0)
@@ -469,7 +469,7 @@ with World(env={"FAKE_AB_CLOSE_LEAVES": "1"}) as w:
         sleeper.wait()
 
 # r2s-1: the ps fallback of process_started answers None when ps cannot run, and never raises. Red before: AttributeError: module
-# 'fwx.sysutil' has no attribute '_ps_started'
+# 'apex.sysutil' has no attribute '_ps_started'
 real_find = sysutil.find_program
 sysutil.find_program = lambda name, path=None: os.path.join(w.tmp, "no-such-ps")
 try:
@@ -579,7 +579,7 @@ with World() as w:
     # D4: what a walker needs passes; what leaves the app, the run or the machine is refused with exit 2 and nothing run.
     # Representative pass/refuse cases run through `w.browser` (subprocess); the full allowlist/denylist matrix calls
     # `walk._vet` directly in-process (the exact gate `_browser` invokes before launching the driver).
-    from fwx.commands import walk as walk_cmd
+    from apex.commands import walk as walk_cmd
     run_doc = {"run_dir": os.path.realpath(w.run_dir), "url": w.url}
 
     def refused(label, *args, session="w1"):
@@ -646,7 +646,7 @@ with World() as w:
                  ("batch", "open https://example.com"), ("frobnicate",), ("get", "cdp-url"), ("network", "har", "start", "/x")):
         vet_refused(" ".join(verb), *verb)
     vet_refused("upload ~/notes.txt", "upload", "@e5", "~/notes.txt")
-    vet_refused("upload from outside the run", "upload", "@e5", helpers.write(helpers.mkdtemp("fwx-walk-elsewhere-"), "n.txt", "x"))
+    vet_refused("upload from outside the run", "upload", "@e5", helpers.write(helpers.mkdtemp("apex-walk-elsewhere-"), "n.txt", "x"))
     vet_refused("upload next to the run through ..", "upload", "@e5", os.path.join(w.run_dir, "..", "n.txt"))
     vet_refused("download to a path", "download", "@e6", "/x/y")
     # heal 08 lane C: `wait --download` is refused by its name, with or without `=path`. Red at 5c74626: FAIL: wait --download=/x ran: exit 0, 1 new calls
@@ -686,7 +686,7 @@ with World(env={"FAKE_AB_NO_SHOT": "1"}) as w:
 
 # ---- converge: the verifiers' rows into fix.json and contradicted.json ----------------------------------------------------------
 
-from fwx.execute import brief  # noqa: E402
+from apex.execute import brief  # noqa: E402
 
 
 def row(id, verdict, **kw):
@@ -697,19 +697,19 @@ def row(id, verdict, **kw):
 
 
 import contextlib, io  # noqa: E402
-from fwx.commands import walk as walk_cmd  # noqa: E402
+from apex.commands import walk as walk_cmd  # noqa: E402
 
 
 def converge(rows_by_file, via_cli=False):
-    d = helpers.mkdtemp("fwx-walk-conv-")
+    d = helpers.mkdtemp("apex-walk-conv-")
     for name, rows in rows_by_file.items():
         helpers.write(d, name, json.dumps(rows))
     if via_cli:
-        return d, helpers.fwx(d, "walk", "converge", "--run", d)
+        return d, helpers.apex(d, "walk", "converge", "--run", d)
     so, se = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(so), contextlib.redirect_stderr(se):
         rc = walk_cmd.main(["converge", "--run", d])
-    return d, subprocess.CompletedProcess(["fwx", "walk", "converge", "--run", d], rc, so.getvalue(), se.getvalue())
+    return d, subprocess.CompletedProcess(["apex", "walk", "converge", "--run", d], rc, so.getvalue(), se.getvalue())
 
 
 def load(d, name):
@@ -767,7 +767,7 @@ for label, rows, want in (("an UNVERIFIED row", [row("T1-1", "UNVERIFIED"), row(
 s.ok("a duplicate does not count in fix: %s" % r.stdout.strip(), '"fix": 2' in r.stdout, r.stdout)
 
 # r1-F1: every severity the verifier's agent file prescribes is one converge takes. Red before ui-verifier.md named low, medium, high:
-#   FAIL: converge takes the verifier's severity 'major': exit 1 (fwx walk: fix.json would not pass finding_problems: finding 1: severity 'major' is not one of low, medium, high)
+#   FAIL: converge takes the verifier's severity 'major': exit 1 (apex walk: fix.json would not pass finding_problems: finding 1: severity 'major' is not one of low, medium, high)
 AGENTS = os.path.join(ROOT, "agents")
 prescribed = re.findall(r"`(\w+)`", re.search(r"Score the severity[^(]*\(([^)]*)\)", open(os.path.join(AGENTS, "ui-verifier.md"), encoding="utf-8").read()).group(1))
 walker = re.search(r"### F<n> · <type> · <([\w|]+)>", open(os.path.join(AGENTS, "ui-walker.md"), encoding="utf-8").read()).group(1).split("|")
@@ -799,18 +799,18 @@ common, _, breaker = walker_md.partition("## Axis `breaker`")
 s.eq("ui-walker.md: a rule against a form or an action that leaves the app", leaves_app_rule(walker_md), True)
 s.eq("ui-walker.md: the rule is in the part both axes share", leaves_app_rule(common), True)
 s.eq("ui-walker.md: the breaker's licence to create, edit and delete names the exception", licence_names_it(breaker), True)
-s.eq("negative control: a walker text without the rule is caught", leaves_app_rule("Drive the browser only with `fwx walk browser`. You may create, edit and delete."), False)
+s.eq("negative control: a walker text without the rule is caught", leaves_app_rule("Drive the browser only with `apex walk browser`. You may create, edit and delete."), False)
 s.eq("negative control: a licence without the exception is caught", licence_names_it("You may create, edit and delete: the app and its data are thrown away after the run."), False)
 
-# r1-F2: each `fwx model ROLE SIZE` of the orchestrator's reference runs. Red before: FAIL: `fwx model ui-verifier normal` exits 2 (fwx model: unknown role 'ui-verifier' ...)
+# r1-F2: each `apex model ROLE SIZE` of the orchestrator's reference runs. Red before: FAIL: `apex model ui-verifier normal` exits 2 (apex model: unknown role 'ui-verifier' ...)
 ref = open(os.path.join(ROOT, "skills", "execute", "references", "ui-walk.md"), encoding="utf-8").read()
-cmds = re.findall(r"`fwx model ([\w-]+) ([\w|]+)`", ref)
+cmds = re.findall(r"`apex model ([\w-]+) ([\w|]+)`", ref)
 s.ok("ui-walk.md names its model commands", len(cmds) >= 3, str(cmds))
 model_repo = helpers.toy_repo()
 for role, sizes in cmds:
     for size in sizes.split("|"):
-        r = helpers.fwx(model_repo, "model", role, size)
-        s.ok("`fwx model %s %s` exits %d, want 0: %s" % (role, size, r.returncode, out(r)[:120]), r.returncode == 0)
+        r = helpers.apex(model_repo, "model", role, size)
+        s.ok("`apex model %s %s` exits %d, want 0: %s" % (role, size, r.returncode, out(r)[:120]), r.returncode == 0)
 
 # ---- the walk's own worktree (16.3 T1): with orca on PATH `up` runs in `<part>-ui-walk-r<K>`, a child row of the phase worktree --------------
 # Seen red before the code: FAIL walk worktree: up ran in <phase wt>, want <workspaces>/alpha/1-ui-walk-r1; orca calls: []

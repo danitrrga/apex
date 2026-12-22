@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""`project.worktree_setup`: the commands that make a fresh worktree able to run the project's checks (`fwx wave setup`,
-lib/fwx/execute/worktree_setup.py), and where they are called: `fwx base` (every executor's step 0) and `fwx wave new` (the phase worktree, before its base runs).
+"""`project.worktree_setup`: the commands that make a fresh worktree able to run the project's checks (`apex wave setup`,
+lib/apex/execute/worktree_setup.py), and where they are called: `apex base` (every executor's step 0) and `apex wave new` (the phase worktree, before its base runs).
 
 Toy repos only, commands like `touch` and `sh -c`: no package manager, no network, no real project. The user's Claude Code
 folder is a toy one (`CLAUDE_CONFIG_DIR`).
 
-Seen red before the code existed (python3 tests/test_worktree_setup.py, first lines; `fwx wave setup` was not a command):
-  FAIL: setup: ran in a task worktree: exit: got (2, 'usage: fwx wave <prepare|check-base|scratch|integrate|fix-round|revert|cleanup|summary> ...\\n'), want (0, ...)
+Seen red before the code existed (python3 tests/test_worktree_setup.py, first lines; `apex wave setup` was not a command):
+  FAIL: setup: ran in a task worktree: exit: got (2, 'usage: apex wave <prepare|check-base|scratch|integrate|fix-round|revert|cleanup|summary> ...\\n'), want (0, ...)
   FAIL: check-base: the setup ran before the first check: setup did not run before the check
   FAIL: prepare: the base check ran with the setup done: setup did not run before the base check: exit 1, ... base ... is red
 """
@@ -39,14 +39,14 @@ def slurp(path):
 
 
 class Scene:
-    """A toy repo on master whose `deps/` is git-ignored, the project's configuration (untracked, as forge writes it) and
+    """A toy repo on master whose `deps/` is git-ignored, the project's configuration (untracked, as plasma writes it) and
     a linked worktree `worktree-agent-t1` born from master, the way a task's worktree is."""
 
     def __init__(self, setup=(MK,), ignore="deps/\n", files=None):
-        self.repo = helpers.toy_repo(dict({"README": "toy\n", ".gitignore": ".fwx/\n.claude/\n" + ignore}, **(files or {})))
-        helpers.write(self.repo, ".claude/fwx.json", json.dumps({"schema": 1, "project": {"worktree_setup": setup}}))
+        self.repo = helpers.toy_repo(dict({"README": "toy\n", ".gitignore": ".apex/\n.claude/\n" + ignore}, **(files or {})))
+        helpers.write(self.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"worktree_setup": setup}}))
         self.wt = helpers.add_worktree(self.repo, "worktree-agent-t1")
-        self.conf = helpers.mkdtemp("fwx-claude-")
+        self.conf = helpers.mkdtemp("apex-claude-")
         self.env = {"CLAUDE_CONFIG_DIR": self.conf}
 
     def head(self):
@@ -70,15 +70,15 @@ def case_run(R, S):
     S.ok("setup: says how many commands ran", "1 command ran" in r.stdout, r.stdout)
     S.ok("setup: the command ran in the worktree", sc.has("deps/installed"))
     S.ok("setup: and not in the main checkout", not sc.has("deps/installed", sc.repo))
-    log = os.path.join(os.path.realpath(sc.wt), ".fwx-agent", "worktree-setup.log")
-    S.ok("setup: the output is kept in a log under .fwx-agent/, and the line names it", os.path.isfile(log) and log in r.stdout, r.stdout)
+    log = os.path.join(os.path.realpath(sc.wt), ".apex-agent", "worktree-setup.log")
+    S.ok("setup: the output is kept in a log under .apex-agent/, and the line names it", os.path.isfile(log) and log in r.stdout, r.stdout)
     S.ok("setup: the worktree is still clean (the log and the marker are ignored)", sc.clean(), helpers.git(sc.wt, "status", "--porcelain"))
     two = Scene(setup=[MK, "mkdir -p deps && echo b >> deps/second"])
     r = R(two.wt, "wave", "setup", env=two.env)
     S.ok("setup: two commands, both ran, in order, and the line says 2", "2 commands ran" in r.stdout and two.has("deps/second") and two.has("deps/installed"), r.stdout + r.stderr)
     out = Scene(setup=["echo building; echo oops >&2"])
     R(out.wt, "wave", "setup", env=out.env)
-    text = slurp(os.path.join(os.path.realpath(out.wt), ".fwx-agent", "worktree-setup.log"))
+    text = slurp(os.path.join(os.path.realpath(out.wt), ".apex-agent", "worktree-setup.log"))
     S.ok("setup: the log holds the command, its stdout and its stderr", all(w in text for w in ("echo building", "building", "oops")), text)
 
 
@@ -86,10 +86,10 @@ def case_none(R, S):
     for label, setup in (("an empty list", []), ("the key missing", None)):
         sc = Scene(setup=[])
         if setup is None:
-            helpers.write(sc.repo, ".claude/fwx.json", json.dumps({"schema": 1, "project": {}}))
+            helpers.write(sc.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {}}))
         r = R(sc.wt, "wave", "setup", env=sc.env)
         S.eq("setup, %s: exit 0 and not silent" % label, (r.returncode, "no worktree_setup configured" in r.stdout), (0, True))
-        S.ok("setup, %s: nothing was made in the worktree" % label, not sc.has(".fwx-agent") and sc.clean())
+        S.ok("setup, %s: nothing was made in the worktree" % label, not sc.has(".apex-agent") and sc.clean())
 
 
 def case_second_call(R, S):
@@ -112,7 +112,7 @@ def case_second_call(R, S):
     helpers.git(sc.wt, "commit", "-q", "-m", "docs")
     R(sc.wt, "wave", "setup", env=sc.env)
     S.eq("a changed file that defines no dependency: still a no-op", sc.lines("deps/count"), 3)
-    helpers.write(sc.repo, ".claude/fwx.json", json.dumps({"schema": 1, "project": {"worktree_setup": ["mkdir -p deps && echo other >> deps/count"]}}))
+    helpers.write(sc.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"worktree_setup": ["mkdir -p deps && echo other >> deps/count"]}}))
     R(sc.wt, "wave", "setup", env=sc.env)
     S.eq("a changed setup list: runs again", sc.lines("deps/count"), 4)
 
@@ -120,14 +120,14 @@ def case_second_call(R, S):
 def case_failing(R, S):
     sc = Scene(setup=["mkdir -p deps && touch deps/first", "sh -c 'echo boom-text; exit 3'", "touch deps/after"])
     r = R(sc.wt, "wave", "setup", env=sc.env)
-    log = os.path.join(os.path.realpath(sc.wt), ".fwx-agent", "worktree-setup.log")
+    log = os.path.join(os.path.realpath(sc.wt), ".apex-agent", "worktree-setup.log")
     S.eq("failing: exit", r.returncode, 1)
     S.ok("failing: names the command, its exit code and the log path", all(w in r.stderr for w in ("sh -c 'echo boom-text; exit 3'", "exit 3", log)), r.stderr)
     S.ok("failing: starts with `worktree setup failed:`", "worktree setup failed: sh -c" in r.stderr, r.stderr)
     S.ok("failing: the earlier command ran and the later one did not", sc.has("deps/first") and not sc.has("deps/after"))
     S.ok("failing: the log has what the command printed", "boom-text" in slurp(log))
     S.ok("failing: no success line on stdout", "ran" not in r.stdout, r.stdout)
-    helpers.write(sc.repo, ".claude/fwx.json", json.dumps({"schema": 1, "project": {"worktree_setup": ["mkdir -p deps && touch deps/fixed"]}}))
+    helpers.write(sc.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"worktree_setup": ["mkdir -p deps && touch deps/fixed"]}}))
     r = R(sc.wt, "wave", "setup", env=sc.env)
     S.eq("failing: a failure leaves no marker, so the next call runs", (r.returncode, sc.has("deps/fixed")), (0, True))
     r = R(Scene(setup=["exit 0", "false"]).wt, "wave", "setup")
@@ -154,8 +154,8 @@ def case_dirty(R, S):
     r = R(sc.wt, "wave", "setup", env=sc.env)
     S.ok("dirty: a worktree that was already dirty is refused too (its checks would refuse it), naming the file", r.returncode == 1 and "stray.txt" in r.stderr, r.stderr)
     sc = Scene(setup=[MK])
-    helpers.write(sc.wt, ".fwx/milestones/v1/note", "documents the clean-tree checks do not count\n")
-    S.eq("dirty: .fwx/ is not counted, as in `fwx verify`", R(sc.wt, "wave", "setup", env=sc.env).returncode, 0)
+    helpers.write(sc.wt, ".apex/milestones/v1/note", "documents the clean-tree checks do not count\n")
+    S.eq("dirty: .apex/ is not counted, as in `apex verify`", R(sc.wt, "wave", "setup", env=sc.env).returncode, 0)
 
 
 def case_main_checkout(R, S):
@@ -163,13 +163,13 @@ def case_main_checkout(R, S):
     r = R(sc.repo, "wave", "setup", env=sc.env)
     S.eq("main checkout: refused with exit 2", r.returncode, 2)
     S.ok("main checkout: says why", "linked worktree" in r.stderr, r.stderr)
-    S.ok("main checkout: nothing ran there", not sc.has("deps/installed", sc.repo) and not sc.has(".fwx-agent", sc.repo))
+    S.ok("main checkout: nothing ran there", not sc.has("deps/installed", sc.repo) and not sc.has(".apex-agent", sc.repo))
     outside = helpers.mkdtemp_nogit()
     r = R(outside, "wave", "setup", env=sc.env)
     S.eq("outside a repository: exit 2, nothing made", (r.returncode, os.listdir(outside)), (2, []))
     for argv in (["--bogus"], ["extra"]):
         r = R(sc.wt, "wave", "setup", *argv, env=sc.env)
-        S.eq("usage: %s: exit 2, nothing ran" % argv, (r.returncode, "usage: fwx wave setup" in r.stderr, sc.has("deps/installed")), (2, True, False))
+        S.eq("usage: %s: exit 2, nothing ran" % argv, (r.returncode, "usage: apex wave setup" in r.stderr, sc.has("deps/installed")), (2, True, False))
 
 
 def case_config(R, S):
@@ -184,15 +184,15 @@ def case_timeout(R, S):
     """The setup's command is killed with everything it started when it runs past the limit. Called as a function: the limit is
     an argument, not a flag. Control: a kill of the shell alone leaves the `sleep` it started running."""
     sys.path.insert(0, os.path.join(R.root, "lib"))
-    for name in [m for m in sys.modules if m == "fwx" or m.startswith("fwx.")]:
+    for name in [m for m in sys.modules if m == "apex" or m.startswith("apex.")]:
         del sys.modules[name]
     try:
-        from fwx.execute import worktree_setup as ws
+        from apex.execute import worktree_setup as ws
     except ImportError as e:
         S.ok("timeout: the module is there", False, str(e))
         return
     sc = Scene()
-    pids = helpers.mkdtemp("fwx-pids-")
+    pids = helpers.mkdtemp("apex-pids-")
     pidfile = os.path.join(pids, "sleeper.pid")
     command = "sh -c 'sleep 300 & echo $! > %s; wait'" % pidfile.replace("\\", "/")  # sh would eat a Windows path's backslashes
     started = time.monotonic()
@@ -226,7 +226,7 @@ def case_timeout(R, S):
 
 def check_after(R, sc, sha):
     """What an executor does: `check-base`, then its checks. Returns (check-base result, whether the check ran, its exit)."""
-    from fwx import sysutil
+    from apex import sysutil
     r = R(sc.wt, "base", sha, env=sc.env)
     if r.returncode != 0:
         return r, False, None
@@ -282,7 +282,7 @@ def case_prepare(R, S):
     bad = PrepScene(config={"project": {"checks": ["true"], "worktree_setup": ["sh -c 'exit 5'"]}})
     r = bad.prepare(R)
     S.ok("prepare: a failing setup stops the run before the base, exit 2, naming the command", r.returncode == 2 and "worktree setup failed: sh -c 'exit 5'" in r.stderr and r.stdout == "", "%d %s" % (r.returncode, r.stderr[-200:]))
-    S.ok("prepare: and runs no check (no briefs written)", not os.path.isdir(os.path.join(bad.repo, ".git", "fwx", "runs")) or not os.listdir(os.path.join(bad.repo, ".git", "fwx", "runs")))
+    S.ok("prepare: and runs no check (no briefs written)", not os.path.isdir(os.path.join(bad.repo, ".git", "apex", "runs")) or not os.listdir(os.path.join(bad.repo, ".git", "apex", "runs")))
     main = PrepScene(config=cfg, wt=False)
     r = main.prepare(R, cwd=main.cwd)
     S.ok("prepare: in the main checkout (no linked worktree) the setup is not run there", not os.path.exists(os.path.join(main.repo, ".claude", "installed")) and "worktree setup" not in r.stderr, r.stderr[-200:])
@@ -293,9 +293,9 @@ def tolerant(R, S, label, cfg_text, want):
     ((check-base, setup)), no traceback, and nothing on stderr when `want` is zero."""
     sc = Scene()
     if cfg_text is None:
-        os.remove(os.path.join(sc.repo, ".claude", "fwx.json"))
+        os.remove(os.path.join(sc.repo, ".claude", "apex.json"))
     else:
-        helpers.write(sc.repo, ".claude/fwx.json", cfg_text)
+        helpers.write(sc.repo, ".claude/apex.json", cfg_text)
     r = R(sc.wt, "base", sc.head(), env=sc.env)
     S.eq("config tolerance, %s: check-base exit" % label, r.returncode, want[0])
     S.ok("config tolerance, %s: check-base prints no traceback%s" % (label, ", and nothing at all" if want[0] == 0 else ""),
@@ -314,10 +314,10 @@ def case_unrelated_config(R, S):
       FAIL: config tolerance, schema 2: check-base exit: got 43, want 0
       FAIL: config tolerance, project null: check-base exit: got 1, want 0                (TypeError: 'NoneType' object is not subscriptable)
       FAIL: config tolerance, project a list: check-base exit: got 1, want 0              (TypeError: list indices must be integers)
-      FAIL: config tolerance, no fwx.json: check-base prints no traceback, and nothing at all: ... fwx: no .claude/fwx.json at ...; using defaults
+      FAIL: config tolerance, no apex.json: check-base prints no traceback, and nothing at all: ... apex: no .claude/apex.json at ...; using defaults
     """
     cases = (("a model table error", '{"schema":1,"models":{"foo":{}}}'), ("schema 2", '{"schema":2}'), ("project null", '{"schema":1,"project":null}'),
-             ("project a list", '{"schema":1,"project":[]}'), ("project a string", '{"schema":1,"project":"x"}'), ("no fwx.json", None))
+             ("project a list", '{"schema":1,"project":[]}'), ("project a string", '{"schema":1,"project":"x"}'), ("no apex.json", None))
     for label, text in cases:
         tolerant(R, S, label, text, (0, 0))
     r = tolerant(R, S, "no worktree_setup in a project table", '{"schema":1,"project":{"checks":["true"]}}', (0, 0))
@@ -326,7 +326,7 @@ def case_unrelated_config(R, S):
     for label, text in (("invalid JSON", "{not json"), ("not an object", "[1]"), ("worktree_setup a string", '{"project":{"worktree_setup":"npm ci"}}')):
         r = tolerant(R, S, label, text, (43, 2))
     sc = Scene(setup=[MK])
-    helpers.write(sc.repo, ".claude/fwx.json", json.dumps({"schema": 2, "models": {"foo": {}}, "project": {"worktree_setup": [MK]}}))
+    helpers.write(sc.repo, ".claude/apex.json", json.dumps({"schema": 2, "models": {"foo": {}}, "project": {"worktree_setup": [MK]}}))
     r = R(sc.wt, "base", sc.head(), env=sc.env)
     S.ok("config tolerance: with a setup configured, an unrelated bad value does not stop it", r.returncode == 0 and sc.has("deps/installed"), r.stderr)
 
@@ -340,7 +340,7 @@ def case_integrate_setup(R, S):
     sc = IntScene(quick=['test "$(wc -l < deps/count | tr -d " ")" = 2'])
     with open(os.path.join(sc.repo, ".git", "info", "exclude"), "a") as f:
         f.write("deps/\n")
-    helpers.write(sc.repo, ".claude/fwx.json", json.dumps({"schema": 1, "project": {
+    helpers.write(sc.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {
         "checks": ["true"], "checks_quick": ['test "$(wc -l < deps/count | tr -d " ")" = 2'], "worktree_setup": ["mkdir -p deps && echo run >> deps/count"]}}))
     first = R(sc.cwd, "wave", "setup", env=IDENT)
     S.eq("two waves: prepare's setup of the phase worktree", (first.returncode, slurp(os.path.join(sc.cwd, "deps", "count")).count("\n")), (0, 1))
@@ -355,7 +355,7 @@ def case_integrate_setup(R, S):
     count = slurp(os.path.join(sc.cwd, "deps", "count")).count("\n")
     S.ok("two waves: wave 2 changes no dependency file: the setup does not run again (count %d)" % count, r.returncode == 0 and count == 2, r.stderr + r.stdout[:300])
     # a setup that fails after a merge ends the join with its own line in `setup`, and the run's `ok` is false
-    helpers.write(sc.repo, ".claude/fwx.json", json.dumps({"schema": 1, "project": {"checks": ["true"], "worktree_setup": ["sh -c 'exit 6'"]}}))
+    helpers.write(sc.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"checks": ["true"], "worktree_setup": ["sh -c 'exit 6'"]}}))
     b3 = sc.agent("w3", [("src/a.py", "a3\n", None)])
     r = sc.integrate(R, b3)
     v = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
@@ -376,7 +376,7 @@ def case_io_errors(R, S):
       FAIL: marker cannot be written: setup: ... PermissionError: [Errno 13] Permission denied: '.../worktree-setup.json'
     """
     sc = Scene()
-    os.makedirs(os.path.join(sc.wt, ".fwx-agent", "worktree-setup.log"))
+    os.makedirs(os.path.join(sc.wt, ".apex-agent", "worktree-setup.log"))
     r = R(sc.wt, "wave", "setup", env=sc.env)
     S.ok("log is a directory: setup: a one-line error, exit 2, no traceback: got %d %r" % (r.returncode, r.stderr[-200:]),
          r.returncode == 2 and "Traceback" not in r.stderr and len(r.stderr.strip().splitlines()) == 1 and "worktree-setup.log" in r.stderr, r.stderr)
@@ -389,21 +389,21 @@ def case_io_errors(R, S):
     if os.geteuid() == 0:
         print("NOT RUN, NOT ARMED: the unwritable-marker case, because root writes anywhere")
         return
-    sc = Scene(setup=[MK + " && chmod a-w .fwx-agent"])
+    sc = Scene(setup=[MK + " && chmod a-w .apex-agent"])
     try:
         r = R(sc.wt, "wave", "setup", env=sc.env)
         S.ok("marker cannot be written: setup: a one-line error, exit 2, no traceback: got %d %r" % (r.returncode, r.stderr[-200:]),
              r.returncode == 2 and "Traceback" not in r.stderr and len(r.stderr.strip().splitlines()) == 1 and "worktree-setup.json" in r.stderr, r.stderr)
     finally:
-        os.chmod(os.path.join(sc.wt, ".fwx-agent"), 0o755)
+        os.chmod(os.path.join(sc.wt, ".apex-agent"), 0o755)
 
 
 def _load_ws(R, S):
     sys.path.insert(0, os.path.join(R.root, "lib"))
-    for name in [m for m in sys.modules if m == "fwx" or m.startswith("fwx.")]:
+    for name in [m for m in sys.modules if m == "apex" or m.startswith("apex.")]:
         del sys.modules[name]
     try:
-        from fwx.execute import worktree_setup as ws
+        from apex.execute import worktree_setup as ws
     except ImportError as e:
         S.ok("the module is there", False, str(e))
         return None
@@ -434,7 +434,7 @@ def case_detached_child(R, S):
     if ws is None:
         return
     sc = Scene()
-    pids = helpers.mkdtemp("fwx-pids-")
+    pids = helpers.mkdtemp("apex-pids-")
     pidfile = os.path.join(pids, "d.pid")
     command = "sh -c 'setsid sleep 300 >/dev/null 2>&1 & echo $! > %s; wait'" % pidfile
     try:
@@ -452,11 +452,11 @@ def case_detached_child(R, S):
 
 
 def case_interrupted(R, S):
-    """A setup cut by SIGTERM or SIGHUP kills what it started. `fwx wave setup` and `fwx base` are processes of their own, where both signals
+    """A setup cut by SIGTERM or SIGHUP kills what it started. `apex wave setup` and `apex base` are processes of their own, where both signals
     keep their default action: Python dies on the spot, and the command's process group (a session of its own) runs on with no one waiting
     for it. The setup turns them into KeyboardInterrupt while its commands run, so its cleanup kills the group.
 
-    Red on the first fix (a `finally` in `_run_one`, no handler; the signal killed fwx before it ran):
+    Red on the first fix (a `finally` in `_run_one`, no handler; the signal killed apex before it ran):
       FAIL: interrupted by SIGTERM: no process is left (pid N)
     """
     import signal
@@ -464,9 +464,9 @@ def case_interrupted(R, S):
         return helpers.not_run_case("a setup cut by SIGTERM or SIGHUP", "Windows has no SIGHUP and its SIGTERM runs no handler")
     for sig in (signal.SIGTERM, signal.SIGHUP):
         name = signal.Signals(sig).name
-        pidfile = os.path.join(helpers.mkdtemp("fwx-pids-"), "s.pid")
+        pidfile = os.path.join(helpers.mkdtemp("apex-pids-"), "s.pid")
         sc = Scene(setup=["sleep 300 & echo $! > %s; wait" % pidfile])
-        p = subprocess.Popen([sys.executable, os.path.join(R.root, "bin", "fwx"), "wave", "setup"], cwd=sc.wt, env=helpers.clean_env(**sc.env),
+        p = subprocess.Popen([sys.executable, os.path.join(R.root, "bin", "apex"), "wave", "setup"], cwd=sc.wt, env=helpers.clean_env(**sc.env),
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(200):
             if os.path.exists(pidfile) and open(pidfile).read().strip():
@@ -506,10 +506,10 @@ def case_log_cap(R, S):
         S.ok("log cap: a runaway output fails the setup, naming the cap and the log", "output past 100000 bytes" in str(e) and "worktree-setup.log" in str(e), str(e))
     except TypeError as e:
         S.ok("log cap: a runaway output fails the setup: %s" % e, False, str(e))
-    log = os.path.join(sc.wt, ".fwx-agent", "worktree-setup.log")
+    log = os.path.join(sc.wt, ".apex-agent", "worktree-setup.log")
     size = os.path.getsize(log) if os.path.exists(log) else -1
     S.ok("log cap: the log stays near the cap (%d bytes), not 60 MB" % size, 0 < size < 20000000, str(size))
-    S.ok("log cap: the next command did not run, no marker", not sc.has("deps/after") and not sc.has(".fwx-agent/worktree-setup.json"))
+    S.ok("log cap: the next command did not run, no marker", not sc.has("deps/after") and not sc.has(".apex-agent/worktree-setup.json"))
     S.ok("log cap: it came back at once", time.monotonic() - started < 20, "%.1f s" % (time.monotonic() - started))
     S.eq("log cap: the default cap is a number of megabytes", 1 << 20 <= ws.LOG_CAP <= 1 << 30, True) if hasattr(ws, "LOG_CAP") else S.ok("log cap: the default cap exists", False, "no LOG_CAP")
 
@@ -579,7 +579,7 @@ def int_scene(setup, quick=()):
     sc = IntScene(quick=list(quick))
     with open(os.path.join(sc.repo, ".git", "info", "exclude"), "a") as f:
         f.write("deps/\n")
-    helpers.write(sc.repo, ".claude/fwx.json", json.dumps({"schema": 1, "project": {"checks": ["true"], "checks_quick": list(quick), "worktree_setup": list(setup)}}))
+    helpers.write(sc.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"checks": ["true"], "checks_quick": list(quick), "worktree_setup": list(setup)}}))
     R0 = runner(ROOT)
     R0(sc.cwd, "wave", "setup", env=IDENT)
     return sc
@@ -601,7 +601,7 @@ def case_revert_setup(R, S):
     S.ok("revert: a lockfile change reverted: the setup ran again (count 3): exit %d, count %d" % (r.returncode, count()), r.returncode == 0 and count() == 3, r.stderr + r.stdout[:200])
     b2 = sc.agent("w2", [("package-lock.json", '{"lock": 2}\n', ["F2"])])
     sc.integrate(R, b2, extra=("--findings", "F2"))
-    helpers.write(sc.repo, ".claude/fwx.json", json.dumps({"schema": 1, "project": {"checks": ["true"], "worktree_setup": ["sh -c 'exit 6'"]}}))
+    helpers.write(sc.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"checks": ["true"], "worktree_setup": ["sh -c 'exit 6'"]}}))
     r = sc.call(R, "revert", "--part-dir", sc.part, "--run", sc.run, "--findings", "F2")
     v = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
     S.ok("revert: a failing setup after the revert: exit 1 and `setup` carries the line: %d %s" % (r.returncode, r.stdout[:120]),
@@ -617,26 +617,26 @@ def case_failure_record(R, S):
     """`check-base` leaves a record of a failed setup that the workflow reads, so that the end of the job does not depend on the words
     an agent chose for its report.
 
-    Red before the fix: FAIL: failure record: exit 43 leaves .fwx-agent/worktree-setup-failed.json: no such file
+    Red before the fix: FAIL: failure record: exit 43 leaves .apex-agent/worktree-setup-failed.json: no such file
     """
     sc = Scene(setup=["sh -c 'exit 7'"])
     r = R(sc.wt, "base", sc.head(), env=sc.env)
-    rec = os.path.join(os.path.realpath(sc.wt), ".fwx-agent", "worktree-setup-failed.json")
+    rec = os.path.join(os.path.realpath(sc.wt), ".apex-agent", "worktree-setup-failed.json")
     try:
         with open(rec, encoding="utf-8") as f:
             got = json.load(f)
     except (OSError, ValueError) as e:
         got = "no such file: %s" % e
     S.eq("failure record: exit", r.returncode, 43)
-    S.ok("failure record: exit 43 leaves .fwx-agent/worktree-setup-failed.json holding the line printed: %r" % (got,),
+    S.ok("failure record: exit 43 leaves .apex-agent/worktree-setup-failed.json holding the line printed: %r" % (got,),
          isinstance(got, dict) and got.get("setup_failed") == r.stderr.splitlines()[0] and got["setup_failed"].startswith("worktree setup failed:"), repr(got))
     S.ok("failure record: the worktree is still clean (the record is ignored)", sc.clean(), helpers.git(sc.wt, "status", "--porcelain"))
-    helpers.write(sc.repo, ".claude/fwx.json", json.dumps({"schema": 1, "project": {"worktree_setup": [MK]}}))
+    helpers.write(sc.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"worktree_setup": [MK]}}))
     r = R(sc.wt, "base", sc.head(), env=sc.env)
     S.ok("failure record: a later success removes it", r.returncode == 0 and not os.path.exists(rec), r.stderr)
     wrong = Scene()
     R(wrong.wt, "base", "abcdef1", env=wrong.env)
-    S.ok("failure record: a wrong base (42) leaves none", not os.path.exists(os.path.join(wrong.wt, ".fwx-agent", "worktree-setup-failed.json")))
+    S.ok("failure record: a wrong base (42) leaves none", not os.path.exists(os.path.join(wrong.wt, ".apex-agent", "worktree-setup-failed.json")))
 
 
 def case_marker_after_failure(R, S):
@@ -675,36 +675,36 @@ def case_marker_after_failure(R, S):
 
 
 def case_symlink_root(R, S):
-    """A `.fwx-agent` that is a symbolic link or Windows NTFS directory junction is refused in one line; nothing is written
+    """A `.apex-agent` that is a symbolic link or Windows NTFS directory junction is refused in one line; nothing is written
     through it.
 
-    Red before the fix: FAIL: .fwx-agent a symlink: setup refused: got (0, ...), want (2, ...) and the target got worktree-setup.log
+    Red before the fix: FAIL: .apex-agent a symlink: setup refused: got (0, ...), want (2, ...) and the target got worktree-setup.log
     """
     if helpers.WINDOWS:
         sc = Scene()
-        target = helpers.mkdtemp("fwx-junc-target-")
-        link = os.path.join(sc.wt, ".fwx-agent")
+        target = helpers.mkdtemp("apex-junc-target-")
+        link = os.path.join(sc.wt, ".apex-agent")
         subprocess.run(["cmd", "/c", "mklink", "/J", link, target], check=True, capture_output=True)
         try:
             r = R(sc.wt, "wave", "setup", env=sc.env)
-            S.ok("`.fwx-agent` a Windows junction: setup refused with one line and exit 2: got %d %r" % (r.returncode, r.stderr[-160:]),
+            S.ok("`.apex-agent` a Windows junction: setup refused with one line and exit 2: got %d %r" % (r.returncode, r.stderr[-160:]),
                  r.returncode == 2 and "Traceback" not in r.stderr and len(r.stderr.strip().splitlines()) == 1, r.stderr)
-            S.eq("`.fwx-agent` a Windows junction: nothing written in its target, the command did not run", (os.listdir(target), sc.has("deps/installed")), ([], False))
+            S.eq("`.apex-agent` a Windows junction: nothing written in its target, the command did not run", (os.listdir(target), sc.has("deps/installed")), ([], False))
             r = R(sc.wt, "scratch", "new", "run1", "unit1", env=sc.env)
-            S.ok("`.fwx-agent` a Windows junction: scratch refuses it too (exit 2, nothing in the target)", r.returncode == 2 and os.listdir(target) == [], "%d %s %s" % (r.returncode, r.stderr, os.listdir(target)))
+            S.ok("`.apex-agent` a Windows junction: scratch refuses it too (exit 2, nothing in the target)", r.returncode == 2 and os.listdir(target) == [], "%d %s %s" % (r.returncode, r.stderr, os.listdir(target)))
         finally:
             subprocess.run(["cmd", "/c", "rmdir", link], capture_output=True)
     if not helpers.can_symlink():
-        return helpers.not_run_case("`.fwx-agent` a symlink", helpers.NO_LINK)
+        return helpers.not_run_case("`.apex-agent` a symlink", helpers.NO_LINK)
     sc = Scene()
-    target = helpers.mkdtemp("fwx-target-")
-    os.symlink(target, os.path.join(sc.wt, ".fwx-agent"))
+    target = helpers.mkdtemp("apex-target-")
+    os.symlink(target, os.path.join(sc.wt, ".apex-agent"))
     r = R(sc.wt, "wave", "setup", env=sc.env)
-    S.ok("`.fwx-agent` a symlink: setup refused with one line and exit 2: got %d %r" % (r.returncode, r.stderr[-160:]),
+    S.ok("`.apex-agent` a symlink: setup refused with one line and exit 2: got %d %r" % (r.returncode, r.stderr[-160:]),
          r.returncode == 2 and "Traceback" not in r.stderr and len(r.stderr.strip().splitlines()) == 1 and "symbolic link" in r.stderr, r.stderr)
-    S.eq("`.fwx-agent` a symlink: nothing written in its target, the command did not run", (os.listdir(target), sc.has("deps/installed")), ([], False))
+    S.eq("`.apex-agent` a symlink: nothing written in its target, the command did not run", (os.listdir(target), sc.has("deps/installed")), ([], False))
     r = R(sc.wt, "scratch", "new", "run1", "unit1", env=sc.env)
-    S.ok("`.fwx-agent` a symlink: scratch refuses it too (exit 2, nothing in the target)", r.returncode == 2 and os.listdir(target) == [], "%d %s %s" % (r.returncode, r.stderr, os.listdir(target)))
+    S.ok("`.apex-agent` a symlink: scratch refuses it too (exit 2, nothing in the target)", r.returncode == 2 and os.listdir(target) == [], "%d %s %s" % (r.returncode, r.stderr, os.listdir(target)))
 
 
 def case_run_one_safety(R, S):
@@ -743,7 +743,7 @@ def case_run_one_safety(R, S):
     ws.sysutil.WINDOWS = False
     ws.sysutil.spawn_group = lambda *a, **kw: FakeProc()
     ws._kill_tree = spy_kill
-    log_path = os.path.join(helpers.mkdtemp("fwx-b3-"), "b3.log")
+    log_path = os.path.join(helpers.mkdtemp("apex-b3-"), "b3.log")
     real_wait_exit = getattr(ws, "_wait_exit", None)
     if real_wait_exit is not None:
         ws._wait_exit = lambda proc, timeout: proc.wait(timeout=timeout)
@@ -856,33 +856,33 @@ def case_walk_cycle(R, S):
 
 def case_gaps(R, S):
     """Checks for what the mutation review found uncaught: a failing git is an error, stdin is at EOF, nested lockfiles, the cap's
-    edge, stderr in the log, a child that holds the pipe, a failed --force leaves no marker, `.fwx/` is not counted.
+    edge, stderr in the log, a child that holds the pipe, a failed --force leaves no marker, `.apex/` is not counted.
     """
     # a failing git, through a PATH that holds only a stub: it fails when its arguments hold the pattern, else runs the real git
     if helpers.WINDOWS:
         return helpers.not_run_case("a git that fails", helpers.NO_FAKE_GIT)
-    fake = helpers.mkdtemp("fwx-stubgit-")
+    fake = helpers.mkdtemp("apex-stubgit-")
     for prog in ("python3", "bash", "sh", "mkdir", "touch", "cat", "env", "sleep", "head", "tr"):
         src = shutil.which(prog)
         if src:
             os.symlink(src, os.path.join(fake, prog))
     stub = os.path.join(fake, "git")
     with open(stub, "w") as f:
-        f.write('#!/bin/sh\ncase " $* " in *"$FWX_STUB_FAIL"*) echo "fatal: simulated failure" >&2; exit 128;; esac\nexec %s "$@"\n' % REAL_GIT)
+        f.write('#!/bin/sh\ncase " $* " in *"$APEX_STUB_FAIL"*) echo "fatal: simulated failure" >&2; exit 128;; esac\nexec %s "$@"\n' % REAL_GIT)
     os.chmod(stub, 0o755)
     for label, pattern, ran in (("the digest's ls-files", "ls-files -z --cached", False), ("the ignored list's ls-files", "ls-files -z --others --ignored", False),
                                 ("the status after the commands", "status --porcelain", True)):
         sc = Scene()
-        r = R(sc.wt, "wave", "setup", env=dict(sc.env, PATH=fake, FWX_STUB_FAIL=pattern))
+        r = R(sc.wt, "wave", "setup", env=dict(sc.env, PATH=fake, APEX_STUB_FAIL=pattern))
         S.ok("git failing: %s: exit 2, one line naming git, no traceback: got %d %r" % (label, r.returncode, r.stderr[-120:]),
              r.returncode == 2 and "failed in" in r.stderr and "Traceback" not in r.stderr, r.stderr)
         S.ok("git failing: %s: no marker, and the commands %s" % (label, "ran" if ran else "did not run"),
-             not sc.has(".fwx-agent/worktree-setup.json") and sc.has("deps/installed") == ran, "marker %s, deps %s" % (sc.has(".fwx-agent/worktree-setup.json"), sc.has("deps/installed")))
-        r = R(sc.wt, "base", sc.head(), env=dict(sc.env, PATH=fake, FWX_STUB_FAIL=pattern))
+             not sc.has(".apex-agent/worktree-setup.json") and sc.has("deps/installed") == ran, "marker %s, deps %s" % (sc.has(".apex-agent/worktree-setup.json"), sc.has("deps/installed")))
+        r = R(sc.wt, "base", sc.head(), env=dict(sc.env, PATH=fake, APEX_STUB_FAIL=pattern))
         S.ok("git failing: %s: check-base: not a pass (43 or 42)" % label, r.returncode in (42, 43), "%d %s" % (r.returncode, r.stderr[-120:]))
     # stdin: the command reads and gets EOF at once, though the caller's stdin is an open pipe that never closes
     sc = Scene(setup=["read x; mkdir -p deps && touch deps/after-read"])
-    p = subprocess.Popen([sys.executable, os.path.join(R.root, "bin", "fwx"), "wave", "setup"], cwd=sc.wt, env=helpers.clean_env(**sc.env), stdin=subprocess.PIPE,
+    p = subprocess.Popen([sys.executable, os.path.join(R.root, "bin", "apex"), "wave", "setup"], cwd=sc.wt, env=helpers.clean_env(**sc.env), stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         p.wait(timeout=8)
@@ -907,10 +907,10 @@ def case_gaps(R, S):
         n = sc.lines("deps/count")
         R(sc.wt, "wave", "setup", env=sc.env)
         S.eq("a changed %s runs the setup again" % rel, sc.lines("deps/count"), n + 1)
-    # `.fwx/` is not counted, in a repo that does not ignore it
+    # `.apex/` is not counted, in a repo that does not ignore it
     sc = Scene(setup=[MK], files={".gitignore": ".claude/\ndeps/\n"})
-    helpers.write(sc.wt, ".fwx/milestones/v1/note", "not counted\n")
-    S.eq("`.fwx/` not counted although the project does not ignore it", R(sc.wt, "wave", "setup", env=sc.env).returncode, 0)
+    helpers.write(sc.wt, ".apex/milestones/v1/note", "not counted\n")
+    S.eq("`.apex/` not counted although the project does not ignore it", R(sc.wt, "wave", "setup", env=sc.env).returncode, 0)
     # a failed --force leaves no marker of the earlier run
     sc = Scene(setup=["mkdir -p deps && echo run >> deps/count && test ! -f deps/stop"])
     R(sc.wt, "wave", "setup", env=sc.env)
@@ -920,7 +920,7 @@ def case_gaps(R, S):
     S.ok("a failing --force run leaves no marker: the next call runs (and fails) instead of `already done`", r.returncode == 1 and "already" not in r.stdout, r.stdout + r.stderr)
     # a one-word string is not a list of commands
     one = Scene()
-    helpers.write(one.repo, ".claude/fwx.json", '{"project":{"worktree_setup":"make"}}')
+    helpers.write(one.repo, ".claude/apex.json", '{"project":{"worktree_setup":"make"}}')
     r = R(one.wt, "wave", "setup", env=one.env)
     S.ok("a one-word string worktree_setup is refused (exit 2, nothing ran)", r.returncode == 2 and "worktree_setup" in r.stderr, "%d %s" % (r.returncode, r.stderr))
     # the module as a function: the cap's edge, stderr in the log, a child that holds the pipe, a command that exits and leaves a child
@@ -951,17 +951,17 @@ def case_gaps(R, S):
         ws.run(sc.wt, ["head -c 60000000 /dev/zero | tr '\\0' a"], log_cap=100000)
     except ws.SetupFailed:
         pass
-    size = os.path.getsize(os.path.join(sc.wt, ".fwx-agent", "worktree-setup.log"))
+    size = os.path.getsize(os.path.join(sc.wt, ".apex-agent", "worktree-setup.log"))
     S.ok("log cap: the log holds the cap and the trailer, not the whole chunk (%d bytes)" % size, size <= 100000 + 40, str(size))
     sc = Scene(setup=["echo only-on-stderr-$((1+1)) >&2"])
     R(sc.wt, "wave", "setup", env=sc.env)
-    S.ok("stderr is in the log", "only-on-stderr-2" in slurp(os.path.join(sc.wt, ".fwx-agent", "worktree-setup.log")))
+    S.ok("stderr is in the log", "only-on-stderr-2" in slurp(os.path.join(sc.wt, ".apex-agent", "worktree-setup.log")))
     sc = Scene()
     started = time.monotonic()
     ws.run(sc.wt, ["setsid sleep 6 & echo hi"])
     took = time.monotonic() - started
     S.ok("a child that outlives the command and holds the pipe: back in about 2 s, not when it ends (%.1f s)" % took, took < 4.5, "%.1f s" % took)
-    pids = helpers.mkdtemp("fwx-pids-")
+    pids = helpers.mkdtemp("apex-pids-")
     pidfile = os.path.join(pids, "c.pid")
     sc = Scene()
     ws.run(sc.wt, ["sleep 300 & echo $! > %s" % pidfile])

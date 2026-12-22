@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""`fwx wave run` on a base that is red because of this part's own merged waves (heal 13, lane L1b; DTC-357; lib/fwx/execute/prepare.py `base_fix`,
+"""`apex wave run` on a base that is red because of this part's own merged waves (heal 13, lane L1b; DTC-357; lib/apex/execute/prepare.py `base_fix`,
 execute/run.py `fix_base`). Today a red base stops needs-owner before any worker (`RedBase`), so a part whose waves 1-4 merged and left CI red could not be
-fixed by fwx: `--fix` and a new run both check the base first. Now a red base on a phase branch that carries a commit with this part's `Fwx-Task: <part>/` trailer
+fixed by apex: `--fix` and a new run both check the base first. Now a red base on a phase branch that carries a commit with this part's `Apex-Task: <part>/` trailer
 goes to a fixer (a mechanical round, as a red gate does), then the run carries on; a red base with no such commit, and a CI answer that is not red, still stop.
 The world is wave_run_world.py's: the recipe `BAD` is red while the file BAD exists; a commit on the phase branch adds it.
 Seen red on the code before it:
@@ -24,7 +24,7 @@ def red_world(trailer):
     w = world(tasks=[task("T1", 1, ["src/a.py"])], recipe=(BAD,), behave={"units": {"fix-1": {"mode": "ok", "files": {"BAD": None}}}})
     helpers.write(w.cwd, "BAD", "1\n")
     helpers.git(w.cwd, "add", "-A")
-    helpers.git(w.cwd, "commit", "-q", "-m", "an earlier wave", *(["-m", "Fwx-Task: %s/T0" % os.path.basename(w.part)] if trailer else []))
+    helpers.git(w.cwd, "commit", "-q", "-m", "an earlier wave", *(["-m", "Apex-Task: %s/T0" % os.path.basename(w.part)] if trailer else []))
     return w
 
 
@@ -37,7 +37,7 @@ def case_own(root, S):
     if m:
         S.eq("own red base: one mechanical round spent", len(w.steps(m.group(1), "fix-round")), 1)
         try:
-            with open(os.path.join(w.common, "fwx", "runs", m.group(1), "briefs", "_fix-1.md"), encoding="utf-8") as f:
+            with open(os.path.join(w.common, "apex", "runs", m.group(1), "briefs", "_fix-1.md"), encoding="utf-8") as f:
                 text = f.read()
         except OSError as e:
             text = "unreadable: %s" % e

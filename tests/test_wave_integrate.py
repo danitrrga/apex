@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-"""`fwx wave merge|fix|revert|remove` and `fwx wave` alone (3.4 U3): lib/fwx/commands/wave.py, execute/integrate.py, execute/cleanup.py.
+"""`apex wave merge|fix|revert|remove` and `apex wave` alone (3.4 U3): lib/apex/commands/wave.py, execute/integrate.py, execute/cleanup.py.
 
 The run builds toy repos (tests/helpers.py `toy_repo`, with a linked worktree on the phase branch as the session has and one
-linked worktree per fake executor, on `worktree-agent-<name>` as Claude Code names them) and asks the command through `bin/fwx`.
+linked worktree per fake executor, on `worktree-agent-<name>` as Claude Code names them) and asks the command through `bin/apex`.
 Nothing here reads the real HOME, the real configuration or a real project. Processes are planted on purpose: a `sleep` for a
 live agent (its pid and the start time of /proc/<pid>/stat go into the lock, as Claude Code writes them) and a finished one for
 a dead agent.
 
 Seen red before the code existed (python3 tests/test_wave_integrate.py, first lines; the five subcommands exited 2 "not built yet"):
-  FAIL: integrate, two clean branches: exit: got (2, 'fwx wave merge: not built yet (3.4 U3)'), want (0, '')
+  FAIL: integrate, two clean branches: exit: got (2, 'apex wave merge: not built yet (3.4 U3)'), want (0, '')
   FAIL: integrate, two clean branches: stdout is JSON: got <not JSON: ''>, want an object
   FAIL: integrate: ok, merged in order: got (None, None), want (True, ['worktree-agent-one', 'worktree-agent-two'])
 
 Red before `integrate --final` took no branch (3.4 align):
-  FAIL: integrate --final with no branch: exit: got (2, 'usage: fwx wave merge --part-dir D --run R --branches B... [--final]'), want (0, '')
+  FAIL: integrate --final with no branch: exit: got (2, 'usage: apex wave merge --part-dir D --run R --branches B... [--final]'), want (0, '')
 
 Red before `summary` looked at the run's own gate (3.4 U8 fix, F3: `summary --run <earlier failed run>` said `pass`):
   FAIL: summary, an earlier run that never ran the gate, green evidence of HEAD from elsewhere: gate got 'pass': got ('pass', 0), want ('fail', 1)
   FAIL: summary, the run's own last gate is red, later green evidence: gate got 'pass': got ('pass', 0), want ('fail', 1)
 
-Red before `summary` compared the evidence with the cwd's HEAD (session e2e: `fwx wave --run R` from the main checkout said `fail`, from the phase worktree `pass`):
+Red before `summary` compared the evidence with the cwd's HEAD (session e2e: `apex wave --run R` from the main checkout said `fail`, from the phase worktree `pass`):
   FAIL: summary, from the main checkout: gate got 'fail', head 'aeaaa3a3713aea44b255a1989b50b6ed61fcd5b2': got ('fail', 1, 'aeaaa3a3713aea44b255a1989b50b6ed61fcd5b2'), want ('pass', 0, '966fe74557919309c2ed1f4b8568c5cda333967d')
 
 Red before a recorded branch that is gone failed closed (the cwd's HEAD stood in for it and a green evidence of that HEAD read `pass`):
@@ -28,7 +28,7 @@ The fixed commits read from the run's branch, not the cwd's HEAD: a plain check 
 
 Red before `next` existed (09.5 T52; case_next and case_next_rules, a conflict, a red check, findings, a lock, a final merge, a result that names no cause):
   FAIL: a conflict says next resolve -> no next: got None, want 'resolve'
-  FAIL: next_step: one answer per case (AttributeError: module 'fwx.execute.integrate' has no attribute 'next_step'): got 0, want 12
+  FAIL: next_step: one answer per case (AttributeError: module 'apex.execute.integrate' has no attribute 'next_step'): got 0, want 12
 
 Red before the gate ignored what the default branch brought (case_integrate_default_merge):
   FAIL: default merge: master's CI and protected edits are not the part's: got (['The pull request edits CI workflows (.github/workflows/ci.yml).'], ['.github/workflows/ci.yml', 'src/secret/k.py']), want ([], [])
@@ -46,8 +46,8 @@ from test_wave_prepare import CRIT, front, runner, task  # noqa: E402
 
 ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
-from fwx import state  # noqa: E402
-from fwx.core import rounds as rounds_mod  # noqa: E402
+from apex import state  # noqa: E402
+from apex.core import rounds as rounds_mod  # noqa: E402
 
 s = helpers.Suite()
 IDENT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
@@ -62,23 +62,23 @@ def stop_scenes():
         SCENES.pop().stop()
 
 
-# A step keeps its internal name (it is the `step` of the run's files); the words after `fwx` that run it are the grammar's.
+# A step keeps its internal name (it is the `step` of the run's files); the words after `apex` that run it are the grammar's.
 STEP_WORDS = {"integrate": ("wave", "merge"), "fix-round": ("wave", "fix"), "revert": ("wave", "revert"), "cleanup": ("wave", "remove"),
               "summary": ("wave",), "scratch": ("scratch", "new")}
 
 
 class Scene:
     """A main checkout on master, the integration checkout (a linked worktree on `phase`), the part's folder in the main
-    checkout's `.fwx/`, and fake executors: a linked worktree each, on `worktree-agent-<name>`, born from `phase`."""
+    checkout's `.apex/`, and fake executors: a linked worktree each, on `worktree-agent-<name>`, born from `phase`."""
 
     def __init__(self, quick=(), protected=(), checks=("true",), check_timeout_s=None):
-        self.repo = helpers.toy_repo({"README": "toy\n", ".gitignore": ".fwx/\n.claude/\n", "src/a.py": "a\n", "src/b.py": "b\n"})
+        self.repo = helpers.toy_repo({"README": "toy\n", ".gitignore": ".apex/\n.claude/\n", "src/a.py": "a\n", "src/b.py": "b\n"})
         project = {"checks": list(checks), "checks_quick": list(quick), "protected_paths": list(protected)}
         if check_timeout_s:
             project["check_timeout_s"] = check_timeout_s
-        helpers.write(self.repo, ".claude/fwx.json", json.dumps({"schema": 1, "project": project}))
+        helpers.write(self.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": project}))
         self.cwd = helpers.add_worktree(self.repo, "phase")
-        self.part = os.path.join(self.repo, ".fwx", "milestones", "v1", "phases", "01-alpha")
+        self.part = os.path.join(self.repo, ".apex", "milestones", "v1", "phases", "01-alpha")
         os.makedirs(self.part)
         # what a brief is made from: the part's plan (its tasks' files and tests) and the phase's context and decisions
         helpers.write(self.part, "plan.md", front({"size": {"tag": "normal", "parts": 1, "agents": 2}, "criteria": CRIT, "not_built": [], "later": [],
@@ -96,16 +96,16 @@ class Scene:
 
     def agent(self, name, changes, run=None):
         """A worktree `name` on `worktree-agent-<name>` from `phase`, one commit per (file, text, finding ids) of `changes`,
-        each with Fwx-Run (this run's, or `run`) and its Fwx-Finding trailers. Returns the branch."""
+        each with Apex-Run (this run's, or `run`) and its Apex-Finding trailers. Returns the branch."""
         branch = "worktree-agent-" + name
-        wt = os.path.join(helpers.mkdtemp("fwx-agent-"), name)
+        wt = os.path.join(helpers.mkdtemp("apex-agent-"), name)
         helpers.git(self.repo, "worktree", "add", "-q", "-b", branch, wt, "phase")
         self.trees[branch] = os.path.realpath(wt)
         for rel, text, findings in changes:
             helpers.write(wt, rel, text)
             helpers.git(wt, "add", "-A")
-            trailers = "\n".join(["Fwx-Task: 01-alpha/%s" % name, "Fwx-Run: %s" % (run or self.run)]
-                                 + ["Fwx-Finding: %s" % f for f in findings or ()])
+            trailers = "\n".join(["Apex-Task: 01-alpha/%s" % name, "Apex-Run: %s" % (run or self.run)]
+                                 + ["Apex-Finding: %s" % f for f in findings or ()])
             helpers.git(wt, "commit", "-q", "-m", "work on %s\n\n%s" % (rel, trailers))
         return branch
 
@@ -159,14 +159,14 @@ class Scene:
         return sum(1 for r in self.audit() if r.get("kind") == "stage")
 
     def clean(self):
-        return helpers.git(self.cwd, "status", "--porcelain", "--", ".", ":(exclude).fwx").strip() == "" and \
+        return helpers.git(self.cwd, "status", "--porcelain", "--", ".", ":(exclude).apex").strip() == "" and \
             not os.path.exists(os.path.join(self.cwd_gitdir(), "MERGE_HEAD"))
 
     def cwd_gitdir(self):
         return helpers.git(self.cwd, "rev-parse", "--path-format=absolute", "--git-dir").strip()
 
     def step_files(self, run=None):
-        d = os.path.join(self.common, "fwx", "runs", run or self.run)
+        d = os.path.join(self.common, "apex", "runs", run or self.run)
         return sorted(os.listdir(d)) if os.path.isdir(d) else []
 
 
@@ -268,7 +268,7 @@ def case_integrate_quick(R, S):
 def case_quick_base(R, S):
     """`{base}` in a `checks_quick` command is the head before this merge (so a command can scan only the commits about to be pushed); the result's `cmds`
     keep the text as written. Seen red: FAIL: quick {base}: the command got the literal '{base}': got ['{base}'], want ['<head before>']"""
-    out = os.path.join(helpers.mkdtemp("fwx-base-"), "seen")
+    out = os.path.join(helpers.mkdtemp("apex-base-"), "seen")
     cmd = 'python3 -c "import sys; open(sys.argv[1], \'a\').write(sys.argv[2] + chr(10))" %s {base}' % out.replace("\\", "/")
     sc = Scene(quick=[cmd])
     before = sc.head()
@@ -286,7 +286,7 @@ def case_quick_base_origin(R, S):
     Seen red: FAIL: quick {base} at the fixer's merge scans the leaking commit: the check passed (rc 0), want it red"""
     cmd = 'python3 -c "import subprocess,sys; sys.exit(1 if \'+LEAKED\' in subprocess.run([\'git\',\'log\',\'-p\',\'{base}..HEAD\'],capture_output=True,text=True).stdout else 0)"'
     sc = Scene(quick=[cmd])
-    bare = os.path.join(helpers.mkdtemp("fwx-origin-"), "origin.git")
+    bare = os.path.join(helpers.mkdtemp("apex-origin-"), "origin.git")
     helpers.git(os.path.dirname(bare), "init", "-q", "--bare", bare)
     helpers.git(sc.repo, "remote", "add", "origin", bare)
     helpers.git(sc.cwd, "push", "-q", "origin", "phase")
@@ -396,7 +396,7 @@ def case_integrate_findings(R, S):
         plant(su, "report", {"unit": "fix"}, {"next": "merge", "branch": b, "reason": reason})
         v = ok_json(S, "integrate, a finding %s" % label, su.integrate(R, b, extra=("--findings", "F1,F2")), code=2)
         S.eq("a finding %s: a fixer's, nothing merged, the trailer it lacks" % label,
-             (v.get("next"), su.head() == before, "F1: no commit carries Fwx-Finding: F1" in (v.get("why") or "")), ("fix", True, True))
+             (v.get("next"), su.head() == before, "F1: no commit carries Apex-Finding: F1" in (v.get("why") or "")), ("fix", True, True))
 
     s2 = Scene()
     b = s2.agent("fix", [("src/a.py", "a1\n", ["F1"]), ("src/b.py", "b2\n", ["F2"])])
@@ -424,7 +424,7 @@ def case_integrate_findings(R, S):
 def merged_by_hand(sc, branch, run=None, keep=False):
     """What a `wave merge` that died after `git merge` and before its journal row leaves: the branch merged onto the phase branch with the
     message form `_merge` writes, then its worktree and branch gone (`keep`: left in place, as `cleanup.remove` leaves a worktree it will not remove)."""
-    helpers.git(sc.cwd, "merge", "--no-ff", "--no-edit", "-m", "Merge branch '%s'" % branch, "-m", "Fwx-Run: %s" % (run or sc.run), "refs/heads/" + branch)
+    helpers.git(sc.cwd, "merge", "--no-ff", "--no-edit", "-m", "Merge branch '%s'" % branch, "-m", "Apex-Run: %s" % (run or sc.run), "refs/heads/" + branch)
     if not keep:
         helpers.git(sc.repo, "worktree", "remove", "--force", sc.trees[branch])
         helpers.git(sc.repo, "branch", "-D", branch)
@@ -432,8 +432,8 @@ def merged_by_hand(sc, branch, run=None, keep=False):
 
 def case_integrate_resume(R, S):
     """DTC-141: `wave run --resume` re-entered the final merge of branches that had merged and been deleted.
-    Red before the fix: FAIL: resume, a branch merged and deleted: exit: got (2, 'fwx wave merge: no branch worktree-agent-one'), want (0, '')
-    and, the merged branch left in place: FAIL: resume with --findings, the merged branch still exists: exit: got (2, 'fwx wave merge: the commits are not one per finding: nothing merged'), want (0, '')"""
+    Red before the fix: FAIL: resume, a branch merged and deleted: exit: got (2, 'apex wave merge: no branch worktree-agent-one'), want (0, '')
+    and, the merged branch left in place: FAIL: resume with --findings, the merged branch still exists: exit: got (2, 'apex wave merge: the commits are not one per finding: nothing merged'), want (0, '')"""
     sc = Scene()
     b1 = sc.agent("one", [("src/a.py", "a1\n", None)])
     b2 = sc.agent("two", [("src/b.py", "b2\n", None)])
@@ -494,9 +494,9 @@ def case_integrate_resume(R, S):
 
 
 def case_findings_two_commits(R, S):
-    """DTC-140 (i): one finding fixed in two sound commits was refused ("o1: 2 commits carry Fwx-Finding: o1, want one") and burned a round.
+    """DTC-140 (i): one finding fixed in two sound commits was refused ("o1: 2 commits carry Apex-Finding: o1, want one") and burned a round.
     Red before the fix: FAIL: two commits for one finding: ok: got (2, False), want (0, True)
-    FAIL: revert, a duplicate trailer: exit: got (2, 'fwx wave revert: F1: 2 commits carry Fwx-Finding: F1, want one'), want (0, '')"""
+    FAIL: revert, a duplicate trailer: exit: got (2, 'apex wave revert: F1: 2 commits carry Apex-Finding: F1, want one'), want (0, '')"""
     sc = Scene()
     b = sc.agent("fix", [("src/a.py", "a1\n", ["F1"]), ("src/b.py", "b2\n", ["F1"]), ("src/c.py", "c3\n", ["F2"])])
     r = sc.integrate(R, b, extra=("--findings", "F1,F2"))
@@ -588,7 +588,7 @@ def case_integrate_gate_only(R, S):
     S.eq("gate only: protected paths since the base", sorted(v.get("protected") or []), [".github/workflows/ci.yml", "src/secret/k.py"])
     S.eq("gate only: the evidence row is the head's", [(r.get("kind"), r.get("rc"), r.get("sha")) for r in sc.audit()], [("evidence", "0", sc.head())])
     r = sc.call(R, "integrate", "--part-dir", sc.part, "--run", sc.run)
-    S.eq("no branch and no --final: usage, exit %d" % r.returncode, (r.returncode, "usage: fwx wave merge" in r.stderr, r.stdout), (2, True, ""))
+    S.eq("no branch and no --final: usage, exit %d" % r.returncode, (r.returncode, "usage: apex wave merge" in r.stderr, r.stdout), (2, True, ""))
     sc.stop()
 
 
@@ -617,7 +617,7 @@ def case_integrate_paths(R, S):
     wt = sc.trees[b]
     helpers.git(wt, "mv", ".github/workflows/ci.yml", "src/x.py")
     helpers.git(wt, "mv", "src/secret/k.py", "src/k.py")
-    helpers.git(wt, "commit", "-q", "-m", "move\n\nFwx-Task: 01-alpha/one\nFwx-Run: %s" % sc.run)
+    helpers.git(wt, "commit", "-q", "-m", "move\n\nApex-Task: 01-alpha/one\nApex-Run: %s" % sc.run)
     v = ok_json(S, "rename out of CI and a protected file", sc.integrate(R, b, extra=("--final",)))
     S.eq("rename out of CI and a protected file: protected", sorted(v.get("protected") or []), [".github/workflows/ci.yml", "src/secret/k.py"])
     sc.stop()
@@ -653,47 +653,47 @@ def commit_on(sc, rel, text, trailers):
 
 def case_finding_scope(R, S):
     """A finding id (`r1-F1`) repeats across runs and parts: a revert takes the commits of the part's newest run that fixed it (the run
-    `wave revert --run` names is the revert's own, so it does not decide), a commit of the id with no `Fwx-Run` in the part's range is
+    `wave revert --run` names is the revert's own, so it does not decide), a commit of the id with no `Apex-Run` in the part's range is
     refused rather than guessed at, and the part report names the commit of its own run. Seen red before:
       FAIL: revert r1-F1: an earlier run's fix stays: got ('a\\n', 'b\\n'), want ('a-old\\n', 'b\\n')
       FAIL: summary of the earlier run: the commit of its own fix: got [{'id': 'r1-F1', 'commit': <the later run's>, ...}]
     and, after the first fix took the newest run on the whole branch (review of PR 327):
       FAIL: revert alpha's r1-F1, beta's newer: alpha's fix is reverted, beta's stays: got ('a1\\n', 'b\\n'), want ('a\\n', 'b2\\n')
-      FAIL: revert r1-F1, a commit with no Fwx-Run in the part: refused: got 0, want 2
-      FAIL: merge, a finding commit with no Fwx-Run: refused: got 0, want 2"""
+      FAIL: revert r1-F1, a commit with no Apex-Run in the part: refused: got 0, want 2
+      FAIL: merge, a finding commit with no Apex-Run: refused: got 0, want 2"""
     sc = Scene()
-    commit_on(sc, "src/a.py", "a-old\n", "Fwx-Finding: r1-F1\nFwx-Run: 01-alpha-%s-0" % sc.base[:7])
-    commit_on(sc, "src/b.py", "b-new\n", "Fwx-Finding: r1-F1\nFwx-Run: %s" % sc.run)
+    commit_on(sc, "src/a.py", "a-old\n", "Apex-Finding: r1-F1\nApex-Run: 01-alpha-%s-0" % sc.base[:7])
+    commit_on(sc, "src/b.py", "b-new\n", "Apex-Finding: r1-F1\nApex-Run: %s" % sc.run)
     v = ok_json(S, "revert r1-F1", sc.call(R, "revert", "--part-dir", sc.part, "--run", "01-alpha-%s-2" % sc.base[:7], "--findings", "r1-F1"))
     S.eq("revert r1-F1: an earlier run's fix stays", (open(os.path.join(sc.cwd, "src/a.py")).read(), open(os.path.join(sc.cwd, "src/b.py")).read()),
          ("a-old\n", "b\n"))
     S.eq("revert r1-F1: one commit reverted", len(v.get("reverted") or []), 1)
     sc.stop()
     sp = Scene()  # another part of the phase fixed its own r1-F1 later
-    commit_on(sp, "src/a.py", "a1\n", "Fwx-Finding: r1-F1\nFwx-Run: %s" % sp.run)
-    commit_on(sp, "src/b.py", "b2\n", "Fwx-Finding: r1-F1\nFwx-Run: 02-beta-%s-1" % sp.base[:7])
+    commit_on(sp, "src/a.py", "a1\n", "Apex-Finding: r1-F1\nApex-Run: %s" % sp.run)
+    commit_on(sp, "src/b.py", "b2\n", "Apex-Finding: r1-F1\nApex-Run: 02-beta-%s-1" % sp.base[:7])
     v = ok_json(S, "revert alpha's r1-F1, beta's newer", sp.call(R, "revert", "--part-dir", sp.part, "--run", sp.run, "--findings", "r1-F1"))
     S.eq("revert alpha's r1-F1, beta's newer: alpha's fix is reverted, beta's stays",
          (open(os.path.join(sp.cwd, "src/a.py")).read(), open(os.path.join(sp.cwd, "src/b.py")).read()), ("a\n", "b2\n"))
     sp.stop()
-    sl = Scene()  # a commit of the id with no Fwx-Run after the part's first commit: which run it belongs to cannot be told
-    commit_on(sl, "src/a.py", "a1\n", "Fwx-Finding: r1-F1\nFwx-Run: %s" % sl.run)
-    loose = commit_on(sl, "src/b.py", "b2\n", "Fwx-Finding: r1-F1")
+    sl = Scene()  # a commit of the id with no Apex-Run after the part's first commit: which run it belongs to cannot be told
+    commit_on(sl, "src/a.py", "a1\n", "Apex-Finding: r1-F1\nApex-Run: %s" % sl.run)
+    loose = commit_on(sl, "src/b.py", "b2\n", "Apex-Finding: r1-F1")
     before = sl.head()
     r = sl.call(R, "revert", "--part-dir", sl.part, "--run", sl.run, "--findings", "r1-F1")
-    S.eq("revert r1-F1, a commit with no Fwx-Run in the part: refused", r.returncode, 2)
-    S.eq("revert, a commit with no Fwx-Run: nothing reverted", sl.head(), before)
-    S.ok("revert, a commit with no Fwx-Run: the message names it", loose[:8] in r.stderr and "Fwx-Run" in r.stderr, r.stderr[-200:])
+    S.eq("revert r1-F1, a commit with no Apex-Run in the part: refused", r.returncode, 2)
+    S.eq("revert, a commit with no Apex-Run: nothing reverted", sl.head(), before)
+    S.ok("revert, a commit with no Apex-Run: the message names it", loose[:8] in r.stderr and "Apex-Run" in r.stderr, r.stderr[-200:])
     sl.stop()
     sm = Scene()  # so a merged finding always has a run's commit for the part report
     b = sm.agent("one", [])
     helpers.write(sm.trees[b], "src/a.py", "a1\n")
-    helpers.git(sm.trees[b], "commit", "-q", "-am", "fix\n\nFwx-Finding: r1-F1")
+    helpers.git(sm.trees[b], "commit", "-q", "-am", "fix\n\nApex-Finding: r1-F1")
     before = sm.head()
     r = sm.integrate(R, b, extra=("--findings", "r1-F1"))
-    S.eq("merge, a finding commit with no Fwx-Run: refused", r.returncode, 2)
-    S.ok("merge, a finding commit with no Fwx-Run: nothing merged, named",
-         sm.head() == before and any("Fwx-Run" in p for p in ((J(r) or {}).get("findings_check") or {}).get("problems", [])), r.stdout[-300:])
+    S.eq("merge, a finding commit with no Apex-Run: refused", r.returncode, 2)
+    S.ok("merge, a finding commit with no Apex-Run: nothing merged, named",
+         sm.head() == before and any("Apex-Run" in p for p in ((J(r) or {}).get("findings_check") or {}).get("problems", [])), r.stdout[-300:])
     sm.stop()
     sk = Scene()
     b = sk.agent("one", [("src/a.py", "a1\n", ["r1-F1"])])
@@ -743,7 +743,7 @@ def case_fix_round(R, S):
     S.eq("fix-round, 3 used before: %s" % got, got, "rounds 3/3")
     S.eq("fix-round, 3 used before: says no", v.get("ok"), False)
 
-    # `--why=TEXT` is `--why TEXT`, as `fwx rounds --use=TEXT` takes it. Seen red on master:
+    # `--why=TEXT` is `--why TEXT`, as `apex rounds --use=TEXT` takes it. Seen red on master:
     #   FAIL: fix-round, --why=TEXT: exit 0 and the round spent: got (2, ''), want (0, 'rounds 1/3')
     h = Scene()
     r = h.call(R, "fix-round", "--part-dir", h.part, "--why=-x merge conflict", "--run", h.run)
@@ -852,7 +852,7 @@ def case_fixer_previous(R, S):
     sd.stop()
     # the fixer of a red wave CI has the same rule (in process: `wave_fix_brief` is called by the run)
     sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from fwx.execute import integrate as integrate_mod
+    from apex.execute import integrate as integrate_mod
     se = Scene()
     saved = dict(os.environ)
     os.environ.update(IDENT)
@@ -876,7 +876,7 @@ def case_wave_fix_ui(R, S):
     """The fixer of a red wave CI whose wave is all UI, in a part that also has a feature task: the wave's tasks are its scope, the part's say whether a test is asked for.
     Seen red: FAIL: wave fixer, a UI wave, a feature task in another wave: a test is asked for, no test file is refused: got (False, True), want (True, False)"""
     sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from fwx.execute import integrate as integrate_mod
+    from apex.execute import integrate as integrate_mod
     sc = Scene()
     view = dict(task("T1", 1, ["src/a.py"], ui=True), tests=[])
     for label, other, tests in (("a feature task in another wave", task("T2", 2, ["src/b.py"]), True),
@@ -894,7 +894,7 @@ def case_wave_fix_ui(R, S):
 def case_update(R, S):
     """`wave merge --update` merges the default branch into the phase branch when it is behind (a clean merge: `base` is the new merge-base), leaves a branch that is not behind
     alone, and reports a conflict for a resolver (exit 1, nothing merged). Seen red on the code before the change:
-      FAIL: update, not behind: exit: got (2, 'usage: fwx wave merge --part-dir D --run R (--branches B... | --final) [--findings IDS] [--final]'), want (0, '')"""
+      FAIL: update, not behind: exit: got (2, 'usage: apex wave merge --part-dir D --run R (--branches B... | --final) [--findings IDS] [--final]'), want (0, '')"""
     sc = Scene()
     helpers.git(sc.repo, "remote", "add", "origin", sc.repo)
     helpers.git(sc.repo, "fetch", "-q", "origin")
@@ -912,7 +912,7 @@ def case_update(R, S):
     #   FAIL: update, behind with no commit of its own: fast-forwarded to master's tip, one parent: got ('<merge sha>', 2), want ('<master sha>', 1)
     parents = lambda c: len(helpers.git(c.cwd, "rev-list", "--parents", "-n", "1", "HEAD").split()) - 1
     S.eq("update, behind with no commit of its own: fast-forwarded to master's tip, one parent", (sc.head(), parents(sc)), (master, 1))
-    seen = os.path.join(helpers.mkdtemp("fwx-ff-"), "seen")
+    seen = os.path.join(helpers.mkdtemp("apex-ff-"), "seen")
     note = 'python3 -c "import subprocess,sys; open(sys.argv[1], \'a\').write(subprocess.run([\'git\',\'rev-parse\',\'HEAD\'],capture_output=True,text=True).stdout)" %s' % seen.replace("\\", "/")
     sq = Scene(quick=[note])
     helpers.git(sq.repo, "remote", "add", "origin", sq.repo)
@@ -934,7 +934,7 @@ def case_update(R, S):
     helpers.write(sx.repo, "src/other.py", "o\n")
     helpers.git(sx.repo, "add", "-A")
     helpers.git(sx.repo, "commit", "-q", "-m", "master moves on")
-    helpers.write(os.path.join(sx.common, "fwx", "runs", sx.run), "state.json", json.dumps({"args": {"from": "close"}, "workers": {}}))
+    helpers.write(os.path.join(sx.common, "apex", "runs", sx.run), "state.json", json.dumps({"args": {"from": "close"}, "workers": {}}))
     before = sx.head()
     v = ok_json(S, "update in a close", sx.call(R, "integrate", "--part-dir", sx.part, "--run", sx.run, "--update"))
     S.eq("update in a close, behind with no commit of its own: merged, two parents, the default branch in", (parents(sx), exists(os.path.join(sx.cwd, "src", "other.py")), sx.head() != before), (2, True, True))
@@ -950,7 +950,7 @@ def case_update(R, S):
     helpers.git(sm.repo, "commit", "-q", "-m", "master moves on")
     master = helpers.git(sm.repo, "rev-parse", "master").strip()
     v = ok_json(S, "update, behind with a commit of its own", sm.call(R, "integrate", "--part-dir", sm.part, "--run", sm.run, "--update"))
-    S.eq("update, behind with a commit of its own: merged with two parents, the run's trailer, master in it", (parents(sm), "Fwx-Run: %s" % sm.run in helpers.git(sm.cwd, "log", "-1", "--format=%B"),
+    S.eq("update, behind with a commit of its own: merged with two parents, the run's trailer, master in it", (parents(sm), "Apex-Run: %s" % sm.run in helpers.git(sm.cwd, "log", "-1", "--format=%B"),
          exists(os.path.join(sm.cwd, "src", "other.py")), v.get("base")), (2, True, True, master))
     sm.stop()
     sd = Scene()
@@ -1019,25 +1019,25 @@ def case_cleanup(R, S):
 
 
 def case_cleanup_scratch(R, S):
-    """3.4 U8 fix: the reviewers are not isolated, so their scratch folder (`fwx scratch new`) is in the integration checkout:
+    """3.4 U8 fix: the reviewers are not isolated, so their scratch folder (`apex scratch new`) is in the integration checkout:
     `cleanup` removes the one of its own run, the folder of another run stays, and the checkout stays clean."""
     sc = Scene()
     other_run = "01-alpha-%s-2" % sc.base[:7]
-    mine = os.path.join(os.path.realpath(sc.cwd), ".fwx-agent", sc.run, "r1")
-    theirs = os.path.join(os.path.realpath(sc.cwd), ".fwx-agent", other_run, "r1")
+    mine = os.path.join(os.path.realpath(sc.cwd), ".apex-agent", sc.run, "r1")
+    theirs = os.path.join(os.path.realpath(sc.cwd), ".apex-agent", other_run, "r1")
     for run in (sc.run, other_run):
         r = sc.call(R, "scratch", run, "r1")
         S.eq("cleanup scratch, setup: scratch for %s" % run, r.returncode, 0)
-        helpers.write(os.path.join(os.path.realpath(sc.cwd), ".fwx-agent", run, "r1"), "report.json", "{}\n")
+        helpers.write(os.path.join(os.path.realpath(sc.cwd), ".apex-agent", run, "r1"), "report.json", "{}\n")
     v = ok_json(S, "cleanup, scratch of the run", sc.call(R, "cleanup", "--run", sc.run))
     S.eq("cleanup: the run's scratch folder is removed and listed", (v.get("scratch"), exists(mine)), ([os.path.dirname(mine)], False))
     S.ok("cleanup: another run's scratch folder and the ignore file stay while it is there", exists(os.path.join(theirs, "report.json")) and exists(os.path.join(os.path.dirname(os.path.dirname(mine)), ".gitignore")))
     S.eq("cleanup: the checkout is clean", helpers.git(sc.cwd, "status", "--porcelain"), "")
     v = ok_json(S, "cleanup, a second time", sc.call(R, "cleanup", "--run", sc.run))
     S.eq("cleanup: nothing more to remove", v.get("scratch"), [])
-    # the last run's folder goes and takes `.fwx-agent/` with its ignore file: nothing is left in the checkout
+    # the last run's folder goes and takes `.apex-agent/` with its ignore file: nothing is left in the checkout
     ok_json(S, "cleanup, the other run", sc.call(R, "cleanup", "--run", other_run))
-    S.eq("cleanup: with no run's folder left, `.fwx-agent/` and its .gitignore are gone too", exists(os.path.join(os.path.realpath(sc.cwd), ".fwx-agent")), False)
+    S.eq("cleanup: with no run's folder left, `.apex-agent/` and its .gitignore are gone too", exists(os.path.join(os.path.realpath(sc.cwd), ".apex-agent")), False)
     S.eq("cleanup: and the checkout is still clean", helpers.git(sc.cwd, "status", "--porcelain", "--ignored"), "")
     sc.stop()
 
@@ -1060,17 +1060,17 @@ def case_cleanup_live_run(R, S):
     scratch are in use), names the run and the pid, exits 2 and removes nothing; a run whose pid is dead is swept, and the live driver's
     own end-of-run cleanup (its pid is its own) still works.
     Seen red on the code before the check (python3 tests/test_wave_integrate.py):
-      FAIL: live run: exit: got (0, ''), want (2, "fwx wave remove: run <id> is still running (pid <n>) ...")
+      FAIL: live run: exit: got (0, ''), want (2, "apex wave remove: run <id> is still running (pid <n>) ...")
       FAIL: live run: its worktree and scratch are untouched: got removed"""
     sc = Scene()
     wt = sc.agent("mine", [("src/a.py", "a1\n", None)])
     helpers.git(sc.cwd, "merge", "-q", "--no-ff", "-m", "merge " + wt, wt)
-    scratch = os.path.join(os.path.realpath(sc.cwd), ".fwx-agent", sc.run, "r1")
+    scratch = os.path.join(os.path.realpath(sc.cwd), ".apex-agent", sc.run, "r1")
     S.eq("live run, setup: scratch for the run", sc.call(R, "scratch", sc.run, "r1").returncode, 0)
     helpers.write(scratch, "report.json", "{}\n")
-    from fwx.execute import run as run_mod
+    from apex.execute import run as run_mod
     pid, _ = sc.live()
-    folder = os.path.join(sc.common, "fwx", "runs", sc.run)
+    folder = os.path.join(sc.common, "apex", "runs", sc.run)
     os.makedirs(folder)
     helpers.write(folder, "state.json", json.dumps({"run": sc.run, "branch": "phase", "state": "active", "pid": pid, "worktrees": [{"path": sc.trees[wt]}]}))
     lock = run_mod.lock_branch(sc.repo, "phase")
@@ -1095,7 +1095,7 @@ def case_cleanup_live_run(R, S):
     wt2 = sc.agent("again", [("src/b.py", "b1\n", None)])
     helpers.git(sc.cwd, "merge", "-q", "--no-ff", "-m", "merge " + wt2, wt2)
     root = getattr(R, "root", ROOT)
-    code = ("import json, os, sys; sys.path.insert(0, %r); from fwx.execute import cleanup\n"
+    code = ("import json, os, sys; sys.path.insert(0, %r); from apex.execute import cleanup\n"
             "open(%r, 'w').write(json.dumps({'run': %r, 'state': 'active', 'pid': os.getpid()}))\n"
             "got = cleanup.cleanup('.', %r, (), ())\n"
             "print(json.dumps([x['branch'] for x in got['removed']]))\n" % (os.path.join(root, "lib"), os.path.join(folder, "state.json"), sc.run, sc.run))
@@ -1106,8 +1106,8 @@ def case_cleanup_live_run(R, S):
 
 def run_no_proc(R, sc):
     root = getattr(R, "root", ROOT)
-    code = ("import sys; sys.path.insert(0, %r); from fwx.execute import cleanup; cleanup.PROC = '/nonexistent-proc'; "
-            "from fwx.commands import wave; sys.exit(wave.main(['cleanup', '--run', %r]))" % (os.path.join(root, "lib"), sc.run))
+    code = ("import sys; sys.path.insert(0, %r); from apex.execute import cleanup; cleanup.PROC = '/nonexistent-proc'; "
+            "from apex.commands import wave; sys.exit(wave.main(['cleanup', '--run', %r]))" % (os.path.join(root, "lib"), sc.run))
     return subprocess.run([PY, "-c", code], cwd=sc.cwd, env=helpers.clean_env(**IDENT), capture_output=True, text=True)
 
 
@@ -1118,9 +1118,9 @@ def summ(R, sc, *extra, cwd=None):
 
 
 def orca_world(**behave):
-    """A fake orca on a PATH of its own (with the real one after it), for this process and the `fwx` it starts: (dir, restore)."""
-    from fwx.execute import spawn  # noqa: F401
-    d = helpers.mkdtemp("fwx-merge-orca-")
+    """A fake orca on a PATH of its own (with the real one after it), for this process and the `apex` it starts: (dir, restore)."""
+    from apex.execute import spawn  # noqa: F401
+    d = helpers.mkdtemp("apex-merge-orca-")
     fake = os.path.join(helpers.ROOT, "tests", "fake_orca.py")
     helpers.stub(os.path.join(d, "bin"), "orca", "import runpy, sys\nsys.argv[0] = %r\nrunpy.run_path(%r, run_name='__main__')\n" % (fake, fake))
     helpers.write(d, "behave.json", json.dumps(behave))
@@ -1147,11 +1147,11 @@ def orca_calls(d, *prefix):
 
 
 def orca_worker(sc, name, work):
-    """An Orca-made worktree of the run on `fwx-wt/<name>`, in the state the run keeps; one commit with the run's trailer when `work`."""
-    from fwx.execute import spawn
+    """An Orca-made worktree of the run on `apex-wt/<name>`, in the state the run keeps; one commit with the run's trailer when `work`."""
+    from apex.execute import spawn
     helpers.git(sc.repo, "config", "core.autocrlf", "false")  # the fake orca's git reads the user's config: a CRLF checkout would make a clean worktree dirty
     st = {"worktrees": []}
-    folder = os.path.join(sc.common, "fwx", "runs", sc.run)
+    folder = os.path.join(sc.common, "apex", "runs", sc.run)
     state_path = os.path.join(folder, "state.json")
     if os.path.isfile(state_path):
         with open(state_path, encoding="utf-8") as f:
@@ -1160,12 +1160,12 @@ def orca_worker(sc, name, work):
     def save():
         os.makedirs(folder, exist_ok=True)
         helpers.write(folder, "state.json", json.dumps(dict(st, run=sc.run, state="done")))
-    rec = spawn.create(st, save, main=sc.repo, repo=sc.repo, run=sc.run, name=name, sha=sc.head(), branch="fwx-wt/" + name, role="executor", unit=name)
+    rec = spawn.create(st, save, main=sc.repo, repo=sc.repo, run=sc.run, name=name, sha=sc.head(), branch="apex-wt/" + name, role="executor", unit=name)
     save()
     if work:
         helpers.write(rec["path"], "src/a.py", "orca\n")
         helpers.git(rec["path"], "add", "-A")
-        helpers.git(rec["path"], "commit", "-q", "-m", "work\n\nFwx-Task: 01-alpha/%s\nFwx-Run: %s" % (name, sc.run))
+        helpers.git(rec["path"], "commit", "-q", "-m", "work\n\nApex-Task: 01-alpha/%s\nApex-Run: %s" % (name, sc.run))
     return rec
 
 
@@ -1175,7 +1175,7 @@ def case_orca_removal(R, S):
     commit-less branch goes too; Orca not answering keeps the worktree with the reason.
     Seen red on the code before (git worktree remove for every worktree, so Orca's registry kept a row for a folder that was gone):
       FAIL: orca merge: orca rm calls: got [], want [['worktree', 'rm', '--worktree', 'id:wt_1', '--delete-branch', '--json']]
-      FAIL: orca not answering: kept with the reason, folder still there: {'removed': [{'worktree': ..., 'branch': 'fwx-wt/dirty'}, ..."""
+      FAIL: orca not answering: kept with the reason, folder still there: {'removed': [{'worktree': ..., 'branch': 'apex-wt/dirty'}, ..."""
     sc = Scene()
     d, restore = orca_world()
     try:
@@ -1211,7 +1211,7 @@ def case_orca_removal(R, S):
     try:
         wt = sg.agent("plain", [("src/a.py", "a1\n", None)])
         helpers.git(sg.cwd, "merge", "-q", "--no-ff", "-m", "merge " + wt, wt)
-        helpers.write(os.path.join(sg.common, "fwx", "runs", sg.run), "state.json",
+        helpers.write(os.path.join(sg.common, "apex", "runs", sg.run), "state.json",
                       json.dumps({"run": sg.run, "state": "done", "worktrees": [{"path": sg.trees[wt], "branch": wt, "id": None}]}))
         v = ok_json(S, "no orca id", sg.call(R, "cleanup", "--run", sg.run))
         S.eq("no orca id: removed by git, orca not asked", ([x["branch"] for x in v.get("removed") or []], orca_calls(d, "worktree", "rm")), ([wt], []))
@@ -1228,11 +1228,11 @@ def case_summary(R, S):
     S.eq("summary: head, the evidence line, the rounds", (v.get("head"), v.get("evidence_line"), v.get("rounds")),
          (sc.head(), "evidence %s true=0 python3 t.py=0" % sc.head(), "0/3"))
 
-    # `fwx wave --run R --json` is what the part report reads (09.5 C4, 09.6): JSON is the only output, so the flag changes nothing
-    # Red before: fwx wave --run R --json: exit: got 2, want 0   (stderr: usage: fwx wave --run R [--part-dir D])
+    # `apex wave --run R --json` is what the part report reads (09.5 C4, 09.6): JSON is the only output, so the flag changes nothing
+    # Red before: apex wave --run R --json: exit: got 2, want 0   (stderr: usage: apex wave --run R [--part-dir D])
     j = summ(R, sc, "--part-dir", sc.part, "--json")
-    S.eq("fwx wave --run R --json: exit, and the same JSON as without the flag", (j.returncode, J(j)), (0, J(summ(R, sc, "--part-dir", sc.part))))
-    S.eq("fwx wave --run R --json: stderr", j.stderr.strip(), "")
+    S.eq("apex wave --run R --json: exit, and the same JSON as without the flag", (j.returncode, J(j)), (0, J(summ(R, sc, "--part-dir", sc.part))))
+    S.eq("apex wave --run R --json: stderr", j.stderr.strip(), "")
 
     sr = Scene()
     sr.evidence(0)
@@ -1286,7 +1286,7 @@ def case_summary(R, S):
     sm = Scene()
     b = sm.agent("one", [("src/a.py", "a1\n", None)])
     ok_json(S, "summary, from the main checkout: the merge and its gate", sm.integrate(R, b, extra=("--final",)))
-    d = os.path.join(sm.common, "fwx", "runs", sm.run)
+    d = os.path.join(sm.common, "apex", "runs", sm.run)
     with open(os.path.join(d, "state.json"), "w", encoding="utf-8") as f:
         json.dump({"run": sm.run, "branch": "phase"}, f)
     S.ok("summary, from the main checkout: it is on another head than the run's branch", sm.head(sm.repo) != sm.head(), "the checkouts share a head")
@@ -1297,7 +1297,7 @@ def case_summary(R, S):
     sg = Scene()
     sg.evidence(0)
     plant(sg, "integrate", {"findings": ["r1-F1"], "final": True}, {"ok": True, "merged": ["worktree-agent-one"], "verify": {"rc": 0}})  # a fixed finding to look up in a head that is not there
-    dg = os.path.join(sg.common, "fwx", "runs", sg.run)
+    dg = os.path.join(sg.common, "apex", "runs", sg.run)
     os.makedirs(dg, exist_ok=True)
     with open(os.path.join(dg, "state.json"), "w", encoding="utf-8") as f:
         json.dump({"run": sg.run, "branch": "deleted-phase"}, f)
@@ -1308,10 +1308,10 @@ def case_summary(R, S):
     os.remove(os.path.join(d, "state.json"))  # a run that records no branch: today's behaviour, the cwd's HEAD
     r = summ(R, sm, "--part-dir", sm.part, cwd=sm.repo)
     S.eq("summary, a run with no recorded branch: the cwd's HEAD decides", ((J(r) or {}).get("gate"), r.returncode), ("fail", 1))
-    sv = Scene()  # a run of `--revert` merges nothing: the gate is `fwx verify` on the head the revert made
+    sv = Scene()  # a run of `--revert` merges nothing: the gate is `apex verify` on the head the revert made
     helpers.write(sv.cwd, "src/a.py", "a1\n")
     helpers.git(sv.cwd, "add", "-A")
-    helpers.git(sv.cwd, "commit", "-q", "-m", "fix a\n\nFwx-Finding: F1\nFwx-Run: %s-%s-0" % ("01-alpha", sv.base[:7]))
+    helpers.git(sv.cwd, "commit", "-q", "-m", "fix a\n\nApex-Finding: F1\nApex-Run: %s-%s-0" % ("01-alpha", sv.base[:7]))
     ok_json(S, "summary, a revert-only run: its revert", sv.call(R, "revert", "--part-dir", sv.part, "--run", sv.run, "--findings", "F1"))
     sv.evidence(0)
     r = summ(R, sv)
@@ -1321,7 +1321,7 @@ def case_summary(R, S):
 def plant(sc, step, args, result, code=0):
     """A call recorded in the run's files, as `wave.py` `_record` writes it: the calls of the other commands (`report`, `findings`, `fix-round`)
     that `summary` reads, with the results those commands print (their own tests pin those shapes)."""
-    d = os.path.join(sc.common, "fwx", "runs", sc.run)
+    d = os.path.join(sc.common, "apex", "runs", sc.run)
     os.makedirs(d, exist_ok=True)
     n = 1 + max([int(f.split("-")[0]) for f in os.listdir(d)], default=0)
     with open(os.path.join(d, "%d-%s.json" % (n, step)), "w", encoding="utf-8") as f:
@@ -1346,7 +1346,7 @@ def case_step_files(R, S):
     r3 = sc.call(R, "revert", "--part-dir", sc.part, "--run", sc.run, "--findings", "F1")
     S.eq("step files: the three calls ran", (r1.returncode, r2.returncode, r3.returncode), (0, 0, 0))
     S.eq("step files: one per call, numbered", sc.step_files(), ["1-integrate.json", "2-fix-round.json", "3-revert.json"])
-    d = os.path.join(sc.common, "fwx", "runs", sc.run)
+    d = os.path.join(sc.common, "apex", "runs", sc.run)
     try:
         rec = json.load(open(os.path.join(d, "2-fix-round.json")))
     except (OSError, ValueError):
@@ -1364,7 +1364,7 @@ def case_step_files(R, S):
 
 def runs_file(sc, path):
     """The text of a file the result names, which must be inside the run's briefs folder of the git common dir (never under the worktree)."""
-    want = os.path.join(os.path.realpath(sc.common), "fwx", "runs", sc.run, "briefs")
+    want = os.path.join(os.path.realpath(sc.common), "apex", "runs", sc.run, "briefs")
     ok = isinstance(path, str) and os.path.isabs(path) and os.path.realpath(path).startswith(want + os.sep) and os.path.isfile(path)
     return open(path, encoding="utf-8").read() if ok else ""
 
@@ -1398,21 +1398,21 @@ def case_next(R, S):
     text = runs_file(sc, v.get("brief"))
     S.ok("a conflict: the brief is a file in the run's briefs folder", bool(text), repr(v.get("brief")))
     S.eq("the resolver's brief is the first of its kind", os.path.basename(v.get("brief") or ""), "_resolve-1.md")
-    # G1: the session passes `--unit` to `wave report` for the agent that follows, so the result names it (the folder `fwx scratch new <run> <unit>` makes)
+    # G1: the session passes `--unit` to `wave report` for the agent that follows, so the result names it (the folder `apex scratch new <run> <unit>` makes)
     S.eq("a conflict: the unit of the resolver that follows", v.get("unit"), "resolve-1")
     S.ok("a conflict: the head it names is the new one, after the merge of the first branch", v.get("head") == sc.head() != sc.base,
          repr((v.get("head"), sc.head(), sc.base)))
-    has(S, "resolver", text, "fwx base %s" % sc.head(), "git merge --no-commit %s" % b2, "src/a.py", "Fwx-Run: %s" % sc.run, "Fwx-Task: 01-alpha/two",
+    has(S, "resolver", text, "apex base %s" % sc.head(), "git merge --no-commit %s" % b2, "src/a.py", "Apex-Run: %s" % sc.run, "Apex-Task: 01-alpha/two",
         "fix nothing outside it",
-        "fwx scratch new %s resolve-1" % sc.run, "git merge --abort")
+        "apex scratch new %s resolve-1" % sc.run, "git merge --abort")
     S.ok("the resolver's brief names the plan and the file of the quick checks", os.path.join(sc.part, "plan.md") in text
-         and os.path.join(sc.repo, ".claude", "fwx.json") in text, text[:200])
-    S.ok("a conflict: no Fwx-Finding trailer in the resolver's brief", "Fwx-Finding" not in text)
+         and os.path.join(sc.repo, ".claude", "apex.json") in text, text[:200])
+    S.ok("a conflict: no Apex-Finding trailer in the resolver's brief", "Apex-Finding" not in text)
     S.ok("a conflict: the tree is clean, no merge is open", sc.clean())
     v2 = ok_json(S, "next, the same conflict again", sc.integrate(R, b2), code=1)
     S.eq("a second resolver's brief is a new file, the first stays", (os.path.basename(v2.get("brief") or ""), bool(runs_file(sc, v.get("brief")))),
          ("_resolve-2.md", True))
-    has(S, "second resolver", runs_file(sc, v2.get("brief")), "fwx scratch new %s resolve-2" % sc.run)
+    has(S, "second resolver", runs_file(sc, v2.get("brief")), "apex scratch new %s resolve-2" % sc.run)
     S.eq("a second conflict: the unit is the next resolver's", v2.get("unit"), "resolve-2")
     sc.stop()
 
@@ -1424,9 +1424,9 @@ def case_next(R, S):
     text = runs_file(sq, v.get("brief"))
     S.eq("the fixer's brief is the first of its kind", os.path.basename(v.get("brief") or ""), "_fix-1.md")
     S.eq("quick red: the unit of the fixer that follows", v.get("unit"), "fix-1")
-    has(S, "fixer", text, "fwx base %s" % sq.head(), "src/a.py", "src/b.py", "Fwx-Run: %s" % sq.run,
-        "fwx scratch new %s fix-1" % sq.run, "exit 3", "`Beyond your task`")
-    S.ok("quick red: no Fwx-Finding trailer without findings", "Fwx-Finding: <id>" not in text)
+    has(S, "fixer", text, "apex base %s" % sq.head(), "src/a.py", "src/b.py", "Apex-Run: %s" % sq.run,
+        "apex scratch new %s fix-1" % sq.run, "exit 3", "`Beyond your task`")
+    S.ok("quick red: no Apex-Finding trailer without findings", "Apex-Finding: <id>" not in text)
     sq.stop()
 
     sf = Scene()
@@ -1434,7 +1434,7 @@ def case_next(R, S):
     v = ok_json(S, "next, one commit for two findings", sf.integrate(R, b, extra=("--findings", "F1,F2")), code=2)
     S.eq("findings not one per commit says next fix -> %s" % (v.get("next") or "no next"), v.get("next"), "fix")
     text = runs_file(sf, v.get("brief"))
-    has(S, "findings fixer", text, "Fwx-Finding: <id>", "F1", "F2", "one commit per finding", b, "fwx base %s" % sf.head())
+    has(S, "findings fixer", text, "Apex-Finding: <id>", "F1", "F2", "one commit per finding", b, "apex base %s" % sf.head())
     S.eq("findings not one per commit: the unit of the fixer that follows", v.get("unit"), "fix-1")
     sf.stop()
 
@@ -1443,7 +1443,7 @@ def case_next(R, S):
     # earlier refused attempt, which lists the ids and points back
     # Red before: FAIL: a second fix round: the brief has '.../briefs/_fix-2.md' -> missing   (it looked at `_fix.md` only)
     sr = Scene()
-    briefs = os.path.join(sr.common, "fwx", "runs", sr.run, "briefs")
+    briefs = os.path.join(sr.common, "apex", "runs", sr.run, "briefs")
     helpers.write(briefs, "_fix.md", "the first fixer: F9 is a finding\n")
     helpers.write(briefs, "_fix-1.md", "a fixer of a red gate, no finding in it\n")
     helpers.write(briefs, "_fix-2.md", "a fixer of a review pass: r1-F1 claim, r1-F2 claim\n")
@@ -1457,7 +1457,7 @@ def case_next(R, S):
     S.eq("a later fix round: the unit", v.get("unit"), "fix-4")
     sr.stop()
     so = Scene()
-    briefs = os.path.join(so.common, "fwx", "runs", so.run, "briefs")
+    briefs = os.path.join(so.common, "apex", "runs", so.run, "briefs")
     helpers.write(briefs, "_fix.md", "the first fixer: F1 and F2 are findings\n")
     b = so.agent("fix", [("src/a.py", "a1\n", ["F1", "F2"])])
     v = ok_json(S, "next, a refused attempt after `wave new --fix`", so.integrate(R, b, extra=("--findings", "F1,F2")), code=2)
@@ -1507,7 +1507,7 @@ def case_next_rules(R, S):
     run (which is not a red gate), and the order when several things are wrong at once."""
     base = {"ok": False, "head": "h", "merged": [], "conflict": None, "locked": [], "findings_check": {"ok": True, "problems": []},
             "quick": {"ran": False, "cmds": [], "rc": 0}, "verify": {"ran": False, "rc": None, "line": ""}, "protected": []}
-    code = ("import json, sys\nfrom fwx.execute import integrate\n"
+    code = ("import json, sys\nfrom apex.execute import integrate\n"
             "base = %r\n"
             "print(json.dumps([integrate.next_step(dict(base, **over), final) for over, final in json.loads(sys.argv[1])]))\n" % base)
     cases = [

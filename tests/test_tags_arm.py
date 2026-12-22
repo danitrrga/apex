@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`fwx tags arm --pr N`: arm GitHub's auto-merge on a PR as the owner, only when four rules hold, through the real bin/fwx and a fake
+"""`apex tags arm --pr N`: arm GitHub's auto-merge on a PR as the owner, only when four rules hold, through the real bin/apex and a fake
 `gh` on PATH.
 
 The fake answers each REST path from a scenario file (the PR, the repository, the rules of the default branch, the PR's files, the
@@ -15,8 +15,8 @@ on the head, when there is one, names that severity (a head with no status yet i
 `enablePullRequestAutoMerge`, MERGE; GitHub's "clean status" or "unstable status" answer: `gh pr merge N --merge --match-head-commit <sha>`, only when
 `Review gate` is success at that sha naming that severity. Never `--admin`.
 
-Seen red before the verb existed (today's bin/fwx):
-  FAIL no gh: exit 77: got 2, want 77     (stderr: fwx tags: unknown verb or argument)
+Seen red before the verb existed (today's bin/apex):
+  FAIL no gh: exit 77: got 2, want 77     (stderr: apex tags: unknown verb or argument)
 Seen red on a first version without rule 3:
   FAIL critical PR: gh was asked [graphql enablePullRequestAutoMerge ...], want no mutation and not armed: owner merges
 Seen red on a first version that read rule 4 as requiring a status:
@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx import routes  # noqa: E402
+from apex import routes  # noqa: E402
 s = helpers.Suite()
 
 CAT = {"schema": 1, "unmatched": "medium",
@@ -94,11 +94,11 @@ def world(owner_merges=None):
 
 
 HEAD = "a" * 40
-d = helpers.mkdtemp("fwx-gh-")
+d = helpers.mkdtemp("apex-gh-")
 GBIN = os.path.join(d, "bin")
 helpers.stub(GBIN, "gh", FAKE)
 CALLS = os.path.join(d, "calls.log")
-NOGH = helpers.mkdtemp("fwx-nogh-")
+NOGH = helpers.mkdtemp("apex-nogh-")
 
 
 def scenario(**kw):
@@ -117,14 +117,14 @@ def scenario(**kw):
 
 
 def arm(repo, sc, *argv, path=None, default=("--pr", "7")):
-    """(exit, stdout, stderr, the gh calls as [(argv, body)]) of `fwx tags arm --pr 7` in `repo`."""
+    """(exit, stdout, stderr, the gh calls as [(argv, body)]) of `apex tags arm --pr 7` in `repo`."""
     if os.path.exists(CALLS):
         os.remove(CALLS)
     if "contents" not in sc:  # the catalogue the default branch holds: the repository's own, unless a case says otherwise
         sc = dict(sc, contents=helpers.git(repo, "show", "master:.github/tags.json"))
     p = helpers.write(d, "scenario.json", json.dumps(sc))
     env = {"FAKE_GH": p, "PATH": path or (GBIN + os.pathsep + os.environ["PATH"])}
-    r = helpers.fwx(repo, "tags", "arm", *(argv or default), env=env)
+    r = helpers.apex(repo, "tags", "arm", *(argv or default), env=env)
     calls = [json.loads(x) for x in open(CALLS).read().splitlines()] if os.path.exists(CALLS) else []
     return r.returncode, r.stdout, r.stderr, [(c["argv"], c["body"]) for c in calls]
 
@@ -198,11 +198,11 @@ case("a Review gate saying owner merges", plain, scenario(statuses=[{"context": 
                                                                      "description": "low [area:docs]: pending owner merges"}]), 1,
      "not armed: Review gate says owner merges", [])
 
-# the contents read: only a real HTTP 404 means "no catalogue, use fwx's own"; any other failure refuses, even when its text holds 404
-# Red before: FAIL a contents read failing with 404 inside another message: exit: got 0, want 2 (armed from fwx's default catalogue)
+# the contents read: only a real HTTP 404 means "no catalogue, use apex's own"; any other failure refuses, even when its text holds 404
+# Red before: FAIL a contents read failing with 404 inside another message: exit: got 0, want 2 (armed from apex's default catalogue)
 case("a contents read failing with a 502 that mentions 404", high, scenario(files=[{"filename": "core/x.py"}], contents_err="HTTP 502: Bad Gateway, request 404abc"),
      2, "502", [])
-case("control: a real HTTP 404 on the contents read falls back to fwx's own catalogue", plain, scenario(contents=""), 0, "armed",
+case("control: a real HTTP 404 on the contents read falls back to apex's own catalogue", plain, scenario(contents=""), 0, "armed",
      ["graphql enablePullRequestAutoMerge"])
 # a catalogue that is JSON but not a catalogue refuses like one that is not JSON
 # Red before: FAIL a catalogue that fails validation: exit: got 1, want 2 (TagsError escaped)

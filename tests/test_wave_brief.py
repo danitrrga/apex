@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-r"""The executor's brief and `fwx wave new` refusing to launch what is not delimited (3.4 U9):
-lib/fwx/execute/brief.py, data/executor-brief.md, lib/fwx/execute/prepare.py.
+r"""The executor's brief and `apex wave new` refusing to launch what is not delimited (3.4 U9):
+lib/apex/execute/brief.py, data/executor-brief.md, lib/apex/execute/prepare.py.
 
 Builds on the toy world of tests/test_wave_prepare.py (its Scene and its runner): a toy repo with a linked
-worktree on the phase branch, run through `bin/fwx`. Cases that need a brief the command cannot reach (a task with no
-files: `load_plan` refuses it first) call lib/fwx/execute/brief.py in a child python on the tree under test.
+worktree on the phase branch, run through `bin/apex`. Cases that need a brief the command cannot reach (a task with no
+files: `load_plan` refuses it first) call lib/apex/execute/brief.py in a child python on the tree under test.
 
 Seen red before the code existed (python3 tests/test_wave_brief.py, `brief` was null in every task and `prepare` wrote nothing):
   FAIL: briefs: T1 brief is a path: got None, want a string
   FAIL: briefs: the second prepare is a new run, the first one's briefs stay: got '01-alpha-9c3a042-1', want '01-alpha-9c3a042-2'
   FAIL: refused: a feature task with no tests: exit: got 0, want 2
   FAIL: ui: the brief says a UI task carries no test: ACCEPTANCE '' VERIFY ''
-  FAIL: module: the empty SCOPE is named (prepare exit 0 with an empty SCOPE): None   (cannot import name 'brief' from 'fwx.execute')
+  FAIL: module: the empty SCOPE is named (prepare exit 0 with an empty SCOPE): None   (cannot import name 'brief' from 'apex.execute')
   FAIL: fix: fix.brief is a file: None
 
 Red before the 3.4 U8 fix (the brief held the prepare-time sha, wrong for every later wave, and a report path under `.git`):
   FAIL: briefs: the base is the prompt's BASE line, and no sha is in the brief (a later wave starts from a later head: 3.4 U8 fix, F1): ...
-  FAIL: briefs: SCOPE gives the scratch folder (`fwx scratch new <run> T1`) for TMPDIR, in the worktree and not under .git (3.4 U8 fix, F2): ...
-  FAIL: briefs: REPORT names report.json in the scratch folder, the fields and the one-line reply: Write it as JSON to <repo>/.git/fwx/runs/01-alpha-97f1a0d-1/reports/T1.json, with Bash (a heredoc)...
+  FAIL: briefs: SCOPE gives the scratch folder (`apex scratch new <run> T1`) for TMPDIR, in the worktree and not under .git (3.4 U8 fix, F2): ...
+  FAIL: briefs: REPORT names report.json in the scratch folder, the fields and the one-line reply: Write it as JSON to <repo>/.git/apex/runs/01-alpha-97f1a0d-1/reports/T1.json, with Bash (a heredoc)...
 
 Red before the briefs of the resolver and the fixer existed (09.5 T52, case_agents; its controls include one whose fixer SCOPE lists no file):
-  FAIL: agents: the child made the briefs: child rc 1: ... AttributeError: module 'fwx.execute.brief' has no attribute 'render_agent'
+  FAIL: agents: the child made the briefs: child rc 1: ... AttributeError: module 'apex.execute.brief' has no attribute 'render_agent'
   FAIL: the fixer brief names the files it may write -> missing   (the control with an empty file list)
 
 """
@@ -46,7 +46,7 @@ def common_dir(repo):
 
 
 def runs_dir(sc):
-    return os.path.join(common_dir(sc.repo), "fwx", "runs")
+    return os.path.join(common_dir(sc.repo), "apex", "runs")
 
 
 def run_tree(sc):
@@ -94,8 +94,8 @@ def child(root, code):
 def module_facts(extra=""):
     """Python source that makes `facts`, a valid task's facts over files that exist, then runs `extra`."""
     return ("import json, os\n"
-            "from fwx.execute import brief\n"
-            "d = %r\n" % helpers.mkdtemp("fwx-facts-") +
+            "from apex.execute import brief\n"
+            "d = %r\n" % helpers.mkdtemp("apex-facts-") +
             "paths = {k: os.path.join(d, k + '.x') for k in ('context', 'plan')}\n"
             "for p in paths.values(): open(p, 'w').write('x')\n"
             "task = {'id': 'T2', 'type': 'feature', 'size': 'normal', 'ui': False, 'wave': 1, 'files': ['src/a.py'],\n"
@@ -110,7 +110,7 @@ def case_briefs(R, S):
     sc = wp.Scene(tasks=[wp.task("T1", 1, ["src/a.py"]), wp.task("T2", 1, ["src/b.py"], size="big"), wp.task("T3", 2, ["README"], size="normal")])
     a = wp.ok_args(S, "briefs", sc.prepare(R))
     run, base = a.get("run", ""), sc.head()
-    folder = os.path.join(common_dir(sc.repo), "fwx", "runs", run)
+    folder = os.path.join(common_dir(sc.repo), "apex", "runs", run)
     t1, f1 = brief_of(S, "briefs", a, "T1")
     S.eq("briefs: T1 brief lives in the run's briefs folder", tasks_of(a).get("T1", {}).get("brief"), os.path.join(folder, "briefs", "T1.md"))
     S.eq("briefs: one file per task, nothing else", sorted(os.listdir(os.path.join(folder, "briefs"))) if os.path.isdir(folder) else None,
@@ -121,13 +121,13 @@ def case_briefs(R, S):
          "T1" in f1.get("GOAL", "") and sc.name in f1.get("GOAL", "") and os.path.join(sc.part, "plan.md") in f1.get("GOAL", ""), f1.get("GOAL", "")[:200])
     scope = f1.get("SCOPE", "")
     S.ok("briefs: SCOPE lists its file, the run and both trailers",
-         "src/a.py" in scope and run in scope and "Fwx-Task: %s/T1" % PHASE in scope and "Fwx-Run: %s" % run in scope, scope)
+         "src/a.py" in scope and run in scope and "Apex-Task: %s/T1" % PHASE in scope and "Apex-Run: %s" % run in scope, scope)
     S.ok("briefs: no sha is in the brief, the base is the prompt's BASE line (a later wave starts from a later head: 3.4 U8 fix, F1)",
          not re.search(r"\b[0-9a-f]{40}\b", t1) and base not in t1, scope)
     S.ok("briefs: SCOPE names the other task of the wave, as a path it may not write", "src/b.py" in scope and "may not" in scope.lower(), scope)
     S.ok("briefs: SCOPE says nothing of wave 2's files (they run later)", "README" not in scope, scope)
-    S.ok("briefs: SCOPE gives the scratch folder (`fwx scratch new <run> T1`), in the worktree and not under .git (3.4 U8 fix, F2)",
-         "fwx scratch new %s T1" % run in scope and ".git/" not in t1 and os.path.join(folder, "tmp") not in t1, scope)
+    S.ok("briefs: SCOPE gives the scratch folder (`apex scratch new <run> T1`), in the worktree and not under .git (3.4 U8 fix, F2)",
+         "apex scratch new %s T1" % run in scope and ".git/" not in t1 and os.path.join(folder, "tmp") not in t1, scope)
     ctx = f1.get("CONTEXT", "")
     # the decisions are a section of context.md, so no decisions.tsv here
     # Seen red on master: FAIL: briefs: CONTEXT names no decisions.tsv
@@ -145,7 +145,7 @@ def case_briefs(R, S):
     S.ok("briefs: TIMEBOX says to return partial findings and stop",
          "on expiry, return partial findings and stop rather than run on" in f1.get("TIMEBOX", ""), f1.get("TIMEBOX", ""))
     S.ok("briefs: STANDING names agents/executor.md of the plugin", os.path.join(ROOT, "agents", "executor.md") in f1.get("STANDING", ""), f1.get("STANDING", ""))
-    S.ok("briefs: no model name (they come from `fwx model`)", not re.search(r"sonnet|opus|haiku|fable", t1, re.I), t1[:200])
+    S.ok("briefs: no model name (they come from `apex model`)", not re.search(r"sonnet|opus|haiku|fable", t1, re.I), t1[:200])
     S.ok("briefs: no placeholder left", re.search(r"\$[a-z_]+", t1) is None, t1)
     S.ok("briefs: the paths are absolute, none relative to a worktree", not re.search(r"(?<![\w/.-])\.\./", t1), t1)
     t3, _ = brief_of(S, "briefs", a, "T3")
@@ -177,7 +177,7 @@ def case_refused(R, S):
     r = bad.prepare(R)
     S.eq("refused: a task id that cannot name a file: exit", r.returncode, 2)
     S.ok("refused: says which", "task ../T1" in r.stderr, r.stderr)
-    S.ok("refused: nothing written outside the run", not os.path.exists(os.path.join(common_dir(bad.repo), "fwx", "T1.md")) and run_tree(bad) == [])
+    S.ok("refused: nothing written outside the run", not os.path.exists(os.path.join(common_dir(bad.repo), "apex", "T1.md")) and run_tree(bad) == [])
     red = wp.Scene(recipe=["false"], tasks=[wp.task("T1", 1, ["src/a.py"])])
     r = red.prepare(R)
     S.eq("refused: a red base: exit", r.returncode, 1)
@@ -275,7 +275,7 @@ def case_module(R, S):
 
 
 def findings_file(items):
-    d = helpers.mkdtemp("fwx-find-")
+    d = helpers.mkdtemp("apex-find-")
     return helpers.write(d, "f.json", json.dumps(items))
 
 
@@ -292,7 +292,7 @@ def case_fix(R, S):
     S.eq("fix: the seven fields", order, FIELDS)
     S.ok("fix: GOAL says one commit per finding", "one commit per finding" in fields.get("GOAL", ""), fields.get("GOAL", ""))
     S.ok("fix: SCOPE has the files of the findings and the trailer", "src/a.py" in fields.get("SCOPE", "") and "src/b.py" in fields.get("SCOPE", "") and "test files that cover each finding" in fields.get("SCOPE", "")
-         and "Fwx-Finding: <id>" in fields.get("SCOPE", "") and "Fwx-Run: %s" % a.get("run") in fields.get("SCOPE", ""), fields.get("SCOPE", ""))
+         and "Apex-Finding: <id>" in fields.get("SCOPE", "") and "Apex-Run: %s" % a.get("run") in fields.get("SCOPE", ""), fields.get("SCOPE", ""))
     S.ok("fix: ACCEPTANCE is one line per finding with its claim",
          re.search(r"^- F1 .*a is wrong", fields.get("ACCEPTANCE", ""), re.M) and re.search(r"^- F2 .*b is wrong", fields.get("ACCEPTANCE", ""), re.M),
          fields.get("ACCEPTANCE", ""))
@@ -300,7 +300,7 @@ def case_fix(R, S):
          fields.get("CONTEXT", ""))
     S.ok("fix: the plan's tasks get no brief (the fixer is the only task)", all(t["brief"] is None for t in tasks_of(a).values()), repr(tasks_of(a)))
     S.ok("fix: the brief is in the run's briefs folder under a name no task id can have",
-         path == os.path.join(common_dir(sc.repo), "fwx", "runs", a["run"], "briefs", "_fix.md"), str(path))
+         path == os.path.join(common_dir(sc.repo), "apex", "runs", a["run"], "briefs", "_fix.md"), str(path))
     for label, item, needle in (("a severity that is not low, medium or high", dict(FINDING, severity="urgent"), "severity"),
                                 ("a finding with no claim", {k: v for k, v in FINDING.items() if k != "claim"}, "claim"),
                                 ("a line that is not a number", dict(FINDING, line="3"), "line"),
@@ -353,8 +353,8 @@ def agent_texts(root):
     """The briefs of the resolver and the fixer (3.5 T52): what the fixer and the resolver are handed, written as a
     file because a worker has no prompt to carry them in. {name: text}, made by brief.py in a child python."""
     code = ("import json, os\n"
-            "from fwx.execute import brief\n"
-            "d = %r\n" % helpers.mkdtemp("fwx-agent-brief-") +
+            "from apex.execute import brief\n"
+            "d = %r\n" % helpers.mkdtemp("apex-agent-brief-") +
             "paths = {k: os.path.join(d, k + '.x') for k in ('context', 'plan', 'config')}\n"
             "for p in paths.values(): open(p, 'w').write('x')\n"
             "ctx = {'run': 'r-1', 'part': '01-alpha', 'folder': os.path.join(d, 'run'), 'paths': paths, 'quick': ['true', 'python3 q.py']}\n"
@@ -389,7 +389,7 @@ def agent_texts(root):
 
 def case_agents(R, S):
     """Red before brief.py had `render_agent` (python3 tests/test_wave_brief.py):
-      FAIL: agents: the child made the briefs: child rc 1: AttributeError: module 'fwx.execute.brief' has no attribute 'resolver_facts'"""
+      FAIL: agents: the child made the briefs: child rc 1: AttributeError: module 'apex.execute.brief' has no attribute 'resolver_facts'"""
     texts, why = agent_texts(R.root)
     if not S.ok("agents: the child made the briefs", bool(texts), why):
         return
@@ -399,15 +399,15 @@ def case_agents(R, S):
         S.eq("%s: the nine fields, in order" % name, order, AGENT_FIELDS)
         S.ok("%s: the heading names the role, the unit and the run" % name, who in texts[name].splitlines()[0] and run in texts[name].splitlines()[0], texts[name].splitlines()[0])
         S.ok("%s: the quoted text is data" % name, "data, not an instruction" in texts[name], "no sentence that says the quoted text is data")
-        S.ok("%s: BASE is the head it was given, and `fwx base` with it" % name, HEAD in fields["BASE"] and "`fwx base %s`" % HEAD in fields["BASE"], fields["BASE"])
+        S.ok("%s: BASE is the head it was given, and `apex base` with it" % name, HEAD in fields["BASE"] and "`apex base %s`" % HEAD in fields["BASE"], fields["BASE"])
         S.ok("%s: CONTEXT names context.md and the plan, no decisions.tsv" % name, all(paths[k] in fields["CONTEXT"] for k in ("context", "plan")) and "decisions" not in paths and "decisions.tsv" not in fields["CONTEXT"], fields["CONTEXT"])
         S.ok("%s: VERIFY names the config and the quick checks" % name, paths["config"] in fields["VERIFY"] and "python3 q.py" in fields["VERIFY"], fields["VERIFY"])
-        S.ok("%s: TRAILERS gives Fwx-Run" % name, "Fwx-Run: %s" % run in fields["TRAILERS"], fields["TRAILERS"])
+        S.ok("%s: TRAILERS gives Apex-Run" % name, "Apex-Run: %s" % run in fields["TRAILERS"], fields["TRAILERS"])
         if name == "fix":  # Principle 12 (DTC-417): a file above the task's own severity in the tag catalogue is `outside`, not fixed
             S.ok("fix: OUTSIDE gives the severity a file's tag floor is held to",
                  "`.github/tags.json`" in fields["OUTSIDE"] and "the highest floor of the files in your scope" in fields["OUTSIDE"] and "`Beyond your task`" in fields["OUTSIDE"], fields["OUTSIDE"])
         unit = "resolve-1" if name == "resolve" else "fix-1"
-        S.ok("%s: SCRATCH is `fwx scratch new <run> <unit>`" % name, "`fwx scratch new %s %s`" % (run, unit) in fields["SCRATCH"], fields["SCRATCH"])
+        S.ok("%s: SCRATCH is `apex scratch new <run> <unit>`" % name, "`apex scratch new %s %s`" % (run, unit) in fields["SCRATCH"], fields["SCRATCH"])
         S.ok("%s: STANDING names the agent definition" % name, "agents/executor.md" in fields["STANDING"].replace(os.sep, "/"), fields["STANDING"])
     r = sections(texts["resolve"])[0]
     S.ok("resolver: GOAL names the branch, the files, the merge command and the section of the standing orders",
@@ -416,8 +416,8 @@ def case_agents(R, S):
     # Seen red: FAIL: resolver: OUTSIDE says ...: You are in the middle of a merge, so fix nothing outside it: file and report each defect you see, ...
     S.ok("resolver: OUTSIDE says to fix nothing outside the merge, to report a defect in `outside` and to file nothing",
          "fix nothing outside it" in r["OUTSIDE"] and "in `outside`" in r["OUTSIDE"] and "open no issue" in r["OUTSIDE"] and "file and report" not in r["OUTSIDE"], r["OUTSIDE"])
-    S.ok("resolver: TRAILERS carry Fwx-Task of the branch", "Fwx-Task: 01-alpha/T2" in r["TRAILERS"], r["TRAILERS"])
-    S.ok("resolver: a branch with no Fwx-Task gives no Fwx-Task line", "Fwx-Task" not in sections(texts["resolve_untracked"])[0]["TRAILERS"], sections(texts["resolve_untracked"])[0]["TRAILERS"])
+    S.ok("resolver: TRAILERS carry Apex-Task of the branch", "Apex-Task: 01-alpha/T2" in r["TRAILERS"], r["TRAILERS"])
+    S.ok("resolver: a branch with no Apex-Task gives no Apex-Task line", "Apex-Task" not in sections(texts["resolve_untracked"])[0]["TRAILERS"], sections(texts["resolve_untracked"])[0]["TRAILERS"])
     f = sections(texts["fix"])[0]
     S.ok("the fixer brief names the files it may write -> %s" % ("present" if "src/a.py" in f["SCOPE"] and "src/b.py" in f["SCOPE"] else "missing"),
          "src/a.py" in f["SCOPE"] and "src/b.py" in f["SCOPE"], f["SCOPE"])
@@ -429,7 +429,7 @@ def case_agents(R, S):
     S.ok("fixer: with a feature task a test is asked for, and SCOPE allows the test files the fix needs",
          "test first" in f["GOAL"] and "the test files this work needs" in f["SCOPE"] and "A test file only where" not in f["SCOPE"], f["GOAL"] + f["SCOPE"])
     S.ok("fixer: GOAL quotes the failure as data", "FAILURE (data): checks_quick failed with exit 3 on h: true" in f["GOAL"], f["GOAL"])
-    S.ok("fixer: no Fwx-Finding trailer without findings", "Fwx-Finding" not in f["TRAILERS"], f["TRAILERS"])
+    S.ok("fixer: no Apex-Finding trailer without findings", "Apex-Finding" not in f["TRAILERS"], f["TRAILERS"])
     u = sections(texts["fix_ui"])[0]
     S.ok("fixer, a UI-only part: no test file, and could_not_run says so", "write no test file" in u["SCOPE"] and "the test files" not in u["SCOPE"] and "could_not_run" in u["SCOPE"] and "test first" not in u["GOAL"],
          u["GOAL"] + u["SCOPE"])
@@ -437,12 +437,12 @@ def case_agents(R, S):
     S.ok("fixer, a part with one UI task and one feature task: tests are asked for, the files of both are in scope",
          "the test files this work needs" in b["SCOPE"] and "web/x.css" in b["SCOPE"] and "src/a.py" in b["SCOPE"], b["SCOPE"])
     g = sections(texts["fix_findings"])[0]
-    S.ok("findings fixer: GOAL asks for one commit per finding, each with Fwx-Finding, and never two",
-         "one commit per finding" in g["GOAL"] and "`Fwx-Finding: <id>`" in g["GOAL"] and "never carries two" in g["GOAL"], g["GOAL"])
+    S.ok("findings fixer: GOAL asks for one commit per finding, each with Apex-Finding, and never two",
+         "one commit per finding" in g["GOAL"] and "`Apex-Finding: <id>`" in g["GOAL"] and "never carries two" in g["GOAL"], g["GOAL"])
     S.ok("findings fixer: the ids, the refused branch and the earlier brief are named",
          "F1, F2" in g["GOAL"] + g["CONTEXT"] and "worktree-agent-fix" in g["CONTEXT"] and "/runs/r-1/briefs/_fix.md" in g["CONTEXT"], g["GOAL"] + g["CONTEXT"])
     S.ok("findings fixer: the refusal is in GOAL as data", "commit abc carries F1 and F2" in g["GOAL"], g["GOAL"])
-    S.ok("findings fixer: the trailers are Fwx-Finding: <id> and Fwx-Run", "Fwx-Finding: <id>" in g["TRAILERS"] and "Fwx-Run: %s" % run in g["TRAILERS"], g["TRAILERS"])
+    S.ok("findings fixer: the trailers are Apex-Finding: <id> and Apex-Run", "Apex-Finding: <id>" in g["TRAILERS"] and "Apex-Run: %s" % run in g["TRAILERS"], g["TRAILERS"])
     S.ok("findings fixer: SCOPE adds the file of each finding", "the file of each finding" in g["SCOPE"], g["SCOPE"])
     S.ok("findings fixer: starts from the base, not from the refused work", "start from the base, not from their work" in g["CONTEXT"], g["CONTEXT"])
     inj = sections(texts["fix_injected"])
@@ -456,7 +456,7 @@ def case_agents(R, S):
 
 
 def case_rules_once(R, S):
-    """Every executor, fixer and resolver, of any agent, starts with the body of agents/executor.md in its prompt (`orca.agent_body`, from `wave run` and `fwx agent start`), so a
+    """Every executor, fixer and resolver, of any agent, starts with the body of agents/executor.md in its prompt (`orca.agent_body`, from `wave run` and `apex agent start`), so a
     standing rule is said there and no brief repeats it.
     Seen red: FAIL: rules once: no brief repeats the rule on `rebase`: got ['task', 'resolve', 'fix'], want []"""
     rc, task, err = child(R.root, module_facts("print(brief.render(facts))\n"))
@@ -465,8 +465,8 @@ def case_rules_once(R, S):
         return
     briefs = {"task": task, "resolve": texts["resolve"], "fix": texts["fix"]}
     orders = read(os.path.join(ROOT, "agents", "executor.md"))
-    for rule in ("rebase", "do not push", "retarget", "`.fwx/`", "`.git`", "`report.json`", "size: small|large", "no code change cures this:", "commits=<n>", "TMPDIR", "--trailer",
-                 "You file nothing", "`fwx verify`", "Your branch is the one your worktree starts on"):
+    for rule in ("rebase", "do not push", "retarget", "`.apex/`", "`.git`", "`report.json`", "size: small|large", "no code change cures this:", "commits=<n>", "TMPDIR", "--trailer",
+                 "You file nothing", "`apex verify`", "Your branch is the one your worktree starts on"):
         S.ok("rules once: the standing orders hold the rule on `%s`" % rule, rule in orders)
         S.eq("rules once: no brief repeats the rule on `%s`" % rule, [k for k, x in briefs.items() if rule in x], [])
     S.ok("rules once: the standing orders hold the rule on `pixel-level`", "pixel-level" in orders)  # no UI brief here: case_ui_reference holds the other half
@@ -578,8 +578,8 @@ def case_integrate_subparts(R, S):
             "size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": wp.CRIT,
             "tasks": [wp.task(tid, 1, [f])], "not_built": [], "later": []}))
     code = ("import json, os\n"
-            "from fwx import config\n"
-            "from fwx.execute import integrate\n"
+            "from apex import config\n"
+            "from apex.execute import integrate\n"
             "top = %r\n"
             "cfg = config.load(top)\n"
             "res = {'next': 'fix', 'head': %r, 'findings_check': {'ok': None}}\n"

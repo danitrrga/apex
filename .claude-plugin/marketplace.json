@@ -1,12 +1,12 @@
 {
-  "name": "fwx",
-  "description": "The fwx plugin and the marketplace that serves it.",
+  "name": "apex",
+  "description": "The apex plugin and the marketplace that serves it.",
   "owner": {
-    "name": "fwx maintainers"
+    "name": "apex maintainers"
   },
   "plugins": [
     {
-      "name": "fwx",
+      "name": "apex",
       "source": "./",
       "description": "A structured way to run Claude Code on a software project: plans, waves of agents, and the checks that gate them."
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`fwx wave run` with CI after every wave (`project.wave_ci`; lib/fwx/execute/run.py, core/ci_gate.py `start` and `look`, execute/integrate.py `wave_fix_brief`).
+"""`apex wave run` with CI after every wave (`project.wave_ci`; lib/apex/execute/run.py, core/ci_gate.py `start` and `look`, execute/integrate.py `wave_fix_brief`).
 
 The toy world, its fake `orca` and the helpers are wave_run_world.py's. On top: the repo's `origin` is a GitHub-looking URL whose push goes to a bare
 repository, the phase worktree holds the CI workflow, and `gh` is a script that answers from `gh.json`: entry k is the verdict of the k-th head sha it is asked
@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 from test_wave_prepare import task  # noqa: E402
 from wave_run_world import ORCH, orchestra, kill_group, ROOT, T, WORLDS, WORLDS_LOCK, finish_run, journal_units, line_of, sent, start_run, wait_for, world  # noqa: E402
-from fwx import state as state_mod  # noqa: E402
+from apex import state as state_mod  # noqa: E402
 
 s = helpers.Suite()
 URL = "https://github.com/example/toy.git"
@@ -146,7 +146,7 @@ class CiWorld:
     def __init__(self, tasks, entries, wave_ci=True, cap=2, behave=None):
         self.w = world(tasks=tasks, cap=cap, behave=behave)
         w, sc = self.w, self.w.scene
-        cfg_path = os.path.join(sc.repo, ".claude", "fwx.json")
+        cfg_path = os.path.join(sc.repo, ".claude", "apex.json")
         cfg = json.load(open(cfg_path))
         if wave_ci:
             cfg["project"]["wave_ci"] = True
@@ -184,14 +184,14 @@ class CiWorld:
         return open(p).read().splitlines() if os.path.exists(p) else []
 
     def start(self, root, no_run="20"):
-        return start_run(self.w, root, FWX_RUN_LIMIT_S="120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S=no_run)
+        return start_run(self.w, root, APEX_RUN_LIMIT_S="120", APEX_CI_POLL_S="0.05", APEX_CI_NO_RUN_S=no_run)
 
     def pushes(self):
         p = os.path.join(self.w.dir, "pushes")
         return open(p).read().split() if os.path.exists(p) else []
 
     def resume(self, root, run):
-        return self.w.run("--resume", run, root=root, FWX_RUN_LIMIT_S="120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
+        return self.w.run("--resume", run, root=root, APEX_RUN_LIMIT_S="120", APEX_CI_POLL_S="0.05", APEX_CI_NO_RUN_S="20")
 
     def merged(self, unit):
         return bool(helpers.git(self.w.cwd, "log", "--format=%H", "--grep", "work %s" % unit).split())
@@ -252,7 +252,7 @@ def case_red(root, S):
     fx = next((x for x in w.starts() if x["unit"] == "fix-1"), None) or {}
     spec = fx.get("spec") or ""
     brief_path = next((l.split()[-1] for l in spec.splitlines() if "Your brief is" in l), "")
-    folder = os.path.join(w.common, "fwx", "runs")
+    folder = os.path.join(w.common, "apex", "runs")
     briefs = [os.path.join(d, f) for d, _, fs in os.walk(folder) for f in fs if f.startswith("_fix") and f.endswith(".md")]
     text = open(briefs[0], encoding="utf-8").read() if briefs else ""
     # Seen red: FAIL: red: the fixer's brief gives the command that reads the log of the red run
@@ -270,7 +270,7 @@ def case_red(root, S):
     from wave_run_world import units
     S.eq("red: no second wave fixer for the job that stayed red", [u for u in units(w) if u.startswith("fix")], ["fix-1"])
     merges = helpers.git(w.cwd, "log", "--merges", "--first-parent", "--reverse", "--format=%s").splitlines()
-    order = [re.search(r"-(T\d+|fix-\d+)'", x).group(1) for x in merges if x.startswith("Merge branch 'fwx-wt/")]
+    order = [re.search(r"-(T\d+|fix-\d+)'", x).group(1) for x in merges if x.startswith("Merge branch 'apex-wt/")]
     S.eq("red: the fixer's branch merges before wave 2's", order[:3], ["T1", "fix-1", "T2"])
 
 
@@ -324,7 +324,7 @@ def case_resume_fixer(root, S):
     from wave_run_world import units
     S.eq("resume fixer: one fixer, no worker started again", sorted(units(w)), ["T1", "T2", "fix-1"])
     merges = helpers.git(w.cwd, "log", "--merges", "--first-parent", "--reverse", "--format=%s").splitlines()
-    order = [re.search(r"-(T\d+|fix-\d+)'", x).group(1) for x in merges if x.startswith("Merge branch 'fwx-wt/")]
+    order = [re.search(r"-(T\d+|fix-\d+)'", x).group(1) for x in merges if x.startswith("Merge branch 'apex-wt/")]
     S.eq("resume fixer: the fixer's branch merged before wave 2's", order, ["T1", "fix-1", "T2"])
 
 
@@ -360,7 +360,7 @@ def case_note_skips_asking(root, S):
     red = {"hold": True, "conclusion": "failure", "jobs": ["suite"]}
     c = CiWorld(TWO, [red, GREEN], behave={"units": {"T2": {"mode": "ask", "question": "which colour?"}}, "files": {"fix-1": {"src/a.py": "a2\n"}}})
     w = c.w
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S="120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S="120", APEX_CI_POLL_S="0.05", APEX_CI_NO_RUN_S="20")
     def forwarded():  # the run records the forwarded question in its state after the send: the condition, not a pause; a read that races the save is "not yet"
         try:
             return bool(w.runs() and w.state(w.runs()[0]).get("forwarded"))
@@ -389,7 +389,7 @@ def case_settle_fixer(root, S):
     c.go(0)
     r, m = finish(p)
     S.ok("settle fixer: the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
-    briefs = [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(w.common, "fwx", "runs")) for f in fs if f.startswith("_fix") and f.endswith(".md")]
+    briefs = [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(w.common, "apex", "runs")) for f in fs if f.startswith("_fix") and f.endswith(".md")]
     text = open(briefs[0], encoding="utf-8").read() if briefs else ""
     S.ok("settle fixer: the brief does not say executors run beside it", bool(text) and "run beside you" not in text and "nothing else runs beside you" in text.lower(), text[text.find("## OUTSIDE"):][:300].replace("\n", " ") or "no OUTSIDE: %r" % briefs)
 
@@ -398,7 +398,7 @@ def case_old_record_shape(root, S):
     """A state written before the records were kept per wave holds one record (or None) under `wave_ci`: it reads as no records, never as a record of wave 1.
     Seen red with the dict-of-dicts guard of `wave_ci_recs` removed (only `isinstance(recs, dict)` left):
       FAIL: old shape: one record and None read as none, a per-wave dict as itself (... if r["wave"] < self.wave_now] ... TypeError: string indices must be integers)"""
-    code = ("import sys\nsys.path.insert(0, %r)\nfrom fwx.execute import run\nr = object.__new__(run.Run)\nr.wave_now = 3\nout = []\n"
+    code = ("import sys\nsys.path.insert(0, %r)\nfrom apex.execute import run\nr = object.__new__(run.Run)\nr.wave_now = 3\nout = []\n"
             "for old in ({'sha': 'abc', 'wave': 1, 'verdict': 'red'}, None, {'1': {'wave': 1, 'verdict': 'green'}}):\n"
             "    r.st = {'wave_ci': old}\n    out.append(r.wave_ci_prev() and r.wave_ci_prev()['verdict'])\nprint(out)\n") % os.path.join(ROOT, "lib")
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=helpers.clean_env())
@@ -429,7 +429,7 @@ def case_resume_two_red(root, S):
     from wave_run_world import units
     S.eq("resume two red: two fixers, no worker started again", sorted(units(w)), ["T1", "T2", "T3", "fix-1", "fix-2"])
     merges = helpers.git(w.cwd, "log", "--merges", "--first-parent", "--reverse", "--format=%s").splitlines()
-    order = [re.search(r"-(T\d+|fix-\d+)'", x).group(1) for x in merges if x.startswith("Merge branch 'fwx-wt/")]
+    order = [re.search(r"-(T\d+|fix-\d+)'", x).group(1) for x in merges if x.startswith("Merge branch 'apex-wt/")]
     S.eq("resume two red: each fixer merged once, before the wave after its own", order, ["T1", "fix-1", "T2", "fix-2", "T3"])
     S.eq("resume two red: the resume asked gh once for the repository (the final gate's), not for waves 1 and 2 again", infos() - before, 1)
 
@@ -447,7 +447,7 @@ def case_fixer_uncured(root, S):
     red = {"conclusion": "failure", "jobs": ["suite"]}
     c = CiWorld(TWO, [red, GREEN], behave={"units": {"T2": "later", "fix-1": {"mode": "failed-report", "reason": UNCURED}}})
     w = c.w
-    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S="120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S="120", APEX_CI_POLL_S="0.05", APEX_CI_NO_RUN_S="20")
     wait_for(lambda: "fix-1" in journal_units(w) or p.poll() is not None, secs=90 * T)
     helpers.write(w.dir, "go-T2", "")
     r, m = finish(p)
@@ -461,7 +461,7 @@ def case_fixer_uncured(root, S):
     S.ok("uncured: the orchestrator got one status naming the wave, with the fixer's own words -> %s" % [x["subject"] for x in told],
          len(told) == 1 and "wave 1" in told[0]["subject"] and UNCURED in told[0]["body"], repr(told)[:400])
     merges = helpers.git(w.cwd, "log", "--merges", "--first-parent", "--reverse", "--format=%s").splitlines()
-    S.eq("uncured: wave 2 merged without the fixer", [re.search(r"-(T\d+|fix-\d+)'", x).group(1) for x in merges if x.startswith("Merge branch 'fwx-wt/")], ["T1", "T2"])
+    S.eq("uncured: wave 2 merged without the fixer", [re.search(r"-(T\d+|fix-\d+)'", x).group(1) for x in merges if x.startswith("Merge branch 'apex-wt/")], ["T1", "T2"])
 
 
 def replayed(w, run):
@@ -494,7 +494,7 @@ def case_resume_uncured(root, S):
     steps = wait_for(steps_now) or []
     S.ok("resume uncured: the first run's fixer gave up with no round spent -> %s" % steps, p.poll() is None and ["wave", "fix"] not in steps and "fix-1" in journal_units(w))
     kill_group(p)
-    q = start_run(w, root, "--resume", run, FWX_RUN_LIMIT_S="120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
+    q = start_run(w, root, "--resume", run, APEX_RUN_LIMIT_S="120", APEX_CI_POLL_S="0.05", APEX_CI_NO_RUN_S="20")
     # T2 ends only once the fixer's report was replayed: a fresh report that comes before a pending replay is refused by the journal, whatever the fixer did
     wait_for(lambda: replayed(w, run) or q.poll() is not None, secs=90 * T)
     helpers.write(w.dir, "go-T2", "")
@@ -530,7 +530,7 @@ def case_fixer_gives_up(root, S):
             behave["start_fail"] = start_fail
         c = CiWorld(TWO, [entry, GREEN], behave=behave)
         w = c.w
-        p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(8 * T) if label == "limit" else "120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
+        p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(8 * T) if label == "limit" else "120", APEX_CI_POLL_S="0.05", APEX_CI_NO_RUN_S="20")
         if label == "settle":  # the verdict comes once wave 2's executor ended: the fixer starts at the settle
             wait_for(lambda: "T2" in journal_units(w) or p.poll() is not None, secs=60 * T)
             c.go(0)
@@ -555,7 +555,7 @@ def case_fixer_unreleased(root, S):
     for any worker (the cap). Seen red on the first best-effort catch: FAIL: unreleased: the run ends failed naming the release -> done"""
     red = {"conclusion": "failure", "jobs": ["suite"]}
     c = CiWorld(TWO, [red, GREEN], behave={"units": {"T2": "ok", "fix-1": "hang"}, "release_fail": ["fix-1"]})
-    p = start_run(c.w, root, FWX_RUN_LIMIT_S=str(8 * T), FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
+    p = start_run(c.w, root, APEX_RUN_LIMIT_S=str(8 * T), APEX_CI_POLL_S="0.05", APEX_CI_NO_RUN_S="20")
     r, m = finish(p)
     S.ok("unreleased: the run ends failed naming the release -> %s" % (m.group(2) if m else r.stdout[-200:]),
          bool(m) and m.group(2) == "failed" and "fix-1" in m.group(3), "got %r" % r.stdout[-300:])
@@ -600,7 +600,7 @@ def case_fixer_no_answer(root, S):
     time.sleep(0.5 * T)
     kill_group(p)
     run = w.runs()[0]
-    q = start_run(w, root, "--resume", run, FWX_RUN_LIMIT_S="120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
+    q = start_run(w, root, "--resume", run, APEX_RUN_LIMIT_S="120", APEX_CI_POLL_S="0.05", APEX_CI_NO_RUN_S="20")
     _uncured_to_done(S, "no answer, resumed", c, q, run)
 
 
@@ -617,11 +617,11 @@ def case_fixer_no_answer_paused(root, S):
         run = w.runs()[0]
         st = w.state(run)  # as a pause leaves it: the worker stopped and marked
         st["workers"]["fix-1/1"]["paused"] = True
-        helpers.write(os.path.join(w.common, "fwx", "runs", run), "state.json", json.dumps(st))
+        helpers.write(os.path.join(w.common, "apex", "runs", run), "state.json", json.dumps(st))
         w.edit_fake_state(lambda d: [x.update(state="stopped") for x in d["dispatches"].values() if x["unit"] == "fix-1"])
         w.behave.update(extra)
         w.set_behave()
-        q = start_run(w, root, "--resume", run, FWX_RUN_LIMIT_S="120", FWX_CI_POLL_S="0.05", FWX_CI_NO_RUN_S="20")
+        q = start_run(w, root, "--resume", run, APEX_RUN_LIMIT_S="120", APEX_CI_POLL_S="0.05", APEX_CI_NO_RUN_S="20")
         if not extra:
             _uncured_to_done(S, label, c, q, run)
             continue

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """What a run starts ends with it, through a process group or a Windows job, and nothing is killed by name: a process started
-outside the run (a stand-in for an agy session the owner runs beside it) lives on. And `fwx wave remove` (execute/cleanup.py) works
+outside the run (a stand-in for an agy session the owner runs beside it) lives on. And `apex wave remove` (execute/cleanup.py) works
 where there is no /proc (Windows, macOS): a lock's pid is asked through sysutil.pid_alive, and the leftover processes are not
 listed there.
 
@@ -20,12 +20,12 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx import sysutil  # noqa: E402
-from fwx.execute import cleanup  # noqa: E402
+from apex import sysutil  # noqa: E402
+from apex.execute import cleanup  # noqa: E402
 
 PY = sys.executable
 s = helpers.Suite()
-tmp = helpers.mkdtemp("fwx-spawn-")
+tmp = helpers.mkdtemp("apex-spawn-")
 
 foreign = subprocess.Popen([PY, "-c", "import time; time.sleep(120)"])  # started outside the run, never in its group or job
 s.ok("the foreign stand-in started outside the run is still alive", foreign.poll() is None and sysutil.pid_alive(foreign.pid))
@@ -62,12 +62,12 @@ helpers.git(repo, "worktree", "unlock", wts["live"])
 # ---- an Orca-made worktree goes through Orca, after the same checks --------------------------------------------------
 def orca_case():
     """A toy repo on `phase` (a worktree), a fake orca on PATH, and the state.json of the run holding Orca's records: (repo, phase, run, dir, restore, make)."""
-    from fwx.execute import spawn
+    from apex.execute import spawn
     repo = os.path.realpath(helpers.toy_repo())
     phase = helpers.add_worktree(repo, "phase")
     sha = helpers.git(repo, "rev-parse", "HEAD").strip()
     run_id = "p1-%s-1" % sha[:7]
-    d = helpers.mkdtemp("fwx-cleanup-orca-")
+    d = helpers.mkdtemp("apex-cleanup-orca-")
     fake = os.path.join(helpers.ROOT, "tests", "fake_orca.py")
     helpers.stub(os.path.join(d, "bin"), "orca", "import runpy, sys\nsys.argv[0] = %r\nrunpy.run_path(%r, run_name='__main__')\n" % (fake, fake))
     helpers.write(d, "behave.json", "{}")
@@ -75,13 +75,13 @@ def orca_case():
     os.environ["FAKE_ORCA_DIR"] = d
     os.environ["PATH"] = os.path.join(d, "bin") + os.pathsep + before["PATH"]
     st = {"worktrees": []}
-    folder = os.path.join(repo, ".git", "fwx", "runs", run_id)
+    folder = os.path.join(repo, ".git", "apex", "runs", run_id)
 
     def save():
         helpers.write(folder, "state.json", json.dumps(dict(st, run=run_id, state="done")))
 
     def make(name, id_less=False):
-        rec = spawn.create(st, save, main=repo, repo=repo, run=run_id, name=name, sha=sha, branch="fwx-wt/" + name, role="executor", unit=name)
+        rec = spawn.create(st, save, main=repo, repo=repo, run=run_id, name=name, sha=sha, branch="apex-wt/" + name, role="executor", unit=name)
         if id_less:  # a git record of a run before Orca made them
             rec["id"] = None
         save()
@@ -105,7 +105,7 @@ def rm_calls(d):
 
 
 def branches(repo):
-    return helpers.git(repo, "branch", "--list", "--format=%(refname:short)", "fwx-wt/*").split()
+    return helpers.git(repo, "branch", "--list", "--format=%(refname:short)", "apex-wt/*").split()
 
 
 repo, phase, run_id, d, restore, make = orca_case()
@@ -119,27 +119,27 @@ try:
     dirty = make("T4")
     helpers.write(dirty["path"], "stray.txt", "x\n")
     plain = make("T5", id_less=True)
-    got = cleanup.cleanup(phase, run_id, *cleanup.recorded_of(os.path.join(repo, ".git", "fwx"), run_id))
+    got = cleanup.cleanup(phase, run_id, *cleanup.recorded_of(os.path.join(repo, ".git", "apex"), run_id))
     removed = sorted(i["branch"] for i in got["removed"])
-    s.eq("orca-made worktrees: merged, commit-less and id-less ones go", removed, ["fwx-wt/T1", "fwx-wt/T5", "fwx-wt/rev"])
+    s.eq("orca-made worktrees: merged, commit-less and id-less ones go", removed, ["apex-wt/T1", "apex-wt/T5", "apex-wt/rev"])
     s.eq("orca-made worktree: removed through Orca, by id, with its branch, and nothing forced",
          sorted(a[a.index("--worktree") + 1] for a in rm_calls(d)), sorted("id:" + r["id"] for r in (merged, review)))
     s.ok("orca-made worktree: never forced", all("--force" not in a and "--delete-branch" in a for a in rm_calls(d)), repr(rm_calls(d)))
     s.ok("orca-made worktree: the folders are gone", not os.path.exists(merged["path"]) and not os.path.exists(review["path"]))
-    s.eq("orca-made worktree: the branch Orca kept is deleted too, the unmerged and dirty ones' stay", branches(repo), ["fwx-wt/T3", "fwx-wt/T4"])
+    s.eq("orca-made worktree: the branch Orca kept is deleted too, the unmerged and dirty ones' stay", branches(repo), ["apex-wt/T3", "apex-wt/T4"])
     kept = {i["branch"]: i["why"] for i in got["kept"]}
     s.ok("orca-made worktree: unmerged and dirty are kept with their reason and Orca is not asked",
-         "unmerged" in kept.get("fwx-wt/T3", "") and "dirty" in kept.get("fwx-wt/T4", ""), repr(kept))
-    s.ok("a record with no Orca id: removed by git, Orca not asked", not os.path.exists(plain["path"]) and "fwx-wt/T5" not in branches(repo))
+         "unmerged" in kept.get("apex-wt/T3", "") and "dirty" in kept.get("apex-wt/T4", ""), repr(kept))
+    s.ok("a record with no Orca id: removed by git, Orca not asked", not os.path.exists(plain["path"]) and "apex-wt/T5" not in branches(repo))
 
     # Orca on PATH and not answering: the worktree stays with the reason
     os.remove(os.path.join(dirty["path"], "stray.txt"))
     helpers.git(unmerged["path"], "reset", "-q", "--hard", "HEAD~1")  # back at the base: merged, so only Orca can refuse it
     helpers.write(d, "behave.json", json.dumps({"rm_fail": "no answer"}))
-    got = cleanup.cleanup(phase, run_id, *cleanup.recorded_of(os.path.join(repo, ".git", "fwx"), run_id))
+    got = cleanup.cleanup(phase, run_id, *cleanup.recorded_of(os.path.join(repo, ".git", "apex"), run_id))
     kept = {i["branch"]: i["why"] for i in got["kept"]}
     s.ok("orca not answering: the worktrees stay with the reason `Orca did not answer`",
-         all("Orca did not answer" in kept.get(b, "") for b in ("fwx-wt/T3", "fwx-wt/T4")) and os.path.isdir(unmerged["path"]) and os.path.isdir(dirty["path"]), repr(kept))
+         all("Orca did not answer" in kept.get(b, "") for b in ("apex-wt/T3", "apex-wt/T4")) and os.path.isdir(unmerged["path"]) and os.path.isdir(dirty["path"]), repr(kept))
     s.eq("orca not answering: nothing removed", got["removed"], [])
 finally:
     restore()

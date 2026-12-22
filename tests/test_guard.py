@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The guard of `fwx wave run` (16.1 T6): lib/fwx/execute/guard.py, called from execute/run.py around every worker.
+"""The guard of `apex wave run` (16.1 T6): lib/apex/execute/guard.py, called from execute/run.py around every worker.
 
 A fake worker of a harness the guard cannot fence (tests/fake_orca.py `tamper`) changes the shared git setup, or leaves a stray change; the run is read
 from its result line and its state. Phase 16's guard decision: a seat that changed the shared git setup (core settings, remotes, hooks path or hooks,
@@ -22,7 +22,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx.execute import guard  # noqa: E402
+from apex.execute import guard  # noqa: E402
 import wave_run_world as twr  # noqa: E402
 from test_wave_prepare import task  # noqa: E402
 
@@ -128,7 +128,7 @@ def case_stray(root):
 
     def closed(units, label):
         w, run, m = drive(root, units, label)
-        return w, helpers.fwx(w.cwd, "wave", "close", "--phase", w.part, env=w.env())
+        return w, helpers.apex(w.cwd, "wave", "close", "--phase", w.part, env=w.env())
     w, r = closed({"r1": [stray, "ok"]}, "reviewer stray file")
     launches = [u for u in twr.units(w) if u == "r1"]
     S.ok("reviewer stray file: %d reviewer launches, want two" % len(launches), len(launches) == 2)
@@ -149,7 +149,7 @@ def case_resume(root):
     Control: the same cut and resume with nothing planted ends done."""
     for plant, label in ((True, "resume after a planted core.hooksPath"), (False, "resume with nothing planted")):
         w = twr.world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": "later"}})
-        p = twr.start_run(w, root, FWX_RUN_LIMIT_S=str(60 * twr.T))
+        p = twr.start_run(w, root, APEX_RUN_LIMIT_S=str(60 * twr.T))
         S.ok("%s: the first run recorded the worker" % label, bool(twr.wait_for(lambda: twr.recorded(w, "T1"))))
         if plant:
             helpers.git(w.repo, "config", "core.hooksPath", os.path.join(w.repo, "evil-hooks"))
@@ -181,7 +181,7 @@ def case_pause(root):
     S.eq("pause git setup: no worker started again", twr.units(w), before)
     stray = {"tamper": ["stray"]}
     w, run, _ = drive(root, {"r1": [stray, stray]}, "pause seat")
-    r = helpers.fwx(w.cwd, "wave", "close", "--phase", w.part, env=w.env())
+    r = helpers.apex(w.cwd, "wave", "close", "--phase", w.part, env=w.env())
     m = re.search(r"run (\S+) needs-owner", r.stdout)
     if not m:
         S.ok("pause seat: the close stopped needs-owner: %r" % r.stdout[-300:], False)
@@ -242,7 +242,7 @@ def case_pause_many(root):
       FAIL: pause many: stray_seen is dropped after a clean resume: got {'r1': [...]}"""
     many = {"tamper": ["stray_many"]}
     w, run, _ = drive(root, {"r1": [many, many]}, "pause many")
-    r = helpers.fwx(w.cwd, "wave", "close", "--phase", w.part, env=w.env())
+    r = helpers.apex(w.cwd, "wave", "close", "--phase", w.part, env=w.env())
     m = re.search(r"run (\S+) needs-owner", r.stdout)
     if not m:
         S.ok("pause many: the close stopped needs-owner: %r" % r.stdout[-300:], False)
@@ -280,7 +280,7 @@ def case_pause_cut(root):
       FAIL: pause cut: T2 was stopped at the fence: got ['running'], want ['stopped']"""
     w = twr.world(tasks=[task("T1", 1, ["src/a.py"]), task("T2", 2, ["src/b.py"])], behave={"units": {"T2": "later"}})
     helpers.git(w.repo, "config", "remote.origin.url", "https://example.test/a.git")
-    p = twr.start_run(w, root, FWX_RUN_LIMIT_S=str(60 * twr.T))
+    p = twr.start_run(w, root, APEX_RUN_LIMIT_S=str(60 * twr.T))
     S.ok("pause cut: the first run recorded T2", bool(twr.wait_for(lambda: twr.recorded(w, "T2"))))
     helpers.git(w.repo, "config", "remote.origin.url", "https://example.test/planted.git")  # what T2 planted
     twr.kill_group(p)
@@ -298,7 +298,7 @@ def case_pause_cut(root):
 
 def case_pause_unpause(root):
     """The resume's follow-up to a stopped worker (Q2): Orca answered and did not reopen it -> the job starts again; an error that is no answer (a time-out may have delivered it) ->
-    the run ends needs-owner naming the worktree and the old dispatch, and so does a delivery fwx does not know (Orca took the message). Seen red on the code before:
+    the run ends needs-owner naming the worktree and the old dispatch, and so does a delivery apex does not know (Orca took the message). Seen red on the code before:
       FAIL: unpause timeout: needs-owner naming the dispatch: got 'done'
       FAIL: unpause unknown delivery: the resumed run ends needs-owner: got 'done'"""
     for label, extra, want in (("refused", {"send_fail": ["T2"]}, "done"), ("timeout", {"send_timeout": ["T2"]}, "needs-owner"), ("unknown delivery", {"delivery": "queued"}, "needs-owner")):
@@ -328,7 +328,7 @@ def case_pause_stop_fails(root):
       FAIL: stop refused: the run ends needs-owner, state needs-owner: got 'active'
       FAIL: stop down: the message names the git change: ... orca: ...runtime_unavailable"""
     for label, fail in (("refused", ["internal", "cannot stop"]), ("down", ["runtime_unavailable", "Orca is restarting"])):
-        w, m, run = fenced_two(root, {"stop_fail": {"T2": fail}}, FWX_ORCA_RETRY_S="1", FWX_ORCA_RETRY_POLL_S="0.02")
+        w, m, run = fenced_two(root, {"stop_fail": {"T2": fail}}, APEX_ORCA_RETRY_S="1", APEX_ORCA_RETRY_POLL_S="0.02")
         ok = bool(m) and m.group(2) == "needs-owner" and "remote.origin.url" in m.group(3) and "T2" in m.group(3)
         S.ok("stop %s: the run ends needs-owner naming the git change and T2: %r" % (label, m.group(0)[:400] if m else None), ok)
         if run:

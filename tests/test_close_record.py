@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""`fwx wave close --phase DIR [--pr N]` (12.4 T4): lib/fwx/execute/close.py, lib/fwx/commands/wave.py, lib/fwx/routes.py,
+r"""`apex wave close --phase DIR [--pr N]` (12.4 T4): lib/apex/execute/close.py, lib/apex/commands/wave.py, lib/apex/routes.py,
 templates/phase/report.md, skills/execute/references/closing.md.
 
 A phase closes with ONE review record at its head that core.record accepts: every part's review was judged over its own diff, so the records of the parts
@@ -8,18 +8,18 @@ alone fail the gate's rule (`reviewer 1 (...) did not read <the other part's fil
   low                                      no record (a `record: not owed` line), the `Parcel:` line only;
   a one-part phase whose review covered the head   that review stands, no second pass (`reused the review of run R`);
   anything else                            a closing review: fresh reviewer workers started through orca.start for the parcel's seats over base..HEAD;
-and writes `<phase>/research/close-record.json`, posts it with `fwx tags record --post --pr N` and labels the PR with `fwx tags label` when the origin is GitHub (a fake
+and writes `<phase>/research/close-record.json`, posts it with `apex tags record --post --pr N` and labels the PR with `apex tags label` when the origin is GitHub (a fake
 `gh` on PATH records the calls); otherwise the post and the labels are SKIP lines and the record stays in the phase folder.
 
 The fake Orca is tests/fake_orca.py behind a wrapper that makes each reviewer report read the files in FAKE_LOOKED (the fake always says it read `a`).
 
-Seen red on the code before it (python3 tests/test_close_record.py, 27 checks, 12 FAIL; `wave close` was no verb: `fwx wave` read `close` as the summary's first word):
+Seen red on the code before it (python3 tests/test_close_record.py, 27 checks, 12 FAIL; `wave close` was no verb: `apex wave` read `close` as the summary's first word):
   FAIL: low: exit and the lines: got (2, []), want (0, ['Parcel: low [area:docs]: README.md is area:docs', 'record: not owed (a low parcel needs no review)'])
-  FAIL: github: exit: got (2, 'usage: fwx wave --run R [--part-dir D] [--json]   |   fwx wave --part-dir D --facts'), want (0, '')
+  FAIL: github: exit: got (2, 'usage: apex wave --run R [--part-dir D] [--json]   |   apex wave --part-dir D --facts'), want (0, '')
   FAIL: reuse (True): exit: got 2, want 0
   FAIL: reuse (True): the record passes the head check: got (1, "cannot read the record .../close-record.json: [Errno 2] No such file or directory ...")
   FAIL: close, control: a reviewer that read one file only: exit 1 naming the other: exit 2, ''
-The control that the per-part records alone fail passes before and after, as a control must: `fwx tags record --check` of a part's record prints
+The control that the per-part records alone fail passes before and after, as a control must: `apex tags record --check` of a part's record prints
 `reviewer 1 (opus) did not read src/b.py` over the phase's head.
 """
 import json
@@ -29,12 +29,12 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib"))
-from fwx import layout  # noqa: E402
+from apex import layout  # noqa: E402
 import test_wave_prepare as wp  # noqa: E402
 
 ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
-from fwx import plan  # noqa: E402
+from apex import plan  # noqa: E402
 
 for k in [k for k in os.environ if k.startswith("GIT_")]:
     del os.environ[k]
@@ -49,7 +49,7 @@ def lookers(w):
             "r = subprocess.run([sys.executable, %r] + sys.argv[1:], capture_output=True, text=True)\n"
             "if sys.argv[1:3] == ['orchestration', 'worker-start'] and r.returncode == 0 and os.environ.get('FAKE_LOOKED'):\n"
             "    wt = sys.argv[sys.argv.index('--worktree') + 1][len('path:'):]\n"
-            "    for p in glob.glob(os.path.join(wt, '.fwx-agent', '*', '*', 'report.json')):\n"
+            "    for p in glob.glob(os.path.join(wt, '.apex-agent', '*', '*', 'report.json')):\n"
             "        rep = json.load(open(p))\n"
             "        if 'looked_at' in rep:\n"
             "            want = json.loads(os.environ['FAKE_LOOKED'])\n"
@@ -93,7 +93,7 @@ def two_part(wr, tasks=None):
 
 
 def close(w, *extra, looked=("src/a.py", "src/b.py"), **env):
-    return helpers.fwx(w.cwd, "wave", "close", "--phase", w.part, *extra, env=w.env(FAKE_LOOKED=json.dumps(looked if isinstance(looked, dict) else list(looked)), **env))
+    return helpers.apex(w.cwd, "wave", "close", "--phase", w.part, *extra, env=w.env(FAKE_LOOKED=json.dumps(looked if isinstance(looked, dict) else list(looked)), **env))
 
 
 def per_part_record(w, files):
@@ -108,7 +108,7 @@ def case_two_part(wr):
     try:
         # the control: each part's record alone fails the head check over both parts
         path = helpers.write(w.dir, "part1.json", json.dumps(per_part_record(w, ["src/a.py"])))
-        r = helpers.fwx(w.cwd, "tags", "record", "--check", path, "--base", "master", env=w.env())
+        r = helpers.apex(w.cwd, "tags", "record", "--check", path, "--base", "master", env=w.env())
         s.ok("close, the per-part records alone: the head record check names the file the reviewer did not read",
              r.returncode == 1 and "did not read src/b.py" in r.stdout, "exit %d, %r" % (r.returncode, r.stdout[-200:]))
         r = close(w)
@@ -120,17 +120,17 @@ def case_two_part(wr):
         s.eq("close: one fresh reviewer, a Claude Opus beside the Sonnet author", started, [("r1", "claude", "opus")])
         rec_path = os.path.join(w.part, "research", "close-record.json")
         s.ok("close: the record is in the phase's research folder", os.path.isfile(rec_path), r.stdout)
-        # where close writes it is a path the .fwx naming rule of lib/fwx/layout.py accepts (it refused `<phase>/close-record.json`:
+        # where close writes it is a path the .apex naming rule of lib/apex/layout.py accepts (it refused `<phase>/close-record.json`:
         # "close-record.json is not a file of a phase; belongs in research/close-record.json of the phase")
-        fwx_root = w.part[:w.part.index(os.sep + ".fwx" + os.sep) + 5]
-        s.eq("close: the .fwx layout check accepts the record's path",
-             layout.check(fwx_root, [os.path.relpath(rec_path, fwx_root)])[0], [])
+        apex_root = w.part[:w.part.index(os.sep + ".apex" + os.sep) + 5]
+        s.eq("close: the .apex layout check accepts the record's path",
+             layout.check(apex_root, [os.path.relpath(rec_path, apex_root)])[0], [])
         s.eq("close: control, the layout check refuses the old path",
-             len(layout.check(fwx_root, [os.path.relpath(os.path.join(w.part, "close-record.json"), fwx_root)])[0]), 1)
+             len(layout.check(apex_root, [os.path.relpath(os.path.join(w.part, "close-record.json"), apex_root)])[0]), 1)
         if os.path.isfile(rec_path):
             rec = json.load(open(rec_path))
             s.eq("close: the record's reviewer read the files of both parts", rec["reviewers"][0]["looked_at"], ["src/a.py", "src/b.py"])
-            r2 = helpers.fwx(w.cwd, "tags", "record", "--check", rec_path, "--base", "master", env=w.env())
+            r2 = helpers.apex(w.cwd, "tags", "record", "--check", rec_path, "--base", "master", env=w.env())
             s.eq("close: the record passes the head check over both parts", (r2.returncode, r2.stdout.strip()), (0, "record valid"))
         s.ok("close: no GitHub origin, so the post and the labels are SKIP lines",
              "post: SKIP (origin is not GitHub)" in r.stdout and "labels: SKIP (origin is not GitHub)" in r.stdout, r.stdout)
@@ -159,7 +159,7 @@ def case_reuse(wr):
         s.eq("reuse: exit", r.returncode, 0)
         after = [x["unit"] for x in w.starts()]
         s.ok("reuse: no review of the part stands, a closing review runs", any(x.startswith("record: closing review run ") for x in r.stdout.splitlines()) and len(after) == len(before) + 1, "%r\n%s" % (after, r.stdout))
-        r2 = helpers.fwx(w.cwd, "tags", "record", "--check", os.path.join(w.part, "research", "close-record.json"), "--base", "master", env=w.env())
+        r2 = helpers.apex(w.cwd, "tags", "record", "--check", os.path.join(w.part, "research", "close-record.json"), "--base", "master", env=w.env())
         s.eq("reuse: the record passes the head check", (r2.returncode, r2.stdout.strip()), (0, "record valid"))
     finally:
         wr._cleanup_world(w)
@@ -169,7 +169,7 @@ def case_reuse_base():
     """`_reuse` stands a run's review for the phase only when the review began at the phase's base: its first review's `from` is compared with `base`. A run whose
     review began later covers fewer commits than base..head, whatever its `to` says (PR 369: `base` was a parameter nothing read). Seen red before the fix:
       FAIL: reuse: a review that began at another commit than the base is not reused: got ('rec', 'run-1'), want None"""
-    from fwx.execute import close as close_mod
+    from apex.execute import close as close_mod
     st = {"run": "run-1", "state": "done", "args": {"part_dir": "/p", "from": "close"}}
     def steps(frm):
         return [{"step": "review", "result": {"from": frm, "to": "H"}}, {"step": "findings", "result": {"next": "done"}}]
@@ -187,7 +187,7 @@ def case_reuse_base():
 
 
 def case_reuse_close(wr):
-    """A closing review that already finished at the head (a run finished by `fwx wave run --resume` after a seat hit its quota, or a close whose post failed) is
+    """A closing review that already finished at the head (a run finished by `apex wave run --resume` after a seat hit its quota, or a close whose post failed) is
     turned into the record again, with no fresh pass (DTC-215); once the head moved, a fresh closing review runs. Seen red before close.py reused it:
       FAIL: reuse a closing run: a second close says it reused the closing review: ...pha-close-0834f91-2: fresh seats over ab4a80e4..0834f91c
       FAIL: reuse a closing run: no worker is started again: got ['r1', 'r1'], want ['r1']"""
@@ -204,7 +204,7 @@ def case_reuse_close(wr):
              "record: reused the closing review of run %s" % run in r.stdout, r.stdout[-400:])
         s.eq("reuse a closing run: no worker is started again", [x["unit"] for x in w.starts()], before)
         rec_path = os.path.join(w.part, "research", "close-record.json")
-        r2 = helpers.fwx(w.cwd, "tags", "record", "--check", rec_path, "--base", "master", env=w.env())
+        r2 = helpers.apex(w.cwd, "tags", "record", "--check", rec_path, "--base", "master", env=w.env())
         s.eq("reuse a closing run: the record passes the head check", (r2.returncode, r2.stdout.strip()), (0, "record valid"))
         # control: a commit after the closing review moves the head, so that review covers it no more and a fresh one runs
         helpers.write(w.cwd, "src/a.py", "moved\n")
@@ -271,17 +271,17 @@ def case_low(wr):
         # Red before: FAIL: --issue is refused: exit 2, nothing done, the usage line: got (0, 'Parcel: low [area:docs]: README.md is area:docs\nrecord: ...
         r = close(w, "--issue", "42")
         s.eq("--issue is refused: exit 2, nothing done, the usage line", (r.returncode, r.stdout, r.stderr),
-             (2, "", "usage: fwx wave close --phase D [--pr N] [--orchestrator orca_session_id:<uuid>]\n"))
+             (2, "", "usage: apex wave close --phase D [--pr N] [--orchestrator orca_session_id:<uuid>]\n"))
     finally:
         wr._cleanup_world(w)
 
 
 def case_github(wr):
-    """With a GitHub origin and --pr, the record is posted by `fwx tags record --post` and the PR is labelled by `fwx tags label` (a fake gh records the calls)."""
+    """With a GitHub origin and --pr, the record is posted by `apex tags record --post` and the PR is labelled by `apex tags label` (a fake gh records the calls)."""
     w = two_part(wr)
     try:
         helpers.git(w.cwd, "remote", "add", "origin", "https://" + "github" + ".com/o/r.git")
-        d = helpers.mkdtemp("fwx-gh-")
+        d = helpers.mkdtemp("apex-gh-")
         gbin, log = fake_gh(d)
         # the post waits for the push: with no `refs/remotes/origin/<branch>` at the head the line is SKIP and names the head to push.
         # Red before: FAIL github: unpushed head, the post is SKIP naming the head -> got 'post: record valid; comment created on #7'
@@ -300,17 +300,17 @@ def case_github(wr):
         calls = [json.loads(x) for x in open(log).read().splitlines()] if os.path.exists(log) else []
         posts = [c for c in calls if "--method" in c["argv"] and c["argv"][c["argv"].index("--method") + 1] == "POST"]
         comment = [c for c in posts if "issues/7/comments" in " ".join(c["argv"])]
-        s.ok("github: the record is posted as a PR comment with the marker", len(comment) == 1 and "fwx:review-record" in json.loads(comment[0]["body"])["body"], str(posts)[:300])
+        s.ok("github: the record is posted as a PR comment with the marker", len(comment) == 1 and "apex:review-record" in json.loads(comment[0]["body"])["body"], str(posts)[:300])
         s.ok("github: the PR gets its labels", any("issues/7/labels" in " ".join(c["argv"]) for c in posts), str(posts)[:300])
         s.ok("github: the post and the labels are reported", "post: record valid; comment created on #7" in r.stdout and any(x.startswith("labels: github: #7 added") for x in r.stdout.splitlines()), r.stdout)
         # the close labels, then posts the record, then arms: the order the gate and the arm need (the label raises the severity the
-        # arm reads; the arm reads the record's status). Red on close() before: FAIL close --pr 7: fwx calls ['record', 'label'], want ['label', 'record', 'arm']
+        # arm reads; the arm reads the record's status). Red on close() before: FAIL close --pr 7: apex calls ['record', 'label'], want ['label', 'record', 'arm']
         def first(match):
             return next((i for i, c in enumerate(calls) if match(c["argv"])), None)
         seen = [(n, i) for n, i in (("label", first(lambda a: "POST" in a and any(x.endswith("issues/7/labels") for x in a))),
                                     ("record", first(lambda a: "POST" in a and any(x.endswith("issues/7/comments") for x in a))),
                                     ("arm", first(lambda a: "GET" in a and any(x.split("?")[0].endswith("/pulls/7") for x in a)))) if i is not None]
-        s.eq("close --pr 7: fwx calls", [n for n, _ in sorted(seen, key=lambda x: x[1])], ["label", "record", "arm"])
+        s.eq("close --pr 7: apex calls", [n for n, _ in sorted(seen, key=lambda x: x[1])], ["label", "record", "arm"])
         s.ok("github: the arm's answer is a merge: line, and a SKIP leaves the exit code 0", any(x.startswith("merge: ") and "SKIP" in x for x in r.stdout.splitlines()), r.stdout)
         r = close(w, "--pr", "7", PATH=gbin + os.pathsep + w.env()["PATH"], FAKE_GH_FAIL_PULL="1")
         s.eq("github: control, a gh failure of the arm alone makes the close exit 1", (r.returncode, any(x.startswith("merge: ") and "HTTP 500" in x for x in r.stdout.splitlines())), (1, True))
@@ -324,7 +324,7 @@ def case_github(wr):
         s.ok("github: labels failed, the close says so and exits 1",
              r.returncode == 1 and "merge: SKIP (labels failed; not arming without the PR's labels)" in r.stdout.splitlines(), r.stdout[-400:])
         # A post or a label call that fails makes the close fail (council fix O3). Seen red on 53df866: FAIL: a failing gh: exit: got 0, want 1
-        d_fail = helpers.mkdtemp("fwx-gh-fail-")
+        d_fail = helpers.mkdtemp("apex-gh-fail-")
         helpers.stub(os.path.join(d_fail, "bin"), "gh", "import sys\nsys.stderr.write('HTTP 500')\nsys.exit(1)\n")
         r = close(w, "--pr", "7", PATH=os.path.join(d_fail, "bin") + os.pathsep + w.env()["PATH"])
         s.eq("a failing gh: exit", r.returncode, 1)
@@ -337,7 +337,7 @@ def case_github(wr):
 def case_seat_units():
     """The second seat's unit is `rN-review`; a run folder of an earlier phase names it `rN-council` and must give the same record (DTC-323). Seen red on the
     code before it:  FAIL: seat units: rN-review is the second seat: got [('opus', 'd1')], want [('opus', 'd1'), ('gemini-4-neon', 'd2')]"""
-    from fwx.execute import close as close_mod
+    from apex.execute import close as close_mod
     def run(unit2):
         st = {"run": "run-1", "args": {"models": {"reviewer": "opus", "council": "gemini-4-neon", "security_reviewer": "opus", "fixer": "sonnet"}},
               "workers": {"a": {"unit": "r1", "started": 1, "model": "opus", "dispatch": "d1"},
@@ -358,7 +358,7 @@ def case_seat_units():
 def case_passes():
     """One reviewer entry per pass and session: the seats of r1 read at r1's head (`read_at`), the `rN-recheck` of a fix round at its own head with `recheck: true`.
     Seen red on the code before it: FAIL: the entries of a closed fix round: got [('opus', 'd1', None, None, ['a.py']), ('gemini-4-neon', 'd2', None, None, ['a.py'])], want the three with read_at and recheck"""
-    from fwx.execute import close as close_mod
+    from apex.execute import close as close_mod
     st = {"run": "run-1", "args": {"models": {"reviewer": "opus", "council": "gemini-4-neon", "security_reviewer": "opus", "fixer": "sonnet"}},
           "workers": {"a": {"unit": "r1", "started": 1, "model": "opus", "dispatch": "d1"},
                       "b": {"unit": "r1-review", "started": 2, "model": "gemini-4-neon", "agent": "antigravity", "dispatch": "d2"},
@@ -398,7 +398,7 @@ def case_fix_head(wr):
         rec = json.load(open(rec_path)) if os.path.isfile(rec_path) else {}
         s.eq("fix head: the record is for the head the fix made", rec.get("head"), head)
         s.eq("fix head: the entries", [(x.get("recheck"), x.get("read_at") == head) for x in rec.get("reviewers", [])], [(None, False), (True, True)])
-        r2 = helpers.fwx(w.cwd, "tags", "record", "--check", rec_path, "--base", "master", env=w.env())
+        r2 = helpers.apex(w.cwd, "tags", "record", "--check", rec_path, "--base", "master", env=w.env())
         s.eq("fix head: the record passes the head check", (r2.returncode, r2.stdout.strip()), (0, "record valid"))
     finally:
         wr._cleanup_world(w)
@@ -427,7 +427,7 @@ def case_fix_head(wr):
         r = close(wh, looked={"r1": ["src/core/a.py"], "r1-review": ["src/core/a.py"], "r2-recheck": ["src/core/a.py", "new.py"]})
         s.eq("fix head (high): close exit", (r.returncode, r.stdout[-300:] if r.returncode else ""), (0, ""))
         rec_path = os.path.join(wh.part, "research", "close-record.json")
-        r2 = helpers.fwx(wh.cwd, "tags", "record", "--check", rec_path, "--base", "master", env=wh.env())
+        r2 = helpers.apex(wh.cwd, "tags", "record", "--check", rec_path, "--base", "master", env=wh.env())
         s.eq("fix head (high): record passes gate check", (r2.returncode, r2.stdout.strip()), (0, "record valid"))
         starts = wh.starts()
         fix_idx = next((i for i, x in enumerate(starts) if x["unit"] == "fix-1"), len(starts))
@@ -439,8 +439,8 @@ def case_fix_head(wr):
 def case_sec_fix():
     """The security seat re-seated over a fix diff (r2-sec, r3-sec) is a fix-diff recheck (`recheck: true`) with only the files that worker actually read,
     not a copy of earlier rounds' `looked_at`. A 2-round critical close where Fix 1 adds src/b.py (no security seat) and Fix 2 adds hooks/c.py (r3-sec) passes."""
-    from fwx.execute import close as close_mod
-    from fwx.core import record as record_mod
+    from apex.execute import close as close_mod
+    from apex.core import record as record_mod
     M = {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-sonnet-5-5"}
     st = {"run": "run-1", "args": {"models": M},
           "workers": {"a": {"unit": "r1", "started": 1, "model": M["reviewer"], "dispatch": "d1"},
@@ -491,8 +491,8 @@ def case_sec_fix():
 
 def case_subphase_order():
     """`_tasks` uses state.subphases so 01.2 sorts before 01.10 and non-subphase folders like research/ are ignored."""
-    from fwx.execute import close as close_mod
-    d = helpers.mkdtemp("fwx-sub-")
+    from apex.execute import close as close_mod
+    d = helpers.mkdtemp("apex-sub-")
     phase = os.path.join(d, "01-demo")
     mk = lambda tid: wp.front({"size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": wp.CRIT,
                                "tasks": [wp.task(tid, 1, ["a.py"])], "not_built": [], "later": []})
@@ -508,8 +508,8 @@ def case_subphase_order():
 def case_landed_after_ci_repair():
     """A blocker fix merged on integrate #1 (findings_check ok, CI red) then repaired by integrate #2 (findings=[], ok=True) lands once rechecked;
     controls: findings_check ok=False never lands via a later findings=[] integrate, and a failed repair with no ok integrate stays not fixed."""
-    from fwx.execute import close as close_mod, integrate as int_mod
-    from fwx.core import record as record_mod
+    from apex.execute import close as close_mod, integrate as int_mod
+    from apex.core import record as record_mod
     M = {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-sonnet-5-5"}
     st = {"run": "run-ci", "args": {"models": M},
           "workers": {"a": {"unit": "r1", "started": 1, "model": M["reviewer"], "dispatch": "d1"},
@@ -568,8 +568,8 @@ def case_unfixed_withheld():
     there and none of its text, whichever seat raised it and whatever route left it open. Control: a fixed one keeps its text.
     Seen red while only the security seat's were withheld:
       FAIL: unfixed finding of the general reviewer: its text is not in the record: got 'not fixed: LEAK of the general reviewer', want no LEAK"""
-    from fwx.execute import close as close_mod
-    from fwx.core import record as record_mod
+    from apex.execute import close as close_mod
+    from apex.core import record as record_mod
     st = {"run": "run-s", "args": {"models": {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-sonnet-5-5"}},
           "workers": {"a": {"unit": "r1", "started": 1, "dispatch": "d1"}, "b": {"unit": "r1-sec", "started": 2, "dispatch": "d2"}, "c": {"unit": "r2-recheck", "started": 3, "dispatch": "d3"}}}
     row = lambda i, disp, why: {"id": i, "severity": "should", "disposition": disp, "why": why}
@@ -607,9 +607,9 @@ def case_text(S=s):
     body = [x for x in tpl.splitlines() if x.strip() and not x.startswith("<!--")]
     s.ok("report.md opens with the Parcel line", bool(body) and body[0].startswith("Parcel: <severity> [<tags>]"), str(body[:1]))
     closing = open(os.path.join(ROOT, "skills", "execute", "references", "closing.md"), encoding="utf-8").read()
-    s.ok("closing.md runs `fwx wave close --phase` with the PR number and puts its Parcel line at the top of the body",
-         "fwx wave close --phase" in closing and "--pr <number>" in closing and "Parcel:" in closing, "missing in closing.md")
-    s.ok("closing.md: the close is after the pull request exists", closing.find("gh pr create") >= 0 and closing.find("fwx wave close") > closing.find("gh pr create"), "")
+    s.ok("closing.md runs `apex wave close --phase` with the PR number and puts its Parcel line at the top of the body",
+         "apex wave close --phase" in closing and "--pr <number>" in closing and "Parcel:" in closing, "missing in closing.md")
+    s.ok("closing.md: the close is after the pull request exists", closing.find("gh pr create") >= 0 and closing.find("apex wave close") > closing.find("gh pr create"), "")
     # What the closing run left unfixed reaches the owner whole in the chat, on every way the close ends, for GitHub and for any other origin (so before the bullets).
     # Seen red before the text: FAIL: closing.md step 1: the owner gets each unfixed security finding in the chat: got [], want one sentence before the bullets
     # and: FAIL: closing.md: a record that waits for the owner is told in the chat: If the closing run's line says the record cannot pass without the owner, tell him in the PR body

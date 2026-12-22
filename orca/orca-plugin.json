@@ -1,9 +1,9 @@
 {
   "manifestVersion": 2,
-  "id": "fwx-session",
-  "name": "fwx session",
+  "id": "apex-session",
+  "name": "apex session",
   "version": "0.1.0",
-  "description": "Where the fwx session of the workspace in view stands: project, stage and part, and the live fwx wave run.",
+  "description": "Where the apex session of the workspace in view stands: project, stage and part, and the live apex wave run.",
   "engines": {
     "orca": ">=1.4.259"
   },
@@ -19,9 +19,9 @@
     "statusBarItems": [
       {
         "id": "session",
-        "text": "fwx",
+        "text": "apex",
         "icon": "hammer",
-        "tooltip": "fwx session",
+        "tooltip": "apex session",
         "command": "open"
       }
     ],
@@ -37,7 +37,7 @@
     "commands": [
       {
         "id": "open",
-        "title": "Open the fwx session"
+        "title": "Open the apex session"
       }
     ]
   },

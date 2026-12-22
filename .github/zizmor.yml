@@ -1,8 +1,8 @@
 # zizmor configuration: https://docs.zizmor.sh/configuration/
 # copied-from: forge repo-kit/files/common/.github/zizmor.yml @a10bd73b.
 # referent: Kaneo zizmor.yml (MIT), reimplemented in words of its own; NOTICE lists it. Every action is pinned by commit hash.
-# The cooldown rule below is kept as the kit has it. It applies once fwx has a dependabot.yml; the pnpm-workspace.yaml and the section
-# 3.7 it names are forge's, not fwx's.
+# The cooldown rule below is kept as the kit has it. It applies once apex has a dependabot.yml; the pnpm-workspace.yaml and the section
+# 3.7 it names are plasma's, not apex's.
 rules:
   unpinned-uses:
     config:

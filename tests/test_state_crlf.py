@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""lib/fwx/state.py: an audit.tsv whose lines end in CRLF (a Windows checkout with autocrlf) reads and appends like an LF one.
+r"""lib/apex/state.py: an audit.tsv whose lines end in CRLF (a Windows checkout with autocrlf) reads and appends like an LF one.
 
 Seen red on master before the fix (append_row compared the header with its trailing CR):
   FAIL: append_audit onto a CRLF audit.tsv: raised StateError: <tmp>/audit.tsv has the header 'date\tkind\tsha\tdetail\trc\r', not 'date\tkind\tsha\tdetail\trc'
@@ -12,10 +12,10 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from fwx import state  # noqa: E402
+from apex import state  # noqa: E402
 
 s = helpers.Suite()
-tmp = helpers.mkdtemp("fwx-crlf-")
+tmp = helpers.mkdtemp("apex-crlf-")
 path = os.path.join(tmp, "audit.tsv")
 HEADER = "\t".join(state.AUDIT_COLUMNS)
 with open(path, "wb") as f:

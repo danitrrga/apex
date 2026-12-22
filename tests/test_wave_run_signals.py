@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-"""Signal handling in `fwx wave run` (SIGTERM, SIGHUP, SIGINT): lib/fwx/execute/run.py `drive()`.
+"""Signal handling in `apex wave run` (SIGTERM, SIGHUP, SIGINT): lib/apex/execute/run.py `drive()`.
 
 Reuses World and fake_orca helpers from tests/wave_run_world.py without modifying it. Each signal is sent to a live
-`fwx wave run` subprocess holding an active worker and a created sender terminal. An interrupt is a pause: the run exits 3,
+`apex wave run` subprocess holding an active worker and a created sender terminal. An interrupt is a pause: the run exits 3,
 stops (never releases) every active dispatch, leaves its state `active` and names both ways on; `--resume` carries on. No
 signal reaches a Windows child, so `case_interrupt` raises the interrupt inside the run and runs everywhere.
 
 Seen red while an interrupt ended the run (`case_interrupt`):
   FAIL: interrupt: the run is paused, exit 3 -> exit 1, 'run <id> failed: interrupted by SIGINT'
   FAIL: interrupt: the state stays active: got 'failed', want 'active'
-  FAIL: interrupt: --resume reaches done: exit 2, 'fwx wave: run <id> ended failed: there is nothing to resume'
+  FAIL: interrupt: --resume reaches done: exit 2, 'apex wave: run <id> ended failed: there is nothing to resume'
 
 Seen red before any signal handling, when an interrupt still ended the run failed, on unfixed execute/run.py (7b560c1):
   FAIL: SIGTERM: exits cleanly with code 1: got -15, want 1
   FAIL: SIGTERM: dispatch ctx_1 received worker-stop then worker-release: got [], want ['worker-stop', 'worker-release']
-  FAIL: SIGTERM: created sender terminal was closed: terminals={'term_1': {'title': 'fwx run ...', 'worktree': '...', 'open': True}}
+  FAIL: SIGTERM: created sender terminal was closed: terminals={'term_1': {'title': 'apex run ...', 'worktree': '...', 'open': True}}
   FAIL: SIGTERM: state.json state is failed: got 'active', want 'failed'
   FAIL: SIGTERM: state.json why names SIGTERM: result=None
   FAIL: SIGHUP: exits cleanly with code 1: got -1, want 1
   FAIL: SIGHUP: dispatch ctx_1 received worker-stop then worker-release: got [], want ['worker-stop', 'worker-release']
-  FAIL: SIGHUP: created sender terminal was closed: terminals={'term_1': {'title': 'fwx run ...', 'worktree': '...', 'open': True}}
+  FAIL: SIGHUP: created sender terminal was closed: terminals={'term_1': {'title': 'apex run ...', 'worktree': '...', 'open': True}}
   FAIL: SIGHUP: state.json state is failed: got 'active', want 'failed'
   FAIL: SIGHUP: state.json why names SIGHUP: result=None
   FAIL: SIGINT: exits cleanly with code 1: got -2, want 1
@@ -32,7 +32,7 @@ security and data-loss invariants; the cases are the plain checks.)
 Seen red on 6801f69 before Run.call interrupt propagation and full-exit finish() signal guard:
   FAIL: gate grandchild: sleep grandchild dies within 2.0 s: grandchild pid 11292 still alive after SIGTERM to wave run
   FAIL: revert grandchild: sleep grandchild dies within 2.0 s: grandchild pid 11488 still alive after SIGTERM to wave run
-  FAIL: finish signal guard: probe exited 0: rc=-2 stderr='... File ".../lib/fwx/execute/run.py", line 810, in _on_signal\n    raise KeyboardInterrupt\nKeyboardInterrupt\n'
+  FAIL: finish signal guard: probe exited 0: rc=-2 stderr='... File ".../lib/apex/execute/run.py", line 810, in _on_signal\n    raise KeyboardInterrupt\nKeyboardInterrupt\n'
 """
 import json
 import os
@@ -51,7 +51,7 @@ SIGNALS = [s for s in (signal.SIGTERM, getattr(signal, "SIGHUP", None), signal.S
 
 def _pid_dead(pid):
     sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from fwx import sysutil
+    from apex import sysutil
     return not sysutil.pid_alive(pid)
 
 
@@ -76,7 +76,7 @@ def _stop_child(p):
 
 
 def _start_signalable(w, root, *flags, **env):
-    """Launch `fwx wave run` with SIGINT/SIGHUP/SIGTERM un-ignored in the child so signals always reach it."""
+    """Launch `apex wave run` with SIGINT/SIGHUP/SIGTERM un-ignored in the child so signals always reach it."""
     saved = {}
     for sig in SIGNALS:
         cur = signal.getsignal(sig)
@@ -95,7 +95,7 @@ def case_signal(root, S, sig):
     w = twr.World(tasks=[twr.task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["hang", "ok"]}})
     p = None
     try:
-        p = _start_signalable(w, root, FWX_RUN_LIMIT_S="60")
+        p = _start_signalable(w, root, APEX_RUN_LIMIT_S="60")
         started = twr.wait_for(
             lambda: p.poll() is not None or (
                 w.runs()
@@ -140,7 +140,7 @@ def case_signal(root, S, sig):
 INTERRUPTED = r"""
 import runpy, sys
 sys.path.insert(0, %r)
-from fwx.execute import run as run_mod
+from apex.execute import run as run_mod
 poll = run_mod.Run.poll
 
 def interrupted(self, rec):
@@ -155,7 +155,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
 
 def case_interrupt(root, S):
-    """T2 (wave 2) is running when the run is interrupted. The pause stops it and keeps everything; `--resume` sends it one follow-up and carries on; `fwx wave remove` drops
+    """T2 (wave 2) is running when the run is interrupted. The pause stops it and keeps everything; `--resume` sends it one follow-up and carries on; `apex wave remove` drops
     the run instead. A worker Orca would not stop is named, and the resume polls it. One whose stop Orca could not confirm is named too, and the resume waits for Orca to know
     and then sends it on. Seen red while only a confirmed stop was marked: FAIL: interrupt, stop unconfirmed: no worker was started twice: got ['T1', 'T2', 'T2'], want ['T1', 'T2']"""
     for label, extra in (("interrupt", {}), ("interrupt, stop refused", {"stop_fail": {"T2": ["internal", "cannot stop"]}}), ("interrupt, stop unconfirmed", {"stop_unknown": {"T2": 3}, "units": {"T2": ["hang", "ok"]}}),
@@ -166,7 +166,7 @@ def case_interrupt(root, S):
         m = twr.line_of(r)
         run, why = (m.group(1), m.group(3)) if m else (w.runs()[0], "")
         S.ok("%s: the run is paused, exit 3" % label, r.returncode == 3 and bool(m) and m.group(2) == "needs-owner" and "paused by SIGINT" in why, "exit %d, %r %r" % (r.returncode, m and m.group(0), r.stderr[-300:]))
-        S.ok("%s: the message names both ways on" % label, "fwx wave run --resume %s" % run in why and "fwx wave remove --run %s" % run in why, why)
+        S.ok("%s: the message names both ways on" % label, "apex wave run --resume %s" % run in why and "apex wave remove --run %s" % run in why, why)
         S.eq("%s: the state stays active" % label, w.state(run)["state"], "active")
         t2 = [d for d in w.dispatches().values() if d["unit"] == "T2"]
         S.eq("%s: T2 is stopped, not released" % label, [(d["state"], d["released"]) for d in t2], [("running" if "stop_fail" in extra else "stopped", False)])
@@ -176,7 +176,7 @@ def case_interrupt(root, S):
                 w.behave.pop(key, None)
             w.set_behave()
         if "dropped" in label:
-            r = helpers.fwx(w.cwd, "wave", "remove", "--run", run, env=w.env())
+            r = helpers.apex(w.cwd, "wave", "remove", "--run", run, env=w.env())
             S.ok("%s: `wave remove` releases T2 and ends the run" % label, r.returncode == 0 and w.state(run)["state"] != "active" and all(d["released"] for d in w.dispatches().values()),
                  "exit %d, %r, state %r" % (r.returncode, (r.stdout + r.stderr)[-300:], w.state(run)["state"]))
             continue
@@ -192,7 +192,7 @@ def case_interrupt(root, S):
 CUT = r"""
 import runpy, signal, sys
 sys.path.insert(0, %r)
-from fwx.execute import orca
+from apex.execute import orca
 real, n = orca.%s, [0]
 
 def cut(*a, **k):
@@ -279,8 +279,8 @@ def case_interrupt_terminal(root, S):
 CTRL_C = r"""
 import os, signal, subprocess, sys, threading, time
 sys.path.insert(0, %r)
-from fwx import sysutil
-from fwx.execute import orca
+from apex import sysutil
+from apex.execute import orca
 if os.name == "nt":
     import ctypes
     ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)
@@ -301,7 +301,7 @@ def case_ctrl_c_spares_orca(root, S):
     """A Ctrl-C in the run's terminal goes to every process of its group: the `orca` call it is waiting on lives through it, so a start already asked for still names its worker.
     Here a console (Windows) or a session (POSIX) of its own takes it. Seen red (Windows) while the call shared the run's group:
       FAIL: ctrl-c: the orca call ends well, the run got the signal: got '3221225786  seen', want '0 started ctx_1 seen'"""
-    d = helpers.mkdtemp("fwx-ctrl-c-")
+    d = helpers.mkdtemp("apex-ctrl-c-")
     out = os.path.join(d, "out.txt")
     own = {"start_new_session": True}
     if os.name == "nt":
@@ -318,25 +318,25 @@ def case_ctrl_c_spares_orca(root, S):
 
 
 def case_interrupt_in_call(root, S):
-    """An interrupt while a `fwx` child runs ends the child and stays an interrupt. Seen red on Windows, where SIGINT cannot be sent to a child:
+    """An interrupt while an `apex` child runs ends the child and stays an interrupt. Seen red on Windows, where SIGINT cannot be sent to a child:
       FAIL: interrupt in a call: the child is ended and the interrupt goes on: got ('ValueError', False), want ('KeyboardInterrupt', True)"""
-    from fwx.execute import run as run_mod
-    top = helpers.mkdtemp("fwx-call-")
+    from apex.execute import run as run_mod
+    top = helpers.mkdtemp("apex-call-")
     r = object.__new__(run_mod.Run)
-    r.top, child, real, fwx = top, [], subprocess.Popen.communicate, run_mod.FWX
+    r.top, child, real, apex = top, [], subprocess.Popen.communicate, run_mod.APEX
 
     def cut(p, *a, **k):
         child.append(p)
         raise KeyboardInterrupt
     helpers.write(top, "sleeper.py", "import time\ntime.sleep(60)\n")
-    subprocess.Popen.communicate, run_mod.FWX = cut, os.path.join(top, "sleeper.py")
+    subprocess.Popen.communicate, run_mod.APEX = cut, os.path.join(top, "sleeper.py")
     try:
         r.call(["wave"], None)
         got = None
     except BaseException as e:
         got = type(e).__name__
     finally:
-        subprocess.Popen.communicate, run_mod.FWX = real, fwx
+        subprocess.Popen.communicate, run_mod.APEX = real, apex
     S.eq("interrupt in a call: the child is ended and the interrupt goes on", (got, child[0].poll() is not None), ("KeyboardInterrupt", True))
     _stop_child(child[0])
     helpers.remove(top)
@@ -345,11 +345,11 @@ def case_interrupt_in_call(root, S):
 def case_finish_signal_guard(root, S):
     """`drive()` ignores SIGTERM, SIGHUP, and SIGINT before `finish()`, or an interrupt's `pause()`, through `r.save()` on all exit
     paths (normal done, KeyboardInterrupt/second SIGINT, and fenced), then restores all previous handlers."""
-    top = helpers.mkdtemp("fwx-sig-guard-")
+    top = helpers.mkdtemp("apex-sig-guard-")
     probe = r"""
 import json, os, signal, sys
 sys.path.insert(0, %r)
-from fwx.execute import run as run_mod
+from apex.execute import run as run_mod
 
 top = %r
 part = os.path.join(top, "part")
@@ -444,7 +444,7 @@ if __name__ == "__main__":
         for world in list(twr.WORLDS):
             twr._cleanup_world(world)
     if os.name == "nt":
-        helpers.not_run_case("SIGTERM, SIGHUP and SIGINT sent to a running `fwx wave run`", "Windows has no SIGHUP, and its SIGTERM and SIGINT to a child run no handler")
+        helpers.not_run_case("SIGTERM, SIGHUP and SIGINT sent to a running `apex wave run`", "Windows has no SIGHUP, and its SIGTERM and SIGINT to a child run no handler")
     else:
         case_all_signals(ROOT, s)
     s.done()

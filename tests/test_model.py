@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""fwx model <role> <size>: the model for a role, from .claude/fwx.json of the main checkout or the seed.
+"""apex model <role> <size>: the model for a role, from .claude/apex.json of the main checkout or the seed.
 
 Seen red before commands/model.py existed (23 of 51 checks failed):
-  FAIL: fwx model executor small: exit code: got 2, want 0
-  FAIL: fwx model executor small: stdout: got '', want 'haiku\\n'
-  (bin/fwx printed "fwx: unknown command: model" and exited 2)
+  FAIL: apex model executor small: exit code: got 2, want 0
+  FAIL: apex model executor small: stdout: got '', want 'haiku\\n'
+  (bin/apex printed "apex: unknown command: model" and exited 2)
 
 Control seen red, on a copy of commands/model.py that lets ConfigError escape (no try/except), 8 failed:
-  FAIL: fwx model nosuch small: exit code: got 1, want 2
-  FAIL: fwx model executor huge: exit code: got 1, want 2
-  FAIL: fwx model with a schema it does not know: exit code: got 1, want 2
-  FAIL: fwx model outside a git repo: exit code: got 1, want 2
+  FAIL: apex model nosuch small: exit code: got 1, want 2
+  FAIL: apex model executor huge: exit code: got 1, want 2
+  FAIL: apex model with a schema it does not know: exit code: got 1, want 2
+  FAIL: apex model outside a git repo: exit code: got 1, want 2
   and for each of them "no traceback: stderr: Traceback (most recent call last): ...".
 """
 import os
@@ -23,18 +23,18 @@ s = helpers.Suite()
 
 
 def run(cwd, *args):
-    r = helpers.fwx(cwd, "model", *args, env={"PYTHONDONTWRITEBYTECODE": "1"})
+    r = helpers.apex(cwd, "model", *args, env={"PYTHONDONTWRITEBYTECODE": "1"})
     return r
 
 
 def check(label, cwd, args, code, out=None, err_has=()):
     r = run(cwd, *args)
-    s.eq("fwx model %s: exit code" % label, r.returncode, code)
+    s.eq("apex model %s: exit code" % label, r.returncode, code)
     if out is not None:
-        s.eq("fwx model %s: stdout" % label, r.stdout, out)
+        s.eq("apex model %s: stdout" % label, r.stdout, out)
     for needle in err_has:
-        s.ok("fwx model %s: stderr names %r" % (label, needle), needle in r.stderr, "stderr: %s" % r.stderr)
-    s.ok("fwx model %s: no traceback" % label, "Traceback" not in r.stderr, "stderr: %s" % r.stderr)
+        s.ok("apex model %s: stderr names %r" % (label, needle), needle in r.stderr, "stderr: %s" % r.stderr)
+    s.ok("apex model %s: no traceback" % label, "Traceback" not in r.stderr, "stderr: %s" % r.stderr)
     return r
 
 
@@ -42,7 +42,7 @@ main = helpers.toy_repo()
 wt = helpers.add_worktree(main, "side")
 sub = os.path.join(wt, "src")
 os.makedirs(sub)
-helpers.write(main, ".claude/fwx.json", '{"schema": 1, "models": {"executor": {"small": "haiku"}}}\n')
+helpers.write(main, ".claude/apex.json", '{"schema": 1, "models": {"executor": {"small": "haiku"}}}\n')
 
 check("executor small", main, ["executor", "small"], 0, "haiku\n")
 check("executor small from a worktree subfolder", sub, ["executor", "small"], 0, "haiku\n")
@@ -52,10 +52,10 @@ check("a role the file lacks gives the seed", main, ["planner", "normal"], 0, "o
 check("runner small: the seed gives haiku", main, ["runner", "small"], 0, "haiku\n")
 check("runner big: the seed gives haiku", main, ["runner", "big"], 0, "haiku\n")
 opus_exec = helpers.toy_repo()
-helpers.write(opus_exec, ".claude/fwx.json", '{"schema": 1, "models": {"executor": {"small": "opus"}}}\n')
+helpers.write(opus_exec, ".claude/apex.json", '{"schema": 1, "models": {"executor": {"small": "opus"}}}\n')
 check("runner small with executor small opus and no runner row: still haiku", opus_exec, ["runner", "small"], 0, "haiku\n")
 own = helpers.toy_repo()
-helpers.write(own, ".claude/fwx.json", '{"schema": 1, "models": {"runner": {"small": "sonnet"}}}\n')
+helpers.write(own, ".claude/apex.json", '{"schema": 1, "models": {"runner": {"small": "sonnet"}}}\n')
 check("runner small the file sets: that value", own, ["runner", "small"], 0, "sonnet\n")
 check("runner normal the file leaves out: the seed", own, ["runner", "normal"], 0, "haiku\n")
 
@@ -67,20 +67,20 @@ check("with three arguments", main, ["executor", "small", "x"], 2, "", ("usage",
 
 # no file in the main checkout: the seed, and the warning on stderr only
 bare = helpers.toy_repo()
-r = check("with no file", bare, ["planner", "big"], 0, "opus\n", ("no .claude/fwx.json",))
+r = check("with no file", bare, ["planner", "big"], 0, "opus\n", ("no .claude/apex.json",))
 s.eq("with no file: one stderr line", len(r.stderr.strip().splitlines()), 1)
 
 # a bad file and a folder outside git are refusals too
 bad = helpers.toy_repo()
-helpers.write(bad, ".claude/fwx.json", '{"schema": 2}\n')
-check("with a schema it does not know", bad, ["executor", "small"], 2, "", ("schema", "forge sync"))
+helpers.write(bad, ".claude/apex.json", '{"schema": 2}\n')
+check("with a schema it does not know", bad, ["executor", "small"], 2, "", ("schema", "plasma sync"))
 outside = helpers.mkdtemp_nogit()
-r = helpers.fwx(outside, "model", "executor", "small", env={"PYTHONDONTWRITEBYTECODE": "1"})
-s.eq("fwx model outside a git repo: exit code", r.returncode, 2)
-s.ok("fwx model outside a git repo: no traceback", "Traceback" not in r.stderr, "stderr: %s" % r.stderr)
+r = helpers.apex(outside, "model", "executor", "small", env={"PYTHONDONTWRITEBYTECODE": "1"})
+s.eq("apex model outside a git repo: exit code", r.returncode, 2)
+s.ok("apex model outside a git repo: no traceback", "Traceback" not in r.stderr, "stderr: %s" % r.stderr)
 
 # the listing says what it does
-h = helpers.fwx(main, "help")
-s.ok("fwx help lists model", any(line.split()[:2] == ["fwx", "model"] for line in h.stdout.splitlines()), h.stdout)
+h = helpers.apex(main, "help")
+s.ok("apex help lists model", any(line.split()[:2] == ["apex", "model"] for line in h.stdout.splitlines()), h.stdout)
 
 s.done()

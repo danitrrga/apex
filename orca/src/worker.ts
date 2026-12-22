@@ -1,5 +1,5 @@
-// Finds the folder of the workspace in view, runs `fwx` there, and keeps the status bar chip and the panel current: on
-// `workspace.changed` and every 5 s. The worker runs with Orca's PATH and $HOME as its folder (not the project's), so `fwx` is
+// Finds the folder of the workspace in view, runs `apex` there, and keeps the status bar chip and the panel current: on
+// `workspace.changed` and every 5 s. The worker runs with Orca's PATH and $HOME as its folder (not the project's), so `apex` is
 // looked up by name and always run with `cwd` set to the workspace. Pressing the chip runs the `open` command.
 import { execFile } from 'node:child_process'
 import { dirname, join } from 'node:path'
@@ -7,17 +7,17 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import { chipText, parsePhases, parseSession, parseWaves, snapshot, tooltip, type Snapshot } from './session'
 
 const EVERY_MS = 5000
-const FWX_TIMEOUT_MS = 4000
-/** What `orca plugin open` takes: `local.<id>` for a plugin loaded from a folder, which is how forge loads it. */
-const PLUGIN_KEY = 'local.fwx-session'
+const APEX_TIMEOUT_MS = 4000
+/** What `orca plugin open` takes: `local.<id>` for a plugin loaded from a folder, which is how plasma loads it. */
+const PLUGIN_KEY = 'local.apex-session'
 const PANEL_ID = 'session'
 
-/** Runs `fwx <args>` in `cwd`; the stdout whatever the exit code (`fwx session --json` exits 1 with no phase and still prints). */
-function fwx(cwd: string, args: string[]): Promise<string> {
+/** Runs `apex <args>` in `cwd`; the stdout whatever the exit code (`apex session --json` exits 1 with no phase and still prints). */
+function apex(cwd: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile('fwx', args, { cwd, timeout: FWX_TIMEOUT_MS }, (err, stdout) => {
+    execFile('apex', args, { cwd, timeout: APEX_TIMEOUT_MS }, (err, stdout) => {
       if (stdout) return resolve(stdout)
-      reject(err ?? new Error('fwx printed nothing'))
+      reject(err ?? new Error('apex printed nothing'))
     })
   })
 }
@@ -27,7 +27,7 @@ function fwx(cwd: string, args: string[]): Promise<string> {
 function openPanel(): Promise<void> {
   const cli = join(dirname(process.execPath), 'resources', 'bin', 'orca-ide')
   return new Promise((resolve, reject) => {
-    execFile(cli, ['plugin', 'open', PLUGIN_KEY, '--panel', PANEL_ID], { timeout: FWX_TIMEOUT_MS }, (err) => (err ? reject(err) : resolve()))
+    execFile(cli, ['plugin', 'open', PLUGIN_KEY, '--panel', PANEL_ID], { timeout: APEX_TIMEOUT_MS }, (err) => (err ? reject(err) : resolve()))
   })
 }
 
@@ -38,7 +38,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   let running = false
   let again = false
 
-  /** The snapshot of the workspace in view, or null (no workspace, a remote one, no fwx project there, fwx failing). */
+  /** The snapshot of the workspace in view, or null (no workspace, a remote one, no apex project there, apex failing). */
   async function read(): Promise<Snapshot | null> {
     const context = await orca.host.call('workspace.readContext')
     if (!context?.workspaceId) return null
@@ -46,13 +46,13 @@ export default function activate(orca: OrcaWorkerApi): void {
     const here = workspaces.find((w) => w.id === context.workspaceId)
     if (!here || (here.hostId !== null && here.hostId !== 'local')) return null
     try {
-      const session = parseSession(await fwx(here.path, ['session', '--json']))
+      const session = parseSession(await apex(here.path, ['session', '--json']))
       // The roadmap is a second read of the same folder; without it the chip still shows.
       const sub = session?.subproject ? ['--subproject', session.subproject] : []
       const [phaseOut, waveOut] = session?.project
         ? await Promise.all([
-            fwx(here.path, ['phase', 'list', '--json', ...sub]).catch(() => ''),
-            fwx(here.path, ['wave', 'list', '--json']).catch(() => '')
+            apex(here.path, ['phase', 'list', '--json', ...sub]).catch(() => ''),
+            apex(here.path, ['wave', 'list', '--json']).catch(() => '')
           ])
         : ['', '']
       const list = parsePhases(phaseOut)
@@ -60,7 +60,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       lastProblem = ''
       return snapshot(session, list, waves)
     } catch (e) {
-      const problem = `fwx in ${here.path}: ${e instanceof Error ? e.message : String(e)}`
+      const problem = `apex in ${here.path}: ${e instanceof Error ? e.message : String(e)}`
       if (problem !== lastProblem) orca.log(problem)
       lastProblem = problem
       return null
