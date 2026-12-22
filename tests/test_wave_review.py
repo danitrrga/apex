@@ -1028,6 +1028,31 @@ def case_recheck(R, S):
     W3.more(["README2.md"])
     r, v = W3.review(R, frm=mid3, to=W3.to)
     S.eq("recheck, low parcel after a fix: the recheck alone", seats(v), [("reviewer", "r2-recheck")])
+    # a fix that removes one file and edits another: both are the fix's, and nothing was merged in. Seen red while a removed file was left out:
+    #   FAIL: recheck, a fix that removes a file and edits another: the brief names both -> ... The default branch was merged in after this run's base: ... Review only these files of the diff: README.md.
+    W4 = parcel_world(["n2.txt", "README.md"])
+    W4.review(R)
+    mid4 = W4.to
+    fixed(W4, ["r1-F1"])
+    helpers.git(W4.S.cwd, "rm", "-q", "n2.txt")
+    helpers.write(W4.S.cwd, "README.md", "edited\n")
+    helpers.git(W4.S.cwd, "commit", "-aqm", "drop n2.txt, edit README.md")
+    W4.to = W4.S.head()
+    r, v = W4.review(R, frm=mid4, to=W4.to)
+    diff = brief_of(v, "r2-recheck").split("\n## DIFF\n")[-1].split("\n## ")[0]
+    S.ok("recheck, a fix that removes a file and edits another: the brief names both -> %s" % " ".join(diff.split())[:400],
+         "\n- README.md" in diff and "\n- n2.txt" in diff and "The default branch was merged in" not in diff)
+    W5 = parcel_world(["hooks/a.py", "hooks/b.py"])
+    W5.review(R)
+    mid5 = W5.to
+    fixed(W5, ["r1-F1"], {"r1-F1": "security-reviewer"})
+    helpers.git(W5.S.cwd, "rm", "-q", "hooks/a.py")
+    helpers.git(W5.S.cwd, "commit", "-qm", "drop hooks/a.py")
+    W5.to = W5.S.head()
+    r, v = W5.review(R, frm=mid5, to=W5.to)
+    # seen red while only the re-check had it: FAIL: recheck, the lens on a fix that only removes a file: no false word of a merge
+    S.ok("recheck, the lens on a fix that only removes a file: no false word of a merge", ("security-reviewer", "r2-sec") in seats(v) and "The default branch was merged in" not in brief_of(v, "r2-sec"),
+         "%s %s" % (seats(v), brief_of(v, "r2-sec")[:900]))
     # critical: the lens whose fix it was, or a fix on a critical-floor path
     W = parcel_world(["hooks/a.py"])
     base = W.frm
@@ -1180,7 +1205,9 @@ def case_verifier_always(R, S):
 def case_verifier_low(R, S):
     """The blocker rule of the verifier holds for the parcels that owe a record, and its brief says so (council fix N3). Seen red on 53df866:
       FAIL: low parcel (a security seat asked for): a high finding the verifier calls consider is accepted -> next relaunch: want next 'done'
-      FAIL: the verifier's brief of a medium parcel names the blocker rule -> missing"""
+      FAIL: the verifier's brief of a medium parcel names the blocker rule -> missing
+    and, while the rule followed the parcel of the pass alone:
+      FAIL: a parcel made low by a fix: a high finding called consider is refused -> next done: want next 'relaunch', got 'done'"""
     ids = ["r1-F1", "r1-F2", "r1-F3", "r1-F4"]
     W = parcel_world(["README.md"])
     W.review(R, "--security")
@@ -1199,6 +1226,26 @@ def case_verifier_low(R, S):
     W.review(R, "--security")
     r, v = W.find(R, W.reply("r1-sec", [finding(i, severity="high") for i in ("F1", "F2", "F3", "F4")]))
     S.ok("the verifier's brief of a low parcel does not name it (control)", "never `consider`" not in read(v.get("brief") or ""), "")
+    # a run whose parcel was above low in any pass closes with a record: one a fix made low (its re-check), and one that rose (a control: the first pass alone would miss it)
+    four_high = [finding(i, severity="high") for i in ("F1", "F2", "F3", "F4")]
+    for label, first, flags, second, unit in (("made low by a fix", ["n2.txt", "README.md"], (), None, "r2-recheck"), ("risen from low", ["README.md"], ("--security",), "n2.txt", "r2")):
+        W = parcel_world(first)
+        W.review(R, *flags)
+        mid = W.to
+        if second:
+            W.more([second])
+        else:
+            W.step_file("2-findings.json", {"step": "findings", "result": {"next": "fix", "ids": ["r1-F1"], "fix": [dict(finding("F1", file="n2.txt"), id="r1-F1")], "seat_of": {}}})
+            helpers.git(W.S.cwd, "rm", "-q", "n2.txt")
+            helpers.git(W.S.cwd, "commit", "-q", "-m", "drop n2.txt")
+            W.to = W.S.head()
+        r, v = W.review(R, *flags, frm=mid, to=W.to)
+        S.eq("a parcel %s: its severity now" % label, (v.get("parcel") or {}).get("severity"), "medium" if second else "low")
+        r, v = W.find(R, W.reply(unit, four_high), *[W.reply(x["unit"], []) for x in v.get("reviewers") or [] if x["unit"] != unit])
+        nxt(S, "a parcel %s: the verifier runs" % label, v, "verify")
+        S.ok("a parcel %s: the verifier's brief names the blocker rule" % label, "never `consider`" in read(v.get("brief") or ""), "")
+        r, v = W.verdicts(R, {i["id"]: "consider" for i in v.get("items") or []}, unit="r2-verifier", severity={i["id"]: "high" for i in v.get("items") or []})
+        nxt(S, "a parcel %s: a high finding called consider is refused" % label, v, "relaunch")
 
 
 def case_owner_record(R, S):
