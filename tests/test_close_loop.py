@@ -47,8 +47,8 @@ def close_world(recipe=("true",), units=None, tasks=None, files=None):
     return w
 
 
-def close(w):
-    r = helpers.fwx(w.cwd, "wave", "close", "--phase", w.part, env=w.env())
+def close(w, *flags):
+    r = helpers.fwx(w.cwd, "wave", "close", "--phase", w.part, *flags, env=w.env())
     runs = [x for x in w.runs() if (w.state(x).get("args") or {}).get("from") == "close"]
     st = w.state(runs[-1]) if runs else {}
     return r, st
@@ -98,7 +98,10 @@ def case_low_after_fix(S):
       FAIL: low after the fix, refusal upheld: the units: got ['r1', 'fix-1'], want ['r1', 'fix-1', 'r2-recheck']
       FAIL: low after the fix, refusal upheld: exit 0 and the record is valid -> exit 1
     and, with a re-check on a low parcel only for a refused finding:
-      FAIL: low after the fix, refusal overturned: the units: got ['r1', 'fix-1', 'r2-recheck', 'fix-2'], want ['r1', 'fix-1', 'r2-recheck', 'fix-2', 'r3-recheck']"""
+      FAIL: low after the fix, refusal overturned: the units: got ['r1', 'fix-1', 'r2-recheck', 'fix-2'], want ['r1', 'fix-1', 'r2-recheck', 'fix-2', 'r3-recheck']
+    The brief of that re-check names the file the fix removed, though it no longer differs from the default branch. Seen red while it listed only files that do:
+      FAIL: low after the fix, refusal upheld: the re-check's brief names the removed file -> <from>..<to>, the commits of a fix only The default branch was merged in after this run's base: ...
+            Review only these files of the diff: none."""
     both, doc = ["src/new.py", "docs/x.md"], ["docs/x.md"]
     f1, f2 = dict(FINDING, file="src/new.py", severity="high"), dict(FINDING, id="F2", file="docs/x.md", severity="high")
     said = lambda met, **kw: dict({"mode": "ok", "looked_at": doc, "criteria": [{"id": "r1-F2", "met": met, "evidence": "line 1"}]}, **kw)
@@ -114,6 +117,9 @@ def case_low_after_fix(S):
             r, st = close(w)
             S.eq("low after the fix, refusal %s: the close run is done" % label, (st.get("result") or {}).get("status"), "done")
             S.eq("low after the fix, refusal %s: the units" % label, [x["unit"] for x in w.starts()][before:], want)
+            with open(os.path.join(w.common, "fwx", "runs", st["run"], "briefs", "_review-r2-recheck.md"), encoding="utf-8") as f:
+                diff = f.read().split("\n## DIFF\n")[1].split("\n## ")[0]
+            S.ok("low after the fix, refusal %s: the re-check's brief names the removed file -> %s" % (label, " ".join(diff.split())[:300]), "\n- src/new.py\n" in diff + "\n" and "The default branch was merged in" not in diff)
             S.ok("low after the fix, refusal %s: the parcel ends low" % label, [x for x in r.stdout.splitlines() if x.startswith("Parcel: ")][-1].startswith("Parcel: low"), r.stdout[:400])
             S.ok("low after the fix, refusal %s: exit 0 and the record is valid -> exit %d" % (label, r.returncode), r.returncode == 0 and "record: valid" in r.stdout, r.stdout[-500:])
         finally:
@@ -226,6 +232,38 @@ def case_resolved_update_base(S):
     S.eq("a resolved pre-merge: the close reviews from the new merge-base", seen, [tip])
 
 
+def case_update_cut(S):
+    """A close cut inside `wave merge --update` holds the head it started from, so the resume, with HEAD already past the update, gates the merged head before the review.
+    Seen red while the step was saved before `close_before`:
+      FAIL: a close cut in its update, resumed: got [{'update': True}, 'review'], want [{'update': True}, {'final': True}, 'review']"""
+    from fwx.execute import run as run_mod
+    repo = helpers.toy_repo()
+    disk, calls = {}, []
+
+    def closing(st, merge):
+        r = object.__new__(run_mod.Run)
+        r.top, r.args, r.st = repo, {"base": "b"}, st
+        r.save = lambda: (disk.clear(), disk.update(json.loads(json.dumps(r.st))))
+        r.review = lambda: calls.append("review")
+        r.merge = merge
+        r.close_review()
+
+    def cut(branches, update=False, final=False):
+        helpers.git(repo, "commit", "-q", "--allow-empty", "-m", "the update")
+        raise KeyboardInterrupt
+    try:
+        closing({}, cut)
+    except KeyboardInterrupt:
+        pass
+    saved = run_mod.integrate.update_base
+    run_mod.integrate.update_base = lambda *a, **k: "b"
+    try:
+        closing(json.loads(json.dumps(disk)), lambda branches, update=False, final=False: calls.append({"update": True} if update else {"final": True}))
+    finally:
+        run_mod.integrate.update_base = saved
+    S.eq("a close cut in its update, resumed", calls, [{"update": True}, {"final": True}, "review"])
+
+
 def case_update_pushed(S):
     """The update moved HEAD and the review found nothing to fix: the gate runs on the merged head, which pushes it; with no move, or when a fix's final merge already ran, no
     merge is added. Red before: FAIL: an update with nothing to fix runs the gate: got [{'update': True}], want [{'update': True}, {'final': True}]"""
@@ -310,6 +348,26 @@ def case_council_fallback(S):
             S.ok("a council seat that fails %s: `fallback` is set and says why" % label, "fail" in str((st.get("fallback") or {}).get("why")), str(st.get("fallback")))
         finally:
             wr._cleanup_world(w)
+
+
+def case_council_usage_limit(S):
+    """A council seat Orca parks at its usage limit (an `escalation`; text and payload of a real one, Orca 1.4.310): the seat is stopped and falls back to Claude at once, and the
+    orchestrator is told once, with no reply asked of it. Seen red while an escalation was relayed as a question:
+      FAIL: usage limit: the close run is done: got ('failed', 'r1-review waited past its question limit of 15 s and was stopped'), want ('done', ...)"""
+    limit = {"mode": "ask", "type": "escalation", "subject": "Worker hit its usage limit", "question": "Error: Antigravity hit its usage limit.",
+             "payload": {"taskId": "task_1", "handle": "structworker_1", "agent": "antigravity", "failureKind": "usageLimitReached", "orcaContinues": True}}
+    w = close_world(tasks=[wp.task("T1", 1, ["hooks/a.py"])], files={"T1": {"hooks/a.py": "x\n"}}, units={"r1-review": [limit, "ok"]})
+    try:
+        r, st = close(w, "--orchestrator", wr.ORCH)
+        res = st.get("result") or {}
+        S.eq("usage limit: the close run is done", (res.get("status"), res.get("why")), ("done", res.get("why")))
+        S.eq("usage limit: the seat's launches", [x["agent"] for x in w.starts() if x["unit"] == "r1-review"], ["antigravity", "claude"])
+        told = [m for m in wr.sent(w, wr.ORCH) if "usage limit" in m["body"]]
+        S.ok("usage limit: the orchestrator is told once, with Orca's text and no reply command -> %s" % told,
+             len(told) == 1 and "Error: Antigravity hit its usage limit." in told[0]["body"] and "orchestration reply" not in told[0]["body"])
+        S.eq("usage limit: no question is open for it", (st.get("relay"), [x["unit"] for x in st["workers"].values() if x.get("ask_since")]), ({}, []))
+    finally:
+        wr._cleanup_world(w)
 
 
 def case_council_fallback_resume(S):
@@ -404,7 +462,7 @@ def case_check_edit(S):
 
 
 if __name__ == "__main__":
-    for case in (case_fix, case_open_finding, case_low_after_fix, case_owner_open, case_own_rounds, case_every_pass, case_ci_red, case_resolved_update_base, case_update_pushed, case_end_mail, case_council_fallback,
-                 case_council_fallback_resume, case_three_part_high, case_check_edit):
+    for case in (case_fix, case_open_finding, case_low_after_fix, case_owner_open, case_own_rounds, case_every_pass, case_ci_red, case_resolved_update_base, case_update_cut, case_update_pushed, case_end_mail, case_council_fallback,
+                 case_council_usage_limit, case_council_fallback_resume, case_three_part_high, case_check_edit):
         case(s)
     s.done()

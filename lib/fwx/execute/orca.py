@@ -14,7 +14,7 @@ This is the one module that starts a worker, the seam 01-factory adds `claude -p
     from one fwx made for the run (`terminal_create`, closed when the run ends), named with `--from`,
     because with those variables gone Orca has no sender for them (`no_active_sender_terminal`; `orchestration send` takes `--from` too, fwx sends none,
     the workers do from their own terminals; worker-show, -read, -stop and -release take none); the workers' `worker_done` go to the run's inbox, not to any chat;
-  - the calls the poll loop makes (`show`, `last_text`, `peek_questions`, `peek_answers`, `send_status`, `reply`, `stop`, `release`) are asked again when Orca answers a transient
+  - the calls the poll loop makes (`show`, `last_text`, `peek_questions`, `peek_answers`, `send_status`, `reply`, `stop`, `release`) and `run_use` are asked again when Orca answers a transient
     fault (`runtime_unavailable`, a refused or reset connection, a CLI time-out), with a growing pause, for RETRY_S in all (FWX_ORCA_RETRY_S; the pause starts at
     FWX_ORCA_RETRY_POLL_S); past it `OrcaDown` (an OrcaError) is raised, and the run is fenced, not failed (execute/run.py). A call that starts something
     (`worker-start`, `run-create`, `worktree create`) is never repeated: the answer that was lost may have been a success;
@@ -48,6 +48,7 @@ SETTINGS = ".claude/settings.local.json"  # with / on every OS: a path below the
 MARKER = "fwx-worker.json"
 REVIEW_ROLES = ("reviewer", "security-reviewer", "review-verifier", "pre-mortem", "post-mortem")  # the council seat is a reviewer
 REVIEW_PLUGINS = ("fwx@fwx", "ponytail@ponytail")
+UNUSED_TOOLS = ("Agent", "AskUserQuestion", "ListAgents", "ReportFindings", "ScheduleWakeup", "ShareOnboardingGuide", "Workflow")  # built-in tools no worker called in 175 transcripts
 TRANSIENT = ("runtime_unavailable", "connection refused", "connection reset", "econnrefused", "econnreset", "timed out")  # what an OrcaError says of a fault that passes
 REPLY_LINE = re.compile(
     r"(?:(?:done|wrong-base|question|failed) (?:\S+[/\\])?\.fwx-agent[/\\]\S+[/\\]report\.json commits=\d+"
@@ -96,7 +97,7 @@ def retrying(attempt, retry=True):
 def answered_no(e):
     """Whether the OrcaError `e` is an answer that refused the call (Orca replied with an error, and not a transient one), as against a transport failure or a time-out, after which
     the call may have been done."""
-    return ("failed (exit" in str(e) and not transient(e)) or "did not take the follow-up" in str(e)
+    return "failed (exit" in str(e) and not transient(e)
 
 
 def unknown_dispatch(e):
@@ -110,8 +111,10 @@ def _env():
 
 
 def call(*args, timeout=120):
+    # in a group of its own: a Ctrl-C in the run's terminal reaches every process of the run's group, and would end a `worker-start` before it names the worker it started
+    own = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
     try:
-        return subprocess.run([sysutil.program("orca")] + list(args), capture_output=True, text=True, encoding="utf-8", errors="replace", env=_env(), timeout=timeout)
+        return subprocess.run([sysutil.program("orca")] + list(args), capture_output=True, text=True, encoding="utf-8", errors="replace", env=_env(), timeout=timeout, **own)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise OrcaError("orca %s: %s" % (" ".join(args[:2]), e))
 
@@ -215,6 +218,11 @@ def run_create(objective, sender):
     if not run:
         raise OrcaError("orca run-create named no run: %s" % json.dumps(got)[:200])
     return run
+
+
+def run_use(run, sender):
+    """Bind `run` to the terminal `sender`, which coordinates it from then on, its unread mail included; safe to repeat."""
+    retrying(lambda: result("orchestration", "run-use", "--id", run, "--from", sender))
 
 
 def _not_found(e):
@@ -357,11 +365,12 @@ def release(dispatch, state, retry=True):
 
 def follow_up(term, dispatch, subject, body_file):
     """A follow-up message to the worker of `dispatch`, even one already released: Orca reopens it in the same session with its memory, in the same worktree,
-    under a NEW dispatch id (`delivery: reopened`; a settled worker not yet released answers `delivery: follow_up`, also a new dispatch id, same session: both live). That id, or OrcaError when Orca did not reopen it (the worker is gone). Not repeated: a lost
+    under a NEW dispatch id (`delivery: reopened`; a settled worker not yet released answers `delivery: follow_up`, also a new dispatch id, same session: both live), or, when the conversation cannot be reopened,
+    under a new session there (`delivery: started_fresh`). That id, or OrcaError when Orca did not reopen it (the worker is gone). Not repeated: a lost
     answer may have been a delivery."""
     got = result("orchestration", "send", "--from", term, "--to", "dispatch:" + dispatch, "--subject", subject, "--body-file", body_file)
     new = _first(got, ("dispatchId",))
-    if _first(got, ("delivery",)) not in ("reopened", "follow_up") or not new or new == dispatch:
+    if _first(got, ("delivery",)) not in ("reopened", "follow_up", "started_fresh") or not new or new == dispatch:
         raise OrcaError("orca send to dispatch:%s did not take the follow-up: %s" % (dispatch, json.dumps(got)[:200]))
     return new
 
@@ -421,7 +430,7 @@ def _object(path, field):
 
 
 def _lean(settings, worktree):
-    """A review role's settings: every plugin off but REVIEW_PLUGINS (the user's and the project's too, which the local file overrides), no project MCP server,
+    """A review role's settings: every plugin off but REVIEW_PLUGINS (the user's and the project's too, which the local file overrides), no MCP server from any source,
     and every global skill off (each non-dot folder holding a SKILL.md in the user skills folder, and the keys already in `skillOverrides`; a plugin's skills follow their plugin)."""
     home = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
     obj = lambda k: settings.get(k) if isinstance(settings.get(k), dict) else {}  # noqa: E731
@@ -429,7 +438,7 @@ def _lean(settings, worktree):
     plugins.update(_object(os.path.join(worktree, ".claude", "settings.json"), "enabledPlugins"))
     plugins.update(obj("enabledPlugins"))
     settings["enabledPlugins"] = {k: (v if k in REVIEW_PLUGINS else False) for k, v in plugins.items()}
-    settings["enableAllProjectMcpServers"], settings["enabledMcpjsonServers"] = False, []
+    settings["allowedMcpServers"] = []
     skills = os.path.join(home, "skills")
     names = list(obj("skillOverrides")) + sorted(n for n in (os.listdir(skills) if os.path.isdir(skills) else [])
                                                  if not n.startswith(".") and os.path.isfile(os.path.join(skills, n, "SKILL.md")))  # as forge/skills.py skill_dirs
@@ -437,8 +446,9 @@ def _lean(settings, worktree):
 
 
 def prepare_worker(main, worktree, role, run, unit):
-    """The settings copy, the marker and the exclude line a worker's worktree holds before its session starts. A review role (REVIEW_ROLES) gets a lean
-    copy (`_lean`); an executor keeps what a task can need."""
+    """The settings copy, the marker and the exclude line a worker's worktree holds before its session starts. Every role starts without the bundled
+    skills and UNUSED_TOOLS (a bare tool name in `permissions.deny` takes it out of the context), the project's own deny rules kept. A review role (REVIEW_ROLES) gets a leaner
+    copy (`_lean`); an executor keeps the MCP servers, plugins and skills a task can need."""
     src = os.path.join(main, *SETTINGS.split("/"))
     try:
         with open(src, encoding="utf-8") as f:
@@ -451,6 +461,12 @@ def prepare_worker(main, worktree, role, run, unit):
         raise WaveError("%s: `env` is not an object, so the 5-minute cache switch cannot be merged into it" % src)
     env = settings.setdefault("env", {})
     env["FORCE_PROMPT_CACHING_5M"] = "1"
+    rules = settings.setdefault("permissions", {})
+    deny = rules.setdefault("deny", []) if isinstance(rules, dict) else None
+    if not isinstance(deny, list):
+        raise WaveError("%s: `permissions` is not an object with a list `deny`, so the tools a worker does without cannot be added to it" % src)
+    deny += [t for t in UNUSED_TOOLS if t not in deny]
+    settings["disableBundledSkills"] = True
     if role in REVIEW_ROLES:
         _lean(settings, worktree)
     dest = os.path.join(worktree, *SETTINGS.split("/"))

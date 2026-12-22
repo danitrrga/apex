@@ -132,18 +132,25 @@ def case_outside_kept(root, S):
 
 
 def case_repair_follow_up_delivery(root, S):
-    """Orca answers `delivery: follow_up` (a settled worker not yet released) with a new dispatch id: the repair takes it like `reopened`. Unit: follow_up accepts
-    both deliveries and raises for another delivery or an unchanged dispatch id (the run then relaunches).
-    Seen red on the code before it: FAIL: follow_up delivery: the repair, no second worker: got ['T1', 'T1'], want ['T1']"""
-    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "ok"]}, "delivery": "follow_up"})
-    r = w.run(root=root)
-    m = line_of(r)
-    S.ok("follow_up delivery: the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
-    S.eq("follow_up delivery: the repair, no second worker", units(w), ["T1"])
+    """Orca answers `delivery: follow_up` (a settled worker not yet released) or `started_fresh` (a new session in the same worktree, when the old conversation cannot be reopened)
+    with a new dispatch id: the repair takes it like `reopened`, and the message says where the whole task is, which a fresh session does not hold. Unit: follow_up accepts
+    the three deliveries and raises for another delivery or an unchanged dispatch id (the run then relaunches).
+    Seen red on the code before each: FAIL: follow_up delivery: the repair, no second worker: got ['T1', 'T1'], want ['T1']
+      FAIL: started_fresh delivery: the repair, no second worker: got ['T1', 'T1'], want ['T1']
+      FAIL: started_fresh delivery: the follow-up names the spec of the task: got [], want ['T1-1.md']"""
+    for how in ("follow_up", "started_fresh"):
+        w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "ok"]}, "delivery": how})
+        r = w.run(root=root)
+        m = line_of(r)
+        S.ok("%s delivery: the run is done" % how, bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
+        S.eq("%s delivery: the repair, no second worker" % how, units(w), ["T1"])
+        told = [c["send"]["body"] for c in w.calls() if c.get("send") and c["send"]["to"].startswith("dispatch:")]
+        specs = [x for b in told for x in re.findall(r"(\S+[/\\]specs[/\\]\S+\.md)", b)]
+        S.eq("%s delivery: the follow-up names the spec of the task" % how, [os.path.basename(x) for x in specs if os.path.isfile(x)], ["T1-1.md"])
     from fwx.execute import orca
     real = orca.result
     try:
-        for delivery, new, want in (("reopened", "ctx_2", "ctx_2"), ("follow_up", "ctx_2", "ctx_2"), ("queued", "ctx_2", None), ("follow_up", "ctx_1", None), ("follow_up", None, None)):
+        for delivery, new, want in (("reopened", "ctx_2", "ctx_2"), ("follow_up", "ctx_2", "ctx_2"), ("started_fresh", "ctx_2", "ctx_2"), ("queued", "ctx_2", None), ("follow_up", "ctx_1", None), ("follow_up", None, None)):
             orca.result = lambda *a, d=delivery, n=new: dict({"delivery": d}, **({"dispatchId": n} if n else {}))
             try:
                 got = orca.follow_up("t", "ctx_1", "s", "f")
@@ -163,6 +170,37 @@ def case_repair_send_fails(root, S):
     S.eq("send fails: the relaunch started a second T1", units(w), ["T1", "T1"])
     starts = w.starts()
     S.ok("send fails: the relaunch carries the rejection note", len(starts) == 2 and "`branch`" in starts[1]["spec"])
+
+
+def case_repair_no_answer(root, S):
+    """A follow-up with no answer may have been delivered, so no second worker starts beside the one it may have reopened: the owner looks, as after a pause.
+    Seen red: FAIL: no answer: the run ends needs-owner naming the dispatch: got 'run <id> done: ...'"""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "ok"]}, "send_timeout": ["T1"]})
+    r = w.run(root=root)
+    m = line_of(r)
+    S.ok("no answer: the run ends needs-owner naming the dispatch", bool(m) and m.group(2) == "needs-owner" and "ctx_1" in m.group(3) and "T1" in m.group(3), "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
+    S.eq("no answer: no second T1", units(w), ["T1"])
+
+
+def case_progress_closed(root, S):
+    """The run's terminal is closed under it: a progress line that cannot be written ends nothing. Seen red: FAIL: progress: a closed terminal is ignored: got 'OSError', want None"""
+    from fwx.execute import run as run_mod
+
+    class Closed:
+        def write(self, text):
+            raise OSError(5, "Input/output error")
+
+        def flush(self):
+            raise OSError(5, "Input/output error")
+    real, sys.stdout = sys.stdout, Closed()
+    try:
+        run_mod.progress("worker T1 started")
+        got = None
+    except OSError as e:
+        got = type(e).__name__
+    finally:
+        sys.stdout = real
+    S.eq("progress: a closed terminal is ignored", got, None)
 
 
 def case_repair_rejected_again(root, S):
@@ -280,7 +318,7 @@ def case_resume_unknown_dispatch(root, S):
     S.ok("unknown dispatch: needs-owner, naming the dispatch: got %r" % (m2.group(2) if m2 else r2.stdout[-200:]), bool(m2) and m2.group(2) == "needs-owner" and "dispatch" in m2.group(3), "got %r" % r2.stdout[-300:])
 
 
-CASES = [case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:

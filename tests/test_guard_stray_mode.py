@@ -3,8 +3,9 @@
 
 Heal 10-seat-worktree-writes. On Windows a worktree of a repository with core.filemode true shows every 100755 file as modified (mode only, no content
 diff), so phase 19's close stopped needs-owner with "r1-sec left changes" for a seat that had written nothing. The case builds that state on any OS: a
-committed 100755 file whose worktree copy has lost its exec bit (what NTFS gives a checkout), filemode true. A real content change, a new file and a moved
-HEAD still count.
+committed 100755 file whose worktree copy has lost its exec bit (what NTFS gives a checkout), filemode true. A real content change, a staged file and a moved
+HEAD still count; an untracked file does not (a finished review was thrown away over one):
+  FAIL: untracked file: a run's seat may leave one: got ['new.txt'], want []
 
 Seen red against `git status --porcelain -uall -z` as it was (Windows; there the later `git checkout` also leaves the exec bit off, so the new-file case
 shows tool.sh too; on Linux only the first line fails, the content, new-file and HEAD cases guard what still counts):
@@ -53,7 +54,11 @@ def main():
         git(wt, "checkout", "-q", "--", "tool.sh")
         with open(os.path.join(wt, "new.txt"), "w") as f:
             f.write("x\n")
-        S.eq("new file: stray lists it", guard.stray(wt, head), ["new.txt"])
+        S.eq("untracked file: a run's seat may leave one", guard.stray(wt, head), [])
+        S.eq("untracked file: `fwx worktree remove` still sees it, since it deletes the folder", guard.stray(wt, head, untracked=True), ["new.txt"])
+        git(wt, "add", "new.txt")
+        S.eq("staged file: stray lists it", guard.stray(wt, head), ["new.txt"])
+        git(wt, "rm", "-q", "--cached", "new.txt")
         os.remove(os.path.join(wt, "new.txt"))
         git(wt, "commit", "-q", "--allow-empty", "-m", "moved")
         S.ok("moved HEAD: stray says so", any(s.startswith("HEAD moved") for s in guard.stray(wt, head)), repr(guard.stray(wt, head)))

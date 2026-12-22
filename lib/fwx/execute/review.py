@@ -189,14 +189,20 @@ def review(cwd, part_dir, run, frm, to, security, steps):
             plan_.append((seat, frm, False))
         elif seat == "security-reviewer" and (any((last.get("seat_of") or {}).get(i) == seat for i in last.get("ids") or []) or _critical_floor(top, cfg, base, frm, to)):
             plan_.append((seat, frm, False))
+
+    def of_fix(since):
+        """The files of the part in a fix since `since`: also those it removed, or put back as the default branch has them, which differ from it no more."""
+        rng = "%s..%s" % (since, to)
+        return sorted(set(integrate._changed(top, since, cfg, to)) | integrate._diff_names(top, "--diff-filter=D", rng)) or sorted(integrate._diff_names(top, rng))
+
     for seat, start, whole in plan_:
         suffix, name = UNIT[seat]
         kind = "security-reviewer" if seat == "security-reviewer" else "reviewer"
         unit = tag + suffix
         recheck = seat == "recheck"
-        diff_files = integrate._changed(top, start, cfg, to)
+        diff_files = of_fix(start) if fixed and not whole else integrate._changed(top, start, cfg, to)
         # an earlier recheck stops counting once the head moves, so a later one lists every file the fixes changed since the first review, not only its own round's
-        own = integrate._changed(top, (prior[0].get("result") or {}).get("to") or start, cfg, to) if recheck else diff_files
+        own = of_fix((prior[0].get("result") or {}).get("to") or start) if recheck else diff_files
         only = diff_files if diff_files != sorted(integrate._diff_names(top, "%s..%s" % (start, to))) else None
         want_crit = kind == "reviewer" and not recheck
         facts = brief.review_facts(kind, tag, unit, start, to, ctx, criteria=data["criteria"] if want_crit else (), protected=protected, only=only,
@@ -488,7 +494,7 @@ def findings(cwd, part_dir, run, lines, verdicts, steps):
     council = tags.rank((passed.get("parcel") or {}).get("severity") or "low") >= tags.rank("high")  # a high or critical parcel: every finding has a verdict, whatever the count
     if council or sum(not _uncommittable(top, i, outside_of) for i in items) > THRESHOLD:  # what `_route` lists for the owner anyway is no reason to run a verifier
         unit, ctx = tag + "-verifier", _context(top, part_dir, run)[2]
-        facts = brief.review_facts("review-verifier", tag, unit, passed["from"], passed["to"], ctx, items=items, owes_record=_owes((passed.get("parcel") or {}).get("severity")))
+        facts = brief.review_facts("review-verifier", tag, unit, passed["from"], passed["to"], ctx, items=items, owes_record=_owes(steps))
         path = _write(brief.review_path(ctx["folder"], "verify-%s" % tag), facts, brief.render_review(facts))
         return 0, _result("verify", tag, why="more than %d items: launch the verifier with its brief, then `fwx wave findings --run %s --verdicts \"<last line of its reply>\"`"
                           % (THRESHOLD, run), unit=unit, brief=path, items=items, outside_of=outside_of, criteria=criteria, reported=len(items), looked_at=looked, seat_of=seat_of, parcel=passed.get("parcel"))
@@ -496,9 +502,9 @@ def findings(cwd, part_dir, run, lines, verdicts, steps):
     return 0, _conclude(top, part_dir, run, tag, steps, items, outside_of, criteria, groups, routes, severities, looked_at=looked, seat_of=seat_of)
 
 
-def _owes(severity):
-    """Whether a parcel of `severity` owes a review record (anything above low does): a blocker in it is fixed or dismissed, never considered."""
-    return severity is not None and severity != "low"
+def _owes(steps):
+    """Whether the run owes a review record: the parcel of any of its passes was above low (a fix may have made it low since). A blocker in it is fixed or dismissed, never considered."""
+    return any(((r.get("result") or {}).get("parcel") or {}).get("severity", "low") != "low" for r in steps if r.get("step") == "review")
 
 
 def _read_verdicts(top, line, run, unit, items, owes=True):
@@ -539,7 +545,7 @@ def _judge(top, part_dir, run, line, steps):
     if waiting is None:
         raise WaveError("no review pass of run %s waits for the verifier: `fwx wave findings --report` says `verify` when one does" % run)
     tag, unit, items, outside_of, criteria = waiting["pass"], waiting["unit"], waiting["items"], waiting["outside_of"], waiting["criteria"]
-    by, note = _read_verdicts(top, line, run, unit, items, _owes((waiting.get("parcel") or {}).get("severity")))
+    by, note = _read_verdicts(top, line, run, unit, items, _owes(steps))
     if by is None:
         miss = {"role": "review-verifier", "unit": unit, "brief": waiting["brief"], "rejected": None, "note": "\nYour last report was rejected, so write it again: %s." % note if note else ""}
         return _missed(steps, tag, [miss], unit=unit, brief=waiting["brief"], items=items, outside_of=outside_of, criteria=criteria, reported=len(items))
