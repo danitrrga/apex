@@ -483,8 +483,9 @@ plugin dev unload`. Its tests are `orca plugin test` and `orca plugin check`; `f
 One section per object of `lib/fwx/routes.py`, the one table that names a command (an object alone runs its default verb). `fwx
 --help` lists every command grouped by object; a command is a file `lib/fwx/commands/<name>.py` with a `main(argv)` and its first
 docstring line is its help, so there is no list to edit. A command asked for loads only its own module. An old name is refused with
-exit 2 and one line `fwx <old>: now 'fwx <new>'`; `fwx decision`, `fwx state decision`
-and `fwx project state` are gone and refused with the line that says where their job went.
+exit 2 and one line `fwx <old>: now 'fwx <new>'`; `fwx decision`, `fwx state decision`,
+`fwx project state` and `fwx linear` are gone and refused with the line that says where their job went (`fwx linear`: issues are in the
+project's own tracker, read and written with its own tool, `gh issue` where that is GitHub).
 
 ### fwx model
 

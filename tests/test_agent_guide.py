@@ -210,6 +210,8 @@ if not os.path.isfile(os.path.join(helpers.ROOT, GUIDE)):
 else:
     guide = read(GUIDE)
     s.ok("the guide holds object sections", len(headings(guide, "fwx")) > 0, "0 sections read")
+    # Red before: FAIL: the guide names every command that is gone: got ['linear'], want []
+    s.eq("the guide names every command that is gone", [" ".join(k) for k in routes.GONE if "`fwx %s`" % " ".join(k) not in guide], [])
     for p in check_guide(guide, objects, parts, manifest):
         s.ok("guide", False, p)
     # the real guide minus one section fails with the message of the part's red
