@@ -52,8 +52,8 @@ def finding(i="F1", line=3, file="src/a.py", severity="medium", **kw):
     return f
 
 
-def outside(where="src/z.py:7", size="small", issue=None, what="z drops the last row", fix="read to the end"):
-    return {"where": where, "what": what, "fix": fix, "size": size, "issue": issue}
+def outside(where="src/z.py:7", size="small", what="z drops the last row", fix="read to the end"):
+    return {"where": where, "what": what, "fix": fix, "size": size}
 
 
 def criteria(c1="yes", c2="yes"):
@@ -175,7 +175,7 @@ def case_review(R, S):
         i = args.index(opt)
         r = R(W2.S.cwd, *(args[:i] + args[i + 2:]), env=W2.env)
         S.eq("wave review without %s: exit 2 with the usage" % opt, (r.returncode, "usage: fwx wave review" in r.stderr, r.stdout), (2, True, ""))
-    r = R(helpers.mkdtemp("fwx-nogit-"), "wave", "review", "--part-dir", W2.S.part, "--run", RUN, "--from", W2.frm, "--to", W2.to, env=W2.env)
+    r = R(helpers.mkdtemp_nogit(), "wave", "review", "--part-dir", W2.S.part, "--run", RUN, "--from", W2.frm, "--to", W2.to, env=W2.env)
     S.eq("wave review outside a repository: exit 2", r.returncode, 2)
 
 
@@ -388,7 +388,7 @@ def case_misses(R, S):
     # a malformed outside item is rejected with its reason, which the second rejection ends the run with
     W = World()
     W.review(R)
-    line = W.reply("r1", [finding("F1")], out=[outside(issue="DTC-12")])
+    line = W.reply("r1", [finding("F1")], out=[dict(outside(), issue="DTC-12")])
     r, v = W.find(R, line)
     nxt(S, "a reviewer's outside item with a key is rejected: relaunch", v, "relaunch")
     note = (v.get("relaunch") or [{}])[0].get("note") or ""
@@ -398,7 +398,7 @@ def case_misses(R, S):
     S.ok("the reason is the rejection, not `did not return`", (v.get("why") or "").startswith("reviewer returned a report that was rejected: outside item 1:"), v.get("why"))
     W = World()
     W.review(R)
-    r, v = W.find(R, W.reply("r1", [finding("F1")], out=[{"where": "src/z.py", "what": "w", "fix": "f", "size": "small", "issue": None}]))
+    r, v = W.find(R, W.reply("r1", [finding("F1")], out=[{"where": "src/z.py", "what": "w", "fix": "f", "size": "small"}]))
     nxt(S, "an outside item whose `where` has no line relaunches", v, "relaunch")
     # an unmet criterion that no finding names
     W = World()
@@ -601,7 +601,7 @@ def case_usage(R, S):
     S.eq("usage: nothing was written for a refused call", W.files(), ["1-review.json", "briefs"])
     r = R(W.S.cwd, *base, env=W.env)
     S.eq("usage: the good call runs", r.returncode, 0)
-    r = R(helpers.mkdtemp("fwx-nogit-"), *base, env=W.env)
+    r = R(helpers.mkdtemp_nogit(), *base, env=W.env)
     S.eq("outside a repository: exit 2", r.returncode, 2)
 
 
@@ -859,7 +859,7 @@ def case_echoed_path(R, S):
     if made:
         try:
             exec_p = os.path.join(wt_junc, ".fwx-agent", run, "T1", "report.json")
-            rep, _, _ = report_mod._read(W.S.cwd, "done %s commits=1" % exec_p, run, "T1", False)
+            rep = report_mod._read(W.S.cwd, "done %s commits=1" % exec_p, run, "T1")[0]
             S.eq("SF3 junction/symlink escape refused in report._read", rep, None)
             rev_p = os.path.join(wt_junc, ".fwx-agent", run, "r1", "report.json")
             got_rev = review_mod._read_review(W.S.cwd, "reviewed %s looked_at=1 findings=0 criteria_no=0 criteria_unproven=0" % rev_p, run, "r1", ())

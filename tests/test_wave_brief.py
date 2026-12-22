@@ -413,7 +413,9 @@ def case_agents(R, S):
     S.ok("resolver: GOAL names the branch, the files, the merge command and the section of the standing orders",
          all(w in r["GOAL"] for w in ("worktree-agent-two", "src/a.py, src/c.py", "git merge --no-commit worktree-agent-two", "`Resolving a conflict`")), r["GOAL"])
     S.ok("resolver: SCOPE is the files of the conflict and says to fix nothing outside the merge", "src/a.py" in r["SCOPE"] and "src/c.py" in r["SCOPE"], r["SCOPE"])
-    S.ok("resolver: OUTSIDE says to fix nothing outside the merge", "fix nothing outside it" in r["OUTSIDE"], r["OUTSIDE"])
+    # Seen red: FAIL: resolver: OUTSIDE says ...: You are in the middle of a merge, so fix nothing outside it: file and report each defect you see, ...
+    S.ok("resolver: OUTSIDE says to fix nothing outside the merge, to report a defect in `outside` and to file nothing",
+         "fix nothing outside it" in r["OUTSIDE"] and "in `outside`" in r["OUTSIDE"] and "open no issue" in r["OUTSIDE"] and "file and report" not in r["OUTSIDE"], r["OUTSIDE"])
     S.ok("resolver: TRAILERS carry Fwx-Task of the branch", "Fwx-Task: 01-alpha/T2" in r["TRAILERS"], r["TRAILERS"])
     S.ok("resolver: a branch with no Fwx-Task gives no Fwx-Task line", "Fwx-Task" not in sections(texts["resolve_untracked"])[0]["TRAILERS"], sections(texts["resolve_untracked"])[0]["TRAILERS"])
     f = sections(texts["fix"])[0]
