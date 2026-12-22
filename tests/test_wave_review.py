@@ -175,7 +175,7 @@ def case_review(R, S):
         i = args.index(opt)
         r = R(W2.S.cwd, *(args[:i] + args[i + 2:]), env=W2.env)
         S.eq("wave review without %s: exit 2 with the usage" % opt, (r.returncode, "usage: fwx wave review" in r.stderr, r.stdout), (2, True, ""))
-    r = R(helpers.mkdtemp("fwx-nogit-"), "wave", "review", "--part-dir", W2.S.part, "--run", RUN, "--from", W2.frm, "--to", W2.to, env=W2.env)
+    r = R(helpers.mkdtemp_nogit(), "wave", "review", "--part-dir", W2.S.part, "--run", RUN, "--from", W2.frm, "--to", W2.to, env=W2.env)
     S.eq("wave review outside a repository: exit 2", r.returncode, 2)
 
 
@@ -601,7 +601,7 @@ def case_usage(R, S):
     S.eq("usage: nothing was written for a refused call", W.files(), ["1-review.json", "briefs"])
     r = R(W.S.cwd, *base, env=W.env)
     S.eq("usage: the good call runs", r.returncode, 0)
-    r = R(helpers.mkdtemp("fwx-nogit-"), *base, env=W.env)
+    r = R(helpers.mkdtemp_nogit(), *base, env=W.env)
     S.eq("outside a repository: exit 2", r.returncode, 2)
 
 
