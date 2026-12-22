@@ -780,7 +780,7 @@ class Run:
         if rec:
             self.replay_repairs(job, rec)
             if rec.get("paused"):
-                self.unpause(rec)
+                rec["started"] = time.time()  # its limit did not run in the pause; `poll` looks at what became of it
             return rec
         self._check_sender()
         have = {w["worktree"] for w in self.st["workers"].values()}
@@ -936,6 +936,13 @@ class Run:
             raise
         state = info.get("state")
         rec["state"] = state
+        if rec.get("paused") and state not in ("stopping", "stop_unknown"):  # until Orca knows whether the pause stopped it, it is only polled
+            if state == "stopped":
+                self.unpause(rec)
+                if rec["line"] is not None:
+                    self.settle(rec, state)
+                return rec["line"]
+            rec["paused"] = False
         waiting = _waiting(info)
         if state in orca.SETTLED:
             rec["asking"] = rec["asked_idle"] = rec["ask_since"] = None
@@ -1003,13 +1010,14 @@ class Run:
         return guard.snapshot(self.repo, "refs/heads/" + self.args["branch"], ["refs/heads/" + n for n in sorted(names)])
 
     def pause(self, but=None, retry=True):
-        """Stop (never release) every live worker of the run except the record `but`, marked `paused` for `unpause`: the units stopped, and each worker Orca would not stop, with why."""
+        """Stop (never release) every live worker of the run except the record `but`, marked `paused` for `poll`, which asks Orca what became of it: the units stopped, and each worker Orca would not stop, with why."""
         live, failed = [], []
         for b in list(self.st["workers"].values()):  # of the whole run, not only this batch's (a resume replays an earlier wave under the cut batch's baseline)
             if b is not but and b.get("line") is None and not b.get("released") and b.get("dispatch"):
+                b["paused"] = True  # before the stop, whatever its answer: a stop Orca did not confirm may still happen
+                self.save()
                 try:
                     orca.stop(b["dispatch"], retry)
-                    b["paused"] = True
                     live.append(b["unit"])
                 except orca.OrcaError as e:  # also Orca not answering: the pause goes on
                     failed.append("%s dispatch:%s (%s)" % (b["unit"], b["dispatch"], " ".join(str(e).split())[:100]))

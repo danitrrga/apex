@@ -156,8 +156,10 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
 def case_interrupt(root, S):
     """T2 (wave 2) is running when the run is interrupted. The pause stops it and keeps everything; `--resume` sends it one follow-up and carries on; `fwx wave remove` drops
-    the run instead. A worker Orca would not stop is named, and the resume polls it."""
-    for label, extra in (("interrupt", {}), ("interrupt, stop refused", {"stop_fail": {"T2": ["internal", "cannot stop"]}}), ("interrupt, dropped", {})):
+    the run instead. A worker Orca would not stop is named, and the resume polls it. One whose stop Orca could not confirm is named too, and the resume waits for Orca to know
+    and then sends it on. Seen red while only a confirmed stop was marked: FAIL: interrupt, stop unconfirmed: no worker was started twice: got ['T1', 'T2', 'T2'], want ['T1', 'T2']"""
+    for label, extra in (("interrupt", {}), ("interrupt, stop refused", {"stop_fail": {"T2": ["internal", "cannot stop"]}}), ("interrupt, stop unconfirmed", {"stop_unknown": {"T2": 3}, "units": {"T2": ["hang", "ok"]}}),
+                         ("interrupt, dropped", {})):
         w = twr.world(tasks=[twr.task("T1", 1, ["src/a.py"]), twr.task("T2", 2, ["src/b.py"])], behave=dict({"units": {"T2": "later"}}, **extra))
         code = INTERRUPTED % (os.path.join(root, "lib"), w.argv(root)[1:])
         r = subprocess.run([sys.executable, "-c", code], cwd=w.cwd, env=w.env(), capture_output=True, text=True, timeout=60 * T)
@@ -167,10 +169,11 @@ def case_interrupt(root, S):
         S.ok("%s: the message names both ways on" % label, "fwx wave run --resume %s" % run in why and "fwx wave remove --run %s" % run in why, why)
         S.eq("%s: the state stays active" % label, w.state(run)["state"], "active")
         t2 = [d for d in w.dispatches().values() if d["unit"] == "T2"]
-        S.eq("%s: T2 is stopped, not released" % label, [(d["state"], d["released"]) for d in t2], [("running" if extra else "stopped", False)])
+        S.eq("%s: T2 is stopped, not released" % label, [(d["state"], d["released"]) for d in t2], [("running" if "stop_fail" in extra else "stopped", False)])
         if extra:
-            S.ok("%s: the message names the worker still running" % label, "NOT stopped: T2" in why, why)
-            w.behave.pop("stop_fail")
+            S.ok("%s: the message names the worker" % label, "NOT stopped: T2" in why, why)
+            for key in ("stop_fail", "stop_unknown"):
+                w.behave.pop(key, None)
             w.set_behave()
         if "dropped" in label:
             r = helpers.fwx(w.cwd, "wave", "remove", "--run", run, env=w.env())
@@ -183,7 +186,7 @@ def case_interrupt(root, S):
         S.ok("%s: --resume reaches done" % label, bool(m) and m.group(2) == "done", "exit %d, %r" % (r.returncode, (r.stdout + r.stderr)[-300:]))
         S.eq("%s: no worker was started twice" % label, twr.units(w), ["T1", "T2"])
         mail = [c["send"]["body"] for c in w.calls() if c.get("send") and c["send"]["to"].startswith("dispatch:")]
-        S.eq("%s: the stopped worker gets one follow-up, which blames no git change" % label, (len(mail), any("setup had changed" in x for x in mail)), (0 if extra else 1, False))
+        S.eq("%s: the stopped worker gets one follow-up, which blames no git change" % label, (len(mail), any("setup had changed" in x for x in mail)), (0 if "stop_fail" in extra else 1, False))
 
 
 def case_finish_signal_guard(root, S):

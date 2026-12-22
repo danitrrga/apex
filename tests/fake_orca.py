@@ -613,6 +613,9 @@ def _dispatch(argv):
         sh = shape(d)
         if d.get("last_activity") and sh.get("state") == "running":  # Orca's text for a live worker: `lastActivity` "just now", "5m ago", "2h ago"
             sh = dict(sh, activity=d.get("activity") or "working", lastActivity=d["last_activity"])
+        if d.get("unsure"):  # a stop Orca has not confirmed yet
+            d["unsure"] -= 1
+            sh = {"state": "stop_unknown", "stage": "stop_unknown"}
         if sh.get("state") == "succeeded" and d.get("settled_at") is None:
             d["settled_at"] = time.time()
         done_log(dispatch=flag(argv, "--dispatch"))
@@ -646,6 +649,10 @@ def _dispatch(argv):
             code, message = behave["stop_fail"][d["unit"]]
             done_log(dispatch=flag(argv, "--dispatch"), refused="stop_fail")
             say(rc=1, error={"code": code, "message": message})
+        if d and d["unit"] in (behave.get("stop_unknown") or {}):  # `stop_unknown: {unit: N}`: that worker stops, Orca cannot prove it: exit 1, and the next N `worker-show` say so
+            d.update(state="stopped", unsure=behave["stop_unknown"][d["unit"]])
+            done_log(dispatch=flag(argv, "--dispatch"), refused="stop_unknown")
+            say(rc=1, error={"code": "stop_unknown", "message": "Stop of %s is unconfirmed." % flag(argv, "--dispatch")})
         if d and d["state"] != "stopped" and shape(d)["state"] not in ("succeeded", "failed"):
             d["state"] = "stopped"
         done_log(dispatch=flag(argv, "--dispatch"))
