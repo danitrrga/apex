@@ -589,7 +589,25 @@ def case_limit_stop(root, S):
     S.eq("limit: a council seat on Claude is not stopped", limit_stop("claude", "r1-review", "reviewer")[0], [])
 
 
-CASES = [case_limit_stop, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+def case_worker_escalation(root, S):
+    """A worker's own escalation, as Orca's preamble tells it to send one (`--subject "Blocked: ..." --task-id --dispatch-id`: the payload holds these two and nothing else, while
+    each of Orca's own reports adds a fact, `handle` or `failureKind`), is a question: the orchestrator answers it and the worker carries on. Seen red while each escalation was only told:
+      FAIL: escalation: the orchestrator is asked for a reply -> ['Blocked: no key\\n\\nwho has it?\\n']"""
+    w = ask_world({"T1": {"mode": "ask", "type": "escalation", "subject": "Blocked: no key", "question": "who has it?", "payload": {"taskId": "task_1"}}})
+    p = start_run(w, root, "--orchestrator", ORCH, FWX_RUN_LIMIT_S=str(60 * T))
+    wait_for(lambda: status_id(w, "who has it?") or p.poll() is not None)
+    told = [x["body"] for x in sent(w, ORCH)]
+    S.ok("escalation: the orchestrator is asked for a reply -> %s" % told, len(told) == 1 and "Blocked: no key" in told[0] and "orca orchestration reply" in told[0])
+    if "orca orchestration reply" not in "".join(told):
+        return kill_group(p)
+    orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "who has it?")), "--body", "the owner")
+    r = finish_run(p, timeout=120 * T)
+    m = line_of(r)
+    S.ok("escalation: the run is done after the answer", bool(m) and m.group(2) == "done", "exit %d, %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-300:]))
+    S.eq("escalation: the worker got the answer", [x["body"] for x in run_replies(w)], ["the owner\n"])
+
+
+CASES = [case_limit_stop, case_worker_escalation, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:

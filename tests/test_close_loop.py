@@ -308,7 +308,7 @@ def case_council_usage_limit(S):
     orchestrator is told once, with no reply asked of it. Seen red while an escalation was relayed as a question:
       FAIL: usage limit: the close run is done: got ('failed', 'r1-review waited past its question limit of 15 s and was stopped'), want ('done', ...)"""
     limit = {"mode": "ask", "type": "escalation", "subject": "Worker hit its usage limit", "question": "Error: Antigravity hit its usage limit.",
-             "payload": {"agent": "antigravity", "failureKind": "usageLimitReached", "orcaContinues": True}}
+             "payload": {"taskId": "task_1", "handle": "structworker_1", "agent": "antigravity", "failureKind": "usageLimitReached", "orcaContinues": True}}
     w = close_world(tasks=[wp.task("T1", 1, ["hooks/a.py"])], files={"T1": {"hooks/a.py": "x\n"}}, units={"r1-review": [limit, "ok"]})
     try:
         r, st = close(w, "--orchestrator", wr.ORCH)

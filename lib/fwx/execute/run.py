@@ -51,9 +51,9 @@ seats' relaunch (`wave findings` says `relaunch`) does not use it: a seat reads 
 
 With an orchestrator (`--orchestrator orca_session_id:<uuid>`, the Claude session that started the run; the session plane only) the run also steers
 through it. Every poll tick it peeks the run's inbox for `question` and `escalation` mail (execute/orca.py `peek_questions`: routine `worker_done` is never
-read; `state.json["forwarded"]` holds the ids already handled). An escalation (Orca's word on a worker: a usage limit, a prompt a person must answer, no progress) is told to the
+read; `state.json["forwarded"]` holds the ids already handled). An escalation of Orca's own (its word on a worker: a usage limit, a prompt a person must answer, no progress) is told to the
 orchestrator once, with no reply asked for, and the worker's limits go on; the council seat at its usage limit is stopped, so that it falls back to Claude (any other worker waits: Orca may continue it). Each new
-question is sent once to the orchestrator as one `status` message
+question, or escalation a worker sent itself, is sent once to the orchestrator as one `status` message
 whose subject is `[<part> <unit> dispatch:<D>] <the question on one line>` and whose body has the whole text and the command that answers, a reply to that message
 (`orca orchestration reply --id <its id> --body-file -`; the progress line prints it with the id). `relay` gives the reply to the worker: the run keeps
 `{<status id>: question id, dispatch, unit, subject, question, answer}` in `state.json["relay"]`, peeks the inbox for `status` mail threaded on a status id it waits on (with no `thread_id`, one
@@ -545,7 +545,7 @@ class Run:
         self.save()
 
     def steer(self):
-        """Forward each question of the run's inbox that was not forwarded yet, and tell of each escalation (see the module's text)."""
+        """Forward each question of the run's inbox that was not forwarded yet, and tell of each escalation of Orca's (see the module's text)."""
         if not self.orchestrator:
             return
         done = self.st.setdefault("forwarded", {})
@@ -567,7 +567,8 @@ class Run:
             who = "%s %s dispatch:%s" % (os.path.basename(self.part), rec["unit"] if rec else "?", dispatch)
             subject = "[%s] %s" % (who, " ".join((text[-1] if text else "(no text)").split())[:160])
             question = "\n\n".join(dict.fromkeys(text))
-            if m["type"] == "escalation":  # Orca's word on a worker, not the worker's: no reply cures it, so none is asked for or waited on
+            # a worker's own escalation names its task and dispatch and nothing else (`send --task-id --dispatch-id`); each of Orca's adds a fact (`handle`, `failureKind`, ...)
+            if m["type"] == "escalation" and set(m.get("payload") or {}) - {"taskId", "dispatchId"}:  # Orca's: no reply cures it, so none is asked for or waited on
                 self.announce("escalation:%s" % m["id"], subject, question, best_effort=True)
                 council = rec and not rec["released"] and rec["agent"] != "claude" and rec["unit"].endswith("-review")  # the one worker with a fallback
                 if council and (m.get("payload") or {}).get("failureKind") == "usageLimitReached":
