@@ -64,8 +64,9 @@ the run, before its terminal is closed; a wave's merge sends none (the panel not
 A worker Orca shows as `working` whose `lastActivity` (Orca's text, "20m ago") is STALL_S (15 minutes) old or older is reported to the orchestrator once, as one `status` message: the run does not stop it, its limit goes on, and a send that fails is dropped (the run is not ended for it).
 
 The guard (execute/guard.py) is read around every batch of workers (`run_jobs`): a snapshot of the shared git setup when it starts, a comparison as each worker settles, before its line is judged.
-A change fences the run (`Fenced`: needs-owner, state `active`, every worker and worktree kept, nothing released) naming it and the batch; a read-only seat that left its worktree dirty is started once more, the second time fences the run too.
-Both are pauses: the owner checks, then `--resume`: the git-setup stop first stops the batch's live workers (a worker that planted the change must not plant it again), the resume takes a new baseline (`batch_snap` dropped) and sends each stopped worker a follow-up, else starts it again; the seat stop keeps the paths it showed (`state["stray_seen"]`) and the resume judges that seat's report with exactly those, a path not among them is a new write and stops it again. The other needs-owner stops (review findings, rounds or the mechanical limit used up, a red base the part did not make) are ends: `--resume` refuses them.
+A change fences the run (`Fenced`: needs-owner, state `active`, every worker and worktree kept, nothing released) naming it and the run's workers; a read-only seat that left its worktree dirty is started once more, the second time fences the run too.
+Both are pauses: the owner checks, then `--resume`: the git-setup stop first stops the run's live workers (`pause`: a worker that planted the change must not plant it again), the resume takes a new baseline (`batch_snap` dropped) and sends each stopped worker a follow-up, else starts it again; the seat stop keeps the paths it showed (`state["stray_seen"]`) and the resume judges that seat's report with exactly those, a path not among them is a new write and stops it again. An interrupt
+(SIGINT, SIGTERM, SIGHUP: an orchestrator interrupts the run's own terminal) is the same pause, asked of Orca once; `--resume` carries on, `fwx wave remove --run R` drops the run. The other needs-owner stops (review findings, rounds or the mechanical limit used up, a red base the part did not make) are ends: `--resume` refuses them.
 
 State is `<fwx folder>/runs/<run>/state.json`: the Orca run and the terminal made for it (the sender of `run-create`, closed after the workers when the run ends), the pid, the workers, the worktrees the run made, the journal of the `fwx wave`
 calls it made (in order, with their results) and the result. `--resume R` runs the same path again: a call the journal holds is not made again (its
@@ -134,7 +135,7 @@ def progress(line):
 class Fenced(Exception):
     """The run stops where it is, as a killed one does (its state stays `active`, its workers and worktrees are kept), and `--resume` carries on: the run's sender terminal is
     gone (Orca would refuse the next `worker-start` with `consumer_fenced`; the resume makes a new terminal and a new Orca run), Orca did not answer for the whole retry bound
-    (`orca.OrcaDown`), or a guard pause (the shared git setup changed, which also stops the live workers of the batch; a read-only seat left changes twice)."""
+    (`orca.OrcaDown`), or a guard pause (the shared git setup changed, which also stops the live workers of the run; a read-only seat left changes twice)."""
 
 
 class Stop(Exception):
@@ -819,12 +820,12 @@ class Run:
         return rec
 
     def unpause(self, rec):
-        """A worker the run stopped at its git-setup pause: told so in a follow-up to its dispatch (Orca reopens it in the same worktree, as `repair` does) and polled again under
+        """A worker the run stopped when it paused (`pause`): told so in a follow-up to its dispatch (Orca reopens it in the same worktree, as `repair` does) and polled again under
         the new dispatch; when Orca will not reopen it, its line says it failed and the job starts again as for any stopped worker."""
         path = os.path.join(self.folder, "told", "resume-%s-%d.md" % (rec["unit"], rec.get("attempt") or 1))
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="\n") as f:
-            f.write("The run was paused and you were stopped: the shared git setup had changed and the owner checked it. Carry on from where you were in this worktree, finish your work, "
+            f.write("The run was paused and you were stopped. Carry on from where you were in this worktree, finish your work, "
                     "and end as before with ONLY the reply line and nothing after it. Do not touch the repository's git configuration, hooks or other branches.\n")
         try:
             new = orca.follow_up(self.st["terminal"], rec["dispatch"], "The run was paused: carry on", path)
@@ -994,27 +995,32 @@ class Run:
         names = verify.default_names(self.top, config.load(self.top, quiet=True))
         return guard.snapshot(self.repo, "refs/heads/" + self.args["branch"], ["refs/heads/" + n for n in sorted(names)])
 
+    def pause(self, but=None, retry=True):
+        """Stop (never release) every live worker of the run except the record `but`, marked `paused` for `unpause`: the units stopped, and each worker Orca would not stop, with why."""
+        live, failed = [], []
+        for b in list(self.st["workers"].values()):  # of the whole run, not only this batch's (a resume replays an earlier wave under the cut batch's baseline)
+            if b is not but and b.get("line") is None and not b.get("released") and b.get("dispatch"):
+                try:
+                    orca.stop(b["dispatch"], retry)
+                    b["paused"] = True
+                    live.append(b["unit"])
+                except orca.OrcaError as e:  # also Orca not answering: the pause goes on
+                    failed.append("%s dispatch:%s (%s)" % (b["unit"], b["dispatch"], " ".join(str(e).split())[:100]))
+        return live, failed
+
     def vet(self, job, rec, snap, batch):
         """Whether the line of the settled worker `rec` may be judged. A change to the shared git setup since `snap` fences the run (`Fenced`) naming it and every worker
-        of the batch, whose worktrees are kept; every live worker of the run is stopped first (not released; one that cannot be stopped ends the run needs-owner, through `finish`), `paused`, and `--resume` sends each a follow-up (`unpause`; an answer that is no starts the job again, no answer ends needs-owner). A read-only seat that left its worktree dirty (or its HEAD moved) is False once, its review discarded and the job started
+        of the batch, whose worktrees are kept; every live worker of the run is stopped first (`pause`; one that cannot be stopped ends the run needs-owner, through `finish`), and `--resume` sends each a follow-up (`unpause`; an answer that is no starts the job again, no answer ends needs-owner). A read-only seat that left its worktree dirty (or its HEAD moved) is False once, its review discarded and the job started
         again with a note; the second time it fences the run naming every path it left. The attempts are in the state: a resume keeps them."""
         changes = guard.compare(self.repo, snap)
         if changes:
-            live, failed = [], []
-            for b in list(self.st["workers"].values()):  # every worker of the run still running, not only this batch's (a resume replays an earlier wave under the cut batch's baseline)
-                if b is not rec and b.get("line") is None and not b.get("released") and b.get("dispatch"):
-                    try:  # it may have planted the change and plant it again once the owner undid it: stopped (not released) before the run lets go
-                        orca.stop(b["dispatch"])
-                        b["paused"] = True
-                        live.append(b["unit"])
-                    except orca.OrcaError as e:  # also Orca not answering: the change is told, not Orca's message
-                        failed.append("%s (%s)" % (b["unit"], " ".join(str(e).split())[:100]))
+            live, failed = self.pause(rec)  # one of them may have planted the change and plant it again once the owner undid it
             said = ("the shared git setup changed while %s ran (%s): %s. Any worker of the run may have made the change (%s); %s"
                     % (rec["unit"], rec["role"], "; ".join(changes), ", ".join(sorted({x["unit"] for x in self.st["workers"].values()})),
                        ("%s stopped now" % ", ".join(live)) if live else "none was still running"))
-            if failed:  # a worker that could not be stopped may plant it again: the old safe end, which stops and releases every worker
+            if failed:  # a worker that could not be stopped may plant it again: the run ends
                 self.st.pop("batch_snap", None)
-                raise Stop("needs-owner", "%s; COULD NOT stop %s, so the run ends and `finish` stops and releases every worker: undo every listed change you did not make" % (said, ", ".join(failed)))
+                raise Stop("needs-owner", "%s; COULD NOT stop %s, so the run ends: stop it with `orca orchestration worker-stop --dispatch <its id>`, then undo every listed change you did not make" % (said, ", ".join(failed)))
             self.st.pop("batch_snap", None)  # the owner takes it from here: the resume starts from a new baseline, with whatever they left or undid
             self.save()
             raise Fenced("%s. Worktrees are kept and nothing is released. Undo every listed change you did not make, then `fwx wave run --resume %s`: it takes the git setup as it is "
@@ -1632,8 +1638,8 @@ def drive(args, top, flags, state=None):
         status, why, fenced = "needs-owner", str(e), True
     except Stop as e:
         status, why = e.status, e.reason
-    except KeyboardInterrupt:
-        status, why = "failed", "interrupted by %s" % (got_sig[0] or "SIGINT")
+    except KeyboardInterrupt:  # a pause, made below once a second signal can no longer cut it
+        status, why, fenced = "needs-owner", None, True
     except orca.OrcaDown as e:  # Orca did not answer for the whole retry bound: the run stops where it is, as a killed one does, and `--resume` re-polls its workers
         status, why, fenced = "needs-owner", "%s; the workers are kept, resume with `fwx wave run --resume %s`" % (e, args["run"]), True
     except orca.OrcaError as e:
@@ -1647,6 +1653,10 @@ def drive(args, top, flags, state=None):
             signal.signal(s, signal.SIG_IGN)
         try:
             if fenced:  # nothing is released or removed and the state stays active: the resume carries on from it
+                if why is None:
+                    live, failed = r.pause(retry=False)  # a machine that is closing cannot wait minutes on an Orca that is down
+                    why = "paused by %s, %s stopped%s; carry on with `fwx wave run --resume %s`, or drop the run with `fwx wave remove --run %s`" % (
+                        got_sig[0] or "SIGINT", ", ".join(live) or "no worker", "; NOT stopped: " + ", ".join(failed) if failed else "", args["run"], args["run"])
                 r.save()
             else:
                 kept = finish(r, st, folder, status, why)

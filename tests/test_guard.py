@@ -293,9 +293,10 @@ def case_pause_cut(root):
 
 def case_pause_unpause(root):
     """The resume's follow-up to a stopped worker (Q2): Orca answered and did not reopen it -> the job starts again; an error that is no answer (a time-out may have delivered it) ->
-    the run ends needs-owner naming the worktree and the old dispatch. Seen red on the code before:
-      FAIL: unpause timeout: needs-owner naming the dispatch: got 'done'"""
-    for label, extra, want in (("refused", {"send_fail": ["T2"]}, "done"), ("timeout", {"send_timeout": ["T2"]}, "needs-owner")):
+    the run ends needs-owner naming the worktree and the old dispatch, and so does a delivery fwx does not know (Orca took the message). Seen red on the code before:
+      FAIL: unpause timeout: needs-owner naming the dispatch: got 'done'
+      FAIL: unpause unknown delivery: the resumed run ends needs-owner: got 'done'"""
+    for label, extra, want in (("refused", {"send_fail": ["T2"]}, "done"), ("timeout", {"send_timeout": ["T2"]}, "needs-owner"), ("unknown delivery", {"delivery": "queued"}, "needs-owner")):
         w, m, run = fenced_two(root)
         if not run:
             S.ok("unpause %s: the first run is fenced" % label, False)

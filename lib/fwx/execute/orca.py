@@ -96,7 +96,7 @@ def retrying(attempt, retry=True):
 def answered_no(e):
     """Whether the OrcaError `e` is an answer that refused the call (Orca replied with an error, and not a transient one), as against a transport failure or a time-out, after which
     the call may have been done."""
-    return ("failed (exit" in str(e) and not transient(e)) or "did not take the follow-up" in str(e)
+    return "failed (exit" in str(e) and not transient(e)
 
 
 def unknown_dispatch(e):

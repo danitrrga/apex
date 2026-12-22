@@ -2,10 +2,16 @@
 """Signal handling in `fwx wave run` (SIGTERM, SIGHUP, SIGINT): lib/fwx/execute/run.py `drive()`.
 
 Reuses World and fake_orca helpers from tests/wave_run_world.py without modifying it. Each signal is sent to a live
-`fwx wave run` subprocess holding an active worker and a created sender terminal; the run must exit 1 cleanly, stop and
-release every active dispatch, close its sender terminal, and persist `state == "failed"` with `why` naming the signal.
+`fwx wave run` subprocess holding an active worker and a created sender terminal. An interrupt is a pause: the run exits 3,
+stops (never releases) every active dispatch, leaves its state `active` and names both ways on; `--resume` carries on. No
+signal reaches a Windows child, so `case_interrupt` raises the interrupt inside the run and runs everywhere.
 
-Seen red on unfixed execute/run.py (7b560c1):
+Seen red while an interrupt ended the run (`case_interrupt`):
+  FAIL: interrupt: the run is paused, exit 3 -> exit 1, 'run <id> failed: interrupted by SIGINT'
+  FAIL: interrupt: the state stays active: got 'failed', want 'active'
+  FAIL: interrupt: --resume reaches done: exit 2, 'fwx wave: run <id> ended failed: there is nothing to resume'
+
+Seen red before any signal handling, when an interrupt still ended the run failed, on unfixed execute/run.py (7b560c1):
   FAIL: SIGTERM: exits cleanly with code 1: got -15, want 1
   FAIL: SIGTERM: dispatch ctx_1 received worker-stop then worker-release: got [], want ['worker-stop', 'worker-release']
   FAIL: SIGTERM: created sender terminal was closed: terminals={'term_1': {'title': 'fwx run ...', 'worktree': '...', 'open': True}}
@@ -86,7 +92,7 @@ def _start_signalable(w, root, *flags, **env):
 
 def case_signal(root, S, sig):
     name = signal.Signals(sig).name
-    w = twr.World(tasks=[twr.task("T1", 1, ["src/a.py"])], behave={"units": {"T1": "hang"}})
+    w = twr.World(tasks=[twr.task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["hang", "ok"]}})
     p = None
     try:
         p = _start_signalable(w, root, FWX_RUN_LIMIT_S="60")
@@ -109,29 +115,21 @@ def case_signal(root, S, sig):
 
         p.send_signal(sig)
         res = twr.finish_run(p, timeout=20 * T)
-        S.eq("%s: exits cleanly with code 1" % name, res.returncode, 1)
+        S.eq("%s: exits cleanly with code 3" % name, res.returncode, 3)
         m = twr.line_of(res)
-        S.ok("%s: result line is failed naming %s" % (name, name),
-             bool(m) and m.group(2) == "failed" and name in m.group(3),
+        S.ok("%s: result line is a pause naming %s" % (name, name),
+             bool(m) and m.group(2) == "needs-owner" and "paused by %s" % name in m.group(3),
              "stdout=%r stderr=%r" % (res.stdout[-300:], res.stderr[-300:]))
 
         calls = w.calls()
         for did in dispatches:
             ops = [c["argv"][1] for c in calls if c.get("dispatch") == did and c["argv"][:2] in (["orchestration", "worker-stop"], ["orchestration", "worker-release"])]
-            S.eq("%s: dispatch %s received worker-stop then worker-release" % (name, did), ops, ["worker-stop", "worker-release"])
-            S.ok("%s: dispatch %s marked released" % (name, did), bool((w.dispatches().get(did) or {}).get("released")),
-                 "dispatch=%r" % w.dispatches().get(did))
-
-        terms = w.terminals()
-        S.ok("%s: created sender terminal was closed" % name,
-             bool(terms) and not any(t["open"] for t in terms.values())
-             and any(c["argv"][:2] == ["terminal", "close"] for c in calls),
-             "terminals=%r" % terms)
-
-        st = w.state(run)
-        why = (st.get("result") or {}).get("why") or ""
-        S.eq("%s: state.json state is failed" % name, st.get("state"), "failed")
-        S.ok("%s: state.json why names %s" % (name, name), name in why, "result=%r" % st.get("result"))
+            S.eq("%s: dispatch %s was stopped and not released" % (name, did), ops, ["worker-stop"])
+        S.eq("%s: state.json stays active" % name, w.state(run).get("state"), "active")
+        res = w.run("--resume", run, root=root)
+        m = twr.line_of(res)
+        S.ok("%s: --resume reaches done" % name, bool(m) and m.group(2) == "done", "stdout=%r stderr=%r" % (res.stdout[-300:], res.stderr[-300:]))
+        S.eq("%s: the worker was started once" % name, twr.units(w), ["T1"])
     finally:
         _stop_child(p)
         w.stop()
@@ -139,9 +137,58 @@ def case_signal(root, S, sig):
             helpers.remove(d)
 
 
+INTERRUPTED = r"""
+import runpy, sys
+sys.path.insert(0, %r)
+from fwx.execute import run as run_mod
+poll = run_mod.Run.poll
+
+def interrupted(self, rec):
+    if rec["unit"] == "T2":
+        raise KeyboardInterrupt
+    return poll(self, rec)
+
+run_mod.Run.poll = interrupted
+sys.argv = %r
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+def case_interrupt(root, S):
+    """T2 (wave 2) is running when the run is interrupted. The pause stops it and keeps everything; `--resume` sends it one follow-up and carries on; `fwx wave remove` drops
+    the run instead. A worker Orca would not stop is named, and the resume polls it."""
+    for label, extra in (("interrupt", {}), ("interrupt, stop refused", {"stop_fail": {"T2": ["internal", "cannot stop"]}}), ("interrupt, dropped", {})):
+        w = twr.world(tasks=[twr.task("T1", 1, ["src/a.py"]), twr.task("T2", 2, ["src/b.py"])], behave=dict({"units": {"T2": "later"}}, **extra))
+        code = INTERRUPTED % (os.path.join(root, "lib"), w.argv(root)[1:])
+        r = subprocess.run([sys.executable, "-c", code], cwd=w.cwd, env=w.env(), capture_output=True, text=True, timeout=60 * T)
+        m = twr.line_of(r)
+        run, why = (m.group(1), m.group(3)) if m else (w.runs()[0], "")
+        S.ok("%s: the run is paused, exit 3" % label, r.returncode == 3 and bool(m) and m.group(2) == "needs-owner" and "paused by SIGINT" in why, "exit %d, %r %r" % (r.returncode, m and m.group(0), r.stderr[-300:]))
+        S.ok("%s: the message names both ways on" % label, "fwx wave run --resume %s" % run in why and "fwx wave remove --run %s" % run in why, why)
+        S.eq("%s: the state stays active" % label, w.state(run)["state"], "active")
+        t2 = [d for d in w.dispatches().values() if d["unit"] == "T2"]
+        S.eq("%s: T2 is stopped, not released" % label, [(d["state"], d["released"]) for d in t2], [("running" if extra else "stopped", False)])
+        if extra:
+            S.ok("%s: the message names the worker still running" % label, "NOT stopped: T2" in why, why)
+            w.behave.pop("stop_fail")
+            w.set_behave()
+        if "dropped" in label:
+            r = helpers.fwx(w.cwd, "wave", "remove", "--run", run, env=w.env())
+            S.ok("%s: `wave remove` releases T2 and ends the run" % label, r.returncode == 0 and w.state(run)["state"] != "active" and all(d["released"] for d in w.dispatches().values()),
+                 "exit %d, %r, state %r" % (r.returncode, (r.stdout + r.stderr)[-300:], w.state(run)["state"]))
+            continue
+        helpers.write(w.dir, "go-T2", "")
+        r = w.run("--resume", run, root=root)
+        m = twr.line_of(r)
+        S.ok("%s: --resume reaches done" % label, bool(m) and m.group(2) == "done", "exit %d, %r" % (r.returncode, (r.stdout + r.stderr)[-300:]))
+        S.eq("%s: no worker was started twice" % label, twr.units(w), ["T1", "T2"])
+        mail = [c["send"]["body"] for c in w.calls() if c.get("send") and c["send"]["to"].startswith("dispatch:")]
+        S.eq("%s: the stopped worker gets one follow-up, which blames no git change" % label, (len(mail), any("setup had changed" in x for x in mail)), (0 if extra else 1, False))
+
+
 def case_finish_signal_guard(root, S):
-    """`drive()` ignores SIGTERM, SIGHUP, and SIGINT before `finish()` through `r.save()` on all exit paths
-    (normal done, KeyboardInterrupt/second SIGINT, and fenced), then restores all previous handlers."""
+    """`drive()` ignores SIGTERM, SIGHUP, and SIGINT before `finish()`, or an interrupt's `pause()`, through `r.save()` on all exit
+    paths (normal done, KeyboardInterrupt/second SIGINT, and fenced), then restores all previous handlers."""
     top = helpers.mkdtemp("fwx-sig-guard-")
     probe = r"""
 import json, os, signal, sys
@@ -180,7 +227,12 @@ for mode in ("done", "interrupt", "fenced"):
         _seen["survived_signals"] = True
         return {"kept": [], "removed": [], "leftover": []}
 
+    def fake_pause(self, _finish=fake_finish, **_kw):
+        _finish(self, None, None, None, None)
+        return [], []
+
     run_mod.Run.execute = fake_execute
+    run_mod.Run.pause = fake_pause
     run_mod.finish = fake_finish
     args = {"run": "01-alpha-0000000-" + mode, "branch": "phase", "part_dir": part, "plane": "session",
             "cap": 1, "base": "0" * 40, "waves": []}
@@ -189,7 +241,7 @@ for mode in ("done", "interrupt", "fenced"):
     st = json.load(open(st_path, encoding="utf-8"))
     after = {s: signal.getsignal(s) for s in sigs}
     results[mode] = {
-        "status": status, "state": st.get("state"), "why": (st.get("result") or {}).get("why"),
+        "status": status, "state": st.get("state"),
         "finish_called": seen["called"], "all_ign": seen["all_ign"], "survived": seen["survived_signals"],
         "restored": after == before,
     }
@@ -206,14 +258,14 @@ print(json.dumps(results))
     data = json.loads(res.stdout.strip().splitlines()[-1])
     for mode, want_status, want_state, want_finish in (
         ("done", "done", "done", True),
-        ("interrupt", "failed", "failed", True),
+        ("interrupt", "needs-owner", "active", True),
         ("fenced", "needs-owner", "active", False),
     ):
         row = data[mode]
         S.eq("finish signal guard (%s): status and persisted state" % mode,
              (row["status"], row["state"], row["finish_called"]), (want_status, want_state, want_finish))
         if want_finish:
-            S.ok("finish signal guard (%s): SIGTERM/SIGHUP/SIGINT ignored and survived in finish()" % mode,
+            S.ok("finish signal guard (%s): SIGTERM/SIGHUP/SIGINT ignored and survived in finish() or pause()" % mode,
                  row["all_ign"] and row["survived"], "row=%r" % row)
         S.ok("finish signal guard (%s): previous handlers restored after drive()" % mode, row["restored"], "row=%r" % row)
 
@@ -226,7 +278,13 @@ def case_all_signals(root, S):
 
 if __name__ == "__main__":
     s = helpers.Suite()
-    if os.name == "nt":  # every case sends SIGTERM, SIGHUP or SIGINT to a running `fwx wave run`
-        s.not_run("POSIX signals: Windows has no SIGHUP, and its SIGTERM and SIGINT to a child run no handler")
-    case_all_signals(ROOT, s)
+    try:
+        case_interrupt(ROOT, s)
+    finally:
+        for world in list(twr.WORLDS):
+            twr._cleanup_world(world)
+    if os.name == "nt":
+        helpers.not_run_case("SIGTERM, SIGHUP and SIGINT sent to a running `fwx wave run`", "Windows has no SIGHUP, and its SIGTERM and SIGINT to a child run no handler")
+    else:
+        case_all_signals(ROOT, s)
     s.done()
