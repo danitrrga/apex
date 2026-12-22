@@ -97,7 +97,7 @@ def checks(main):
         where = db.place(main, default)
     except db.FetchError as e:
         refuse("fetch from origin failed (%s): run this again when it is reachable" % e)
-    if git(main, "ls-remote", "--exit-code", "--heads", "origin", OLD_BRANCH)[0] == 0 and git(main, "ls-remote", "--exit-code", "--heads", "origin", db.BRANCH)[0]:
+    if git(main, "ls-remote", "--exit-code", "--heads", "origin", "refs/heads/" + OLD_BRANCH)[0] == 0 and git(main, "ls-remote", "--exit-code", "--heads", "origin", "refs/heads/" + db.BRANCH)[0]:
         refuse("origin still keeps the documents on the branch %s: rename that branch to %s on origin, then run this again" % (OLD_BRANCH, db.BRANCH))
     if where == "both":
         refuse("origin keeps .apex/ on its default branch and on apex-docs: finish the move in %s, then run this again" % db.SECTION)

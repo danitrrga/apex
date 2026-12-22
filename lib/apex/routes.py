@@ -91,8 +91,14 @@ GONE = {
 # other module the router answers with the object's table, so no handler runs (and none needs a key, a project or a configuration).
 OWN_HELP = "state"
 
-# The modules whose commands read or make plans: `bin/apex` starts none of them while the documents still have the folder's former name.
+# The modules whose commands read or make plans, but for the ones of `wave` that only serve a worktree or a run: `bin/apex` starts none of
+# them while the documents still have the folder's former name.
 PLANS = ("state", "discuss", "plan", "rounds", "stage", "wave", "docs_branch")
+NO_PLANS = {"wave": ("list", "cleanup", "setup", "check-base", "scratch")}
+
+
+def about_plans(module, handler_argv):
+    return module in PLANS and (list(handler_argv) + [""])[0] not in NO_PLANS.get(module, ())
 
 
 def words(name):

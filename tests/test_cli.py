@@ -42,7 +42,7 @@ helpers.write(commands, "two_words.py", '"""Two words, one dash."""\n\n\ndef mai
 helpers.write(commands, "thing.py", '"""An object with a verb."""\n\n\ndef main(argv):\n    print("thing ran: " + " ".join(argv))\n    return 0\n')
 helpers.write(commands, "_private.py", '"""Not a command."""\n')
 # The toy table: the same functions bin/apex calls on the real one (table, objects, refusal, route), with four rows of its own.
-helpers.write(os.path.join(work, "lib", "apex"), "routes.py", """PLANS = ()
+helpers.write(os.path.join(work, "lib", "apex"), "routes.py", """about_plans = lambda module, argv: False
 ROWS = [
     ("probe", None, "probe", [], "answer, and exit with the code given"),
     ("boom", None, "boom", [], "fail as soon as it is imported"),

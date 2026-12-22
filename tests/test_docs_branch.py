@@ -280,6 +280,7 @@ refused("no origin", c, None, "origin")
 # "origin still on fwx-docs: exit code: got 0, want 1"
 bare3 = seed_world({"team": True, "docs_branch": True}, docs={"project.md": "published\n"})
 helpers.git(bare3, "branch", "-m", "apex-docs", "fwx-docs")
+helpers.git(bare3, "branch", "me/apex-docs", "fwx-docs")  # another branch whose name ends alike is not the new one
 refused("origin still on fwx-docs", clone(bare3), bare3, "fwx-docs", "rename that branch to apex-docs")
 
 bare3 = seed_world({"team": True, "docs_branch": True}, files={".apex/project.md": "on the default branch\n"})

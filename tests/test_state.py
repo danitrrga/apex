@@ -202,10 +202,14 @@ late_wt = os.path.join(helpers.mkdtemp("apex-late-"), "wt")
 helpers.git(late, "worktree", "add", "-q", "-b", "late-work", late_wt)
 old_phase = os.path.join(late, ".fwx", "milestones", "v1", "phases", "01-old")
 for words in (("phase", "new", "one"), ("heal", "new", "a-fix"), ("milestone", "new"), ("session",), ("discuss",), ("docs", "commit", "-m", "x"), ("docs", "branch"),
-              ("plan", "status", old_phase), ("stage", old_phase, "premortem"), ("wave", "list")):
+              ("plan", "status", old_phase), ("stage", old_phase, "premortem"), ("wave", "new", "--part-dir", old_phase)):
     late_refused("%s in a project still on .fwx/" % " ".join(words[:2] if len(words) > 1 else words), late, *words)
 late_refused("phase new from a worktree of a project still on .fwx/", late_wt, "phase", "new", "one")
 s.eq("verify runs in a project still on .fwx/", ".fwx/" in late_cli(late, "verify")[1], False)
+# Red while the whole of `wave` was refused: "base runs in a project still on .fwx/: got (1, True), want (0, False)"
+code, err = late_cli(late_wt, "base", helpers.git(late_wt, "rev-parse", "HEAD").strip())
+s.eq("base runs in a project still on .fwx/", (code, ".fwx/" in err), (0, False))
+s.eq("wave list runs in a project still on .fwx/", late_cli(late, "wave", "list")[0], 0)
 s.eq("help is given in a project still on .fwx/", late_cli(late, "phase", "new", "--help")[0], 0)
 # With both folders `.apex/` is used. What git still tracks in the old one is said where a session begins, once; red without the line:
 #   FAIL: git tracks a rest: apex session says so: got 0, want 1
