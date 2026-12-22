@@ -73,7 +73,7 @@ def case_open_finding(S):
       FAIL: a refused finding: the units: got ['r1', 'fix-1', 'fix-2', 'fix-3'], want ['r1', 'fix-1', 'r2-recheck', 'fix-2', 'r3-recheck']"""
     why = "r1-F2 is as the plan asks"
     w = close_world(units={"r1": {"mode": "ok", "findings": [FINDING, dict(FINDING, id="F2", claim="a.py keeps a stale row")]}, "fix-1": fixing(1, reason=why),
-                           "r2-recheck": {"mode": "ok", "findings": [dict(FINDING, id="r1-F2", claim="a.py keeps a stale row")]},
+                           "r2-recheck": {"mode": "ok", "findings": [dict(FINDING, id="r1-F2", claim="a.py keeps a stale row")], "criteria": [{"id": "r1-F2", "met": "no", "evidence": "line 1"}]},
                            "fix-2": fixing(2, findings=["r2-r1-F2"])})
     try:
         before = len(w.starts())
