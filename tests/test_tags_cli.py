@@ -319,4 +319,25 @@ nohead = helpers.toy_repo({"README.md": "toy\n"})  # control: neither a config n
 r = helpers.apex(nohead, "tags", "check")
 s.eq("check with neither config nor origin/HEAD: the usage error stays", (r.returncode, "no --base given" in r.stderr), (2, True))
 
+# with a default branch configured and no --base, every verb reads origin's when there is one, not a local one that differs (here it holds a catalogue that is
+# not JSON); with no such ref, the local one. Red on the code before:
+#   FAIL: tags list, no --base: origin's default branch is the ref: got (1, ''), want (0, 'catalogue: default\n...')
+ahead = helpers.mkdtemp("apex-clone-")
+helpers.git(origin, "clone", "-q", "--branch", "master", origin, ahead)
+helpers.write(ahead, ".github/tags.json", "{")
+helpers.git(ahead, "add", "-A")
+helpers.git(ahead, "commit", "-qm", "local only")
+helpers.git(ahead, "checkout", "-q", "-b", "feature", "--no-track", "origin/master")
+helpers.write(ahead, "a.py", "a = 1\n")
+helpers.write(ahead, ".gitignore", ".claude/\n")
+helpers.git(ahead, "add", "-A")
+helpers.git(ahead, "commit", "-qm", "code")
+helpers.write(ahead, ".claude/apex.json", json.dumps({"schema": 1, "project": {"default_branch": "master"}}))
+said = lambda *args: (lambda r: (r.returncode, r.stdout))(helpers.apex(ahead, "tags", *args))
+for ref, label in (("origin/master", "origin's default branch is the ref"), ("master", "no origin ref, the local one is")):
+    for verb in ("list", "check", "audit", "sync"):
+        s.eq("tags %s, no --base: %s" % (verb, label), said(verb), said(verb, "--base", ref))
+    s.eq("control: the catalogue at %s is what the fixture says" % ref, said("list", "--base", ref)[0], 0 if ref != "master" else 1)
+    helpers.git(ahead, "update-ref", "-d", "refs/remotes/origin/master")
+
 s.done()
