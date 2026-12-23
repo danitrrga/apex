@@ -246,6 +246,10 @@ s.eq("protected + tracked: from a subfolder of the session worktree", str(state.
 s.eq("protected + tracked: from the main checkout itself", str(state.plan_root(cwd=pmain)), os.path.join(pmain, ".apex"))
 helpers.write(pmain, ".claude/apex.json", json.dumps({"schema": 1, "project": {"default_branch_protected": False}}))
 s.eq("not protected + tracked: stays <main>/.apex", str(state.plan_root(cwd=pwt)), os.path.join(pmain, ".apex"))
+# The documents are on apex-docs: a branch made before the move still tracks an old `.apex/`, which is not the live copy. Red before
+# the setting was read here: "protected + docs_branch, an old branch: got '<wt>/.apex', want '<main>/.apex'"
+helpers.write(pmain, ".claude/apex.json", json.dumps({"schema": 1, "project": {"team": True, "docs_branch": True, "default_branch_protected": True}}))
+s.eq("protected + docs_branch, an old branch: <main>/.apex", str(state.plan_root(cwd=pwt)), os.path.join(pmain, ".apex"))
 os.remove(os.path.join(pmain, ".claude", "apex.json"))
 s.eq("no signal at all (no apex.json): stays <main>/.apex", str(state.plan_root(cwd=pwt)), os.path.join(pmain, ".apex"))
 helpers.write(pmain, ".claude/apex.json", json.dumps({"schema": 1, "project": {"default_branch_protected": True}}))

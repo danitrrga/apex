@@ -356,6 +356,82 @@ os.rmdir(os.path.join(c, ".apex-new"))
 before = {k: v for k, v in folder_files(os.path.join(c, ".apex")).items() if k != ".git"}
 finished("stop between add and repair", bare_h, c, before)
 
+# ---- a protected default branch: origin refuses every push to it, and only to it ------------------------------------------------------
+# Seen red before the change:
+#   FAIL: protected, no docs_branch: the line carries git's reason (`origin refused the push after 3 tries: error: failed to push some refs to ...`)
+#   FAIL: protected, docs_branch: set up: exit code: got 2, want 0 (`project.docs_branch is true beside project.default_branch_protected`)
+#   FAIL: set-up says the documents are pushed, before the push (stdout empty)
+WAY_OUT = ("project.docs_branch", "Keeping the documents on their own branch")
+SAID = "pushed to the branch apex-docs of origin each time they are saved"
+PUBLIC = "in a public repository everyone can read them"
+
+
+def refuse_push(bare_r, ref):
+    """origin's pre-receive hook: every push that touches `ref` is refused."""
+    helpers.write(bare_r, "hooks/pre-receive", "#!/bin/sh\nwhile read old new ref; do [ \"$ref\" = %s ] && exit 1; done\nexit 0\n" % ref, mode=0o755)
+
+
+def save_refused(label, project, ref="refs/heads/master"):
+    """A team without docs_branch whose first save origin refuses: the clone, origin and what the command said."""
+    bare_r = seed_world(project)
+    refuse_push(bare_r, ref)
+    c = clone(bare_r)
+    helpers.write(c, ".apex/project.md", "ours\n")
+    r = apex(c, "docs", "commit", "-m", "first save")
+    s.eq("%s: exit code" % label, r.returncode, 1)
+    s.ok("%s: the line carries git's reason" % label, len(lines(r)) == 1 and "[remote rejected]" in r.stderr and "pre-receive hook declined" in r.stderr, r.stderr)
+    return bare_r, c, r
+
+
+bare_p, cp, r = save_refused("protected, no docs_branch", {"team": True, "default_branch_protected": True})
+s.ok("protected, no docs_branch: the line names the way out", all(w in r.stderr for w in WAY_OUT), r.stderr)
+_, _, r = save_refused("not protected, another cause", {"team": True})
+s.ok("not protected, another cause: no way out named", not any(w in r.stderr for w in WAY_OUT), r.stderr)
+
+# the way out, taken after that refusal: the setting, then the setup, which names how to take the refused commit back
+both = {"team": True, "docs_branch": True, "default_branch_protected": True}
+helpers.write(cp, ".claude/apex.json", json.dumps({"schema": 1, "project": both}) + "\n")
+r = refused("protected, docs_branch: the refused save is still on the local default branch", cp, bare_p, "git reset origin/master")
+helpers.git(cp, "reset", "-q", "origin/master")
+r = docs_branch(cp)
+s.eq("protected, docs_branch: set up: exit code", r.returncode, 0)
+s.ok("protected, docs_branch: set-up says who can read the documents", SAID in r.stdout and PUBLIC in r.stdout, r.stdout)
+s.ok("a clone already set up is not told again", SAID not in docs_branch(cp).stdout)
+master_p = rev(bare_p, "master")
+r = apex(cp, "phase", "new", "auth", "--issue", "42")
+s.eq("protected, docs_branch: phase new: exit code", r.returncode, 0)
+r = apex(cp, "docs", "commit", "-m", "phase 42")
+s.eq("protected, docs_branch: docs commit: exit code", r.returncode, 0)
+s.ok("protected, docs_branch: the documents are on apex-docs", {"project.md", "milestones/v1/phases/42-auth/context.md"} <= set(tree_files(bare_p, "apex-docs")),
+     sorted(tree_files(bare_p, "apex-docs")))
+s.eq("protected, docs_branch: the default branch did not move", rev(bare_p, "master"), master_p)
+wp = helpers.add_worktree(cp, "phase-branch")
+r = apex(wp, "phase", "list")
+s.ok("protected, docs_branch: a linked worktree lists the phase of the main checkout's .apex/", r.returncode == 0 and "42-auth" in r.stdout, r.stdout + r.stderr)
+s.ok("protected, docs_branch: the linked worktree holds no .apex/", not os.path.exists(os.path.join(wp, ".apex")))
+cq = clone(bare_p, B, "Bea Bee")
+helpers.write(cq, ".claude/apex.json", json.dumps({"schema": 1, "project": both}) + "\n")
+r = docs_branch(cq)
+s.ok("a second clone is told too", r.returncode == 0 and SAID in r.stdout, r.stdout + r.stderr)
+
+# said before the first push: origin refuses apex-docs itself, and the sentence is there all the same
+bare_p = seed_world(both)
+refuse_push(bare_p, "refs/heads/apex-docs")
+r = docs_branch(clone(bare_p))
+s.ok("set-up says the documents are pushed, before the push", r.returncode == 1 and SAID in r.stdout and "[remote rejected]" in r.stderr, r.stdout + r.stderr)
+
+# a team that is protected and has no docs_branch, its documents on the default branch by pull request: as before the pair was allowed
+bare_p = seed_world({"team": True, "default_branch_protected": True}, files={".apex/milestones/v1/phases/07-old/context.md": "by pull request\n"})
+refuse_push(bare_p, "refs/heads/master")
+c = clone(bare_p)
+r = apex(c, "docs", "commit", "-m", "nothing new")
+s.eq("protected, documents by pull request: nothing to save: exit code", r.returncode, 0)
+s.ok("protected, documents by pull request: no line about apex-docs", r.stderr == "" and not has_ref(bare_p, "refs/heads/apex-docs"), r.stderr)
+w = helpers.add_worktree(c, "phase-branch")
+helpers.write(w, ".apex/milestones/v1/phases/08-here/context.md", "in the worktree\n")
+r = apex(w, "phase", "list")
+s.ok("protected, documents by pull request: the worktree's own .apex/ is the live copy", r.returncode == 0 and "07-old" in r.stdout and "08-here" in r.stdout, r.stdout + r.stderr)
+
 # ---- the agent guide's two procedures, run as written -------------------------------------------------------------------------------
 STUBS = helpers.mkdtemp("apex-stubs-")
 helpers.stub(STUBS, "apex", "import subprocess, sys\nsys.exit(subprocess.call([%r, %r] + sys.argv[1:]))\n"
