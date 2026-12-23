@@ -102,8 +102,8 @@ the next sync. Where no setup tool writes the file, write it by hand to the sche
 ```
 
 A hand-written file needs `project.checks` (the commands that gate a wave: `apex verify` and `apex wave new` refuse with none) and
-`project.default_branch` (the session's phase branch starts from it and the closing's pull request goes to it; no setup tool reads
-it from git for you). Before the first `apex wave run`, `worktree.baseRef` must be `"head"` in `.claude/settings.local.json` (or
+`project.default_branch` (the session's phase branch starts from it and the closing's pull request goes to it; without it
+apex takes the branch `origin/HEAD` names). Before the first `apex wave run`, `worktree.baseRef` must be `"head"` in `.claude/settings.local.json` (or
 another of the project's Claude settings files): without it an agent's worktree starts from the default branch and not from the
 phase branch, and `apex wave new` refuses and says so.
 
@@ -141,7 +141,7 @@ The `project` table:
 - `project.name`, `project.main_checkout`: the project's name and main checkout; plasma writes them, and without a file they are the
   folder's name and path.
 - `project.default_branch`: the branch pull requests go to, which `apex verify` treats as the default branch (plasma reads it from
-  git); `project.factory_branch` (default `"factory"`) is where factory work lands.
+  git; unset, apex takes the branch `origin/HEAD` names); `project.factory_branch` (default `"factory"`) is where factory work lands.
 - `project.checks` (default `[]`): the commands that gate a wave; `project.checks_quick` (`[]`) are the quick ones `apex wave` runs in
   each worktree. At the end of a part the gate is GitHub CI when it can answer: with a GitHub origin, `gh` signed in and a workflow
   file named `ci.yml` in the repository's `.github/workflows`, apex pushes the phase branch (`apex/<milestone>-<phase>`, never forced)

@@ -112,6 +112,18 @@ def repo_checkout(cwd=None):
     return _repo(cwd)[0]
 
 
+def default_branch(repo, named=None):
+    """The name of the default branch of the repository at `repo`: `named`, its `default_branch` in the configuration, when set; else the
+    branch `origin/HEAD` points at, when that branch is there; else None."""
+    if isinstance(named, str) and named:
+        return named
+    head = "refs/remotes/origin/HEAD"
+    r = _git(repo, "symbolic-ref", "--short", "-q", head)
+    if r.returncode or _git(repo, "rev-parse", "--verify", "--quiet", head + "^{commit}").returncode:
+        return None
+    return r.stdout.strip().split("/", 1)[-1]
+
+
 def _read(path):
     """The JSON object in `path`, None when the file is missing; ConfigError naming the file when it cannot be read, is no JSON or is no object."""
     try:

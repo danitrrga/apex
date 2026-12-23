@@ -153,6 +153,26 @@ s.eq("no orca: from the default branch", os.path.isdir(want_a) and helpers.git(w
 r2 = helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env)
 s.eq("no orca, second call: exit code and the same paths", (r2.returncode, sorted(x["path"] for x in lines(r2.stdout))), (0, sorted(x["path"] for x in got)))
 
+# ---- no default_branch in the configuration: origin/HEAD names it, and with neither the refusal names the field ------------------------
+# Red before, with origin/HEAD there and without it (the negative control):
+#   FAIL: no default_branch, origin/HEAD there: exit code: got 1, want 0
+#   FAIL: no default_branch nor origin/HEAD, the workspace: the refusal names the field: apex worktree: the repository None has no default_branch in project.repos
+for missing in ("the workspace", "a nested repository"):
+    ws, a, phase, d, env = world()
+    env["PATH"] = helpers.git_tools(helpers.mkdtemp("apex-wt-cli-git-"))
+    helpers.write(ws, ".claude/apex.json", json.dumps({"schema": 1, "project": {
+        "name": "ws", "default_branch": None if missing == "the workspace" else "master",
+        "repos": {"a": {"path": "a", **({"default_branch": "main"} if missing == "the workspace" else {})}}}}))
+    repo, branch, field = (ws, "master", "project.default_branch") if missing == "the workspace" else (a, "main", "project.repos.a.default_branch")
+    r = helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env)
+    s.ok("no default_branch nor origin/HEAD, %s: the refusal names the field" % missing,
+         r.returncode == 1 and "set %s in .claude/apex.json" % field in r.stderr and "None" not in r.stderr, r.stderr)
+    helpers.git(repo, "update-ref", "refs/remotes/origin/" + branch, branch)
+    helpers.git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/" + branch)
+    r = helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env)
+    s.eq("no default_branch, origin/HEAD there, %s: exit code" % missing, r.returncode, 0)
+    s.eq("no default_branch, origin/HEAD there, %s: a worktree per repository" % missing, len(lines(r.stdout)), 2)
+
 # ---- a failing orca: exit 1 naming its error, nothing made ----------------------------------------------------------------
 ws, a, phase, d, env = world(worktree_create_fail="boom from orca")
 before = (rows(a), rows(ws))

@@ -117,7 +117,8 @@ def cmd_phase(a):
         if e["path"] is None:
             raise WaveError("the plan names the repository %s, which project.repos lacks" % e["name"])
         if e["default_branch"] is None:
-            raise WaveError("the repository %s has no default_branch in project.repos" % e["name"])
+            field = "project.repos.%s.default_branch" % e["name"] if e["name"] else "project.default_branch"
+            raise WaveError("the default branch of %s is not known: set %s in .claude/apex.json" % (e["path"], field))
         if e["path"] in seen:
             continue
         seen.add(e["path"])

@@ -32,7 +32,7 @@ import subprocess
 import time
 from urllib.parse import quote
 
-from apex import sysutil
+from apex import config, sysutil
 from apex.core import evidence, gh
 from apex.util import env_seconds
 
@@ -103,7 +103,7 @@ def _failed_jobs(top, found, run_id):
 
 
 def base_green(top, base, say, cfg):
-    """True when GitHub has run `CI_WORKFLOW` on a push of the sha `base` to `project.default_branch` (that one name), at least once, and
+    """True when GitHub has run `CI_WORKFLOW` on a push of the sha `base` to the default branch (`config.default_branch`, that one name), at least once, and
     every such run is completed with the conclusion success. Only when that push query finds no run is the sha asked for in any event (a
     base that is a phase-branch commit, never pushed to the default branch, has the run of its pull request). A run queued or in progress is polled until it completes (`APEX_CI_POLL_S`), for at most
     `project.check_timeout_s`, and then judged. When the project has no CI (`has_ci` false: no GitHub origin, no workflow at `base`) any other
@@ -121,9 +121,9 @@ def base_green(top, base, say, cfg):
     found, why = _repo(top)
     if not found:
         return no(why)
-    branch = ((cfg or {}).get("project") or {}).get("default_branch")
-    if not isinstance(branch, str) or not branch:
-        return undecided("project.default_branch is not set", hint=": set it so CI can be asked")
+    branch = config.default_branch(top, ((cfg or {}).get("project") or {}).get("default_branch"))
+    if not branch:
+        return undecided("project.default_branch is not set and there is no origin/HEAD", hint=": set it so CI can be asked")
     limit = ((cfg or {}).get("project") or {}).get("check_timeout_s") or 1200
     poll, started = env_seconds("APEX_CI_POLL_S", POLL_S), time.monotonic()
     root = "repos/%s/%s/actions/runs?head_sha=%s" % (found[0], found[1], base)
