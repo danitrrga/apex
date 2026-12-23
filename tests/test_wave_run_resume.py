@@ -237,15 +237,18 @@ def case_resume_cut_removal(root, S):
 
 
 def case_resume_start_unsure(root, S):
-    """Orca does not say whether a start took effect (`outcome_unknown`, exit 1; here it did): the run pauses, and the resume takes the worker back.
-    Seen red while it ended the run: FAIL: start unsure: the run pauses, resumable: got (1, 'failed', 'failed'), want (3, 'needs-owner', 'active')"""
-    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {}, "start_unsure": {"T1": "outcome_unknown"}})
-    r = w.run(root=root)
-    m, run = line_of(r), (w.runs() or [""])[0]
-    S.eq("start unsure: the run pauses, resumable", (r.returncode, m and m.group(2), w.state(run)["state"]), (3, "needs-owner", "active"))
-    S.ok("start unsure: it says why", bool(m) and "the start of T1" in m.group(3) and "--resume %s" % run in m.group(3), r.stdout[-400:])
-    status, why, _ = resumed(w, root, S, "start unsure", run, 1)
-    S.eq("start unsure: the resumed run is done", status, "done")
+    """Orca does not say whether a start took effect (here it did): `outcome_unknown` with exit 1, or a CLI that died with no JSON. The run pauses, and the resume takes the worker back.
+    Seen red while it ended the run: FAIL: start unsure (outcome_unknown): the run pauses, resumable: got (1, 'failed', 'failed'), want (3, 'needs-owner', 'active')
+    and while any exit 1 was a refusal: FAIL: start unsure (died): the run pauses, resumable: got (1, 'failed', 'failed'), want (3, 'needs-owner', 'active')"""
+    for how in ("outcome_unknown", "died"):
+        label = "start unsure (%s)" % how
+        w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {}, "start_unsure": {"T1": how}})
+        r = w.run(root=root)
+        m, run = line_of(r), (w.runs() or [""])[0]
+        S.eq("%s: the run pauses, resumable" % label, (r.returncode, m and m.group(2), w.state(run)["state"]), (3, "needs-owner", "active"))
+        S.ok("%s: it says why" % label, bool(m) and "the start of T1" in m.group(3) and "--resume %s" % run in m.group(3), r.stdout[-400:])
+        status, why, _ = resumed(w, root, S, label, run, 1)
+        S.eq("%s: the resumed run is done" % label, status, "done")
 
 
 def case_resume_cut_start_branch(root, S):

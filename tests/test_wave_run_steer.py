@@ -198,7 +198,7 @@ def case_relay_direct(root, S):
         S.ok("direct: a notice whose send got no answer is not marked sent, so it is tried again -> %s" % r.st["announced"], r.st["announced"] == [])
 
         def refused(*a, **k):  # a refusal stays dropped, once (case_stall_notice pins it)
-            raise orca_m.OrcaError("orca orchestration send failed (exit 1): unavailable: the chat cannot be reached")
+            raise orca_m.OrcaRefused("orca orchestration send failed (exit 1): unavailable: the chat cannot be reached")
         orca_m.send_status = refused
         r.announce("k", "subject", "body", best_effort=True)
         S.eq("direct: a notice Orca refused is dropped for good", r.st["announced"], ["k"])

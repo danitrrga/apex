@@ -66,6 +66,10 @@ class OrcaError(WaveError):
     """A call to Orca failed or answered something unreadable."""
 
 
+class OrcaRefused(OrcaError):
+    """Orca itself answered the call with an error (a JSON error object), or never came to know the worktree a call needs (`_discover`)."""
+
+
 class OrcaDown(OrcaError):
     """Orca kept answering a transient fault for the whole of RETRY_S: the caller stops where it is (the run is fenced and resumes)."""
 
@@ -96,9 +100,9 @@ def retrying(attempt, retry=True):
 
 
 def answered_no(e):
-    """Whether the OrcaError `e` is an answer that refused the call (Orca replied with an error, and not a transient one), as against a transport failure, a time-out or
-    an `outcome_unknown`, after which the call may have been done."""
-    return "failed (exit" in str(e) and not transient(e) and UNKNOWN not in str(e)
+    """Whether the OrcaError `e` is an answer that refused the call (a JSON error of Orca's, and not a transient one), as against a transport failure, a time-out, a
+    CLI that died with no readable answer or an `outcome_unknown`, after which the call may have been done."""
+    return isinstance(e, OrcaRefused) and not transient(e) and UNKNOWN not in str(e)
 
 
 def unknown_dispatch(e):
@@ -133,7 +137,7 @@ def _json(r, args):
             why = (r.stderr.strip() or r.stdout.strip())[:200]
         if UNKNOWN in r.stdout and UNKNOWN not in why:
             why += " (%s)" % UNKNOWN
-        raise OrcaError("orca %s failed (exit %d): %s" % (" ".join(args[:2]), r.returncode, why))
+        raise (OrcaRefused if isinstance(err, dict) else OrcaError)("orca %s failed (exit %d): %s" % (" ".join(args[:2]), r.returncode, why))
     return body.get("result") or {}
 
 
@@ -234,7 +238,7 @@ def _not_found(e):
 
 def _discover(attempt, never):
     """`attempt()` until Orca knows the worktree it names: a `selector_not_found` is retried for DISCOVER_S (every DISCOVER_POLL_S), any other OrcaError is raised,
-    and past the bound the OrcaError says `never` and the last answer."""
+    and past the bound the OrcaRefused says `never` and the last answer."""
     bound, poll = env_seconds("APEX_ORCA_DISCOVER_S", DISCOVER_S), env_seconds("APEX_ORCA_DISCOVER_POLL_S", DISCOVER_POLL_S)
     deadline = time.monotonic() + bound
     while True:
@@ -244,7 +248,7 @@ def _discover(attempt, never):
             if not _not_found(e):
                 raise
             if time.monotonic() >= deadline:
-                raise OrcaError("%s in %d s (last answer: %s)" % (never, bound, e))
+                raise OrcaRefused("%s in %d s (last answer: %s)" % (never, bound, e))
             time.sleep(poll)
 
 
