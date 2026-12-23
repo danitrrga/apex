@@ -20,6 +20,7 @@ execute.base, orca, prepare, review and run.
 """
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -107,12 +108,27 @@ def _suffix(unit):
     return {"-council": "-review"}.get(s, s)
 
 
+def _inside(path, roots):
+    """The path in the repository, with forward slashes, of a file a reviewer says it read, absolute in one of the working trees `roots` or already relative;
+    None for any other: it is no file of the change, so it never counts as one that was read."""
+    def plain(p):
+        return posixpath.normpath(re.sub(r"\A/([A-Za-z])(?=/|\Z)", r"\1:", str(p).strip().replace("\\", "/")))  # Git Bash writes `C:/x` as `/c/x`
+    p = plain(path)
+    if not re.match(r"/|\w+:/|(~|\.\.?)(/|\Z)", p):
+        return p
+    fold = str.lower if p[1:2] == ":" else str  # only a drive path ignores case
+    for root in sorted((plain(r) + "/" for r in roots), key=len, reverse=True):  # a worktree may lie inside the checkout
+        if fold(p[:len(root)]) == fold(root):
+            return p[len(root):]
+    return None
+
+
 def record_of_run(top, st, head, parcel):
     """The review record the run `st` (its state.json) supports at `head`, or None when it holds no review. The seats are the units `rN`, `rN-review` (`rN-council` in an earlier phase's run),
     `rN-sec` and `rN-recheck`: each unit's LAST worker is the entry (its dispatch is the session) and the model is the one that worker was STARTED with (the run's record of the start, so a
-    relaunched or fallen-back seat is named as it ran; an older run without it, the configuration's); `looked_at` is strictly what that worker reported reading, `read_at` is the pass's `to`
+    relaunched or fallen-back seat is named as it ran; an older run without it, the configuration's); `looked_at` is strictly what that worker reported reading, as paths in the repository (`_inside`), `read_at` is the pass's `to`
     commit, and fix-diff passes (`rN-recheck`, re-seated `rN-sec`) carry `recheck: true`. Findings are the rows of every pass (the last row of an id wins); a finding routed `fix` is `fixed:`
-    only when its fix landed and a later pass concluded (a fixed blocker is then re-checked at the head); one its fixer refused is `dismiss` once the re-check judged it; otherwise a blocker stays open. The record is posted as a PR comment and any seat can
+    only when its fix landed, a later pass concluded (a fixed blocker is then re-checked at the head) and did not raise the rest of it again; one its fixer refused is `dismiss` once the re-check judged it; otherwise a blocker stays open. The record is posted as a PR comment and any seat can
     raise a security weakness, so every finding that is not fixed says WITHHELD instead of its text and of any reason, which stay in the run's own files. When the council runs on Claude,
     by the run's fallback or by configuration, `fallback` says so (core.record: Opus and Sonnet then stand for the two families)."""
     steps = run_mod.steps(top, st["run"])
@@ -127,11 +143,13 @@ def record_of_run(top, st, head, parcel):
     for w in sorted(st.get("workers", {}).values(), key=lambda w: w.get("started") or 0):
         if UNIT.match(w.get("unit") or ""):
             workers[w["unit"]] = w  # the last worker of a unit is its reviewer: a relaunched seat is named as it ran
+    trees = [top, st["args"].get("checkout")] + [w.get("path") for w in st.get("worktrees") or []] + [w.get("worktree") for w in workers.values()]
+    trees = [t for t in trees if t]  # a worktree Orca has not answered for has no path
     looked = {}
     for r in steps:
         if r.get("step") == "findings":
             for unit, files in ((r.get("result") or {}).get("looked_at") or {}).items():
-                looked.setdefault(unit, set()).update(files)
+                looked.setdefault(unit, set()).update(p for p in (_inside(f, trees) for f in files) if p)
     revs, council_on_claude = [], None
     suffixes = list(SEATS)
     for unit, last in sorted(workers.items(), key=lambda kv: (int(kv[0].split("-")[0][1:]), suffixes.index(_suffix(kv[0])))):
@@ -160,13 +178,16 @@ def record_of_run(top, st, head, parcel):
     for row in rows.values():
         at = row.pop("at")
         landed = row["disposition"] == "fix" and _landed(steps, at, row["id"])
+        again = next((i for i in rows if i.endswith("-" + row["id"])), None)  # what the re-check still holds of it is a row of its own
         if not landed:
             row["why"] = WITHHELD
-        elif row["id"] in refused:  # the re-check judged the fixer's reason: a finding it still holds is a row of its own
-            again = next((i for i in rows if i.endswith("-" + row["id"])), None)
+        elif row["id"] in refused:  # the re-check judged the fixer's reason
             row.update(disposition="dismiss", why="%s; %s" % (WITHHELD, "raised again as %s" % again if again else "the re-check did not raise it again"))
-        elif row["severity"] == "blocker":
-            row["rechecked_at"] = head
+        else:
+            if again:
+                row["why"] = "%s; raised again as %s" % (WITHHELD, again)
+            if row["severity"] == "blocker":
+                row["rechecked_at"] = head
         findings.append(row)
     rec = {"version": 1, "head": head, "severity": parcel["severity"],
            "author": {"model": models["fixer"], "session": "run:%s" % st["run"]}, "reviewers": revs, "findings": findings}
