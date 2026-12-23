@@ -528,7 +528,7 @@ worker, with the agent and model `.claude/apex.json` names for it, the body of `
 `{dispatch, run}`. Exit 0, 2 for a usage error, an unknown role or an unusable configuration, 1 when Orca refused. `apex
 agent wait <dispatch> [--timeout S]` returns once the worker settled and prints `{state, line}`: exit 0 for
 `succeeded`, 1 for `failed` or `stopped` or an Orca that stopped answering, 124 past the timeout. It then closes
-the tab `start` made as the sender, unless something runs in it. The poll pauses `APEX_AGENT_POLL_S`
+the tab `start` made as the sender, known by its title. The poll pauses `APEX_AGENT_POLL_S`
 seconds (default 5).
 
 ### apex session

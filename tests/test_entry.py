@@ -204,6 +204,30 @@ s.eq("docs commit after a staged document is renamed (stderr %r)" % r.stderr[-30
 r = toy_commit("again")
 s.eq("and then there is nothing to commit", (r.returncode, "nothing to commit" in r.stdout), (0, True))
 
+# What another session staged of a document that is on disk as in HEAD (an edit taken back, a deletion) is no change to commit, and stays staged; a refused
+# commit of a document it staged as deleted keeps that too. Red on d775f38: "git commit failed" for the first, and the deletion gone from the index.
+for name in ("back.md", "kept.md"):
+    helpers.write(toy, ".apex/w/" + name, "1\n")
+toy_commit("docs: two")
+helpers.write(toy, ".apex/w/back.md", "2\n")
+helpers.git(toy, "add", ".apex/w/back.md")
+helpers.write(toy, ".apex/w/back.md", "1\n")
+helpers.git(toy, "rm", "-q", "--cached", ".apex/w/kept.md")
+staged = helpers.git(toy, "diff", "--cached", "--name-status")
+for paths in ((), (".apex/w/back.md",), (".apex/w/kept.md",)):
+    r = docs_commit(*paths, cwd=toy)
+    s.eq("documents as in HEAD, staged otherwise, %r: nothing to commit, the index as it was (stderr %r)" % (paths, r.stderr[-200:]),
+         (r.returncode, "nothing to commit" in r.stdout, helpers.git(toy, "diff", "--cached", "--name-status")), (0, True, staged))
+helpers.write(toy, ".apex/w/kept.md", "3\n")
+hook = helpers.write(toy, ".git/hooks/pre-commit", "#!/bin/sh\nexit 1\n", 0o755)
+r = docs_commit(".apex/w/kept.md", cwd=toy)
+os.remove(hook)
+s.eq("refused, a document staged as deleted: the index as it was", (r.returncode, helpers.git(toy, "diff", "--cached", "--name-status")), (1, staged))
+r = toy_commit("docs: kept")
+s.eq("then committed as it is on disk, that document alone (stderr %r)" % r.stderr[-200:],
+     (r.returncode, helpers.git(toy, "show", "--name-status", "--format=", "HEAD").split()), (0, ["M", ".apex/w/kept.md"]))
+helpers.git(toy, "reset", "-q", "--", ".apex/w/back.md")
+
 # A document's name is a name, not a pattern: `[id].html` is also a glob that matches `i.html`. The names go to git as `:(literal)<name>` and not under `--literal-pathspecs`,
 # which git hands on to the hooks (GIT_LITERAL_PATHSPECS=1): a pre-commit hook that lists `*.md` would find nothing and pass. Red on a25b9fa:
 #   FAIL: docs commit of [id].html: that page alone, the other session's as it was: got (['A', '.apex/w/demo/[id].html', 'A', '.apex/w/demo/i.html'], ''), want (['A', '.apex/w/demo/[id].html'], '?? .apex/w/demo/i.html')

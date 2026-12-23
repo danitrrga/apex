@@ -298,28 +298,34 @@ def _under(paths, files, root, strip):
 def _commit(repo, files, message):
     """Commit `files` as they are on disk; False when they are as in HEAD. `--only` keeps what other sessions staged out of the commit. Only
     a new file is staged first, and taken out again when git refuses the commit (a hook), so the index is then as it was."""
-    def git(*args, names):  # each name as it is: `[id].html` is a pattern to git. Not `--literal-pathspecs`, which reaches the hooks and makes their own patterns match nothing
-        r = subprocess.run(["git", "-C", repo, *args, "--pathspec-from-file=-", "--pathspec-file-nul"], input="\0".join(":(literal)" + n for n in names),
-                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+    def git(*args, stdin=None, env=None):
+        r = subprocess.run(["git", "-C", repo, *args], input=stdin, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode:
             raise state.StateError("git %s failed: %s" % (args[0], r.stderr.strip() or r.stdout.strip()))
+        return r.stdout
 
-    tracked = set(state._git(repo, "ls-files", "-z").stdout.split("\0"))
-    new = [f for f in files if f not in tracked]
-    # `AD`: staged, then renamed or deleted before any commit; in neither HEAD nor the folder, and git refuses its path
-    r = state._git(repo, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=no")
-    if r.returncode:
-        raise state.StateError("git status failed: %s" % r.stderr.strip())
-    changed = sorted(set(new) | set(files) & {line[3:] for line in r.stdout.split("\0") if line[:2] != "AD"})
+    def named(names, *args):  # each as it is: `[id].html` is a pattern to git. Not `--literal-pathspecs`, which reaches the hooks and makes their own patterns match nothing
+        git(*args, "--pathspec-from-file=-", "--pathspec-file-nul", stdin="\0".join(":(literal)" + n for n in names))
+
+    # The disk against HEAD, in an index of its own: what another session staged says nothing about either
+    with tempfile.TemporaryDirectory(prefix="apex-index-") as scratch:
+        env = dict(os.environ, GIT_INDEX_FILE=os.path.join(scratch, "index"))
+        if state._git(repo, "rev-parse", "--quiet", "--verify", "HEAD").returncode == 0:
+            git("read-tree", "HEAD", env=env)
+        git("update-index", "--add", "--remove", "-z", "--stdin", stdin="".join(f + "\0" for f in files), env=env)
+        fields = git("diff", "--cached", "--name-status", "--no-renames", "-z", env=env).split("\0")
+    changed = dict(zip(fields[1::2], fields[::2]))  # {path: A, M or D}
     if not changed:
         return False
+    tracked = set(git("ls-files", "-z").split("\0"))
+    new = [f for f in changed if changed[f] == "A" and f not in tracked]
     if new:
-        git("add", names=new)
+        named(new, "add")
     try:
-        git("commit", "-q", "-m", message, "--only", names=changed)
+        named(changed, "commit", "-q", "-m", message, "--only")
     except state.StateError:
         if new:
-            git("reset", "-q", names=new)
+            named(new, "reset", "-q")
         raise
     return True
 
