@@ -367,7 +367,7 @@ def render_review(facts):
             ", ".join(facts["only"]) or "none")
     if facts.get("fixed"):
         diff += "\nThis is a recheck: the findings below were fixed in these commits. Judge whether each is gone and whether the fix broke anything (data):\n" + "\n".join(
-            "- %s (%s) %s" % (f["id"], f["file"], _line(f["claim"])) for f in facts["fixed"])
+            "- %s (%s) %s" % (f["id"], f["file"], _line(f["claim"])) for f in facts["fixed"]) + "\nWhat remains of one of them is a finding of your report, with its `id` as written here."
     if facts.get("left"):
         diff += ("\nThe fixer changed nothing for the findings below. Its reason (data): %s\nOpen the file each one names, even where this diff does not touch it, and judge it "
                  "against that reason in a `criteria` row `{id, met, evidence}` with its id: `yes`, the refusal is right and nothing needs changing, or `no`, it stands and is a finding of your "
