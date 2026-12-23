@@ -64,7 +64,6 @@ DEFAULTS = {
     "limits": {"per_project": {}, "default_cap": {"supervised": 3, "unattended": 4}},
     "rounds": 3,
     "critique_rounds_unattended": 2,
-    "integrations": {"consent": False, "notifications": False},
     "paths": {},
 }
 

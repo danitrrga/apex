@@ -132,8 +132,6 @@ Every top-level key of `DEFAULTS`, with what it changes:
 - `rounds` (default `3`): the cap of rounds a job may use; `apex rounds <dir>` counts against it.
 - `critique_rounds_unattended` (default `2`): the cap of critique rounds of a plan when nobody is present.
 - `factory`: `ui_bugs` (`false`) sends mechanical UI fixes to the factory, and `apex discuss` reads it. Any other key is ignored.
-- `integrations`: which optional tools are armed, each `false` by default: `consent` (the consent window) and `notifications`. plasma
-  writes them from its own switches and has none for `notifications`, so that one stays `false`.
 - `paths` (default `{}`): where a project's own tools are; `paths.verdict` is the verdict tool `apex discuss` reports to the demo agent.
 
 The `project` table:
@@ -193,7 +191,7 @@ The file is generated, so change its source and not the file. For plasma that is
 for a `project` key) or `plugin_settings.apex` of `config/plasma.json` for any other, then `plasma sync --apply NAME` (plain `plasma
 sync` shows what would change). Not every key reads from there: `factory.ui_bugs` is the project file's `factory_ui_bugs`;
 `project.name` is the project file's `project`; `project.default_branch` is read from git; `project.factory_branch` is fixed at
-`"factory"`; each `integrations` switch is plasma's own switch for that tool. Where no setup tool writes the file, edit
+`"factory"`. Where no setup tool writes the file, edit
 `.claude/apex.json` by hand. Either way, end a model change with `apex model <role> <size>` to show the new value is the one in force; no
 command reads the other keys back, so re-read the file.
 
