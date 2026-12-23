@@ -208,8 +208,8 @@ def line(parcel):
     return "%s [%s]: %s" % (parcel["severity"], ", ".join(parcel["tags"]), parcel["why"])
 
 
-def _entries(repo, base, head):
-    """The names of each entry of `base...head`: one, or both of a rename. TagsError when git cannot say."""
+def changed(repo, base, head="HEAD"):
+    """The paths `base...head` changes, both names of a rename. TagsError when git cannot say."""
     r = _git(repo, "diff", "--name-status", "-M", "-z", "%s...%s" % (base, head))
     if r.returncode:
         raise TagsError("git diff %s...%s failed: %s" % (base, head, r.stderr.strip()))
@@ -218,29 +218,6 @@ def _entries(repo, base, head):
     while i < len(fields) and fields[i]:
         status = fields[i]
         n = 2 if status[0] in "RC" else 1
-        out.append(fields[i + 1:i + 1 + n])
+        out += fields[i + 1:i + 1 + n]
         i += 1 + n
-    return out
-
-
-def changed(repo, base, head="HEAD"):
-    """The paths `base...head` changes, both names of a rename. TagsError when git cannot say."""
-    return list(dict.fromkeys(name for names in _entries(repo, base, head) for name in names))
-
-
-def edits(repo, paths, base, head="HEAD"):
-    """`paths` as core.trusted reads them, each package.json with its patch in `base...head` as GitHub shows it: three lines around a
-    change, whatever git's settings say, and none for a file that a rename moved. TagsError when git cannot say."""
-    moved = {name for names in _entries(repo, base, head) if len(names) == 2 for name in names}
-    out = []
-    for path in paths:
-        patch = None
-        if os.path.basename(path).lower() == "package.json" and path not in moved:
-            r = subprocess.run(["git", "-C", repo, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "-U3", "--inter-hunk-context=0",
-                                "%s...%s" % (base, head), "--", ":(top,literal)" + path], capture_output=True)
-            if r.returncode:
-                raise TagsError("git diff %s...%s failed: %s" % (base, head, r.stderr.decode("utf-8", "replace").strip()))
-            _, hunk, rest = r.stdout.decode("utf-8", "replace").partition("\n@@ ")  # bytes: a carriage return ends no line of a patch
-            patch = "@@ " + rest if hunk else None
-        out.append({"path": path, "patch": patch})
-    return out
+    return list(dict.fromkeys(out))

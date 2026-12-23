@@ -91,25 +91,21 @@ def evaluate_head(prs, catalogue_root=None):
     catalogue_root = catalogue_root or os.environ.get("GATE_REPO") or ROOT
     for meta, files, _ in prs:
         # A type change (a symlink made a regular file) is listed twice, removed and added, and counted once in changed_files:
-        # compare distinct names. A short listing still refuses, and the merge below folds a repeated name into one file.
-        listed = len({f["filename"] for f in files})
-        if listed != meta["changed_files"]:
-            raise RuntimeError("listed %d of %d changed files" % (listed, meta["changed_files"]))
+        # compare distinct names. A short listing still refuses.
+        names = len({f["filename"] for f in files})
+        if names != meta["changed_files"]:
+            raise RuntimeError("listed %d of %d changed files" % (names, meta["changed_files"]))
     head = prs[0][0]["head"]["sha"]
-    # A name listed twice (a type change, or two PRs at the head) keeps no patch: one of its patches cannot stand for both.
-    merged = {}
-    for f in (f for _, fs, _ in prs for f in fs):
-        merged[f["filename"]] = dict(f, patch=None) if f["filename"] in merged else f
-    files = list(merged.values())
+    listed = [f for _, fs, _ in prs for f in fs]
+    files = list(dict.fromkeys(f["filename"] for f in listed))
     labels = list(dict.fromkeys(x["name"] for m, _, _ in prs for x in m.get("labels") or []))
     comments = sorted((c for _, _, cs in prs for c in cs), key=lambda c: c.get("created_at") or "")
-    paths = list(dict.fromkeys([f["filename"] for f in files] + [f["previous_filename"] for f in files if f.get("previous_filename")]))
+    paths = list(dict.fromkeys(files + [f["previous_filename"] for f in listed if f.get("previous_filename")]))
     catalogue, source = tags.load(catalogue_root, "HEAD")
     checks, setup = recipe(catalogue_root, tags)
     if checks is None:
         print("checks: NOT RUN, NOT ARMED (no checks in a committed %s; package.json's test, lint, typecheck and build stand for them)" % RECIPE)
-    changed = [{"path": f["filename"], "previous_path": f.get("previous_filename"), "patch": f.get("patch")} for f in files]
-    parcel = tags.classify(paths, catalogue, labels=labels, trusted=trusted.trusted_edits(changed, checks, setup=setup))
+    parcel = tags.classify(paths, catalogue, labels=labels, trusted=trusted.trusted_edits(paths, checks, setup=setup))
     print("catalogue %s: %s" % (source, tags.line(parcel)))
     reaches = tags.rank(parcel["severity"]) >= tags.rank(tags.owner_merges(catalogue))
     return decide(parcel, labels, head, files, comments, record, reaches)

@@ -9,11 +9,9 @@ import argparse
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
-import time
 
 from apex import config, docs_branch, plan_form, routes, state
 from apex.core import stages
@@ -297,80 +295,39 @@ def _under(paths, files, root, strip):
     return sorted(kept)
 
 
-INDEX_WAIT_S = 5  # for another git to end; `git status` holds the lock for an instant
-
-
-def _while_busy(do):
-    """`do()`, again while another process has the index, for INDEX_WAIT_S at most (Windows says PermissionError for a file that is open)."""
-    end = time.monotonic() + INDEX_WAIT_S
-    while True:
-        try:
-            return do()
-        except (FileExistsError, PermissionError):
-            if time.monotonic() > end:
-                raise
-            time.sleep(0.1)
-
-
 def _commit(repo, files, message):
-    """Commit `files` as they are on disk; False when they are as in HEAD. It works on a copy of the index, so a commit git refuses (a hook)
-    leaves the checkout's own index, with what other sessions staged, as it was; `--only` keeps what they staged out of the commit.
-    The checkout's index is locked from before the copy until the copy takes its place, as git does for its own commits: a commit made
-    in between, from an index without these files, would take them back out of HEAD. So once HEAD moved the index is finished, and only
-    then does a `git commit` that failed or was interrupted raise: HEAD may hold this commit (a second run then finds nothing to commit) or another session's."""
+    """Commit `files` as they are on disk; False when they are as in HEAD. `--only` keeps what other sessions staged out of the commit. Only
+    a new file is staged first, and taken out again when git refuses the commit (a hook), so the index is then as it was."""
     def git(*args, stdin=None, env=None):
-        return subprocess.run(["git", "-C", repo] + list(args), input=stdin, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        r = subprocess.run(["git", "-C", repo, *args], input=stdin, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if r.returncode:
+            raise state.StateError("git %s failed: %s" % (args[0], r.stderr.strip() or r.stdout.strip()))
+        return r.stdout
 
-    def named(names):  # each as it is: `[id].html` is a pattern to git. Not `--literal-pathspecs`, which reaches the hooks and makes their own patterns match nothing
-        return "\0".join(":(literal)" + n for n in names)
+    def named(names, *args):  # each as it is: `[id].html` is a pattern to git. Not `--literal-pathspecs`, which reaches the hooks and makes their own patterns match nothing
+        git(*args, "--pathspec-from-file=-", "--pathspec-file-nul", stdin="\0".join(":(literal)" + n for n in names))
 
-    listed, stdin = ("--pathspec-from-file=-", "--pathspec-file-nul"), named(files)
-    index = state._git(repo, "rev-parse", "--path-format=absolute", "--git-path", "index").stdout.strip()
-    lock = index + ".lock"
-    repair = "delete %s when no git runs here, then run `apex docs commit` before any other commit in this checkout" % lock
+    # The disk against HEAD, in an index of its own: what another session staged says nothing about either
+    with tempfile.TemporaryDirectory(prefix="apex-index-") as scratch:
+        env = dict(os.environ, GIT_INDEX_FILE=os.path.join(scratch, "index"))
+        if state._git(repo, "rev-parse", "--quiet", "--verify", "HEAD").returncode == 0:
+            git("read-tree", "HEAD", env=env)
+        git("update-index", "--add", "--remove", "-z", "--stdin", stdin="".join(f + "\0" for f in files), env=env)
+        fields = git("diff", "--cached", "--name-status", "--no-renames", "-z", env=env).split("\0")
+    changed = dict(zip(fields[1::2], fields[::2]))  # {path: A, M or D}
+    if not changed:
+        return False
+    tracked = set(git("ls-files", "-z").split("\0"))
+    new = [f for f in changed if changed[f] == "A" and f not in tracked]
+    if new:
+        named(new, "add")
     try:
-        os.close(_while_busy(lambda: os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)))
-    except OSError as e:
-        raise state.StateError("nothing was committed, the index is locked (%s): run this again; if it stays locked, %s" % (e.strerror, repair))
-    release, failed = True, None
-    try:
-        with tempfile.TemporaryDirectory(prefix="apex-index-") as scratch:
-            env = dict(os.environ, GIT_INDEX_FILE=os.path.join(scratch, "index"))
-            if os.path.exists(index):
-                shutil.copy2(index, env["GIT_INDEX_FILE"])  # with its time: git reads a file changed after it again
-            r = git("add", *listed, stdin=stdin, env=env)
-            if r.returncode:
-                raise state.StateError("git add failed: %s" % r.stderr.strip())
-            r = git("diff", "--cached", "--name-only", "--no-renames", "-z", env=env)
-            if r.returncode:
-                raise state.StateError("git diff failed: %s" % r.stderr.strip())
-            changed = sorted(set(files) & set(r.stdout.split("\0")))  # not one staged and then removed, in neither HEAD nor the index: git refuses its path
-            if changed:
-                head = ("rev-parse", "--quiet", "--verify", "HEAD")
-                before = git(*head).stdout
-                try:
-                    r = git("commit", "-q", "-m", message, "--only", *listed, stdin=named(changed), env=env)
-                    if r.returncode:
-                        failed = state.StateError("git commit failed: %s" % (r.stderr.strip() or r.stdout.strip()))
-                except KeyboardInterrupt as e:
-                    failed = e
-                if failed and git(*head).stdout == before:
-                    raise failed
-            release = False  # HEAD may hold the files: if the index cannot take them, the lock stays and stops the commit that would undo them
-            r = git("reset", "-q", *listed, stdin=stdin, env=env)  # from HEAD: a hook may have changed what was committed
-            if r.returncode:
-                raise state.StateError("the documents are in HEAD, but the index could not take them (%s): %s" % (r.stderr.strip(), repair))
-            try:
-                shutil.copy2(env["GIT_INDEX_FILE"], lock)
-                _while_busy(lambda: os.replace(lock, index))
-            except OSError as e:
-                raise state.StateError("the documents are in HEAD, but the index could not take them (%s): %s" % (e.strerror, repair))
-    finally:
-        if release:
-            os.remove(lock)
-    if failed:
-        raise failed
-    return bool(changed)
+        named(changed, "commit", "-q", "-m", message, "--only")
+    except state.StateError:
+        if new:
+            named(new, "reset", "-q")
+        raise
+    return True
 
 
 def cmd_commit_docs(a):

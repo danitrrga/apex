@@ -164,7 +164,7 @@ def _parcel(opts, cfg, repo, head):
     labels = [x for x in (opts.get("--labels") or "").split(",") if x]
     recipe = trusted.raw_commands(cfg["project"]["checks"] or []) or None
     p = tags.classify(paths, catalogue, tags=planner, labels=labels, protected=cfg["project"]["protected_paths"] or [],
-                      trusted=trusted.trusted_edits(tags.edits(repo, paths, base, head), recipe, setup=cfg["project"]["worktree_setup"] or ()), ui=ui)
+                      trusted=trusted.trusted_edits(paths, recipe, setup=cfg["project"]["worktree_setup"] or ()), ui=ui)
     p.update(source=source, base=base, paths=paths)
     return p
 

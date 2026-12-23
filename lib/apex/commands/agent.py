@@ -13,7 +13,6 @@ worker settled it closes the tab `start` made for it, found from what Orca says 
 """
 import json
 import os
-import re
 import sys
 import tempfile
 import time
@@ -27,7 +26,6 @@ START_USAGE = ("usage: apex agent start <role> --brief FILE [--size small|normal
                "  roles: %s\n" % ", ".join(config.ROLES))
 WAIT_USAGE = "usage: apex agent wait <dispatch> [--timeout SECONDS]\n"
 TITLE = "apex agent "  # of the tab `start` makes, with the role after it
-AT_PROMPT = re.compile(r"(?:PS .+>|[A-Za-z]:\\.*>|.*(?<!\d)[$#%\u276f])\s*\Z")  # a line that is a shell's prompt: PowerShell, cmd, a POSIX shell (`40%` is progress)
 END = ("When your work is done, send `worker_done` as the Orca preamble above asks (`orca orchestration send --type worker_done`) first, "
        "then end your turn with ONLY the reply line your standing orders give and nothing after it.")
 
@@ -121,8 +119,8 @@ def _close(terminal):
 
 
 def _close_sender(task):
-    """Close the tab `start` made for the worker of `task`: the terminal Orca names as its creator, when it has the title `start` gives, is not the
-    caller's own, and the last line on its screen is a shell prompt (Orca does not say what runs in a terminal). In any doubt it stays open."""
+    """Close the tab `start` made for the worker of `task`: the terminal Orca names as its creator, when it has the title `start` gives and is not
+    the caller's own. In any doubt it stays open."""
     try:
         sender = (orca.result("orchestration", "dispatch-show", "--task", task or "").get("dispatch") or {}).get("creator_handle")
         if not sender or sender == os.environ.get("ORCA_TERMINAL_HANDLE"):
@@ -130,7 +128,7 @@ def _close_sender(task):
         tab = orca.result("terminal", "show", "--terminal", sender).get("terminal") or {}
     except orca.OrcaError:
         return
-    if (tab.get("title") or "").startswith(TITLE) and AT_PROMPT.match((tab.get("preview") or "").rstrip().rpartition("\n")[2]):
+    if (tab.get("title") or "").startswith(TITLE):
         _close(sender)
 
 

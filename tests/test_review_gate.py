@@ -18,8 +18,6 @@ The gate was there first. What BREAKS and the controls do not plant was seen red
 """
 import contextlib
 import functools
-import importlib.machinery
-import importlib.util
 import io
 import json
 import os
@@ -163,11 +161,6 @@ def severity_cases():
         yield sev + ", a valid record", ([pr(files, [rec(sev, files)])], [("pending" if tail else "success", text + VALID + tail)], {})
 
 
-def package_json(*patches):
-    return [{"filename": "package.json", "patch": "@@ -1,2 +1,2 @@\n" + p} for p in patches]
-
-
-SCRIPT_EDIT, QUIET = '-    "test": "a"\n+    "test": "b"', '     "test": "b"\n+    "other": "c"'
 GATE_EDIT = ("pending", "critical [area:gate]: no review record" + OWNER)
 RENAME = ("pending", "critical [area:docs, area:hooks]: no review record" + OWNER)
 CANNOT = "the gate could not decide: "
@@ -196,12 +189,15 @@ CASES.update({
     "a rename into hooks/": ([pr([{"filename": "hooks/a.py", "previous_filename": "docs/a.md"}])], [RENAME], {}),
     "an edit of what the recipe's checks run": ([pr(["Makefile"])], [GATE_EDIT], {}),
     "an edit of what the worktree setup installs": ([pr(["package-lock.json"])], [GATE_EDIT], {"recipe": SETUP}),
-    "no recipe, an edit of a default check": ([pr(package_json(SCRIPT_EDIT))], [GATE_EDIT], {"recipe": None}),
-    "a recipe with no checks, an edit of a default check": ([pr(package_json(SCRIPT_EDIT))], [GATE_EDIT], {"recipe": '{"project": {"checks": []}}'}),
-    # a type change (a symlink made a file) is listed twice and counted once; neither patch may stand for both
-    "a file listed twice, its first patch edits a check": ([pr(package_json(SCRIPT_EDIT, QUIET), counted=1)], [GATE_EDIT], {}),
-    "a file listed twice, its second patch edits a check": ([pr(package_json(QUIET, SCRIPT_EDIT), counted=1)], [GATE_EDIT], {}),
-    "control: listed once, no check edited": ([pr(package_json(QUIET))], [MED_NONE], {}),
+    "an edit of a package.json, whatever the checks are": ([pr(["web/package.json"])], [GATE_EDIT], {"recipe": SETUP.replace("npm ci", "make deps")}),
+    "no recipe, an edit of what a default check reads": ([pr([".npmrc"])], [GATE_EDIT], {"recipe": None}),
+    "a recipe with no checks, an edit of what a default check reads": ([pr([".npmrc"])], [GATE_EDIT], {"recipe": '{"project": {"checks": []}}'}),
+    "a rename out of what the checks run": ([pr([{"filename": "docs/a.md", "previous_filename": "Makefile"}])],
+                                            [("pending", "critical [area:docs, area:gate]: no review record" + OWNER)], {}),
+    # a type change (a symlink made a file) is listed twice and counted once
+    "a file listed twice": ([pr(MEDIUM + MEDIUM[:1], [MED_OK], counted=2)], [MED_PASS], {}),
+    "a file renamed out of hooks/ in one PR and not in its twin": (
+        [pr([{"filename": "docs/a.md", "previous_filename": "hooks/a.py"}]), pr(["docs/a.md"], number=8)], [RENAME], {}),
     # every open PR into the default branch at one head decides that head's one status
     "a reviewed PR, its twin labelled review": ([pr(MEDIUM, [MED_OK]), pr(MEDIUM, number=8, labels=["review"])], [MED_OWNER], {}),
     "a PR labelled review, its twin reviewed": ([pr(MEDIUM, labels=["review"]), pr(MEDIUM, [MED_OK], number=8)], [MED_OWNER], {}),
@@ -241,14 +237,12 @@ BREAKS = [
     ("labels=labels, ", "", "sev:high on a low PR"),
     ("[x.lower() for x in labels]", "labels", "a reviewed PR labelled Review"),
     ("tags.rank(tags.owner_merges(catalogue))", 'tags.rank("critical")', "owner_merges medium, a valid record"),
-    (' + [f["previous_filename"] for f in files if f.get("previous_filename")]', "", "a rename out of hooks/"),
+    (' + [f["previous_filename"] for f in listed if f.get("previous_filename")]', "", "a rename out of hooks/"),
     ("checks, setup = recipe(catalogue_root, tags)", "checks, setup = [], ()", "an edit of what the recipe's checks run"),
     ("setup=setup", "setup=()", "an edit of what the worktree setup installs"),
-    ('project.get("checks") or None', 'project.get("checks")', "a recipe with no checks, an edit of a default check"),
-    ("return None, ()", "return [], ()", "no recipe, an edit of a default check"),
-    ('merged[f["filename"]] = dict(f, patch=None) if f["filename"] in merged else f', 'merged.setdefault(f["filename"], f)',
-     "a file listed twice, its second patch edits a check"),
-    ('dict(f, patch=None) if f["filename"] in merged else f', "f", "a file listed twice, its first patch edits a check"),
+    ('project.get("checks") or None', 'project.get("checks")', "a recipe with no checks, an edit of what a default check reads"),
+    ("return None, ()", "return [], ()", "no recipe, an edit of what a default check reads"),
+    ("trusted=trusted.trusted_edits(paths, checks, setup=setup)", "trusted=()", "an edit of a package.json, whatever the checks are"),
     ('group = [m for m in open_prs if m["head"]["sha"] == head and str(m["number"]) != str(pr)]', "group = []",
      "a reviewed PR, its twin labelled review"),
     ("return decide(parcel, labels, head, files, ", "return decide(parcel, labels, head, prs[0][1], ",
@@ -260,7 +254,7 @@ BREAKS = [
     (' and (m.get("base") or {}).get("ref") == default', "", "a PR into another branch"),
     ('m.get("state") == "open" and ', "", "a closed PR"),
     ("if not still(now):", "if False:", "the head moved while deciding"),
-    ('if listed != meta["changed_files"]:', "if False:", "a file listing cut short"),
+    ('if names != meta["changed_files"]:', "if False:", "a file listing cut short"),
     ('post("error", ', 'post("success", ', "a malformed catalogue"),
 ]
 
@@ -305,8 +299,9 @@ def in_a_copy(source, rules=True, plant=None):
 
 
 def probe(script, repo):
-    sys.modules.pop("shlex", None)  # what this file itself imported must not hide what the gate would import
-    print(json.dumps(posted(load(read(script), script), [pr(DOCS)], repo)[0]))
+    gate = load(read(script), script)
+    del sys.modules["re"]  # what this file itself imported must not hide what the gate's rules would import
+    print(json.dumps(posted(gate, [pr(DOCS)], repo)[0]))
 
 
 def gh_raises(gate):
@@ -328,20 +323,11 @@ def on_api_errors(gate):
 
 # ---- what the gate loads ---------------------------------------------------------------------------------------------
 
-LINUX_SUFFIXES = [".cpython-312-x86_64-linux-gnu.so", ".abi3.so", ".so"]  # the gate runs on Linux, whatever system runs this test
-
-
-def places(source):
-    """Every path where Python's import system looks for the module of `source` (`x.py`, or a package's `x/__init__.py`), and the folders
-    of these paths."""
-    module = source[:-len("/__init__.py")] if source.endswith("/__init__.py") else source[:-len(".py")]
-    out = {module}
-    for stem in (module, module + "/__init__"):
-        out.update(stem + suffix for suffix in importlib.machinery.all_suffixes() + LINUX_SUFFIXES)
-        with mock.patch.object(sys, "pycache_prefix", None):
-            cached = [importlib.util.cache_from_source(stem + ".py", optimization=o) for o in ("", 1, 2)]
-        out.update(cached + [os.path.dirname(cached[0])])
-    return {path.replace(os.sep, "/") for path in out}
+# Forms of what the gate loads that are not its source files: a package or a compiled module in front of one, a name of the standard library
+# beside one, and what git reads when it writes them.
+FORMS = ["lib/apex/core/%s%s" % (m, form) for m in ("globs", "record", "tags", "trusted") for form in ("/__init__.py", ".abi3.so")] + [
+    "gate/json.py", "lib/shlex.py", "lib/apex.so", "lib/__pycache__/apex.pyc", "lib/apex/__init__.so", "lib/apex/__pycache__/__init__.pyc",
+    "lib/apex/core.so", "lib/apex/core/__pycache__/tags.pyc", ".gitattributes", "lib/apex/.gitattributes", "data/.gitattributes"]
 
 
 def loaded():
@@ -349,12 +335,6 @@ def loaded():
     files = [os.path.realpath(m.__file__) for m in list(sys.modules.values()) if getattr(m, "__file__", None)]
     here = [os.path.relpath(f, ROOT).replace(os.sep, "/") for f in files if f.startswith(ROOT + os.sep)]
     return sorted(f for f in here if not f.startswith("tests/"))
-
-
-def attributes(path):
-    """The .gitattributes files that git reads when it writes `path` in the gate's checkout: one per folder on the way."""
-    folders = path.split("/")[:-1]
-    return {"/".join(folders[:n] + [".gitattributes"]) for n in range(len(folders) + 1)}
 
 
 def main():
@@ -408,9 +388,9 @@ def main():
 
     # the rules come from the gate's own checkout, and nothing beside them stands in for the standard library
     s.eq("no apex package to import: error", in_a_copy(source, rules=False), [["error", CANNOT + "No module named 'apex'"]])
-    s.eq("a shlex.py planted in lib/ is not imported", in_a_copy(source, plant="lib/shlex.py"), [list(LOW_PASS)])
+    s.eq("a re.py planted in lib/ is not imported", in_a_copy(source, plant="lib/re.py"), [list(LOW_PASS)])
     s.eq("control: with lib/ first on the import path it is", in_a_copy(broken("sys.path.append(", "sys.path.insert(0, "),
-                                                                        plant="lib/shlex.py"), "PLANTED")
+                                                                        plant="lib/re.py"), "PLANTED")
 
     # with no GATE_REPO the gate judges its own repository, whose catalogue leaves to the owner what the gate imports or reads
     s.eq("apex's own repository, a PR that edits the gate", posted(gate, [pr(["gate/review_gate.py"])], "")[0], [GATE_EDIT])
@@ -423,10 +403,7 @@ def main():
         s.eq("control: a module loaded from any other folder is listed too", loaded(), sorted(rules + ["other/x.py"]))
     s.ok("the gate imported its rules from lib/", {"lib/apex/core/%s.py" % m for m in ("globs", "record", "tags", "trusted")} <= set(rules),
          repr(rules))
-    # in every form Python loads a module from; it also looks for the standard library's names (json, shlex) in gate/ and lib/
-    loads = rules + ["gate/review_gate.py", "gate/json.py", "lib/shlex.py"]
-    default = os.path.relpath(tags.DEFAULT, ROOT).replace(os.sep, "/")
-    decides = sorted({default}.union(*map(places, loads), *map(attributes, loads + [default])))
+    decides = sorted(rules + FORMS + ["gate/review_gate.py", os.path.relpath(tags.DEFAULT, ROOT).replace(os.sep, "/")])
     for path in decides:
         s.eq("%s decides merges: its severity in apex's catalogue" % path, tags.classify([path], own)["severity"], "critical")
     for glob in own["tags"]["area:gate"]["paths"]:
