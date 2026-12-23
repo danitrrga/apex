@@ -373,7 +373,7 @@ def machine_path(node, place=""):
     """The place (`reviewers[1].looked_at[3]`) of the first path of this machine in the record `node`, or None: the record is a public comment. A `looked_at`
     entry is a path, so any absolute one counts there. The place never holds the path, not even one written as a key."""
     if isinstance(node, str):
-        absolute = re.search(r"looked_at\[\d+\]\Z", place) and node.strip().startswith(("/", "\\"))
+        absolute = re.search(r"looked_at\[\d+\]\Z", place) and re.match(r"\s*([\\/]|[A-Za-z]:)", node)
         return (place or "the record") if absolute or MACHINE.search(node) else None
     if isinstance(node, dict):
         if any(MACHINE.search(k) for k in node):

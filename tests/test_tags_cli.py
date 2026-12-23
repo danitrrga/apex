@@ -232,7 +232,7 @@ s.eq("record --post ignores a non-collaborator's copy", (code, [c[0] for c in ca
 # the record is a public comment: a path of the machine in it is refused before anything is posted, by its place and never by its text.
 # Red on the code before:
 #   FAIL: record --post, /home/someone at fallback: refused in one line that names the place and not the path, no call to GitHub: (0, 'record valid; comment created on #7\n', ...
-PLACES = [("reviewers[0].looked_at[2]", x) for x in (r"C:\Users\someone\plan.md", "/srv/someone/plan.md", r"\\someone\share\plan.md", r"\someone\plan.md")]
+PLACES = [("reviewers[0].looked_at[2]", x) for x in (r"C:\Users\someone\plan.md", "/srv/someone/plan.md", r"\\someone\share\plan.md", r"\someone\plan.md", "C:/w/someone.md")]
 PLACES += [("findings[0].why", "fixed: see %s, line 3" % x) for x in (
     r"D:\someone\x.md", "d:/someone/x.md", "/home/someone/x.md", "(/Users/someone/x.md)", "/c/Users/someone/x.md", "/mnt/c/Users/someone/x.md",
     "file:///home/someone/x.md", r"C:\\Users\\someone\\x.md", "GET /home/someone")]
