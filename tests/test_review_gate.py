@@ -268,7 +268,7 @@ CASES.update({
     "dependabot, critical": ([bots(files=CRITICAL, record=rec("critical", CRITICAL, author="dependabot"))],
                              [("pending", "critical [area:hooks]: " + VALID + OWNER)], {}),
     "dependabot, opened by a person": ([bots(user=PERSON)], refused("#7 was opened by octocat"), {}),
-    "dependabot, opened by a person with its login": ([bots(user=dict(PERSON, login="dependabot[bot]"))],
+    "dependabot, opened by another bot with its login": ([bots(user=dict(PERSON, login="dependabot[bot]", type="Bot"))],
                                                       refused("#7 was opened by dependabot[bot]"), {}),
     "dependabot, its id on a user that is no bot": ([bots(user=dict(DEPENDABOT, type="User"))], refused("#7 was opened by dependabot[bot]"), {}),
     "dependabot, a person's commit before its own": ([bots([commit(OLD, author=PERSON), commit()])],
@@ -318,7 +318,7 @@ BREAKS = [
     ('if names != meta["changed_files"]:', "if False:", "a file listing cut short"),
     ('post("error", ', 'post("success", ', "a malformed catalogue"),
     ("why = next(", "why = None and next(", "dependabot, opened by a person"),
-    ("for m, _, _ in prs if", "for m, _, _ in prs[:1] if", "dependabot, a twin a person opened"),
+    ("for m in metas if", "for m in metas[:1] if", "dependabot, a twin a person opened"),
 ]
 
 

@@ -370,16 +370,13 @@ WROTE = {"dependabot": True}
 
 
 def bot(r, severity="medium", **kw):
-    try:
-        return record.record_problems(dict(r, author=BOT), severity, HEAD, FILES, **kw)
-    except TypeError as e:
-        return [str(e)]
+    return record.record_problems(dict(r, author=BOT), severity, HEAD, FILES, **kw)
 
 
 s.eq("dependabot: medium, one reviewer passes", bot(rec(), **WROTE), [])
 s.eq("dependabot: high, a council passes", bot(rec("high", council), "high", **WROTE), [])
 s.eq("dependabot: critical, a council with a security seat passes", bot(rec("critical", sec_other), "critical", **WROTE), [])
-s.eq("dependabot: by default refused", bot(rec()), [getattr(record, "NOT_DEPENDABOT", "no such line")])
+s.eq("dependabot: by default refused", bot(rec()), [record.NOT_DEPENDABOT])
 for label, r, severity, word in (
         ("high, one reviewer", rec("high"), "high", "two"),
         ("critical, no security seat", rec("critical", council), "critical", "security"),
@@ -388,12 +385,9 @@ for label, r, severity, word in (
     got = bot(r, severity, **WROTE)
     s.ok("dependabot: %s fails" % label, any(word in p for p in got), repr(got))
 s.eq("dependabot is no model", record.model_id("dependabot"), None)
-try:
-    got = record.judge([comment(dict(good, author=BOT))], "medium", HEAD, FILES, **WROTE)[1]
-except TypeError as e:
-    got = str(e)
-s.eq("dependabot: judge passes the word of its caller on", got, None)
+s.eq("dependabot: judge passes the word of its caller on",
+     record.judge([comment(dict(good, author=BOT))], "medium", HEAD, FILES, **WROTE)[1], None)
 s.eq("dependabot: judge refuses it by default", record.judge([comment(dict(good, author=BOT))], "medium", HEAD, FILES),
-     (None, getattr(record, "NOT_DEPENDABOT", "no such line")))
+     (None, record.NOT_DEPENDABOT))
 
 s.done()
