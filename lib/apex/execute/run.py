@@ -24,7 +24,7 @@ refused) spends no round, is not started again and stops nothing, and its prompt
 verdict that cannot be had (gh, no run, a conflict, the timeout) is "lost", never a stop: the final gate decides.
 
 Every agent is an Orca worker (execute/orca.py: the one module that talks to Orca) of one Orca run per part, never more at once than the cap.
-Each gets a worktree of the part's repository (the workspace's own, or the nested repository its plan names) made through execute/spawn.py (an Orca child row of the phase worktree, `apex-wt/<run>-<unit>[-a<k>]`; a git worktree under `<main checkout>/.claude/worktrees/` with no Orca) at the sha its brief names, prepared (the settings copy with the 5-minute cache switch, the marker), and a spec file: the body of its agent file
+Each gets a worktree of the part's repository (the workspace's own, or the nested repository its plan names) made through execute/spawn.py (an Orca child row of the phase worktree, `apex-wt/<run>-<unit>[-a<k>][-r<n>]`; a git worktree under `<main checkout>/.claude/worktrees/` with no Orca) at the sha its brief names, prepared (the settings copy with the 5-minute cache switch, the marker), and a spec file: the body of its agent file
 (a worker has no agent type), its brief and the line asking it to send `worker_done`. What an executor reads besides is named in its brief
 (execute/brief.py): there is no shared base context.
 
@@ -799,11 +799,19 @@ class Run:
         return {"unit": job.unit, "role": job.role, "worktree": os.path.realpath(worktree), "dispatch": dispatch, "state": None, "released": False,
                 "line": None, "started": time.time(), "idle_since": None, "agent": agent, "model": model, "attempt": k}
 
+    def renamed(self, job, k, wt):
+        """Drop the record `wt` of launch `k`; its next worktree and branch take a name this run never used (`-r<n>`), saved with the drop: a start still under way
+        names the old path, which must not come to hold another worker."""
+        self.st["worktrees"].remove(wt)
+        again, key = self.st.setdefault("restarts", {}), "%s/%d" % (job.unit, k)
+        again[key] = again.get(key, 0) + 1
+        self.save()
+
     def cut_start(self, job, k, wt):
         """An earlier start of launch `k` was cut, or got no clear answer: its worktree `wt` is recorded and no worker is. The record of the worker Orca has there (the start took effect), or None once the
         worktree is gone and a new start may be made: never one in `wt`, where a start still under way would make two. What Orca does not say for sure ends the run."""
         if not wt["path"]:  # cut inside `worktree create`: a worker is started only after the path is recorded
-            self.st["worktrees"].remove(wt)
+            self.renamed(job, k, wt)
             self.note("worker %s: an earlier start was cut while its worktree was made; one on the branch %s may be left over" % (job.unit, wt["branch"]))
             return None
         try:
@@ -821,7 +829,7 @@ class Run:
         except WaveError as e:
             raise WaveError("the worktree %s of %s is recorded and no worker is: an earlier start was cut, and Orca may have started that worker already; "
                             "no second worktree is made (remove it with `apex wave remove`, then start the part again): %s" % (wt["path"], job.unit, e))
-        self.st["worktrees"].remove(wt)
+        self.renamed(job, k, wt)
         self.note("worker %s: an earlier start was cut before Orca had a worker, its worktree is removed%s" % (job.unit, "".join("; " + x for x in notes)))
         self.unhold()
         return None
@@ -843,18 +851,14 @@ class Run:
             rec = self.cut_start(job, k, orphan[0])
             if rec:
                 return rec
-        suffix = "" if k == 1 else "-a%d" % k
+        again = self.st.get("restarts", {}).get(key)
+        suffix = ("" if k == 1 else "-a%d" % k) + ("-r%d" % again if again else "")
         agent, model = self.seat(job)
         spec = self.spec(job, k)
-        branch = name = "apex-wt/%s-%s%s" % (self.run, job.unit, suffix)
-        n = 1
-        while out(self.repo, "rev-parse", "--verify", "-q", "refs/heads/" + branch):  # left by a start that was cut: Orca would check it out as it is
-            n += 1
-            branch = "%s-r%d" % (name, n)
         parent = self.phase_parent()  # before the hold: with Orca down it is asked for minutes
         self.hold = True  # until `run_jobs` has the record
         wt = spawn.create(self.st, self.save, main=self.main, repo=self.repo, run=self.run, name="%s-%s%s" % (os.path.basename(self.part).split("-")[0], job.unit, suffix),
-                          sha=job.head, branch=branch, role=job.role, unit=job.unit,
+                          sha=job.head, branch="apex-wt/%s-%s%s" % (self.run, job.unit, suffix), role=job.role, unit=job.unit,
                           comment="%s, %s, %s" % (job.role, agent, model), parent=parent)
         worktree = wt["path"]
         orca.prepare_worker(self.main, worktree, job.role, self.run, job.unit)

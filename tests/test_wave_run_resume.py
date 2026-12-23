@@ -205,11 +205,15 @@ def case_resume_cut_start(root, S):
     Orca lists one (`start_lost`: the start took effect and only its answer was lost): it is the worker of this launch, and nothing is started.
     Seen red while the resume refused both:
       FAIL: cut start: the resumed run is done: got 'failed', want 'done'
-      FAIL: lost answer: the resumed run is done: got 'failed', want 'done'"""
+      FAIL: lost answer: the resumed run is done: got 'failed', want 'done'
+    and while the new worktree took the free name of the removed one, where a start still under way would land:
+      FAIL: cut start: the new worktree has a path and a branch of its own: got (False, False), want (True, True)"""
     w, run, old = cut_start(root, S, "cut start", start_hang=["T1"])
     status, why, _ = resumed(w, root, S, "cut start", run, 1)
     S.eq("cut start: the resumed run is done", status, "done")
     S.eq("cut start: the old worktree is removed before the new one is made", [c.get("removed") or c.get("created") for c in w.calls() if c.get("removed") or c.get("created")][:3], [old.get("id"), old.get("id"), "wt_2"])
+    new = w.state(run)["worktrees"][-1]
+    S.eq("cut start: the new worktree has a path and a branch of its own", (new["path"] != old.get("path"), new["branch"] != old.get("branch")), (True, True))
     S.eq("cut start: the spec and the worker are attempt 1's", (sorted(os.listdir(os.path.join(w.common, "apex", "runs", run, "specs"))), sorted(w.state(run)["workers"])), (["T1-1.md"], ["T1/1"]))
 
     w, run, old = cut_start(root, S, "lost answer", start_lost=["T1"])
@@ -249,6 +253,7 @@ def case_resume_cut_start_branch(root, S):
             helpers.git(old["path"], "commit", "-q", "--allow-empty", "-m", "left behind")
         status, why, said = resumed(w, root, S, label, run, 1)
         S.eq("%s: the resumed run is done" % label, status, "done")
+        S.ok("%s: the new worktree has a path of its own" % label, os.path.basename(w.starts()[0]["worktree"]) == "01-T1-r1", w.starts()[0]["worktree"])
         S.ok("%s: a line names the branch left" % label, any(old["branch"] in x and "T1" in x for x in said.splitlines()), said[-600:])
 
 
