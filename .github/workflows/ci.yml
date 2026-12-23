@@ -2,10 +2,9 @@ name: CI
 
 # One workflow for every PR, from plasma's repo kit. `all-checks` aggregates every result into
 # the single check a branch rule can require.
-# copied-from: forge repo-kit/files/common/.github/workflows/ci.yml @a10bd73b, with five changes: the default branch filled in (master);
-# the action pins of plasma's own ci.yml (harden-runner v2.24.0, zizmor-action v0.9.2); `--ignore-gitleaks-allow` on the new-commits
-# scan (an inline `gitleaks:allow` sits in the PR's own lines, so a PR could clear its own secret);
-# `--text` on that scan, as plasma's own ci.yml has it; and `All checks` fails unless every needed job succeeded (a skipped job passed it).
+# copied-from: forge repo-kit/files/common/.github/workflows/ci.yml @a10bd73b, with four changes: the default branch filled in (master);
+# the action pins of plasma's own ci.yml (harden-runner v2.24.0, zizmor-action v0.9.2); the comment and the two scan steps of the
+# gitleaks job as plasma's own ci.yml has them (@457e4446); and `All checks` fails unless every needed job succeeded (a skipped job passed it).
 # referent: trigger.dev .github/workflows/pr_checks.yml (the shape) and workflow-checks.yml (workflow security), Apache-2.0,
 # reimplemented in words of its own; NOTICE lists it.
 #
@@ -48,9 +47,10 @@ jobs:
       contents: read
 
   # Every PR, whatever it touches: the local hook scans only what is staged, and a commit
-  # that skipped it (another machine, a hook that did not run, a merge or a rebase, which
-  # run no pre-commit hook) is caught here. It scans the commits the PR adds, or the push
-  # adds to the default branch.
+  # that skipped it (another machine, a hook that did not run, a rebase, which runs no
+  # pre-commit hook) is caught here. It scans the commits the PR adds, or the push adds to
+  # the default branch, and what was typed while resolving a merge of two branches. Not read:
+  # what was typed in a merge of three or more (an octopus), which git leaves out.
   gitleaks:
     name: Secrets (gitleaks)
     runs-on: ubuntu-latest
@@ -76,8 +76,21 @@ jobs:
       # directory and the repo's .git, never the checkout: a --config or --baseline-path flag
       # alone left the checkout's .gitleaksignore in force (measured with this image).
       # A base without a config gets the default rules, passed explicitly. With no base there is
-      # nothing to trust, and the head's own files are used.
-      # --text: every file of the range is read as text.
+      # nothing to trust, and the head's own files are used. --ignore-gitleaks-allow: an inline
+      # `gitleaks:allow` sits in the PR's own lines, so it would clear the PR's own secret.
+      # --text: without it git prints a file that holds a NUL byte as binary, and gitleaks reads
+      # nothing of it.
+      # --remerge-diff: without it git prints nothing for a merge commit. It redoes the merge and
+      # prints only what the commit changed in the result, so a merge of the default branch does
+      # not bring that branch's old text here again, as -m would. git writes the redone merge under
+      # .git/objects, so .git is not mounted read-only. In a file that had a conflict gitleaks gives
+      # the path as b/PATH: an allowlist path anchored with ^ does not match there.
+      # gitleaks prints an error of its git as "[git] ..." and exits 0, so the step looks for one.
+      # A false positive gets an [[allowlists]] entry in .gitleaks.toml, through a PR of its own,
+      # merged first; not a line in .gitleaksignore, which names a commit (a rebase or a squash
+      # changes it) or a line number (any secret on that line then passes). A new .gitleaks.toml
+      # starts with `[extend]` and `useDefault = true`: without them no default rule runs, and
+      # every secret passes.
       - name: gitleaks, new commits
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -97,17 +110,25 @@ jobs:
           if [ -f "$trusted/gitleaks-baseline.json" ]; then
             rules+=(--baseline-path /trusted/gitleaks-baseline.json)
           fi
-          echo "commits in range: $(git rev-list --count "$range") ($range)"
-          docker run --rm -v "$PWD/.git:/repo/.git:ro" -v "$trusted:/trusted:ro" -w /repo \
+          count=$(git rev-list --count "$range") # on its own line: a base git does not know stops the step here
+          echo "commits in range: $count ($range)"
+          set -o pipefail
+          docker run --rm -v "$PWD/.git:/repo/.git" -v "$trusted:/trusted:ro" -w /repo \
             ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
-            git --redact --verbose --no-banner --ignore-gitleaks-allow "${rules[@]}" --log-opts="--text $range" .
+            git --redact --verbose --no-banner --ignore-gitleaks-allow "${rules[@]}" --log-opts="--text --remerge-diff $range" . \
+            2>&1 | tee "$RUNNER_TEMP/gitleaks.log"
+          if grep -qF '[git] ' "$RUNNER_TEMP/gitleaks.log"; then
+            echo "git failed inside gitleaks, so not every commit was read"
+            exit 1
+          fi
       # The whole history, every fetched ref, only when the range changes the baseline or a
       # gitleaks config: that is the change that can turn an old commit into a new finding.
       # A step and not a job of its own, because a small repo's history scans in seconds
       # and a large one pays for it only on the PR that touches those files. It reads the PR's
       # own files, on purpose: it is the check of that change, an allowlist or baseline entry
       # for an old finding, and it can only add a failure. The PR's own commits were scanned
-      # above by the base's rules, so this step cannot clear them.
+      # above by the base's rules, so this step cannot clear them. gitleaks drops its own git options
+      # when --log-opts is given, so the first three repeat them; the others are the step's above.
       - name: gitleaks, full history (when the baseline or a gitleaks config changes)
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -128,9 +149,16 @@ jobs:
             baseline=(--baseline-path .github/gitleaks-baseline.json)
           fi
           echo "commits on all fetched refs: $(git rev-list --count --all)"
+          set -o pipefail
           docker run --rm -v "$PWD:/repo" -w /repo \
             ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
-            git --redact --verbose --no-banner "${baseline[@]}" .
+            git --redact --verbose --no-banner "${baseline[@]}" \
+            --log-opts="--full-history --all --diff-filter=tuxdb --text --remerge-diff" . \
+            2>&1 | tee "$RUNNER_TEMP/gitleaks.log"
+          if grep -qF '[git] ' "$RUNNER_TEMP/gitleaks.log"; then
+            echo "git failed inside gitleaks, so not every commit was read"
+            exit 1
+          fi
 
   # Every PR: both tools take seconds.
   workflow-security:

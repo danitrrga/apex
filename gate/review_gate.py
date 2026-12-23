@@ -19,7 +19,9 @@ HEAD, while the rules and this script are always the checkout this file is in (t
 
 Decision: low passes at once. Medium and high pass when the newest collaborator review record at the head passes
 apex.core.record (judge). A PR at or above the catalogue's `owner_merges` (critical when it has none), or labelled `review`, never
-passes here: pending, "owner merges", and the owner's merge is what releases it. A bot's PR follows the same rules. The status reads `<severity> [<tags>]: <what passed or is owed>`.
+passes here: pending, "owner merges", and the owner's merge is what releases it. A bot's PR follows the same rules; a record whose
+author is `dependabot` counts only when GitHub shows that Dependabot opened every PR at the head and wrote every commit of them
+(core.record.not_dependabots), which is asked for such a record alone. The status reads `<severity> [<tags>]: <what passed or is owed>`.
 
 Run with GH_TOKEN, REPO and PR in the environment. Once the first read shows an open PR into the default branch, any failure (a
 failed call, a failed import of the rules, an unreadable catalogue or recipe, a file listing that falls short) posts `error` on its
@@ -62,9 +64,9 @@ def describe(head_part, what, tail=""):
     return ("%s: %s%s" % (head_part, what, tail))[:140]
 
 
-def decide(parcel, labels, head, files, comments, record, reaches):
+def decide(parcel, labels, head, files, comments, record, reaches, metas, commits):
     """(state, description) of the status for a classified parcel; `reaches` says its severity is at or above the catalogue's
-    `owner_merges`."""
+    `owner_merges`; `commits(meta)` lists the commits of one of the pulls `metas`."""
     sev = parcel["severity"]
     owner = reaches or OWNER_LABEL in [x.lower() for x in labels]
     head_part = "%s [%s]" % (sev, ", ".join(parcel["tags"]))
@@ -72,6 +74,9 @@ def decide(parcel, labels, head, files, comments, record, reaches):
     if sev == "low":
         return ("pending" if owner else "success"), describe(head_part, "CI alone", tail)
     rec, owed = record.judge(comments, sev, head, files)
+    if owed == record.NOT_DEPENDABOT:
+        why = next((w for m in metas if (w := record.not_dependabots(m, commits(m)))), None)
+        rec, owed = (None, why) if why else record.judge(comments, sev, head, files, dependabot=True)
     what = "review record valid at %s" % head[:7] if rec else owed
     if owner:
         return "pending", describe(head_part, what, tail)
@@ -83,10 +88,11 @@ def evaluate(meta, files, comments, catalogue_root=None):
     return evaluate_head([(meta, files, comments)], catalogue_root)
 
 
-def evaluate_head(prs, catalogue_root=None):
+def evaluate_head(prs, catalogue_root=None, commits=lambda meta: []):
     """(state, description) of one head commit from every open PR into the default branch at it, [(meta, files, comments)]: a
     status keys on the commit, not the PR, so their labels are united (a label only raises), their changed files too (the most
-    restrictive class wins), and their collaborator records ordered by created_at (the newest at the head decides)."""
+    restrictive class wins), and their collaborator records ordered by created_at (the newest at the head decides).
+    `commits(meta)` lists a PR's commits; without it no change is Dependabot's."""
     tags, record, trusted = rules()
     catalogue_root = catalogue_root or os.environ.get("GATE_REPO") or ROOT
     for meta, files, _ in prs:
@@ -108,7 +114,7 @@ def evaluate_head(prs, catalogue_root=None):
     parcel = tags.classify(paths, catalogue, labels=labels, trusted=trusted.trusted_edits(paths, checks, setup=setup))
     print("catalogue %s: %s" % (source, tags.line(parcel)))
     reaches = tags.rank(parcel["severity"]) >= tags.rank(tags.owner_merges(catalogue))
-    return decide(parcel, labels, head, files, comments, record, reaches)
+    return decide(parcel, labels, head, files, comments, record, reaches, [m for m, _, _ in prs], commits)
 
 
 def gh(args):
@@ -149,7 +155,7 @@ def run(repo, pr, api=gh):
         metas = [meta] + [x for x in (json.loads(api(["repos/%s/pulls/%s" % (repo, m["number"])])) for m in group) if still(x)]
         prs = [(m, lines("repos/%s/pulls/%s/files" % (repo, m["number"])), lines("repos/%s/issues/%s/comments" % (repo, m["number"])))
                for m in metas]
-        state, desc = evaluate_head(prs)
+        state, desc = evaluate_head(prs, commits=lambda m: lines("repos/%s/pulls/%s/commits" % (repo, m["number"])))
         now = json.loads(api(["repos/%s/pulls/%s" % (repo, pr)]))
         if not still(now):
             print("%s: PR %s changed while deciding (now %s into %s at %s): nothing posted (its own event decides)" % (

@@ -45,7 +45,7 @@ OWN = NEW + ("progress", "part_stages", "part_repos")  # what state.summary and 
 #   FAIL: no phase: the old keys are what state.resolve returns: got {... 'part_repos': None}, want {... 'paths': {}}
 # Progress followed the phase folder's own last row, not the summary's stage (a phase row `executing`, then a subphase row `reviewing part 1` of 2), seen red before the fix (DTC-125):
 #  FAIL: progress follows the stage the summary reports (reviewing, part 1 of 2: 0.5), not the phase folder's own last row (executing: 0.444): got ('reviewing', 0.444), want ('reviewing', 0.5)
-# Passing: python3 plugins/apex/tests/test_session_summary.py
+# Passing: python3 plugins/fwx/tests/test_session_summary.py
 SHA = "a" * 40
 
 

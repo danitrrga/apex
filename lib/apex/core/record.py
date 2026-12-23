@@ -14,7 +14,9 @@ author's, not another reviewer's, compared without surrounding spaces), of a kno
 shows no patch for included); not every reviewer of the author's own model. `version` is the integer 1
 (not `true`), and `reviewers` and `findings`, when present, are lists. Medium: one reviewer. High: two models of two families, or one Claude Opus and one Claude
 Sonnet with `fallback` said; a Claude Haiku seat never counts toward a council. Critical: the same plus one reviewer with the
-security lens whose model is neither Haiku nor the author's. Every finding that is not a nit has a
+security lens whose model is neither Haiku nor the author's. An author whose model is `dependabot` (no row of MODELS, so never a
+reviewer) owes the same, and is accepted only when the caller says that Dependabot wrote the whole change, which not_dependabots
+reads from GitHub's API: it opened the pull request and is the author of every commit, each verified. Every finding that is not a nit has a
 disposition; a blocker is never `consider`, a dismissal says why, a fixed blocker was re-checked at the head. The record's own
 severity is at least the parcel's.
 
@@ -57,6 +59,8 @@ MODELS = [
 _MODELS = [(re.compile(rx + r"\Z"), prov, fam, grp) for rx, prov, fam, grp in MODELS]
 FALLBACK = (("anthropic", "opus"), ("anthropic", "sonnet"))  # the one pair that stands for a two-family council
 NEVER_SEAT = (("anthropic", "haiku"),)  # never counts toward a high or critical council
+DEPENDABOT, DEPENDABOT_ID, WEB_FLOW_ID = "dependabot", 49699333, 19864447  # GitHub's user ids: a login is only a name
+NOT_DEPENDABOT = "the author is dependabot, and nobody asked GitHub whether it wrote the change"
 JSON_BLOCK = re.compile(r"```json\s*\n(.*?)\n```", re.S)
 
 
@@ -113,6 +117,30 @@ def owed(files):
     return [f if isinstance(f, str) else (f.get("filename") or f.get("path")) for f in files]
 
 
+def not_dependabots(pull, commits):
+    """Why the pull request `pull` (GitHub's object) with the listing `commits` is not Dependabot's whole work, or None when it is. GitHub
+    maps a commit's e-mail to a user, so its author counts only on a verified commit that Dependabot or GitHub itself committed."""
+    def is_bot(user):
+        return user.get("id") == DEPENDABOT_ID and user.get("type") == "Bot"
+
+    but, number, opener = "author dependabot, but ", pull.get("number"), pull.get("user") or {}
+    if not is_bot(opener):
+        return but + "#%s was opened by %s" % (number, opener.get("login") or "nobody")
+    shas = {c.get("sha") for c in commits}
+    if not shas or len(shas) != pull.get("commits"):
+        return but + "GitHub lists %d of the %s commits of #%s" % (len(shas), pull.get("commits"), number)
+    if (pull.get("head") or {}).get("sha") not in shas:
+        return but + "the commits of #%s do not hold its head" % number
+    for c in commits:
+        author, committer = c.get("author") or {}, c.get("committer") or {}
+        verified = ((c.get("commit") or {}).get("verification") or {}).get("verified") is True
+        if not (is_bot(author) and (is_bot(committer) or committer.get("id") == WEB_FLOW_ID) and verified):
+            return but + "commit %s of #%s is not its own: author %s, committer %s%s" % (
+                str(c.get("sha"))[:7], number, author.get("login") or "nobody", committer.get("login") or "nobody",
+                "" if verified else ", not verified")
+    return None
+
+
 def _council(revs, sev, fallback):
     counted = [r for r in revs if same(r.get("model")) and same(r.get("model")) not in NEVER_SEAT]
     stems = {same(r.get("model")) for r in counted}
@@ -137,8 +165,9 @@ def _unread(who, unread):
     return "%s did not read %s" % (who, _names(unread))
 
 
-def record_problems(rec, severity, head, files):
-    """What makes `rec` fail as the review of a `severity` parcel at `head` changing `files`; empty when it passes."""
+def record_problems(rec, severity, head, files, dependabot=False):
+    """What makes `rec` fail as the review of a `severity` parcel at `head` changing `files`; empty when it passes. `dependabot` is the
+    caller's word that Dependabot wrote the whole change (not_dependabots)."""
     if not isinstance(rec, dict):
         return ["the record is not a JSON object"]
     out = []
@@ -151,6 +180,9 @@ def record_problems(rec, severity, head, files):
     author = rec.get("author") if isinstance(rec.get("author"), dict) else {}
     if not all(isinstance(author.get(k), str) and author[k].strip() for k in ("model", "session")):
         out.append("the author's model and session are missing: who wrote the change cannot be told from its reviewers")
+    elif author["model"] == DEPENDABOT:
+        if not dependabot:
+            out.append(NOT_DEPENDABOT)
     elif model_id(author["model"]) is None:
         out.append("the author's model %r is no model apex can read (core.record.MODELS): its reviewers cannot be told apart from it"
                    % author["model"])
@@ -253,9 +285,9 @@ def record_problems(rec, severity, head, files):
     return out
 
 
-def judge(comments, severity, head, files):
+def judge(comments, severity, head, files, dependabot=False):
     """(record, None) when the newest collaborator record at `head` passes; (None, the first thing owed) otherwise. A malformed
-    record counts as one at the head. Without one, the newest record of all says what is owed (stale)."""
+    record counts as one at the head. Without one, the newest record of all says what is owed (stale). `dependabot`: as in record_problems."""
     recs = parse_records(comments)
     if not recs:
         return None, "no review record"
@@ -263,5 +295,5 @@ def judge(comments, severity, head, files):
     _, rec, err = at_head[-1] if at_head else recs[-1]
     if err:
         return None, "malformed record: %s" % err
-    problems = record_problems(rec, severity, head, files)
+    problems = record_problems(rec, severity, head, files, dependabot=dependabot)
     return (None, problems[0]) if problems else (rec, None)

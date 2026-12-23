@@ -14,7 +14,9 @@ parcel of REF...HEAD as `<severity> [<tags>]: <why>`, with the `tags` and `ui` o
 subphases'), the labels given, `protected_paths` and the trusted edits of the project's checks and `worktree_setup`. `record` judges a record file by
 core.record against the parcel of REF...<head>: it prints `record valid` or the first problem; `--post` then puts it on the PR
 as its newest marked comment (core.gh; an older one is never edited, so the posted record is the one the gate reads), and posts
-nothing for an invalid record, nor when GitHub lists a file for the PR that git does not (`_unlisted`). Every verb looks at the working tree it runs in (`git rev-parse --show-toplevel`), a linked
+nothing for an invalid record, nor when GitHub lists a file for the PR that git does not (`_unlisted`), nor for an author `dependabot` when
+GitHub shows that PR N is not Dependabot's whole work (core.record.not_dependabots; `--check` knows no PR and says that the gate asks). A record that
+holds a path of the machine is refused by both, with its place (`sysutil.machine_path`). Every verb looks at the working tree it runs in (`git rev-parse --show-toplevel`), a linked
 worktree included, never the main checkout. `audit` warns, one `WARN` line per file, where reach
 (core.reach: 10 or more non-test importers, high; named by a hook command of the committed .claude/settings.json, critical) is
 above the file's floor in the catalogue REF holds (HEAD when no --base and no default_branch); it changes nothing, ends with what
@@ -44,7 +46,7 @@ import subprocess
 import sys
 import urllib.parse
 
-from apex import config, plan
+from apex import config, plan, sysutil
 from apex.core import arm, gh, reach, record, tags, trusted
 
 USAGE = ("usage: apex tags list [--base REF] [--json]\n"
@@ -222,6 +224,10 @@ def _record(opts, rest):
     except (OSError, ValueError) as e:
         print("cannot read the record %s: %s" % (path, e))
         return 1
+    place = sysutil.machine_path(rec)
+    if place:
+        print("a path of this machine at %s: the record is a public comment, so write the path relative to the repository or leave it out, and reword it if it is no path" % place)
+        return 1
     cfg, repo = _cfg(), _here()
     asked = opts.get("--head") or "HEAD"
     r = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", asked + "^{commit}"], capture_output=True, text=True)
@@ -230,18 +236,25 @@ def _record(opts, rest):
     head = r.stdout.strip()
     p = _parcel(opts, cfg, repo, head)
     files = _diff_files(repo, p["base"], head)
-    problems = record.record_problems(rec, p["severity"], head, files)
+    problems = record.record_problems(rec, p["severity"], head, files, dependabot=True)
     if problems:
         print(problems[0])
         return 1
+    by_bot = rec["author"]["model"] == record.DEPENDABOT
     if not opts.get("--post"):
-        print("record valid")
+        print("record valid" + ("; the gate also asks GitHub whether Dependabot wrote every commit" if by_bot else ""))
         return 0
     try:
         why = _unlisted(int(opts["--pr"]), repo, p["base"], head, p["paths"], len(files))
         if why:
             print(why)
             return 1
+        if by_bot:
+            pull = "repos/{owner}/{repo}/pulls/%d" % int(opts["--pr"])
+            why = record.not_dependabots(gh.api(pull, cwd=repo), gh.pages(pull + "/commits", cwd=repo))
+            if why:
+                print("nothing posted: " + why)
+                return 1
         done = _post(int(opts["--pr"]), record.render(rec), repo)
     except gh.GhNotArmed as e:
         sys.stderr.write("apex tags record: NOT RUN, NOT ARMED (%s)\n" % e)

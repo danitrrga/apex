@@ -151,7 +151,7 @@ The `project` table:
   `checks_quick`, which always runs here. In a `checks_quick` command `{base}` is replaced, before it runs, by the commit origin
   already holds of the phase branch (`refs/remotes/origin/<branch>`), else the merge-base with the default branch, else the head
   before this merge: the range the next push sends, so a check can scan only the commits about to be pushed
-  (`gitleaks git --log-opts={base}..HEAD`); every brief and a red check's `why` show the command with the sha filled in. A red CI
+  (`gitleaks git --log-opts="--text {base}..HEAD"`); every brief and a red check's `why` show the command with the sha filled in. A red CI
   run puts its failed jobs and the command that reads their log (`gh run view <id> -R <owner/repo> --log-failed`) in the brief of the
   fixer.
 - `project.wave_ci` (`false`): CI after every wave, not only at the end of the part (a run of CI costs minutes, so it is opt-in). With
@@ -388,7 +388,9 @@ makes the gate pending until the reviewers re-check. A reviewer may instead say 
 non-empty `looked_at` and counts beside one or more `recheck: true` reviewers, at least one at the head, each with a valid `read_at`
 and non-empty `looked_at`, whose `looked_at` across rounds cover every file the seat's lacks (a fresh session, not Haiku, not the
 author's model; it counts toward neither the two families nor the security lens). A record is self-attested: the gate catches a
-missing review, a stale head, one family where two are owed and an unread file, not a false record.
+missing review, a stale head, one family where two are owed and an unread file, not a false record. The author's model may be
+`dependabot`, with the same review owed, only when GitHub's API shows that Dependabot opened every PR at that head and is the author of
+every commit, each verified; `--check` cannot ask and says so.
 
 **Arming.** Agents do not merge. `apex tags arm --pr N` arms GitHub's auto-merge as the owner, only when the PR is open, not a draft,
 based on the default branch, the repository allows auto-merge and the default branch requires `Review gate`, its severity is below
@@ -609,9 +611,12 @@ and severities missing as GitHub labels and, with `--apply`, adds them (never ed
 `apex tags record (--check FILE | --post --pr N FILE) [--head SHA]` judges a review record, or posts it. `--post` posts nothing (exit 1)
 when GitHub lists a file for the PR that git does not, since the gate judges GitHub's list; its one line says why and what to run: push the
 head, fetch the base, or refresh the PR's base, which GitHub keeps stale on a stacked PR after its parent is merged. Never add an unread
-file to the record. When the comment is `unchanged` after a refresh, run the gate's last job again. With no `--base` these
-verbs read the catalogue at `origin/<default_branch>`, at the local branch when origin has none here, and with no apex configuration at
-`origin/HEAD`. A `phase:v2-14` or `phase:to-place` tag is carried in the parcel and
+file to the record. A record that holds a path of the machine is refused with the place it is at, since the comment is public: in a text, a
+drive with a name of two or more characters after it (`X:/name`) or a home folder (`/home/<x>`, `/Users/<x>`, `/<letter>/Users/<x>`; a web
+route of that form too: reword it); in `looked_at`, any absolute path. When the comment is `unchanged` after a refresh, run the gate's last
+job again. With no `--base` these verbs read the catalogue at `origin/<default_branch>`, at the local branch when origin has none here,
+and with no apex configuration at `origin/HEAD`.
+A `phase:v2-14` or `phase:to-place` tag is carried in the parcel and
 never changes its severity.
 
 ### apex walk

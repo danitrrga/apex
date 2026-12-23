@@ -119,6 +119,8 @@ hub = {"files": ["README.md", "logo.png"], "pull": {}}  # what GitHub lists for 
 
 def fake_pages(path, key=None, cwd=None):
     calls.append(("pages", path))
+    if path.endswith("/pulls/7/commits"):
+        return hub["commits"]
     return [f if isinstance(f, dict) else {"filename": f} for f in hub["files"]] if path.endswith("/pulls/7/files") else list(existing)
 
 
@@ -162,6 +164,23 @@ existing.append({"id": 10, "body": record.render(rec), "author_association": "ME
 code, out, err = run_inproc("record", "--post", "--pr", "7", good, "--base", "master")
 s.eq("record --post leaves the newest record alone when it is the same", (code, [c[0] for c in calls if c[0] != "pages"], out.strip()),
      (0, [], "record valid; comment unchanged on #7; it starts no gate run: if the PR's base was refreshed, run the gate's last job again"))
+
+# an author that is Dependabot: --check accepts it and says what the gate asks, --post asks GitHub itself. Red before:
+#   FAIL: record --check, author dependabot: got (1, "the author's model 'dependabot' is no model ..."), want (0, 'record valid; ...')
+BOT = {"login": "dependabot[bot]", "id": 49699333, "type": "Bot"}
+by_bot = helpers.write(work, "bot.json", json.dumps(dict(rec, author={"model": "dependabot", "session": "any"})))
+code, out, err = run_inproc("record", "--check", by_bot, "--base", "master")
+s.eq("record --check, author dependabot", (code, out.strip()),
+     (0, "record valid; the gate also asks GitHub whether Dependabot wrote every commit"))
+for name, user, want in (("its own", BOT, (0, ["POST"], "record valid; comment created on #7")),
+                         ("a person's", {"login": "octocat", "id": 583231, "type": "User"},
+                          (1, [], "nothing posted: author dependabot, but #7 was opened by octocat"))):
+    calls.clear()
+    hub["pull"] = {"number": 7, "user": user, "commits": 1, "head": {"sha": head}}
+    hub["commits"] = [{"sha": head, "author": BOT, "committer": BOT, "commit": {"verification": {"verified": True}}}]
+    code, out, err = run_inproc("record", "--post", "--pr", "7", by_bot, "--base", "master")
+    s.eq("record --post, author dependabot, a pull request %s" % name, (code, [c[0] for c in calls if c[0] == "POST"], out.strip()), want)
+hub["pull"] = {}
 
 
 def not_armed(path, key=None, cwd=None):
@@ -228,6 +247,42 @@ existing[:] = [{"id": 11, "body": record.render(rec), "author_association": "NON
 calls.clear()
 code, out, err = run_inproc("record", "--post", "--pr", "7", good, "--base", "master")
 s.eq("record --post ignores a non-collaborator's copy", (code, [c[0] for c in calls if c[0] != "pages"]), (0, ["POST"]))
+
+# the record is a public comment: a path of the machine in it is refused before anything is posted, by its place and never by its text.
+# Red on the code before:
+#   FAIL: record --post, /home/someone at fallback: refused in one line that names the place and not the path, no call to GitHub: (0, 'record valid; comment created on #7\n', ...
+PLACES = [("reviewers[0].looked_at[2]", x) for x in (r"C:\Users\someone\plan.md", "/srv/someone/plan.md", r"\\someone\share\plan.md", r"\someone\plan.md", "C:/w/someone.md")]
+PLACES += [("findings[0].why", "fixed: see %s, line 3" % x) for x in (
+    r"D:\someone\x.md", "d:/someone/x.md", "/home/someone/x.md", "(/Users/someone/x.md)", "/c/Users/someone/x.md", "/mnt/c/Users/someone/x.md",
+    "file:///home/someone/x.md", r"C:\\Users\\someone\\x.md", "GET /home/someone")]
+PLACES += [("fallback", "/home/someone"), ("a key of findings[0]", "/home/someone/x.md")]
+
+
+def holding(place, text):
+    """The valid record with `text` put at `place`."""
+    new = json.loads(json.dumps(dict(rec, findings=[{"id": "r1-F1", "severity": "should", "disposition": "fix", "why": "fixed: a row"}])))
+    if place.startswith("reviewers"):
+        new["reviewers"][0]["looked_at"].append(text)
+    elif place == "fallback":
+        new["fallback"] = text
+    else:
+        new["findings"][0]["why" if place.endswith("why") else text] = text
+    return helpers.write(work, "holding.json", json.dumps(new))
+
+
+for place, text in PLACES:
+    for how in (["--check"], ["--post", "--pr", "7"]):
+        calls.clear()
+        code, out, err = run_inproc("record", *how, holding(place, text), "--base", "master")
+        s.ok("record %s, %s at %s: refused in one line that names the place and not the path, no call to GitHub" % (how[0], text, place),
+             code == 1 and len(out.splitlines()) == 1 and " %s:" % place in out and "reword" in out and "someone" not in out + err and not calls, repr((code, out, err, calls)))
+for place, text in [("reviewers[0].looked_at[2]", x) for x in ("docs/plan.md", "~/x", "https://example.test/home/x")] + [("findings[0].why", x) for x in (
+        "fixed: see https://example.test/home/x and s3://bucket/x", "fixed: ~/x and src/home/index.py", "fixed: GET /users/list in app/Users/list.py", "fixed: a line\nfeed, 10:/20",
+        # code quoted in a claim. Seen red: FAIL: record --post, control, no path of the machine: 'fixed: "%s://%s"' is posted: got (1, [], 'a path of this machine at ...
+        'fixed: "%s://%s"', r'fixed: "%s:\n"', r"fixed: \d\d:\d\d", r'fixed: "\\r\\n"', "fixed: sed 's:/old:/new:'", r'fixed: "a:\t"')]:
+    calls.clear()
+    code, out, err = run_inproc("record", "--post", "--pr", "7", holding(place, text), "--base", "master")
+    s.eq("record --post, control, no path of the machine: %r is posted" % text, (code, [c[0] for c in calls if c[0] != "pages"], out.split(";")[0]), (0, ["POST"], "record valid"))
 
 # --post compares git's files with the ones GitHub lists for the PR, which are the ones the gate judges. A stacked PR whose parent was merged
 # keeps its old base on GitHub until someone sets it again: the parent's files are listed too and the gate refuses a record that is right.

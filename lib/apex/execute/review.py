@@ -147,7 +147,7 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     """(0, result): the pass's briefs. Raises WaveError for what stops it before it writes anything.
     The seats follow the parcel of the run's base..`to`, recomputed at each pass: a seat that never ran reads the whole run from its base, a seat that ran reads the
     commits since `frm`. After a fix round (DTC-304) the seats that ran are replaced by one `recheck` (unit `rN-recheck`, role reviewer) over the fix diff, whose brief names
-    the fixed findings, those the fixer left unchanged with its reason (whichever seat found them; its row's `left`: its report owes a yes or a no on each), and lists the phase's files; the security reviewer is seated again, over the fix diff, only when it ran and a fixed finding is its own or the fix
+    the fixed findings, those the fixer left unchanged with its reason (whichever seat found them; its row's `left`: its report owes a yes or a no on each), and lists the phase's files; the security reviewer is seated again, over the fix diff and told the fixed findings too, only when it ran and a fixed finding is its own or the fix
     reaches a critical floor; a seat newly owed reads the whole run. A parcel that owes no seat has `reviewers: []` and `next: done`, but after a fix round it still gets the `recheck`."""
     top = require_top(cwd)
     for ref in (frm, to):
@@ -208,7 +208,7 @@ def review(cwd, part_dir, run, frm, to, security, steps):
         want_crit = kind == "reviewer" and not recheck
         facts = brief.review_facts(kind, tag, unit, start, to, ctx, criteria=data["criteria"] if want_crit else (), protected=protected, only=only,
                                    goal=goal if want_crit else None, prototypes=prototypes if want_crit else None, whole=whole, files=own, evidence=gate_line,
-                                   fixed=[f for f in last.get("fix") or [] if f["id"] not in left] if recheck else (),
+                                   fixed=[f for f in last.get("fix") or [] if f["id"] not in left] if fixed and not whole else (),
                                    left=[f for f in last.get("fix") or [] if f["id"] in left] if recheck else (), left_why=check.get("why"))
         row = {"role": kind, "unit": unit, "brief": _write(brief.review_path(ctx["folder"], name % tag), facts, brief.render_review(facts))}
         made.append(dict(row, seat=seat) if seat == "council" else dict(row, recheck=True, left=left) if recheck else dict(row, recheck=True) if fixed and not whole else row)
