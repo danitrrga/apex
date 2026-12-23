@@ -40,7 +40,8 @@ APEX_RUN_LIMIT_S (seconds) so that a test need not wait minutes.
 Orca faults: the poll loop's calls (`show`, `last_text`, `peek_questions`, `send_status`, stop and release) are asked again by `orca.retrying` while Orca answers a transient fault
 (`runtime_unavailable`, a refused or reset connection, a CLI time-out), for APEX_ORCA_RETRY_S in all (300 s). Past it `orca.OrcaDown` ends the run as `Fenced` does: needs-owner, state
 `active`, workers kept, `--resume` re-polls the recorded workers by dispatch (`worker-show` by dispatch); a recorded dispatch that Orca no longer knows ends the resumed run needs-owner naming it; the fence is never `failed`. A run that is ending (`finish`) asks once.
-Starting calls (`worker-start`, `run-create`) are never repeated. Any other OrcaError still ends the run failed.
+Starting calls (`worker-start`, `run-create`) are never repeated: a `worker-start` with no clear answer (a time-out, `outcome_unknown`) may have taken effect, so it pauses the run the same way and
+the resume asks Orca (`Run.cut_start`). Any other OrcaError still ends the run failed.
 
 A rejected executor report (`wave report` says `relaunch` with a note naming what is broken: no JSON, no branch on `done`, a status that is not its line's; a done report whose
 only problem is its `outside` list is kept, each bad item recorded as unreadable) is sent back to the same worker (`repair`):
@@ -778,7 +779,7 @@ class Run:
         return path
 
     def seat(self, job):
-        """(agent, model) a job starts with. The council seat starts as configured (antigravity, gemini-4-neon) until Orca could not start it: from then on it is
+        """(agent, model) a job starts with. The council seat starts as configured (antigravity, gemini-4-neon) until Orca refused to start it: from then on it is
         the other Claude model of Opus and Sonnet beside the reviewer, `st["fallback"]` says why and which, and a resumed run keeps it."""
         fb = self.st.get("fallback") if job.seat == "council" else None
         if fb:
@@ -799,7 +800,7 @@ class Run:
                 "line": None, "started": time.time(), "idle_since": None, "agent": agent, "model": model, "attempt": k}
 
     def cut_start(self, job, k, wt):
-        """An earlier start of launch `k` was cut: its worktree `wt` is recorded and no worker is. The record of the worker Orca has there (the start took effect), or None once the
+        """An earlier start of launch `k` was cut, or got no clear answer: its worktree `wt` is recorded and no worker is. The record of the worker Orca has there (the start took effect), or None once the
         worktree is gone and a new start may be made: never one in `wt`, where a start still under way would make two. What Orca does not say for sure ends the run."""
         if not wt["path"]:  # cut inside `worktree create`: a worker is started only after the path is recorded
             self.st["worktrees"].remove(wt)
@@ -811,7 +812,7 @@ class Run:
             dispatch = orca.worker_in(self.orca_run, wt["path"])
             if dispatch:
                 rec = self.st["workers"]["%s/%d" % (job.unit, k)] = self.record(job, k, wt["path"], dispatch, *self.seat(job))
-                self.note("worker %s was started before the run was cut: taken back" % job.unit)
+                self.note("worker %s had been started: taken back" % job.unit)
                 return rec
             self.hold = True  # an interrupt between the removal and its record would leave the record of a worktree that is gone
             notes = spawn.remove(wt, self.top)
@@ -859,11 +860,21 @@ class Run:
         orca.prepare_worker(self.main, worktree, job.role, self.run, job.unit)
         rec = self.record(job, k, worktree)
         title = "%s %s (%s%s)" % (os.path.basename(self.part), job.unit, job.role, ", #%d" % k if k > 1 else "")
+
+        def start():
+            try:
+                return orca.start(self.orca_run, spec, model, worktree, self.st["terminal"], title=title, agent=agent)
+            except orca.OrcaError as e:
+                if orca.answered_no(e):
+                    raise
+                raise orca.OrcaDown("Orca gave no clear answer to the start of %s, which may be running (%s)" % (job.unit, " ".join(str(e).split())[:200]))
         try:
-            rec["dispatch"] = orca.start(self.orca_run, spec, model, worktree, self.st["terminal"], title=title, agent=agent)
+            rec["dispatch"] = start()
+        except orca.OrcaDown:  # no other worker may start in this worktree: the resume asks Orca (`cut_start`)
+            raise
         except orca.OrcaError as e:
             self._check_sender()
-            if job.best_effort and orca.answered_no(e):  # Orca refused to start it: the best-effort job gives up (`judge`); a resume finds this record
+            if job.best_effort:  # Orca refused to start it: the best-effort job gives up (`judge`); a resume finds this record
                 why = "could not be started (%s)" % " ".join(str(e).split())[:200]
                 rec.update(line="failed: " + why, gave_up=why, released=True)
                 self.st["workers"][key] = rec
@@ -873,7 +884,7 @@ class Run:
                 raise
             self.fall_back(e)
             agent, model = self.seat(job)
-            rec["dispatch"] = orca.start(self.orca_run, spec, model, worktree, self.st["terminal"], title=title, agent=agent)
+            rec["dispatch"] = start()
         rec["started"] = time.time()
         rec["agent"], rec["model"] = agent, model  # what was started: the closing record names the model from here, never from the configuration
         self.st["workers"][key] = rec

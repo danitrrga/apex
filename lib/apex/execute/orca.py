@@ -50,6 +50,7 @@ REVIEW_ROLES = ("reviewer", "security-reviewer", "review-verifier", "pre-mortem"
 REVIEW_PLUGINS = ("apex@apex", "ponytail@ponytail")
 UNUSED_TOOLS = ("Agent", "AskUserQuestion", "ListAgents", "ReportFindings", "ScheduleWakeup", "ShareOnboardingGuide", "Workflow")  # built-in tools no worker called in 175 transcripts
 TRANSIENT = ("runtime_unavailable", "connection refused", "connection reset", "econnrefused", "econnreset", "timed out")  # what an OrcaError says of a fault that passes
+UNKNOWN = "outcome_unknown"  # Orca's word, in the JSON of a `worker-start` that exits 1, for a start that may have taken effect
 REPLY_LINE = re.compile(
     r"(?:(?:done|wrong-base|question|failed) (?:\S+[/\\])?\.apex-agent[/\\]\S+[/\\]report\.json commits=\d+"
     r"|reviewed (?:\S+[/\\])?\.apex-agent[/\\]\S+[/\\]report\.json looked_at=\d+ findings=\d+ criteria_no=\d+ criteria_unproven=\d+"
@@ -95,9 +96,9 @@ def retrying(attempt, retry=True):
 
 
 def answered_no(e):
-    """Whether the OrcaError `e` is an answer that refused the call (Orca replied with an error, and not a transient one), as against a transport failure or a time-out, after which
-    the call may have been done."""
-    return "failed (exit" in str(e) and not transient(e)
+    """Whether the OrcaError `e` is an answer that refused the call (Orca replied with an error, and not a transient one), as against a transport failure, a time-out or
+    an `outcome_unknown`, after which the call may have been done."""
+    return "failed (exit" in str(e) and not transient(e) and UNKNOWN not in str(e)
 
 
 def unknown_dispatch(e):
@@ -130,6 +131,8 @@ def _json(r, args):
             why = err["code"] + ": " + err["message"]
         else:  # an error object with a null or missing field must stay an OrcaError: a TypeError here skipped the rest of a release
             why = (r.stderr.strip() or r.stdout.strip())[:200]
+        if UNKNOWN in r.stdout and UNKNOWN not in why:
+            why += " (%s)" % UNKNOWN
         raise OrcaError("orca %s failed (exit %d): %s" % (" ".join(args[:2]), r.returncode, why))
     return body.get("result") or {}
 
@@ -262,7 +265,7 @@ def terminal_create(path, title, command=None):
 
 def start(run, spec_file, model, worktree, sender, title=None, agent="claude"):
     """`worker-start` in `worktree`, once Orca knows it: Orca discovers a worktree made with git only after a while (`selector_not_found` until then),
-    so ask `worktree show` and retry a `selector_not_found` of `worker-start` for DISCOVER_S; past that, OrcaError naming the worktree."""
+    so ask `worktree show` and retry a `selector_not_found` of `worker-start` for DISCOVER_S; past that, OrcaError naming the worktree (a refusal: nothing was started)."""
     args = ("orchestration", "worker-start", "--spec-file", spec_file, "--run", run, "--agent", agent, "--model", model,
             "--worktree", "path:" + worktree, "--from", sender) + (("--task-title", title) if title else ())
 

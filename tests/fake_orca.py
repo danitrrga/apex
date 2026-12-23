@@ -15,7 +15,8 @@ found yet), and `terminal_discover_after: N` makes the first N `terminal create`
 answers `consumer_fenced`; `start_not_found: M` makes the first M `worker-start`s on a worktree answer `selector_not_found` even when `show` knows it; with `discover_after` set, `worker-start` on a worktree that is not yet discovered answers `selector_not_found`
 too (neither set: every worktree is known at once, as before). `down_shows: N` makes the first N `worker-show` calls answer `runtime_unavailable: Orca is restarting` (Orca restarting under a run). `send --to dispatch:<id>` of a released worker reopens it as Orca does (live probe): `delivery: reopened`, a NEW dispatch id, the same worktree, and the unit's next mode answers (`units: {T1: [bad-outside, ok]}`: the second launch is the repair); `delivery: "follow_up"` answers as Orca does for a settled worker not yet released (live: `follow_up`, `followUpOf`, a new dispatch id); `send_fail: [unit]` refuses it (`dispatch_not_found`). `status_down: true` answers every status send `runtime_unavailable`; `down_check: N` does so for `orchestration check` and `terminal show` from the N-th `worker-start` on; a `worker-show` of a dispatch the fake does not know answers `dispatch_not_found`; a unit's spec `commits: K` makes its executor reply line say `commits=K`. `start_hang: [unit]` makes the first `worker-start` of each of those units hang before any dispatch
 is made, after it writes the file `hung-<unit>` (holding the worktree's path) in $FAKE_ORCA_DIR: a run cut there has made the worktree and recorded no worker for it. `start_lost: [unit]` hangs
-the same way once the worker is started: only the answer is lost. `orchestration worker-list --run R --full` lists the run's dispatches newest first, each with its worktree as `resource.worktreeId`
+the same way once the worker is started: only the answer is lost. `start_unsure: {unit: how}` starts the unit's first worker and does not say so: `timed out`, or `outcome_unknown` (exit 1, in the JSON
+somewhere: the help of Orca 1.4.311 names the word, its place was not seen live). `orchestration worker-list --run R --full` lists the run's dispatches newest first, each with its worktree as `resource.worktreeId`
 (`<repo-id>::<path>`; `resource` is null once released, and `projection.workspace.id` has the same form), and no worktree without `--full`; `list_fail` refuses it, `list_next` gives it a `nextCursor`,
 `list_bare` leaves the worktrees out of the rows.
 Orchestrator steering (Orca 1.4.273, live probe): a worker's `worker_done` and a worker's `question` land in the run's inbox (`state.json["inbox"]`); `orchestration check
@@ -634,6 +635,10 @@ def _dispatch(argv):
                         "title": flag(argv, "--task-title"), "files_at_start": sorted(os.listdir(wt))})
         if unit in behave.get("start_lost", []) and not os.path.exists(hung):
             hang()
+        if launch == 1 and unit in behave.get("start_unsure", {}):
+            if behave["start_unsure"][unit] == "timed out":
+                say(rc=1, error={"code": "internal", "message": "timed out"})
+            say({"effects": ["x" * 300], "stage": "outcome_unknown"}, rc=1)
         say({"dispatchId": did, "taskId": "task_%d" % state["n"], "runId": flag(argv, "--run"), "state": "running"})
     if argv[:2] == ["orchestration", "worker-list"]:
         if behave.get("list_fail"):
