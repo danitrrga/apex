@@ -1119,9 +1119,9 @@ clean("an ours merge under rebase.rebaseMerges=true", r, 0)
 s.eq("an ours merge under rebase.rebaseMerges=true: origin src/app.py", helpers.git(bare, "show", "master:src/app.py").strip(), "3")
 helpers.git(ca, "config", "--unset", "rebase.rebaseMerges")
 
-# git makes the commit and still ends non-zero (test_entry.py has the hook's reason): nothing is pushed, and the next run finds nothing to commit and publishes it
+# git makes the commit and still ends non-zero (the hook takes away the lock git is about to rename): nothing is pushed, and the next run finds nothing to commit and publishes it
 helpers.write(ca, ".apex/late.md", "l\n")
-hook = helpers.write(ca, ".git/hooks/reference-transaction", "#!/bin/sh\n[ \"$1\" = committed ] && [ -n \"$GIT_INDEX_FILE\" ] && rm -f \"$GIT_INDEX_FILE.lock\"\nexit 0\n", mode=0o755)
+hook = helpers.write(ca, ".git/hooks/reference-transaction", "#!/bin/sh\n[ \"$1\" = committed ] && rm -f .git/index.lock\nexit 0\n", mode=0o755)
 origin_before = rev(bare, "master")
 r = commit_docs(ca, "s-a")
 os.remove(hook)
