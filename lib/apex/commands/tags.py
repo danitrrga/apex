@@ -15,7 +15,7 @@ subphases'), the labels given, `protected_paths` and the trusted edits of the pr
 core.record against the parcel of REF...<head>: it prints `record valid` or the first problem; `--post` then puts it on the PR
 as its newest marked comment (core.gh; an older one is never edited, so the posted record is the one the gate reads), and posts
 nothing for an invalid record, nor when GitHub lists a file for the PR that git does not (`_unlisted`). A record that
-holds a path of the machine is refused by both, with its place (`_machine_path`). Every verb looks at the working tree it runs in (`git rev-parse --show-toplevel`), a linked
+holds a path of the machine is refused by both, with its place (`sysutil.machine_path`). Every verb looks at the working tree it runs in (`git rev-parse --show-toplevel`), a linked
 worktree included, never the main checkout. `audit` warns, one `WARN` line per file, where reach
 (core.reach: 10 or more non-test importers, high; named by a hook command of the committed .claude/settings.json, critical) is
 above the file's floor in the catalogue REF holds (HEAD when no --base and no default_branch); it changes nothing, ends with what
@@ -45,7 +45,7 @@ import subprocess
 import sys
 import urllib.parse
 
-from apex import config, plan
+from apex import config, plan, sysutil
 from apex.core import arm, gh, reach, record, tags, trusted
 
 USAGE = ("usage: apex tags list [--base REF] [--json]\n"
@@ -56,10 +56,6 @@ USAGE = ("usage: apex tags list [--base REF] [--json]\n"
          "       apex tags label --pr N [--base REF] [--phase DIR]\n"
          "       apex tags arm --pr N\n")
 VALUED = ("--base", "--phase", "--labels", "--check", "--pr", "--head")
-
-
-# a path that names this machine: a drive (`X:/name`) or a person's home folder. `why` is a claim that quotes code, so `%s:\n`, `\d:\d`, `s://` and sed's `s:/old:/new:` are none
-MACHINE = re.compile(r"(?<![\w%\\}])[A-Za-z]:(?:/|\\{1,2})[\w.-]{2,}(?![\w.-]|:/)|(?<![\w.~-])/(?:home|Users)/\w|/[A-Za-z]/Users/\w")
 
 
 class Usage(Exception):
@@ -106,21 +102,6 @@ def _post(pr, body, repo):
         return "unchanged"
     gh.api("repos/{owner}/{repo}/issues/%d/comments" % pr, "POST", {"body": body}, repo)
     return "created"
-
-
-def _machine_path(node, place=""):
-    """The place (`reviewers[1].looked_at[3]`) of the first path of this machine in the record `node`, or None: the record is a public comment. A `looked_at`
-    entry is a path, so any absolute one counts there. The place never holds the path, not even one written as a key."""
-    if isinstance(node, str):
-        absolute = re.search(r"looked_at\[\d+\]\Z", place) and node.strip().startswith(("/", "\\"))
-        return place if absolute or MACHINE.search(node) else None
-    if isinstance(node, dict):
-        if any(MACHINE.search(k) for k in node):
-            return "a key of %s" % (place or "the record")
-        inside = [("%s.%s" % (place, k) if place else k, v) for k, v in node.items()]
-    else:
-        inside = [("%s[%d]" % (place, i), v) for i, v in enumerate(node)] if isinstance(node, list) else []
-    return next((found for found in (_machine_path(v, at) for at, v in inside) if found), None)
 
 
 def _unlisted(pr, repo, base, head, paths, count):
@@ -236,7 +217,7 @@ def _record(opts, rest):
     except (OSError, ValueError) as e:
         print("cannot read the record %s: %s" % (path, e))
         return 1
-    place = _machine_path(rec)
+    place = sysutil.machine_path(rec)
     if place:
         print("a path of this machine at %s: the record is a public comment, so write the path relative to the repository or leave it out, and reword it if it is no path" % place)
         return 1

@@ -638,6 +638,41 @@ def case_looked_at():
         s.ok("looked_at: %r leaves src/a.py unread" % path, any("did not read src/a.py" in x for x in record_mod.record_problems(rec, "medium", "H", ["src/a.py", "b.py"])))
 
 
+def case_paths_withheld():
+    """The close's own post refuses a record that holds a path of the machine (`tags record`), so the close withholds the claim of a fixed finding, and the reason of the fallback,
+    that hold one; the other rows keep their text. Seen red on the code before it:
+      FAIL: a close record whose claim and fallback hold a path: tags record finds none: got 'findings[0].why', want None"""
+    from apex import sysutil
+    from apex.execute import close as close_mod
+    from apex.core import record as record_mod
+
+    def built(claim, why):
+        st = {"run": "run-p", "args": {"models": {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-haiku-4-5"}},
+              "fallback": {"model": "claude-sonnet-5-5", "why": why},
+              "workers": {"a": {"unit": "r1", "started": 1, "dispatch": "d1"}, "b": {"unit": "r1-review", "started": 2, "dispatch": "d2", "agent": "claude", "model": "claude-sonnet-5-5"}}}
+        rows = [{"id": i, "severity": "should", "disposition": "fix", "why": x} for i, x in (("r1-F1", claim), ("r1-F2", "fixed: a plain claim"))]
+        steps = [{"step": "review", "result": {"pass": "r1", "to": "H"}},
+                 {"step": "findings", "result": {"looked_at": {"r1": ["a.py"], "r1-review": ["a.py"]}, "record": rows, "next": "fix"}},
+                 {"step": "integrate", "args": {"final": True, "findings": ["r1-F1", "r1-F2"]}, "result": {"ok": True, "findings_check": {"ok": True, "open": []}, "locked": []}},
+                 {"step": "review", "result": {"pass": "r2", "to": "H"}},
+                 {"step": "findings", "result": {"looked_at": {}, "record": [], "next": "done"}}]
+        saved = close_mod.run_mod.steps
+        close_mod.run_mod.steps = lambda top, r: steps
+        try:
+            return close_mod.record_of_run("/x", st, "H", {"severity": "high"})
+        finally:
+            close_mod.run_mod.steps = saved
+    rec = built("fixed: LEAK at /home/someone/x.py", "worker r1-review ended failed: D:/someone/report.json")
+    s.eq("a close record whose claim and fallback hold a path: tags record finds none", sysutil.machine_path(rec), None)
+    why = {f["id"]: f["why"] for f in rec["findings"]}
+    s.ok("the claim that holds a path is withheld, and says so", "LEAK" not in why["r1-F1"] and "withheld" in why["r1-F1"] and why["r1-F1"].startswith("fixed: "), why["r1-F1"])
+    s.eq("the other row keeps its text", why["r1-F2"], "fixed: a plain claim")
+    s.ok("the fallback still says why two Claude models stand", "Opus and Sonnet stand for the two model families" in rec["fallback"] and "withheld" in rec["fallback"], rec["fallback"])
+    s.eq("the record with the texts withheld passes the gate's rules", record_mod.record_problems(rec, "high", "H", ["a.py"]), [])
+    rec = built("fixed: LEAK", "Orca did not answer")
+    s.eq("control: with no path both texts stay", (rec["findings"][0]["why"], rec["fallback"]), ("fixed: LEAK", "Orca did not answer"))
+
+
 def case_text(S=s):
     tpl = open(os.path.join(ROOT, "templates", "phase", "report.md"), encoding="utf-8").read()
     body = [x for x in tpl.splitlines() if x.strip() and not x.startswith("<!--")]
@@ -671,6 +706,7 @@ if __name__ == "__main__":
     case_landed_after_ci_repair()
     case_unfixed_withheld()
     case_looked_at()
+    case_paths_withheld()
     case_fix_head(wr)
     case_two_part(wr)
     case_reuse(wr)
