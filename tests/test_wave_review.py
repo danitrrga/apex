@@ -993,6 +993,9 @@ def case_recheck(R, S):
     text = brief_of(v, "r2-recheck")
     S.ok("recheck: it reads the fix diff only", "%s..%s, the commits of a fix only" % (mid, W.to) in text, text[:300])
     S.ok("recheck: its brief names the fixed finding and its claim", "r1-F1" in text and "claim of r1-F1" in text, text[:600])
+    # the close links the rest of a fixed finding to it by the id. Seen red: FAIL: recheck: its brief asks for the rest of a fixed finding under that finding's id -> ...
+    S.ok("recheck: its brief asks for the rest of a fixed finding under that finding's id",
+         "claim of r1-F1\nWhat remains of one of them is a finding of your report, with its `id` as written here." in text, text[:900])
     S.ok("recheck: its brief lists only the fix's files, not the phase's", "- src/core/y.py" in text and "- src/core/x.py" not in text, text[:900])
     S.ok("recheck: its scratch order is its own unit", "apex scratch new %s r2-recheck" % RUN in text, text[-700:])
     # a second fix round: the first fix's file was read only by r2-recheck, which stops counting once the head moves, so r3-recheck lists it too.
@@ -1108,12 +1111,21 @@ def case_recheck(R, S):
     r, v = W.review(R, frm=mid, to=W.to)
     S.eq("recheck, critical, a fix of a plain file and no finding of the lens: the recheck alone", seats(v), [("reviewer", "r2-recheck")])
     W = parcel_world(["hooks/a.py"])
-    W.review(R)
+    _, first = W.review(R)
     mid = W.to
     fixed(W, ["r1-F1", "r1-F2"], seat_of={"r1-F1": "reviewer", "r1-F2": "security-reviewer"})
     W.more(["n2.txt"])
     r, v = W.review(R, frm=mid, to=W.to)
     S.eq("recheck, critical, a fixed finding is the lens's: the lens is re-seated over the fix diff", seats(v), [("reviewer", "r2-recheck"), ("security-reviewer", "r2-sec")])
+    # what the lens still holds of a fixed finding is linked by the id too. Seen red while only the re-check was told:
+    #   FAIL: recheck, the lens re-seated: its brief lists the fixed findings and asks for the rest of one under its id
+    text, rest = brief_of(v, "r2-sec"), "What remains of one of them is a finding of your report, with its `id` as written here."
+    S.ok("recheck, the lens re-seated: its brief lists the fixed findings and asks for the rest of one under its id",
+         "- r1-F1 (src/a.py) claim of r1-F1\n- r1-F2 (src/a.py) claim of r1-F2\n" + rest in text, text[:900])
+    # control, the file list given to every seat with fixed findings: FAIL: recheck, the lens re-seated: it is not told to read every file, as before
+    S.ok("recheck, the lens re-seated: it is not told to read every file, as before", "Read each file it changes" not in text, text[:1200])
+    text = brief_of(first, "r1-sec")
+    S.ok("recheck, control: the lens's first pass has no fixed findings and reads every file", "Read each file it changes" in text and rest not in text and "were fixed in these commits" not in text, text[:900])
     # a seat newly owed by a raised severity reads the whole range
     W = parcel_world(["n2.txt"], catalogue=CORE)
     base = W.frm

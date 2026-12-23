@@ -611,8 +611,11 @@ and severities missing as GitHub labels and, with `--apply`, adds them (never ed
 `apex tags record (--check FILE | --post --pr N FILE) [--head SHA]` judges a review record, or posts it. `--post` posts nothing (exit 1)
 when GitHub lists a file for the PR that git does not, since the gate judges GitHub's list; its one line says why and what to run: push the
 head, fetch the base, or refresh the PR's base, which GitHub keeps stale on a stacked PR after its parent is merged. Never add an unread
-file to the record. When the comment is `unchanged` after a refresh, run the gate's last job again. With no `--base` and no apex
-configuration these verbs read the catalogue at `origin/HEAD`. A `phase:v2-14` or `phase:to-place` tag is carried in the parcel and
+file to the record. A record that holds a path of the machine is refused with the place it is at, since the comment is public: in a text, a
+drive with a name of two or more characters after it (`X:/name`) or a home folder (`/home/<x>`, `/Users/<x>`, `/<letter>/Users/<x>`; a web
+route of that form too: reword it); in `looked_at`, any absolute path. When the comment is `unchanged` after a refresh, run the gate's last
+job again. With no `--base` and no apex configuration these verbs read the catalogue at `origin/HEAD`.
+A `phase:v2-14` or `phase:to-place` tag is carried in the parcel and
 never changes its severity.
 
 ### apex walk

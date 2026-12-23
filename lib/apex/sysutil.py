@@ -11,6 +11,7 @@ it carries its own copy of the few calls plasma's plasma/sysutil.py also has.
   (MSYS_NO_PATHCONV=1 on Windows).
 - write_private / is_private: a file the user alone may read, from before it is in place (0600 on POSIX; on Windows a protected
   ACL whose one entry is the user's SID: os.fchmod does not exist there and os.chmod only sets the read-only bit).
+- machine_path: the place in a review record of a path of this machine, in the form of any system.
 """
 import contextlib
 import errno
@@ -362,6 +363,25 @@ def replace(src, dst, retries=5, backoff=0.05):
             if n == retries - 1:
                 raise
             time.sleep(backoff * (2 ** n))
+
+
+# a path that names this machine: a drive (`X:/name`) or a person's home folder. `why` is a claim that quotes code, so `%s:\n`, `\d:\d`, `s://` and sed's `s:/old:/new:` are none
+MACHINE = re.compile(r"(?<![\w%\\}])[A-Za-z]:(?:/|\\{1,2})[\w.-]{2,}(?![\w.-]|:/)|(?<![\w.~-])/(?:home|Users)/\w|/[A-Za-z]/Users/\w")
+
+
+def machine_path(node, place=""):
+    """The place (`reviewers[1].looked_at[3]`) of the first path of this machine in the record `node`, or None: the record is a public comment. A `looked_at`
+    entry is a path, so any absolute one counts there. The place never holds the path, not even one written as a key."""
+    if isinstance(node, str):
+        absolute = re.search(r"looked_at\[\d+\]\Z", place) and re.match(r"\s*([\\/]|[A-Za-z]:)", node)
+        return (place or "the record") if absolute or MACHINE.search(node) else None
+    if isinstance(node, dict):
+        if any(MACHINE.search(k) for k in node):
+            return "a key of %s" % (place or "the record")
+        inside = [("%s.%s" % (place, k) if place else k, v) for k, v in node.items()]
+    else:
+        inside = [("%s[%d]" % (place, i), v) for i, v in enumerate(node)] if isinstance(node, list) else []
+    return next((found for found in (machine_path(v, at) for at, v in inside) if found), None)
 
 
 def read_json(path, retries=5, backoff=0.05):
