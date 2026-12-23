@@ -644,30 +644,36 @@ def case_looked_at():
         s.ok("looked_at: %r leaves src/a.py unread" % path, any("did not read src/a.py" in x for x in record_mod.record_problems(rec, "medium", "H", ["src/a.py", "b.py"])))
 
 
-def case_fallback_path_withheld():
-    """The close's own post refuses a record that holds a path of the machine (`tags record`), so the close withholds the reason of the fallback that holds one."""
-    from apex import sysutil
+def case_fallback_words():
+    """The record's `fallback` is a fixed sentence with the configured agent and model of the council seat: no word of the run's reason, which can quote a worker, is
+    in the record. Control: the reason is in the run's own state."""
     from apex.execute import close as close_mod
     from apex.core import record as record_mod
-
-    def built(why):
-        st = {"run": "run-p", "args": {"models": {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-haiku-4-5"}},
-              "fallback": {"model": "claude-sonnet-5-5", "why": why},
+    M = {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-haiku-4-5"}
+    says = "the council seat%s could not run: Opus and Sonnet stand for the two model families; the details are kept in the run's files"
+    config_says = "the council seat runs on Claude (agents.council): Opus and Sonnet stand for the two model families"
+    planted = {"model": "claude-sonnet-5-5", "why": "worker r1-review ended failed: LEAK in src/a.py"}
+    steps = [{"step": "review", "result": {"pass": "r1", "to": "H"}},
+             {"step": "findings", "result": {"looked_at": {"r1": ["a.py"], "r1-review": ["a.py"]}, "record": [], "next": "done"}}]
+    for name, fall, args, want in (
+            ("a reason with no path", planted, {"agents": {"council": "antigravity"}}, says % " (antigravity, gemini-4-neon)"),
+            ("a reason with a path of the machine", dict(planted, why="LEAK: D:/someone/report.json"), {"agents": {"council": "antigravity"}}, says % " (antigravity, gemini-4-neon)"),
+            ("a state with no agents", planted, {}, says % " (gemini-4-neon)"),
+            ("a state with no name of the seat", planted, {"models": {k: v for k, v in M.items() if k != "council"}}, says % ""),
+            ("control: the council on Claude by configuration", None, {"agents": {"council": "claude"}}, config_says)):
+        st = {"run": "run-p", "args": dict({"models": M}, **args), "fallback": fall,
               "workers": {"a": {"unit": "r1", "started": 1, "dispatch": "d1"}, "b": {"unit": "r1-review", "started": 2, "dispatch": "d2", "agent": "claude", "model": "claude-sonnet-5-5"}}}
-        steps = [{"step": "review", "result": {"pass": "r1", "to": "H"}},
-                 {"step": "findings", "result": {"looked_at": {"r1": ["a.py"], "r1-review": ["a.py"]}, "record": [], "next": "done"}}]
         saved = close_mod.run_mod.steps
         close_mod.run_mod.steps = lambda top, r: steps
         try:
-            return close_mod.record_of_run("/x", st, "H", {"severity": "high"})
+            rec = close_mod.record_of_run("/x", st, "H", {"severity": "high"})
         finally:
             close_mod.run_mod.steps = saved
-    rec = built("worker r1-review ended failed: D:/someone/report.json")
-    s.eq("a close record whose fallback holds a path: tags record finds none", sysutil.machine_path(rec), None)
-    s.ok("the fallback still says why two Claude models stand", "Opus and Sonnet stand for the two model families" in rec["fallback"] and "withheld" in rec["fallback"], rec["fallback"])
-    s.eq("the record with the reason withheld passes the gate's rules", record_mod.record_problems(rec, "high", "H", ["a.py"]), [])
-    rec = built("Orca did not answer")
-    s.eq("control: with no path the reason stays", rec["fallback"], "Orca did not answer")
+        s.eq("fallback, %s: the sentence" % name, rec["fallback"], want)
+        s.ok("fallback, %s: no planted text is in the record" % name, "LEAK" not in json.dumps(rec), json.dumps(rec))
+        s.eq("fallback, %s: the record passes the gate's rules" % name, record_mod.record_problems(rec, "high", "H", ["a.py"]), [])
+        if fall:
+            s.ok("fallback, %s, control: the planted text is in the run's state" % name, "LEAK" in json.dumps(st), "")
 
 
 def case_text(S=s):
@@ -702,7 +708,7 @@ if __name__ == "__main__":
     case_landed_after_ci_repair()
     case_texts_withheld()
     case_looked_at()
-    case_fallback_path_withheld()
+    case_fallback_words()
     case_fix_head(wr)
     case_two_part(wr)
     case_reuse(wr)
