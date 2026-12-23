@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
+    "strict": true,
+    "lib": ["ES2023", "DOM"],
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["src", "preview", "../orca/src/model.ts"]
+}

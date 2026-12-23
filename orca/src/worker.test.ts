@@ -1,187 +1,217 @@
-// The worker over a mock host, with a fake `apex` that is the only thing on PATH (no real apex, no real project).
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+// The worker over a mock host, with a fake runner in place of apex and gh: no process runs, so it is the same on every platform.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { DATA } from './fixture'
+import type { Result } from './run'
 import * as main from './worker'
 
-const PHASES = JSON.stringify({ milestones: [{ name: 'v1', phases: [{ name: '01-a', stage: 'executing', open: true, subphases: ['01.1-x', '01.2-y'] }] }] })
-const SESSION = JSON.stringify({ project: 'atlas', phase_dir: '/srv/atlas/.apex/milestones/v1/phases/01-a', milestone: 'v1', subproject: null,
-  stage: 'executing', part: 1, parts: 2, branch: 'apex/a', progress: 0.5 })
+const ROOT = '/r'
+const T1 = 'C:\\ws\\apex\\01-T1'
+const HEAD = 'a'.repeat(40)
+const SLOW = { ...DATA, cost: { workers: { T1: { usd: 0.5, tokens: 9 } }, phase: { usd: 3, unread: [] } },
+  prs: [{ number: 8, title: 'part 2', url: 'https://github.com/o/r/pull/8', head: 'b'.repeat(40), can_arm: true },
+    { number: 7, title: 'part 1', url: 'https://github.com/o/r/pull/7', head: HEAD, owner: true, can_merge: true, merge_needs_admin: true }] }
 
-/** A folder holding an `apex` that prints `session` for `session --json` (exit 1, as with no phase, when `exit1`) and PHASES for
- *  `phase list`, `waves` for `wave list --json` (a failure with no output when null, as an apex that has no such flag), and records the folder it ran in. PATH is only that folder for the duration of `fn`. */
-async function withApex(session: string, fn: (calls: string) => Promise<void>, exit1 = false, waves: string | null = null): Promise<void> {
-  const dir = mkdtempSync(join(tmpdir(), 'apex-plugin-test-'))
-  const calls = join(dir, 'calls')
-  const script = `#!/bin/sh\necho "$(pwd) $*" >> '${calls}'\ncase "$1" in\n session) printf '%s' '${session}'; ${exit1 ? 'exit 1' : 'exit 0'};;\n phase) printf '%s' '${PHASES}';;\n wave) ${waves === null ? 'exit 2' : `printf '%s' '${waves}'`};;\nesac\n`
-  writeFileSync(join(dir, 'apex'), script)
-  chmodSync(join(dir, 'apex'), 0o755)
-  const was = process.env.PATH
-  process.env.PATH = dir
-  try {
-    await fn(calls)
-  } finally {
-    process.env.PATH = was
-    rmSync(dir, { recursive: true, force: true })
+type Call = { cwd: string; tool: string; args: string[] }
+function runner(calls: Call[], answers: (c: Call) => Result | undefined = () => undefined) {
+  return async (cwd: string, tool: 'apex' | 'gh', args: string[]): Promise<Result> => {
+    const c = { cwd, tool, args }
+    calls.push(c)
+    const a = answers(c)
+    if (a) return a
+    if (tool === 'apex' && args.join(' ') === 'panel') return { code: 0, stdout: JSON.stringify(DATA), stderr: '' }
+    if (tool === 'apex' && args[0] === 'panel') return { code: 0, stdout: JSON.stringify(SLOW), stderr: '' }
+    return { code: 0, stdout: '', stderr: '' }
   }
 }
 
-const WS = { id: 'ws-1', kind: 'worktree', name: 'atlas', path: tmpdir(), branch: 'master', hostId: null }
-const host = (workspaces: object[], focused: string | null = 'ws-1') =>
+type Agents = { terminalId: string; title: null; agent: string; state: string; stateStartedAt: number }[]
+const host = (focused: string | null = 'ws-root', agents: Agents = []) =>
   mockHost({
-    capabilities: ['workspace:read'],
+    capabilities: ['workspace:read', 'workspace:write', 'agent:read'],
     results: {
-      'workspace.readContext': focused ? { workspaceId: focused, branch: 'master', displayName: 'master', terminals: [] } : null,
-      'workspace.list': { workspaces, truncated: false },
-      'statusBar.update': { ok: true }
+      'workspace.readContext': focused ? { workspaceId: focused, branch: 'apex/v1-01-a', displayName: 'a', terminals: [] } : null,
+      'workspace.list': { workspaces: [
+        { id: 'ws-root', kind: 'worktree', name: 'a', path: ROOT, branch: 'apex/v1-01-a', hostId: null },
+        { id: 'ws-T1', kind: 'worktree', name: 'T1', path: 'c:/ws/apex/01-T1', branch: 'apex-wt/x-T1', hostId: null }
+      ], truncated: false },
+      'statusBar.update': { ok: true },
+      'agents.list': { agents },
+      'terminal.list': { terminals: [{ id: 'term-T1' }], truncated: false },
+      'terminal.focus': { focused: true },
+      'workspace.open': { opened: true }
     }
   })
-const updates = (h: ReturnType<typeof host>) => h.callsOf('statusBar.update') as Record<string, unknown>[]
 
-test('the chip shows the focused workspace, read where it lives', async () => {
-  await withApex(SESSION, async (calls) => {
-    const h = host([WS])
-    const w = await mountWorker(main, { host: h, events: ['workspace.changed'] })
-    await w.request('session.get')
-    const last = updates(h).at(-1)!
-    assert.equal(last.visible, true)
-    assert.equal(last.text, 'atlas · 01-a · executing · ▰▰▰▰▱▱▱▱')
-    assert.equal(last.tone, 'accent')
-    assert.match(String(last.tooltip), /▶ 01-a \(executing\)/)
-    const ran = (await import('node:fs')).readFileSync(calls, 'utf8')
-    assert.match(ran, new RegExp(`^${tmpdir()} session --json$`, 'm'))
-    assert.deepEqual(w.refusals, [])
-    await w.deactivate()
-  })
-})
-
-test('no phase (apex exits 1 and still prints): the chip says so', async () => {
-  const none = JSON.stringify({ project: 'atlas', phase_dir: null, milestone: null, subproject: null, stage: null, part: null, parts: null, branch: null, progress: null })
-  await withApex(none, async () => {
-    const h = host([WS])
-    const w = await mountWorker(main, { host: h })
-    await w.request('session.get')
-    assert.equal(updates(h).at(-1)!.text, 'atlas · no phase')
-    await w.deactivate()
-  }, true)
-})
-
-test('hidden: no apex project, no focused workspace, a remote workspace, apex missing', async () => {
-  const noProject = JSON.stringify({ project: null, phase_dir: null })
-  await withApex(noProject, async () => {
-    const h = host([WS])
-    const w = await mountWorker(main, { host: h })
-    assert.deepEqual((await w.request('session.get')).snapshot, null)
-    assert.equal(updates(h).at(-1)!.visible, false)
-    await w.deactivate()
-  })
-  await withApex(SESSION, async () => {
-    for (const [label, h] of [['nothing focused', host([WS], null)], ['an unknown workspace', host([], 'ws-9')],
-      ['a remote workspace', host([{ ...WS, hostId: 'ssh:box' }])]] as const) {
-      const w = await mountWorker(main, { host: h })
-      await w.request('session.get')
-      assert.equal(updates(h).at(-1)!.visible, false, label)
-      await w.deactivate()
-    }
-  })
-  const h = host([WS])
-  const was = process.env.PATH
-  process.env.PATH = mkdtempSync(join(tmpdir(), 'apex-plugin-empty-'))
+type Mounted = Awaited<ReturnType<typeof mountWorker>>
+/** Mounts the worker on `h` and stops it whatever `body` does, so a failed assertion cannot leave its poll running. */
+async function withWorker(h: ReturnType<typeof host>, body: (w: Mounted) => Promise<void>): Promise<void> {
+  const w = await mountWorker(main, { host: h, events: ['workspace.changed', 'agent.status.changed'], hooks: ['agent.tool.after'] })
   try {
-    const w = await mountWorker(main, { host: h })
-    await w.request('session.get')
-    assert.equal(updates(h).at(-1)!.visible, false)
-    assert.ok(w.logs.some((l) => l.includes('apex in')), w.logs.join('|'))
-    await w.deactivate()
+    await body(w)
   } finally {
-    rmSync(process.env.PATH, { recursive: true, force: true })
-    process.env.PATH = was
-  }
-})
-
-test('an event reads again and tells the open panels', async () => {
-  await withApex(SESSION, async () => {
-    const w = await mountWorker(main, { host: host([WS]), events: ['workspace.changed'] })
-    try {
-      await w.request('session.get')
-      // The worker's first read may still be running: let it end, so the next post can only come from the event.
-      for (let i = 0; i < 100; i++) {
-        const n = w.posts.length
-        await new Promise((r) => setTimeout(r, 30))
-        if (w.posts.length === n) break
-      }
-      const before = w.posts.length
-      await w.emit('workspace.changed', { context: { workspaceId: 'ws-1', branch: 'master', displayName: 'master', terminals: [] } })
-      for (let i = 0; i < 100 && w.posts.length === before; i++) await new Promise((r) => setTimeout(r, 30))
-      assert.ok(w.posts.length > before, 'no post after workspace.changed')
-      assert.equal(w.posts.at(-1)!.event, 'session.changed')
-    } finally {
-      await w.deactivate()
-    }
-  })
-})
-
-test('the open command never throws when Orca\'s CLI is not where expected', async () => {
-  await withApex(SESSION, async () => {
-    const w = await mountWorker(main, { host: host([WS]), commands: ['open'] })
-    await w.command('open')
-    assert.ok(w.logs.some((l) => l.includes('opening the panel failed')), w.logs.join('|'))
     await w.deactivate()
-  })
-})
+  }
+}
 
-const RUNS = JSON.stringify({ runs: [{
-  run: 'r-1', part: '01.1-x', branch: 'apex/a', state: 'active', pid: 1, alive: true, step: 'wave 1', started: 5, orca_run: 'run_1',
-  waves: [{ n: 1, tasks: ['T1'] }], workers: [{ unit: 'T1', role: 'executor', state: 'running', released: false, line: null }], events: ['worker T1 started'], result: null
-}] })
+const settle = () => new Promise((r) => setTimeout(r, 30))
+type Posted = { view: { run: { workers: { unit: string; state: string; tool: { summary: string } | null; usd: number | null }[] } | null; prs: unknown[] | null } | null }
+const lastView = (w: { posts: readonly { event: string; payload?: unknown }[] }) =>
+  (w.posts.filter((p) => p.event === 'sidebar.changed').at(-1)?.payload as Posted | undefined)?.view ?? null
 
-test('a live wave run is read with `wave list --json` in the workspace and shown in the chip, the tooltip and the snapshot', async () => {
-  await withApex(SESSION, async (calls) => {
-    const h = host([WS])
-    const w = await mountWorker(main, { host: h })
-    const shot = (await w.request('session.get')).snapshot as { activeRun: { run: string } | null }
-    const last = updates(h).at(-1)!
-    assert.equal(shot.activeRun!.run, 'r-1')
-    assert.equal(last.text, 'atlas · 01.1-x · wave 1 (1/1)')
-    assert.equal(last.tone, 'accent')
-    assert.match(String(last.tooltip), /^Workflow 01\.1-x \(wave 1\) · /)
-    const ran = (await import('node:fs')).readFileSync(calls, 'utf8')
-    assert.match(ran, new RegExp(`^${tmpdir()} wave list --json$`, 'm'))
+test('the workspace in view: apex panel runs there, the chip and the panel show its phase, the slow read follows', async () => {
+  const calls: Call[] = []
+  main.setRunner(runner(calls))
+  const h = host()
+  await withWorker(h, async (w) => {
+    await w.request('sidebar.get')
+    await settle()
+    await w.request('sidebar.get')
+    assert.ok(calls.some((c) => c.cwd === ROOT && c.args.join(' ') === 'panel'))
+    assert.ok(calls.some((c) => c.cwd === ROOT && c.args.join(' ') === 'panel --cost --prs'))
+    const chip = (h.callsOf('statusBar.update') as Record<string, unknown>[]).at(-1)!
+    assert.equal(chip.text, 'apex · 01-a · executing · 1 running · 1 need you')
+    const v = lastView(w)!
+    assert.equal(v.run!.workers.find((x) => x.unit === 'T1')!.usd, 0.5)
+    assert.equal(v.prs!.length, 2)
     assert.deepEqual(w.refusals, [])
-    await w.deactivate()
-  }, false, RUNS)
+  })
 })
 
-test('a live run lights the chip when no phase is bound; without one the chip is neutral', async () => {
-  const none = JSON.stringify({ project: 'atlas', phase_dir: null, milestone: null, subproject: null, stage: null, part: null, parts: null, branch: null, progress: null })
-  await withApex(none, async () => {
-    const h = host([WS])
-    const w = await mountWorker(main, { host: h })
-    await w.request('session.get')
-    assert.equal(updates(h).at(-1)!.text, 'atlas · 01.1-x · wave 1 (1/1)')
-    assert.equal(updates(h).at(-1)!.tone, 'accent')
-    await w.deactivate()
-  }, true, RUNS)
-  await withApex(none, async () => {
-    const h = host([WS])
-    const w = await mountWorker(main, { host: h })
-    await w.request('session.get')
-    assert.equal(updates(h).at(-1)!.text, 'atlas · no phase')
-    assert.equal(updates(h).at(-1)!.tone, 'neutral')
-    await w.deactivate()
-  }, true, JSON.stringify({ runs: [] }))
+test("a worker's live state and last tool call come from Orca, matched to its worktree by path", async () => {
+  main.setRunner(runner([]))
+  await withWorker(host(), async (w) => {
+    await w.emit('agent.status.changed', { workspaceId: 'ws-T1', workspaceListId: 'ws-T1', paneKey: 'p', terminalId: 'term-T1', state: 'waiting', receivedAt: 5 })
+    await w.hooks.fire('agent.tool.after', { agent: 'claude', workspaceId: null, terminalId: 'term-T1', tool: 'Bash', input: { command: 'python3 tests/test_a.py' } })
+    await w.request('sidebar.get')
+    const t1 = lastView(w)!.run!.workers.find((x) => x.unit === 'T1')!
+    assert.equal(t1.state, 'waiting')
+    assert.equal(t1.tool?.summary, 'python3 tests/test_a.py')
+  })
 })
 
-test('an apex with no `wave list --json` (it fails) leaves the chip as it was, and garbage is no run', async () => {
-  for (const waves of [null, 'garbage']) {
-    await withApex(SESSION, async () => {
-      const h = host([WS])
-      const w = await mountWorker(main, { host: h })
-      const shot = (await w.request('session.get')).snapshot as { activeRun: unknown }
-      assert.equal(shot.activeRun, null)
-      assert.equal(updates(h).at(-1)!.text, 'atlas · 01-a · executing · ▰▰▰▰▱▱▱▱')
-      await w.deactivate()
-    }, false, waves)
-  }
+test("opening a worker focuses its workspace's agent terminal", async () => {
+  main.setRunner(runner([]))
+  const h = host()
+  await withWorker(h, async (w) => {
+    await w.request('sidebar.get')
+    const r = (await w.request('sidebar.focus', { unit: 'T1' })) as { ok: boolean }
+    assert.equal(r.ok, true)
+    assert.deepEqual(h.callsOf('terminal.focus'), [{ terminalId: 'term-T1' }])
+    const none = (await w.request('sidebar.focus', { unit: 'fix-1' })) as { ok: boolean; message: string }
+    assert.equal(none.ok, false)
+  })
+})
+
+test('a worker started again opens its newest attempt', async () => {
+  const [, t1] = DATA.run!.workers
+  const run = { ...DATA.run!, workers: [{ ...t1, state: 'stopped', released: true, worktree: 'C:/ws/apex/gone' }, { ...t1, started: 1030 }] }
+  main.setRunner(runner([], (c) => c.args[0] === 'panel' ? { code: 0, stdout: JSON.stringify({ ...DATA, run }), stderr: '' } : undefined))
+  await withWorker(host(), async (w) => {
+    await w.request('sidebar.get')
+    assert.equal(((await w.request('sidebar.focus', { unit: 'T1' })) as { ok: boolean }).ok, true)
+  })
+})
+
+test('the PR actions: arm runs apex tags arm, merge runs gh pr merge pinned to the head, --admin only on the PR the gate holds', async () => {
+  const calls: Call[] = []
+  main.setRunner(runner(calls))
+  const ran = () => calls.filter((c) => c.tool === 'gh' || c.args[0] === 'tags').map((c) => `${c.tool} ${c.args.join(' ')}`)
+  await withWorker(host(), async (w) => {
+    await w.request('sidebar.get')
+    await settle()
+    const press = async (input: { kind: 'arm' | 'merge'; pr: number; head: string; admin: boolean }) => (await w.request('sidebar.action', input)) as { ok: boolean; message: string }
+    assert.equal((await press({ kind: 'arm', pr: 8, head: 'b'.repeat(40), admin: false })).ok, true)
+    assert.equal((await press({ kind: 'merge', pr: 7, head: HEAD, admin: true })).ok, true)
+    assert.deepEqual(ran(), ['apex tags arm --pr 8', `gh pr merge 7 --merge --match-head-commit ${HEAD} --admin`])
+    // Review round 1, F8 and F14: what the owner pressed must still be what the last read says. Seen red before the fix: each of these ran.
+    for (const stale of [
+      { kind: 'merge', pr: 7, head: 'c'.repeat(40), admin: true }, // a push came after the card was drawn
+      { kind: 'merge', pr: 7, head: HEAD, admin: false }, // the button did not say admin
+      { kind: 'merge', pr: 8, head: 'b'.repeat(40), admin: true }, // not a PR he may merge
+      { kind: 'arm', pr: 7, head: HEAD, admin: false },
+      { kind: 'arm', pr: 99, head: HEAD, admin: false }, // another project's PR
+      { kind: 'merge', pr: -7, head: HEAD, admin: true }
+    ] as const) assert.equal((await press(stale)).ok, false, JSON.stringify(stale))
+    assert.equal(ran().length, 2, ran().join(' | '))
+  })
+})
+
+// Review round 1, F5. Seen red before the fix: 'working' !== 'waiting'
+test('a worker already waiting when the plugin loads is seen waiting, before any status event', async () => {
+  main.setRunner(runner([]))
+  const h = host('ws-root', [{ terminalId: 'term-T1', title: null, agent: 'claude', state: 'waiting', stateStartedAt: 5 }])
+  await withWorker(h, async (w) => {
+    await w.request('sidebar.get')
+    await settle()
+    assert.equal(lastView(w)!.run!.workers.find((x) => x.unit === 'T1')!.state, 'waiting')
+    await w.request('sidebar.get')
+    assert.deepEqual(h.callsOf('agents.list'), [{ workspaceId: 'ws-T1' }], 'asked once, only for a live worker')
+  })
+})
+
+test('re-check reruns the Review gate run of the head', async () => {
+  const calls: Call[] = []
+  main.setRunner(runner(calls, (c) => c.tool === 'gh' && c.args[1] === 'list' ? { code: 0, stdout: '[{"databaseId": 42}]', stderr: '' } : undefined))
+  await withWorker(host(), async (w) => {
+    await w.request('sidebar.get')
+    await settle()
+    const r = (await w.request('sidebar.action', { kind: 'recheck', pr: 7, head: HEAD, admin: false })) as { ok: boolean }
+    assert.equal(r.ok, true)
+    assert.ok(calls.some((c) => c.tool === 'gh' && c.args.join(' ') === 'run rerun 42'))
+  })
+})
+
+test('the PRs and the cost of the phase before are not shown under the next one of the same checkout', async () => {
+  const phase = { ...DATA.phase!, name: '02-b', dir: '/r/.apex/milestones/v1/phases/02-b' }
+  let next = false
+  main.setRunner(runner([], (c) => !next || c.args[0] !== 'panel' ? undefined
+    : { code: 0, stdout: JSON.stringify({ ...DATA, phase, prs: c.args.includes('--prs') ? [] : null }), stderr: '' }))
+  await withWorker(host(), async (w) => {
+    await w.request('sidebar.get')
+    await settle()
+    assert.equal(lastView(w)!.prs!.length, 2)
+    next = true
+    assert.notEqual(((await w.request('sidebar.get')) as Posted).view!.prs?.length, 2)
+    await settle()
+    assert.deepEqual(lastView(w)!.prs, []) // read again at once, not in 30 s
+  })
+})
+
+test('a refresh asked for while a slow read runs reads again after it, so the older answer does not stay', async () => {
+  const answers: ((r: Result) => void)[] = []
+  const slowRead = (prs: unknown[]) => ({ code: 0, stdout: JSON.stringify({ ...SLOW, prs }), stderr: '' })
+  main.setRunner(async (_cwd, _tool, args) => args.includes('--prs') ? new Promise((r) => answers.push(r)) : { code: 0, stdout: JSON.stringify(DATA), stderr: '' })
+  await withWorker(host(), async (w) => {
+    await w.request('sidebar.get')
+    await settle()
+    assert.equal(answers.length, 1)
+    const asked = w.request('sidebar.refresh')
+    await settle()
+    assert.equal(answers.length, 1)
+    answers[0](slowRead(SLOW.prs))
+    await settle()
+    assert.equal(answers.length, 2)
+    answers[1](slowRead([]))
+    await asked
+    assert.deepEqual(lastView(w)!.prs, [])
+  })
+})
+
+test('an action that fails without a word gives its exit code', async () => {
+  main.setRunner(runner([], (c) => c.args[0] === 'tags' ? { code: 3, stdout: '', stderr: '' } : undefined))
+  await withWorker(host(), async (w) => {
+    await w.request('sidebar.get')
+    await settle()
+    assert.deepEqual(await w.request('sidebar.action', { kind: 'arm', pr: 8, head: 'b'.repeat(40), admin: false }), { ok: false, message: 'exit 3' })
+  })
+})
+
+test('no workspace in view, or apex printing no JSON: the chip hides and the panel gets null', async () => {
+  main.setRunner(runner([], () => ({ code: 2, stdout: '', stderr: 'apex: unknown command' })))
+  const h = host(null)
+  await withWorker(h, async (w) => {
+    await w.request('sidebar.get')
+    assert.equal((h.callsOf('statusBar.update') as Record<string, unknown>[]).at(-1)!.visible, false)
+    assert.equal(lastView(w), null)
+  })
 })
