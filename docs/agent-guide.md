@@ -363,7 +363,7 @@ A pull request's merge rule follows from the tags of what it changes. `.github/t
 `data/tags.default.json` when the repository has none) gives each tag a `floor` severity and the path globs that carry it; a changed
 path takes the highest floor of the tags that match it (`unmatched` when none does, `medium` by default), and a PR's severity is the
 highest of its paths, its planner tags and any `sev:` or tag label (a label only raises). An edit to what the checks run
-(`trusted_edits`) or to the gate's own files is `critical`. Globs: `**` crosses `/`, `*` and `?` do not, no braces, every match
+(`trusted_edits`: the recipe, a workflow, any `package.json`, a file a check names) or to the gate's own files is `critical`. Globs: `**` crosses `/`, `*` and `?` do not, no braces, every match
 ignores case. `apex tags check` prints the parcel, `<severity> [<tags>]: <why>`.
 
 | Severity | Review | Passes when (at the head) | Merges |
@@ -566,9 +566,7 @@ problem); anything that would grow the system leaves as a phase or a milestone.
 
 `apex docs commit -m MESSAGE [PATH...]` commits the `.md` and `.tsv` files and the `demo/` pages of `.apex/` in the main checkout, and
 nothing else. Several sessions share that checkout: name your phase's or heal's folder, and only the documents under the PATHs are
-committed, deleted ones included. A commit that git refuses (a hook) leaves the index as it was. It holds git's `index.lock` while it commits, so no other
-commit gets in between; a killed run can leave that file, which stops every commit there: delete it, then run `apex docs commit` before
-any other commit, or the documents it had just committed may be taken back out.
+committed, deleted ones included. A commit that git refuses (a hook) leaves the index as it was.
 
 `apex docs branch` sets a clone up to keep `.apex/` on origin's `apex-docs` branch, once per clone (section 4).
 

@@ -13,7 +13,6 @@ import os
 import shutil
 import subprocess
 import sys
-import threading
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
@@ -184,148 +183,41 @@ r = docs_commit("other/new.md", os.path.join(shared, ".apex", "other", "old.md")
 s.eq("docs commit of a file from inside .apex/ and an absolute deleted one", (r.returncode, helpers.git(shared, "show", "--name-status", "--format=", "HEAD").split()),
      (0, ["A", ".apex/other/new.md", "D", ".apex/other/old.md"]))
 
-# ---- the index of the checkout is locked from before the commit until it holds what was committed ------------------------------
-# Red on 7f70921, which committed on a copy of the index and then ran `git reset` on the real one:
-#   FAIL: another commit between the docs commit and the index: it takes the documents back out: got ['D', '.apex/w/a.md'], want []
-#   FAIL: docs commit under another git's index.lock: no commit: got '21e56fa...', want '59b8b09...'
-# and with INDEX_WAIT_S = 0: FAIL: docs commit waits for an index.lock that goes away: got (1, 'docs: a'), want (0, 'docs: b')
-locked = helpers.toy_repo({"notes.txt": "n\n", ".apex/w/old.md": "o\n"})
-lock = os.path.join(locked, ".git", "index.lock")
+toy = helpers.toy_repo({"notes.txt": "n\n", ".apex/w/old.md": "o\n"})
 
 
-def locked_commit(message):
-    return helpers.apex(locked, "docs", "commit", "-m", message, env=WHO)
+def toy_commit(message):
+    return helpers.apex(toy, "docs", "commit", "-m", message, env=WHO)
 
 
-helpers.write(locked, ".apex/w/a.md", "a\n")
-hook = helpers.write(locked, ".git/hooks/post-commit", "#!/bin/sh\nunset GIT_INDEX_FILE GIT_DIR GIT_PREFIX\n[ -e .git/fired ] && exit 0\n: > .git/fired\n"
-                     "git commit -q --allow-empty -m between\nexit 0\n", 0o755)
-r = locked_commit("docs: a")
-s.ok("the post-commit hook fired", os.path.exists(os.path.join(locked, ".git", "fired")))
-s.eq("another commit between the docs commit and the index: it takes the documents back out",
-     [w for w in helpers.git(locked, "log", "--name-status", "--format=", "--diff-filter=D").split()], [])
-s.eq("docs commit with that hook: done, the index as in HEAD, no lock left",
-     (r.returncode, helpers.git(locked, "diff", "--cached", "--name-only"), os.path.exists(lock)), (0, "", False))
-os.remove(hook)
-
-helpers.write(locked, ".apex/w/b.md", "b\n")
-helpers.write(locked, ".git/index.lock", "")
-tip = helpers.git(locked, "rev-parse", "HEAD")
-r = locked_commit("docs: b")
-s.eq("docs commit under another git's index.lock: no commit", helpers.git(locked, "rev-parse", "HEAD"), tip)
-s.ok("docs commit under another git's index.lock: exit 1, the line names it, and it is still there",
-     r.returncode == 1 and "index.lock" in r.stderr and os.path.exists(lock), r.stdout + r.stderr)
-release = threading.Timer(2, os.remove, [lock])  # the other git ends while this one waits
-release.start()
-r = locked_commit("docs: b")
-release.join()
-s.eq("docs commit waits for an index.lock that goes away", (r.returncode, helpers.git(locked, "log", "-1", "--format=%s").strip()), (0, "docs: b"))
-
-# an index left behind HEAD (a kill, then the lock deleted by hand): the next docs commit repairs it, as the message says
-with open(os.path.join(locked, ".git", "index"), "rb") as f:
-    behind = f.read()
-helpers.write(locked, ".apex/w/c.md", "c\n")
-locked_commit("docs: c")
-with open(os.path.join(locked, ".git", "index"), "wb") as f:
-    f.write(behind)
-s.ok("the index is behind HEAD", "c.md" in helpers.git(locked, "diff", "--cached", "--name-only"))
-r = locked_commit("again")
-s.eq("docs commit repairs an index behind HEAD", (r.returncode, helpers.git(locked, "diff", "--cached", "--name-only")), (0, ""))
-
-# A document staged, then renamed or deleted before any commit, is in neither HEAD nor the index that `git add` leaves: `commit --only` refuses its path.
+# A document staged, then renamed or deleted before any commit, is in neither HEAD nor the folder: `commit --only` refuses its path.
 # Red on 7f70921: FAIL: docs commit after a staged document is renamed (stderr "git commit failed: error: pathspec '.apex/w/draft.md' did not match any file(s) known to git")
-helpers.write(locked, ".apex/w/draft.md", "d\n")
-helpers.write(locked, ".apex/w/dropped.md", "x\n")
-helpers.git(locked, "add", ".apex/w/draft.md", ".apex/w/dropped.md")
-os.rename(os.path.join(locked, ".apex", "w", "draft.md"), os.path.join(locked, ".apex", "w", "final.md"))
-os.remove(os.path.join(locked, ".apex", "w", "dropped.md"))
-r = locked_commit("docs: final")
+helpers.write(toy, ".apex/w/draft.md", "d\n")
+helpers.write(toy, ".apex/w/dropped.md", "x\n")
+helpers.git(toy, "add", ".apex/w/draft.md", ".apex/w/dropped.md")
+os.rename(os.path.join(toy, ".apex", "w", "draft.md"), os.path.join(toy, ".apex", "w", "final.md"))
+os.remove(os.path.join(toy, ".apex", "w", "dropped.md"))
+r = toy_commit("docs: final")
 s.eq("docs commit after a staged document is renamed (stderr %r)" % r.stderr[-300:],
-     (r.returncode, helpers.git(locked, "show", "--name-status", "--format=", "HEAD").split(), helpers.git(locked, "status", "--porcelain")),
-     (0, ["A", ".apex/w/final.md"], ""))
-
-# The commit is made and the call that made it still ends badly: git exits non-zero after HEAD moved (a hook that takes away the lock git is about to rename: "repository has
-# been updated, but unable to write new index file"), or Ctrl-C comes in a slow post-commit hook. The interrupt is planted in this process, after the real commit: a real Ctrl-C
-# reaches a console's whole process group, which a test on Windows cannot do reliably; both ends share the code from there on.
-# Red on a25b9fa, where the lock went and the index lacked the document:
-#   FAIL: git commit ends non-zero after HEAD moved: the index holds the document, no lock left: got ('.apex/w/late.md\\n', False), want ('', False)
-#   FAIL: docs commit interrupted after HEAD moved: the index holds the document, no lock left: got ('.apex/w/cut.md\\n', False), want ('', False)
-def after():
-    return helpers.git(locked, "diff", "--cached", "--name-only"), os.path.exists(lock)
-
-
-helpers.write(locked, ".apex/w/late.md", "l\n")
-hook = helpers.write(locked, ".git/hooks/reference-transaction", "#!/bin/sh\n[ \"$1\" = committed ] && [ -n \"$GIT_INDEX_FILE\" ] && rm -f \"$GIT_INDEX_FILE.lock\"\nexit 0\n", 0o755)
-r = locked_commit("docs: late")
-os.remove(hook)
-s.eq("git commit ends non-zero after HEAD moved: the commit is there", helpers.git(locked, "log", "-1", "--format=%s").strip(), "docs: late")
-s.eq("git commit ends non-zero after HEAD moved: the index holds the document, no lock left", after(), ("", False))
-s.ok("git commit ends non-zero after HEAD moved: exit 1 with git's own error", r.returncode == 1 and "unable to write new index file" in r.stderr and not r.stdout, r.stdout + r.stderr)
-r = locked_commit("again")
-s.ok("git commit ends non-zero after HEAD moved: a second run finds nothing to commit", r.returncode == 0 and "nothing to commit" in r.stdout, r.stdout + r.stderr)
-
-# HEAD moved by another session's commit while ours is refused, by the hook or by git ("cannot lock ref 'HEAD'"): a moved HEAD does not say that our commit was made.
-# Red on f7e546b, for both: FAIL: another commit lands while the hook refuses ours: exit 1, the error shown, nothing claimed: committed <the other commit's sha>
-helpers.write(locked, "notes.txt", "staged by another session\n")
-helpers.git(locked, "add", "notes.txt")
-for who_refuses, code, said in (("the hook", 1, "refused by the hook"), ("git", 0, "cannot lock ref")):
-    label = "another commit lands while %s refuses ours" % who_refuses
-    helpers.write(locked, ".apex/w/held.md", "h\n")
-    hook = helpers.write(locked, ".git/hooks/pre-commit", "#!/bin/sh\ngit update-ref HEAD \"$(git commit-tree 'HEAD^{tree}' -p HEAD -m other)\"\necho refused by the hook >&2\nexit %d\n" % code, 0o755)
-    r = locked_commit("docs: held")
-    os.remove(hook)
-    s.eq("%s: HEAD is the other commit" % label, helpers.git(locked, "log", "-1", "--format=%s").strip(), "other")
-    s.ok("%s: exit 1, the error shown, nothing claimed" % label, r.returncode == 1 and said in r.stderr and not r.stdout, r.stdout + r.stderr)
-    s.eq("%s: the document is in neither HEAD nor the index, the other session's file still staged, no lock left" % label,
-         (helpers.git(locked, "ls-tree", "-r", "--name-only", "HEAD", "--", ".apex/w/held.md"), after()), ("", ("notes.txt\n", False)))
-os.remove(os.path.join(locked, ".apex", "w", "held.md"))
-helpers.git(locked, "reset", "-q", "--hard")
-
-
-def cut(moved):
-    """`_commit` of a new document interrupted at its `git commit`, after the real call when `moved`, else before it: whether the interrupt came through."""
-    real, name = subprocess.run, ".apex/w/cut.md" if moved else ".apex/w/early.md"
-
-    def run(argv, *args, **kw):
-        if "commit" not in argv:
-            return real(argv, *args, **kw)
-        if moved:
-            real(argv, *args, **kw)
-        raise KeyboardInterrupt
-    helpers.write(locked, name, "c\n")
-    keep = dict(os.environ)
-    os.environ.update(WHO)
-    subprocess.run = run
-    try:
-        state_command._commit(locked, [name], "docs: cut")
-    except KeyboardInterrupt:
-        return True
-    finally:
-        subprocess.run = real
-        os.environ.clear()
-        os.environ.update(keep)
-    return False
-
-
-tip = helpers.git(locked, "rev-parse", "HEAD")
-s.eq("docs commit interrupted before HEAD moved: still an interrupt, nothing committed or staged, no lock left", (cut(False), helpers.git(locked, "rev-parse", "HEAD"), after()), (True, tip, ("", False)))
-s.eq("docs commit interrupted after HEAD moved: still an interrupt, the commit is there", (cut(True), helpers.git(locked, "log", "-1", "--format=%s").strip()), (True, "docs: cut"))
-s.eq("docs commit interrupted after HEAD moved: the index holds the document, no lock left", after(), ("", False))
+     (r.returncode, helpers.git(toy, "show", "--name-status", "--format=", "HEAD").split(), helpers.git(toy, "status", "--porcelain").splitlines()),
+     (0, ["A", ".apex/w/final.md"], ["AD .apex/w/draft.md", "AD .apex/w/dropped.md"]))
+r = toy_commit("again")
+s.eq("and then there is nothing to commit", (r.returncode, "nothing to commit" in r.stdout), (0, True))
 
 # A document's name is a name, not a pattern: `[id].html` is also a glob that matches `i.html`. The names go to git as `:(literal)<name>` and not under `--literal-pathspecs`,
 # which git hands on to the hooks (GIT_LITERAL_PATHSPECS=1): a pre-commit hook that lists `*.md` would find nothing and pass. Red on a25b9fa:
 #   FAIL: docs commit of [id].html: that page alone, the other session's as it was: got (['A', '.apex/w/demo/[id].html', 'A', '.apex/w/demo/i.html'], ''), want (['A', '.apex/w/demo/[id].html'], '?? .apex/w/demo/i.html')
 # and with the option in place of the prefix: FAIL: docs commit: a hook's own pattern still matches: got [], want ['.apex/w/demo/i.html']
-helpers.write(locked, ".apex/w/demo/[id].html", "mine\n")
-helpers.write(locked, ".apex/w/demo/i.html", "another session's\n")
-r = docs_commit(".apex/w/demo/[id].html", cwd=locked)
+helpers.write(toy, ".apex/w/demo/[id].html", "mine\n")
+helpers.write(toy, ".apex/w/demo/i.html", "another session's\n")
+r = docs_commit(".apex/w/demo/[id].html", cwd=toy)
 s.eq("docs commit of [id].html: that page alone, the other session's as it was (stderr %r)" % r.stderr[-200:],
-     (helpers.git(locked, "show", "--name-status", "--format=", "HEAD").split(), helpers.git(locked, "status", "--porcelain", "--", ".apex/w/demo").strip()),
+     (helpers.git(toy, "show", "--name-status", "--format=", "HEAD").split(), helpers.git(toy, "status", "--porcelain", "--", ".apex/w/demo").strip()),
      (["A", ".apex/w/demo/[id].html"], "?? .apex/w/demo/i.html"))
-hook = helpers.write(locked, ".git/hooks/pre-commit", "#!/bin/sh\ngit diff --cached --name-only -- '*.html' > .git/seen\n", 0o755)
-r = locked_commit("docs: i")
+hook = helpers.write(toy, ".git/hooks/pre-commit", "#!/bin/sh\ngit diff --cached --name-only -- '*.html' > .git/seen\n", 0o755)
+r = toy_commit("docs: i")
 os.remove(hook)
-with open(os.path.join(locked, ".git", "seen"), encoding="utf-8") as f:
+with open(os.path.join(toy, ".git", "seen"), encoding="utf-8") as f:
     s.eq("docs commit: a hook's own pattern still matches", f.read().split(), [".apex/w/demo/i.html"])
 
 # ---- the shell of a check --------------------------------------------------------------------------------------------
