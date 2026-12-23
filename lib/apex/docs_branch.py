@@ -17,22 +17,25 @@ BRANCH = "apex-docs"
 LOCK_REASON = "apex documents"
 NET_TIMEOUT_S = 60
 SECTION = 'the "Moving the documents" section of docs/agent-guide.md'
+WAY_OUT = 'project.docs_branch keeps the documents on a branch of their own: see "Keeping the documents on their own branch" in docs/agent-guide.md'
 
 
 class FetchError(state.StateError):
-    """origin could not be read; the message is the first line git said."""
+    """origin could not be read; the message is the line git gave as its reason."""
 
 
 def remote(main, *args):
-    """git against origin, bounded and never asking for a password; (returncode, the first line it said)."""
+    """git against origin, bounded and never asking for a password; (returncode, the line that says why).
+    That is the refused ref's (`! [remote rejected] ...`), else the first `fatal:` or `error:`: git ends with advice or a summary."""
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
     try:
         r = subprocess.run(["git", "-C", main] + list(args), capture_output=True, text=True, encoding="utf-8", errors="replace",
                            env=env, timeout=NET_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         return 1, "git %s took longer than %d s" % (args[0], NET_TIMEOUT_S)
-    lines = (r.stderr.strip() or r.stdout.strip()).splitlines()
-    return r.returncode, (lines[-1] if lines else "")
+    lines = [l.strip() for l in (r.stderr.strip() or r.stdout.strip()).splitlines()]
+    why = [l for l in lines if l.startswith("! [")] + [l for l in lines if l.startswith(("fatal: ", "error: "))] + lines[-1:]
+    return r.returncode, (why[0] if why else "")
 
 
 def worktree(main):

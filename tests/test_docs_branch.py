@@ -526,6 +526,28 @@ if (len(PUBLISH), len(ON_MOVER), len(ON_OTHERS)) == (1, 3, 2):
     s.eq("on: B's documents byte-identical to origin's", folder_files(os.path.join(bm, ".apex")).keys() - {".git"}, set(PHASES))
     s.eq("on: B's documents byte-identical", {k: v for k, v in folder_files(os.path.join(bm, ".apex")).items() if k != ".git"}, tree_files(bare_on, "apex-docs"))
 
+# on, when the default branch takes pull requests only: the same blocks, the commit on a branch the owner merges. Control: the block
+# pushed to the default branch itself is refused by origin, and the atomic push leaves apex-docs unmade.
+bare_pr = team_seed(False, docs_on_default=PHASES)
+refuse_push(bare_pr, "refs/heads/master")
+pm = team_clone(bare_pr, A, "Ann Ay", False)
+if len(ON_MOVER) == 3:
+    run_block("on by pull request: mover pulls and takes .apex out of the index", pm, ON_MOVER[0])
+    helpers.git(pm, "switch", "-q", "-c", "move-documents")
+    edit_shared(pm, True)
+    refused_push = procedure(pm, ON_MOVER[1])
+    s.ok("on by pull request: the push to the default branch is refused whole", refused_push.returncode != 0 and not has_ref(bare_pr, "refs/heads/apex-docs"), refused_push.stderr)
+    helpers.git(pm, "reset", "-q", "--soft", "HEAD~1")
+    r = procedure(pm, ON_MOVER[1], default="move-documents")
+    s.eq("on by pull request: mover pushes its branch: exit code", r.returncode, 0)
+    helpers.git(bare_pr, "update-ref", "refs/heads/master", "refs/heads/move-documents")  # the owner merges the pull request
+    helpers.git(pm, "fetch", "-q", "origin")
+    helpers.git(pm, "switch", "-q", "-C", "master", "origin/master")
+    run_block("on by pull request: mover syncs and sets up", pm, ON_MOVER[2])
+    set_up_ok("on by pull request: mover", pm, bare_pr)
+    s.eq("on by pull request: the documents byte-identical to origin's", {k: v for k, v in folder_files(os.path.join(pm, ".apex")).items() if k != ".git"},
+         {k: v.encode("utf-8") for k, v in PHASES.items()})
+
 # off: a team set up on apex-docs
 OFF_MOVER = readme_blocks("Turning it off", "The person who moves")
 OFF_OTHERS = readme_blocks("Turning it off", "Everyone else")

@@ -104,7 +104,8 @@ def checks(main):
     if git(main, "ls-tree", "--name-only", "refs/remotes/origin/" + default, "--", state.PLAN_DIR)[1].strip():
         refuse("origin's default branch still holds .apex/: move the documents as %s says, then run this again" % db.SECTION)
     if git(main, "ls-tree", "-r", "--name-only", "HEAD", "--", state.PLAN_DIR)[1].strip():
-        refuse("this checkout still tracks files under .apex/: run `git pull` first (the move deletes them), then run this again")
+        refuse("this checkout still tracks files under .apex/: run `git pull` first (the move deletes them), or `git reset origin/%s` when they are in a "
+               "commit on %s that origin refused (the files stay), then run this again" % (default, default))
     if git(main, "rev-parse", "-q", "--verify", "refs/heads/" + db.BRANCH)[0] == 0:
         up = "refs/remotes/origin/" + db.BRANCH
         ahead = git(main, "rev-list", "--count", "%s..refs/heads/%s" % (up, db.BRANCH))[1].strip() if git(main, "rev-parse", "-q", "--verify", up)[0] == 0 else "1"
@@ -199,6 +200,8 @@ def run():
         print("this clone is set up: .apex/ is a worktree of %s" % db.BRANCH)
         return 0
     origin, where = checks(main)
+    print("the documents of .apex/ are pushed to the branch %s of origin each time they are saved, and in a public repository everyone can read them"
+          % db.BRANCH, flush=True)
     if where == "default":
         create_branch(main)
     make_worktree(main)
