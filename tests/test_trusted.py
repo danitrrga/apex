@@ -61,6 +61,10 @@ def edits(files, checks=("bun run test",), **setup):
 s.eq("an ordinary change", edits(["src/a.ts"]), [])
 r = edits([RECIPE])
 s.ok("the recipe", len(r) == 1 and "edits the recipe its checks come from: " + RECIPE in r[0], "got %r" % r)
+SHARED = ".claude/plasma-project.json"
+for path in (SHARED, ".Claude/Plasma-Project.json"):
+    s.eq("the project's shared settings, which hold checks too", edits([path]), ["The pull request edits the recipe its checks come from: %s." % path])
+s.eq("control: a file named like them", edits(["plasma-project.json", SHARED + ".md"]), [])
 r = edits([".github/workflows/ci.yml"])
 s.ok("a workflow", len(r) == 1 and "edits CI workflows (.github/workflows/ci.yml)" in r[0], "got %r" % r)
 # Red before (a package.json with no check that runs a package manager was an ordinary change): got [], want [...]

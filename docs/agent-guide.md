@@ -363,8 +363,10 @@ plasma sync --apply
 A pull request's merge rule follows from the tags of what it changes. `.github/tags.json` of the base branch (apex's
 `data/tags.default.json` when the repository has none) gives each tag a `floor` severity and the path globs that carry it; a changed
 path takes the highest floor of the tags that match it (`unmatched` when none does, `medium` by default), and a PR's severity is the
-highest of its paths, its planner tags and any `sev:` or tag label (a label only raises). An edit to what the checks run
-(`trusted_edits`: the recipe, a workflow, any `package.json`, a file a check names) or to the gate's own files is `critical`. Globs: `**` crosses `/`, `*` and `?` do not, no braces, every match
+highest of its paths, its planner tags and any `sev:` or tag label (a label only raises). A repository's own catalogue replaces the
+default one, except that the default's paths of `area:gate`, `area:hooks` and `area:secrets` stay `critical` in every repository: CI,
+the recipe and the shared settings, agent hooks and settings, keys. An edit to what the checks run
+(`trusted_edits`: the recipe or the shared settings, a workflow, any `package.json`, a file a check names) or to the gate's own files is `critical`. Globs: `**` crosses `/`, `*` and `?` do not, no braces, every match
 ignores case. `apex tags check` prints the parcel, `<severity> [<tags>]: <why>`.
 
 | Severity | Review | Passes when (at the head) | Merges |

@@ -17,6 +17,7 @@ Controls, each a copy of core/tags.py changed in one place, seen red (first FAIL
   - load answering from a working-tree .github/tags.json when the ref has none:
       FAIL: base has none: want default, got: got 'working-tree catalogue', want 'default'
 """
+import builtins
 import json
 import os
 import sys
@@ -317,5 +318,39 @@ try:
     s.ok("a catalogue cannot define a phase tag", False)
 except tags.TagsError as e:
     s.ok("a catalogue cannot define a phase tag", "phase:v2-14" in str(e), str(e))
+
+# The paths that the default catalogue puts under area:gate, area:hooks and area:secrets keep that tag under any catalogue; the rest is
+# the project's own.
+# Control, the default file read again for each path:
+#   FAIL: 40 paths read the default file at most once: got 40 reads
+own = tags.validate({"schema": 1, "unmatched": "low", "tags": {"area:x": {"floor": "low", "paths": ["**"]}}}, "own")
+KEPT = [(path, tag) for path, want, tag in CLASS if want == "critical"] + [
+    ("hooks/a.py", "area:hooks"), ("githooks/pre-push", "area:hooks"), ("sub/.claude/apex.json", "area:gate"),
+    (".github/CODEOWNERS", "area:gate"), ("sub/.github/dependabot.yml", "area:gate"), (".claude/plasma-project.json", "area:gate"),
+    ("sub/.claude/plasma-project.json", "area:gate"), (".Claude/Plasma-Project.json", "area:gate")]
+for name, c in (("own", own), ("empty", custom), ("default", D)):
+    for path, tag in KEPT:
+        p = tags.classify([path], c)
+        s.ok("%s catalogue: %s is critical with %s" % (name, path, tag), p["severity"] == "critical" and tag in p["tags"],
+             "got %r" % ((p["severity"], p["tags"]),))
+for path in ("README.md", "CLAUDE.md", ".claude/agents/a.md", "src/hooks/useThing.ts", "src/app.py", "plasma-project.json"):
+    p = tags.classify([path], own)
+    s.eq("control: %s is the own catalogue's to class" % path, (p["severity"], p["tags"]), ("low", ["area:x"]))
+    s.eq("control: %s takes the empty catalogue's unmatched" % path, tags.classify([path], custom)["severity"], "low")
+reads, real_open = [], builtins.open
+
+
+def counting(file, *a, **kw):
+    if file == tags.DEFAULT:
+        reads.append(file)
+    return real_open(file, *a, **kw)
+
+
+builtins.open = counting
+try:
+    tags.classify(["src/%d.py" % i for i in range(40)], own)
+finally:
+    builtins.open = real_open
+s.ok("40 paths read the default file at most once", len(reads) <= 1, "got %d reads" % len(reads))
 
 s.done()
