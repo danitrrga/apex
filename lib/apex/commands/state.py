@@ -223,7 +223,7 @@ def cmd_new_milestone(a):
 
 def cmd_cancel(a):
     state.cancel_phase(a.phase_dir)
-    print("cancelled %s" % os.path.abspath(a.phase_dir))
+    print("deleted %s" % os.path.abspath(a.phase_dir))
     return 0
 
 
