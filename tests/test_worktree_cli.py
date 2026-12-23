@@ -173,6 +173,25 @@ for missing in ("the workspace", "a nested repository"):
     s.eq("no default_branch, origin/HEAD there, %s: exit code" % missing, r.returncode, 0)
     s.eq("no default_branch, origin/HEAD there, %s: a worktree per repository" % missing, len(lines(r.stdout)), 2)
 
+# ---- a declared folder that is no git repository of its own: refused, naming it; control: the nested repository -------------------------
+# Red before:
+#   FAIL: the declared folder is plain: exit code: got 0, want 1
+for folder, code in (("plain", 1), ("a", 0)):
+    ws, a, phase, d, env = world()
+    env["PATH"] = helpers.git_tools(helpers.mkdtemp("apex-wt-cli-git-"))
+    os.makedirs(os.path.join(ws, "plain"))
+    helpers.write(ws, ".claude/apex.json", json.dumps({"schema": 1, "project": {"name": "ws", "default_branch": "master", "repos": {"a": {"path": folder}}}}))
+    for repo, branch in ((ws, "master"), (a, "main")):
+        helpers.git(repo, "update-ref", "refs/remotes/origin/" + branch, branch)
+        helpers.git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/" + branch)
+    r = helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env)
+    s.eq("the declared folder is %s: exit code" % folder, r.returncode, code)
+    if code:
+        s.ok("the declared folder is plain: one line names it", len(r.stderr.splitlines()) == 1 and os.path.join(ws, "plain") in r.stderr, r.stderr)
+        s.eq("the declared folder is plain: nothing made", (r.stdout, helpers.git(ws, "branch", "--list", "apex/*")), ("", ""))
+    else:
+        s.eq("the declared folder is a: a worktree per repository", len(lines(r.stdout)), 2)
+
 # ---- a failing orca: exit 1 naming its error, nothing made ----------------------------------------------------------------
 ws, a, phase, d, env = world(worktree_create_fail="boom from orca")
 before = (rows(a), rows(ws))

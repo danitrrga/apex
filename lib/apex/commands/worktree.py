@@ -30,7 +30,7 @@ from apex import config, state, sysutil
 from apex.commands import state as phases
 from apex.core import verify
 from apex.execute import guard, orca, spawn
-from apex.execute.base import WaveError, git, out
+from apex.execute.base import WaveError, git, out, toplevel
 
 PROG = "apex worktree"
 ROLES = {"premortem": "pre-mortem", "postmortem": "post-mortem"}
@@ -116,6 +116,9 @@ def cmd_phase(a):
     for e in entries:
         if e["path"] is None:
             raise WaveError("the plan names the repository %s, which project.repos lacks" % e["name"])
+        top = toplevel(e["path"])
+        if not top or not os.path.samefile(top, e["path"]):  # git answers for the repository around a plain folder
+            raise WaveError("%s, the folder of project.repos.%s, is no git repository of its own: clone the repository there" % (e["path"], e["name"]))
         if e["default_branch"] is None:
             field = "project.repos.%s.default_branch" % e["name"] if e["name"] else "project.default_branch"
             raise WaveError("the default branch of %s is not known: set %s in .claude/apex.json" % (e["path"], field))
