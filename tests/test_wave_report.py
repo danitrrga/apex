@@ -281,12 +281,18 @@ def case_outside(R, S):
     r, v = W.judge(R, "T2", run="r-o-mix", outside=[good, item(where="src/z.py:7", size="medium"), "loose text"])
     got = v.get("outside") or []
     S.eq("a list with good and bad items: three records, the good one as written", (len(got), got[:1]), (3, [good]))
-    S.eq("a list with bad items: the `where` that reads is kept, the other is the place in the list", [o.get("where") for o in got[1:]], ["src/z.py:7", "outside item 3"])
+    S.eq("a list with bad items: the `where` that reads is kept, the other is the place in the list of its task", [o.get("where") for o in got[1:]], ["src/z.py:7", "outside item 3 of T2"])
     r, v = W.judge(R, "T2", run="r-o-notlist", outside="nothing to report")
     nxt(S, "an `outside` that is no list is kept and merged", v, "merge")
     one = (v.get("outside") or [{}])
     S.ok("an `outside` that is no list is one record, starting with its value", len(one) == 1 and one[0].get("what", "").startswith('"nothing to report"') and "list" in one[0].get("what", "")
          and "T2" in one[0].get("fix", ""), json.dumps(v.get("outside")))
+    # two tasks with an item that has no place that reads: each is found by its own `filed:` entry. Seen red while the name had no task:
+    #   FAIL: filing the unreadable item of T1 leaves T2's not filed (loose text): got ['#42', '#42'], want ['#42', 'not filed']
+    for label, bad_list in (("loose text", ["loose text"]), ("no list", "nothing to report")):
+        items = [W.judge(R, u, run="r-o-two-%s" % label.replace(" ", "-"), outside=bad_list)[1]["outside"][0] for u in ("T1", "T2")]
+        filed = facts._filed([{"kind": "stage", "detail": "reviewing filed: %s - #42" % items[0]["where"]}])
+        S.eq("filing the unreadable item of T1 leaves T2's not filed (%s)" % label, [facts._keyed(o, filed).rsplit(" [", 1)[1][:-1] for o in items], ["#42", "not filed"])
     # a broken report is still rejected whole when `outside` is not its only problem
     r, v = W.judge(R, "T1", run="r-o-both", branch="", outside=[item(size="medium")])
     nxt(S, "no branch and a bad `outside`: the report is rejected for its branch", v, "relaunch")
