@@ -170,6 +170,19 @@ def case_every_pass(S):
         wr._cleanup_world(w)
 
 
+def case_retries_spent(S):
+    """A fixer whose attempts fail spends the rounds that are left: the end names the finding still open too.
+    Seen red: FAIL: a fixer that fails until the rounds are spent: the end names r1-F1 -> 'rounds exhausted (3/3): fix-1 wrong-base: HEAD is not the base'"""
+    w = close_world(units={"r1": {"mode": "ok", "findings": [FINDING]}, "fix-1": "wrong-base"})
+    try:
+        _, st = close(w)
+        res = st.get("result") or {}
+        S.ok("a fixer that fails until the rounds are spent: the end names r1-F1 -> %r" % res.get("why"),
+             res.get("status") == "needs-owner" and (res.get("why") or "").startswith("rounds exhausted (3/3) (open: r1-F1): "))
+    finally:
+        wr._cleanup_world(w)
+
+
 def case_ci_red(S):
     """A close fix whose gate stays red: the finding's fix spends one review round, then each repair of the red gate spends the mechanical limit (2) and the run ends needs-owner
     naming the failure. Red while the first red gate after a finding's fix was charged to the review rounds:
@@ -462,7 +475,7 @@ def case_check_edit(S):
 
 
 if __name__ == "__main__":
-    for case in (case_fix, case_open_finding, case_low_after_fix, case_owner_open, case_own_rounds, case_every_pass, case_ci_red, case_resolved_update_base, case_update_cut, case_update_pushed, case_end_mail, case_council_fallback,
+    for case in (case_fix, case_open_finding, case_low_after_fix, case_owner_open, case_own_rounds, case_every_pass, case_retries_spent, case_ci_red, case_resolved_update_base, case_update_cut, case_update_pushed, case_end_mail, case_council_fallback,
                  case_council_usage_limit, case_council_fallback_resume, case_three_part_high, case_check_edit):
         case(s)
     s.done()

@@ -1275,7 +1275,7 @@ class Run:
     def executor(self, unit, model, brief, head, beside="", best_effort=None, ids=()):
         """A job whose reply is an executor's report (`wave report`): `.branch` is set when it is good. With `best_effort(result)` (the fixer of a red wave CI) a report
         that is not a fix (a retry, a question, a stop) ends the job with no result: `best_effort` is told, no round is spent and the run goes on.
-        `ids` are the findings still open while it works: a stop for the owner names them."""
+        `ids` are the findings still open while it works: a stop for the owner and the end of the rounds name them."""
         job = Job(unit, "executor", model, brief, head, None, branch=True, beside=beside)
         job.best_effort = best_effort
 
@@ -1299,7 +1299,7 @@ class Run:
                     job.note = ""
                 return False
             if nxt == "retry":
-                self.spend(r.get("why"))
+                self.spend(r.get("why"), ids)
                 job.prev, job.prev_kept, job.note = r.get("last"), (job.rec or {}).get("report"), ""
                 return False
             if nxt == "owner":
