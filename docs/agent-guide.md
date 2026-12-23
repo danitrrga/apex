@@ -389,7 +389,9 @@ file (one GitHub shows no patch for is included), no blocker is open and every f
 makes the gate pending until the reviewers re-check. A reviewer may instead say `read_at` (the head it read): that seat must have a
 non-empty `looked_at` and counts beside one or more `recheck: true` reviewers, at least one at the head, each with a valid `read_at`
 and non-empty `looked_at`, whose `looked_at` across rounds cover every file the seat's lacks (a fresh session, not Haiku, not the
-author's model; it counts toward neither the two families nor the security lens). A record is self-attested: the gate catches a
+author's model; it counts toward neither the two families nor the security lens). The record that
+`wave close` writes gives each finding's id, severity and disposition and whether it is fixed, never its text, which stays in the run's
+files. A record is self-attested: the gate catches a
 missing review, a stale head, one family where two are owed and an unread file, not a false record. The author's model may be
 `dependabot`, with the same review owed, only when GitHub's API shows that Dependabot opened every PR at that head and is the author of
 every commit, each verified; `--check` cannot ask and says so.
