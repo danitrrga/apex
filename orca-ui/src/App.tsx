@@ -63,8 +63,9 @@ export function App({ initialTab = 'wave' }: { initialTab?: Tab }) {
       else if (e.key === 'l') setTab(TABS[(i + 1) % TABS.length])
       else if (tab === 'wave' && v?.run && (e.key === 'j' || e.key === 'k')) {
         const n = v.run.workers.length
+        ;(document.activeElement as HTMLElement | null)?.blur() // Enter is for the worker now, not for a tab pressed before
         setCursor((c) => (n ? (e.key === 'j' ? Math.min(n - 1, c + 1) : Math.max(0, c - 1)) : -1))
-      } else if (tab === 'wave' && e.key === 'Enter' && v?.run && cursor >= 0) {
+      } else if (tab === 'wave' && e.key === 'Enter' && !(e.target instanceof HTMLButtonElement) && v?.run && cursor >= 0) {
         const order = [...v.run.workers.filter((w) => w.state !== 'done' && w.state !== 'failed'), ...v.run.workers.filter((w) => w.state === 'done' || w.state === 'failed')]
         const w = order[cursor]
         if (w?.canOpen) void focusWorker(w.unit)

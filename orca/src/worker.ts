@@ -30,7 +30,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const terminalWorkspace = new Map<string, string>() // terminal id -> workspace id, from the status events
   const asked = new Set<string>() // the workspaces whose agent `agents.list` was asked for
   let slow: { path: string; at: number; data: PanelData | null; error: string | null } | null = null
-  let slowRunning = false
+  let slowRunning: Promise<void> | null = null
   let current: View | null = null
   let currentPath = '' // where `current` was read: a PR's action runs there, not in a workspace opened since
   let lastData: PanelData | null = null // the newest fast read: the View keeps only what it draws, not the worktrees
@@ -83,8 +83,10 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
 
   async function readSlow(path: string, force = false): Promise<void> {
-    if (slowRunning || (!force && slow && slow.path === path && Date.now() - slow.at < SLOW_EVERY_MS)) return
-    slowRunning = true
+    if (!force && (slowRunning || (slow && slow.path === path && Date.now() - slow.at < SLOW_EVERY_MS))) return
+    while (slowRunning) await slowRunning // it began before what `force` wants to see
+    let ended = () => {}
+    slowRunning = new Promise((resolve) => { ended = resolve })
     try {
       const r = await run(path, 'apex', ['panel', '--cost', '--prs'], SLOW_TIMEOUT_MS)
       const data = parsePanel(r.stdout)
@@ -92,7 +94,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       slow = { path, at: Date.now(), data, error }
       if (error) problem(`apex panel --cost --prs in ${path}: ${error}`)
     } finally {
-      slowRunning = false
+      slowRunning = null
+      ended()
     }
     if (here?.path === path) await refresh()
   }
@@ -109,6 +112,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     lastProblem = ''
     lastData = data
     await seedAgents(data)
+    if (slow?.data && slow.path === here.path && slow.data.phase?.dir !== data.phase?.dir) slow = null // of the phase before
     if (data.phase) void readSlow(here.path)
     const mine = slow?.path === here.path ? slow : null
     return view(data, mine?.data ?? null, liveByPath(), Date.now(), mine?.error ?? null)
@@ -198,7 +202,7 @@ export default function activate(orca: OrcaWorkerApi): void {
  *  head), or merge it (`gh pr merge --merge --match-head-commit`, with `--admin` only where the gate holds the PR for the owner). */
 export async function act(cwd: string, kind: string, pr: number, head: string, admin: boolean): Promise<{ ok: boolean; message: string }> {
   const say = (r: { code: number; stdout: string; stderr: string }, done: string) =>
-    r.code === 0 ? { ok: true, message: done } : { ok: false, message: (r.stderr.trim() || r.stdout.trim()).split('\n').pop() ?? `exit ${r.code}` }
+    r.code === 0 ? { ok: true, message: done } : { ok: false, message: (r.stderr.trim() || r.stdout.trim()).split('\n').pop() || `exit ${r.code}` }
   if (kind === 'arm') {
     const r = await run(cwd, 'apex', ['tags', 'arm', '--pr', String(pr)], ACTION_TIMEOUT_MS)
     return say(r, (r.stdout.trim().split('\n').pop() ?? '') || `#${pr} armed`)

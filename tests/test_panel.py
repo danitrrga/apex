@@ -162,6 +162,7 @@ s.eq("held for the owner, a required check still running: no merge (the admin by
 # PR 18, S3: held for the owner is not reviewed. Seen red before the fix (can_merge was True for each but the last two):
 for why, over, want in (
         ("the gate still owes a review", {"gate": ("pending", "critical [area:gate]: no review record; owner merges")}, False),
+        ("the gate still owes reviewers", {"gate": ("pending", "critical [area:gate]: owes 2 reviewers of two families, 0 read so far; owner merges")}, False),
         ("a `review` label, and the gate has not posted", {"gate": None, "labels": {"review"}}, False),
         ("a `review` label, and a gate text nobody knows", {"gate": ("pending", ""), "labels": {"review"}}, False),
         ("no check has reported", {"gate": HELD, "checks": (0, 0), "required": False}, False),
@@ -191,6 +192,28 @@ rc, got, r = panel(swt)
 s.eq("a subproject worker's worktree: its phase, its branch and its milestone's roadmap",
      (((got or {}).get("phase") or {}).get("name"), ((got or {}).get("phase") or {}).get("branch"), [x["name"] for x in (got or {}).get("roadmap") or []]),
      ("01-gamma", "apex/a/v1-01-gamma", ["01-gamma"]))
+
+# ---- a protected default branch, `.apex/` tracked: the run names the phase in the phase's worktree, another checkout has its own copy (PR 18, F3) --------
+prot = os.path.realpath(helpers.toy_repo({"README": "toy\n", "Shop/README": "a\n", ".claude/apex.json": json.dumps({
+    "schema": 1, "project": {"name": "ws", "default_branch": "master", "default_branch_protected": True, "repos": {"Shop": {"path": "Shop"}}}})}))
+at = ".apex/subprojects/Shop/milestones/v1/phases/01-delta"
+helpers.write(prot, at + "/audit.tsv", "date\tkind\tsha\tdetail\trc\n%s\tstage\t\texecuting\t\n" % iso(t0))
+top = ".apex/milestones/v1/phases/01-eps"
+helpers.write(prot, top + "/audit.tsv", "date\tkind\tsha\tdetail\trc\n%s\tstage\t\texecuting\t\n" % iso(t0))
+helpers.git(prot, "add", "-A")
+helpers.git(prot, "commit", "-qm", "plan")
+dwt = helpers.add_worktree(prot, "apex/Shop/v1-01-delta")
+DRUN = "01-delta-abc1234-1"
+helpers.write(prot, ".git/apex/runs/%s/state.json" % DRUN, json.dumps(dict(state, run=DRUN, part_dir=os.path.join(dwt, *at.split("/")), branch="apex/Shop/v1-01-delta")))
+ERUN = "01-eps-abc1234-1"
+helpers.write(prot, ".git/apex/runs/%s/state.json" % ERUN, json.dumps(dict(state, run=ERUN, part_dir=os.path.join(dwt, *top.split("/")), branch="apex/v1-01-eps")))
+rc, got, r = panel(prot)
+s.eq("protected: the main checkout shows the run of the phase's worktree", (((got or {}).get("phase") or {}).get("name"), ((got or {}).get("run") or {}).get("run")), ("01-eps", ERUN))
+ewt = helpers.add_worktree(prot, "apex-wt/%s-T1" % DRUN)
+rc, got, r = panel(ewt)
+s.eq("protected: a subproject worker's worktree: its run, its phase's branch and roadmap, the phase current",
+     (((got or {}).get("run") or {}).get("run"), ((got or {}).get("phase") or {}).get("branch"), [(x["name"], x["current"]) for x in (got or {}).get("roadmap") or []]),
+     (DRUN, "apex/Shop/v1-01-delta", [("01-delta", True)]))
 
 # ---- outside a repository: exit 2, no traceback --------------------------------------------------------------------------
 nogit = helpers.mkdtemp_nogit()

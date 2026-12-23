@@ -51,3 +51,9 @@ test("Orca's launcher: orca.exe on Windows, orca-ide on Linux, orca on a Mac", (
   assert.equal(only('orca'), join('/r/bin', 'orca'))
   assert.equal(only('other'), undefined)
 })
+
+test('a program that does not answer in time says so', async () => {
+  const r = await runTool(process.cwd(), 'apex', ['panel'], 1)
+  assert.equal(r.code, -1)
+  assert.match(r.stderr, /did not answer in 0.001 s/)
+})

@@ -60,7 +60,9 @@ function exec(file: string, args: string[], cwd: string, timeoutMs: number): Pro
       // What the tool starts by a bare name (`git`) is not looked up in the workspace either, as in bin/apex.cmd.
       env: { ...process.env, PATH: pathDirs().join(delimiter), NoDefaultCurrentDirectoryInExePath: '1', PYTHONIOENCODING: 'utf-8' } }, (err, stdout, stderr) => {
       const code = err ? (typeof (err as { code?: unknown }).code === 'number' ? (err as { code: number }).code : -1) : 0
-      resolve({ code, stdout: String(stdout ?? ''), stderr: String(stderr ?? (err ? err.message : '')) })
+      // Node gives an empty stderr, not none, for a program that did not start or did not end in time.
+      const why = code !== -1 ? '' : err?.killed ? `${file} did not answer in ${timeoutMs / 1000} s` : (err?.message ?? '')
+      resolve({ code, stdout: String(stdout ?? ''), stderr: String(stderr || why) })
     })
   })
 }

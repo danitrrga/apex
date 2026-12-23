@@ -52,7 +52,7 @@ function Card({ pr }: { pr: PanelPr }) {
       <div className="chips">
         {pr.severity && <Pill tone={SEVERITY[pr.severity] ?? 'idle'}>{pr.severity}</Pill>}
         <Pill tone={gateTone(pr)} title={pr.gate?.text ?? 'The Review gate has not posted on this head'}>gate {pr.gate?.state ?? 'not posted'}</Pill>
-        {c && <Pill tone={c.failed.length ? 'failed' : c.pending.length ? 'idle' : 'done'}>checks {c.passed}/{c.total}</Pill>}
+        {c && <Pill tone={c.failed.length ? 'failed' : c.pending.length || !c.total ? 'idle' : 'done'}>checks {c.passed}/{c.total}</Pill>}
         {pr.armed && <Pill tone="working">armed</Pill>}
       </div>
       <p className="pr-action"><strong>{ticks(pr.action ?? '')}</strong> {ticks(pr.why ?? '')}</p>

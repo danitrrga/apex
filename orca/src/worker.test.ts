@@ -161,6 +161,51 @@ test('re-check reruns the Review gate run of the head', async () => {
   })
 })
 
+test('the PRs and the cost of the phase before are not shown under the next one of the same checkout', async () => {
+  const phase = { ...DATA.phase!, name: '02-b', dir: '/r/.apex/milestones/v1/phases/02-b' }
+  let next = false
+  main.setRunner(runner([], (c) => !next || c.args[0] !== 'panel' ? undefined
+    : { code: 0, stdout: JSON.stringify({ ...DATA, phase, prs: c.args.includes('--prs') ? [] : null }), stderr: '' }))
+  await withWorker(host(), async (w) => {
+    await w.request('sidebar.get')
+    await settle()
+    assert.equal(lastView(w)!.prs!.length, 2)
+    next = true
+    assert.notEqual(((await w.request('sidebar.get')) as Posted).view!.prs?.length, 2)
+    await settle()
+    assert.deepEqual(lastView(w)!.prs, []) // read again at once, not in 30 s
+  })
+})
+
+test('a refresh asked for while a slow read runs reads again after it, so the older answer does not stay', async () => {
+  const answers: ((r: Result) => void)[] = []
+  const slowRead = (prs: unknown[]) => ({ code: 0, stdout: JSON.stringify({ ...SLOW, prs }), stderr: '' })
+  main.setRunner(async (_cwd, _tool, args) => args.includes('--prs') ? new Promise((r) => answers.push(r)) : { code: 0, stdout: JSON.stringify(DATA), stderr: '' })
+  await withWorker(host(), async (w) => {
+    await w.request('sidebar.get')
+    await settle()
+    assert.equal(answers.length, 1)
+    const asked = w.request('sidebar.refresh')
+    await settle()
+    assert.equal(answers.length, 1)
+    answers[0](slowRead(SLOW.prs))
+    await settle()
+    assert.equal(answers.length, 2)
+    answers[1](slowRead([]))
+    await asked
+    assert.deepEqual(lastView(w)!.prs, [])
+  })
+})
+
+test('an action that fails without a word gives its exit code', async () => {
+  main.setRunner(runner([], (c) => c.args[0] === 'tags' ? { code: 3, stdout: '', stderr: '' } : undefined))
+  await withWorker(host(), async (w) => {
+    await w.request('sidebar.get')
+    await settle()
+    assert.deepEqual(await w.request('sidebar.action', { kind: 'arm', pr: 8, head: 'b'.repeat(40), admin: false }), { ok: false, message: 'exit 3' })
+  })
+})
+
 test('no workspace in view, or apex printing no JSON: the chip hides and the panel gets null', async () => {
   main.setRunner(runner([], () => ({ code: 2, stdout: '', stderr: 'apex: unknown command' })))
   const h = host(null)

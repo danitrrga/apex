@@ -43,8 +43,10 @@ def _same(a, b):
 
 
 def _inside(path, folder):
-    p, f = os.path.normcase(os.path.realpath(path)), os.path.normcase(os.path.realpath(folder))
-    return p == f or p.startswith(f + os.sep)
+    """Whether a run's part is the phase `folder` or in it, whichever checkout each path names: with a protected default branch the run
+    names the phase's worktree, and every checkout has its own copy of the plans."""
+    p, f = cost._plan_path(path), cost._plan_path(folder)
+    return p == f or p.startswith(f + "/")
 
 
 def _states(top):
@@ -90,14 +92,14 @@ def _phase_of_branch(branch, root, runs):
             name = st.get("run")
             if isinstance(name, str) and m.group(1).startswith(name + "-") and isinstance(st.get("part_dir"), str):
                 phase = _phase_of_part(st["part_dir"])
-                return phase, _subproject_of(phase, root)
+                return phase, _subproject_of(phase)
     return None, None
 
 
-def _subproject_of(phase, root):
-    """The subproject a phase folder sits in (`.apex/subprojects/<name>/milestones/...`), or None at the root."""
-    rel = os.path.relpath(phase, str(root)).replace(os.sep, "/").split("/")
-    return rel[1] if len(rel) > 2 and rel[0] == "subprojects" else None
+def _subproject_of(phase):
+    """The subproject a phase folder sits in (`.apex/subprojects/<name>/milestones/<milestone>/phases/<phase>`), or None at the root."""
+    parts = os.path.normpath(phase).split(os.sep)
+    return parts[-5] if parts[-7:-5] == [state.PLAN_DIR, "subprojects"] else None
 
 
 def _phase(cwd, runs):
@@ -127,7 +129,7 @@ def _roadmap(cwd, phase, sub):
     rows = []
     for p in state.phases(scope, milestone) if milestone else []:
         stage = state.last_stage(p)
-        rows.append({"name": p.name, "stage": stage, "open": stage not in state.CLOSED_STAGES, "current": bool(phase) and _same(str(p), phase),
+        rows.append({"name": p.name, "stage": stage, "open": stage not in state.CLOSED_STAGES, "current": bool(phase) and p.name == os.path.basename(phase),
                      "parts": [{"name": x.name, "stage": state.last_stage(x)} for x in state.subphases(p)]})
     return rows
 
