@@ -6,7 +6,7 @@ Parcel: <severity> [<tags>]: <why, from the first line `apex wave close` prints;
 <The problem this work solves, in one or two sentences, in the owner's words where they exist. Not the diff.>
 
 ## Done
-<One line per part or task: what now works, in plain words. What the review found (`runs`) and what was checked (`criteria`, `not run`) and tried (`tried`), including the `consider` ones not fixed.>
+<One line per part or task: what now works, in plain words. What the review found (`runs`) and what was checked (`criteria`, `not run`) and tried (`tried`), including the `consider` ones not fixed. In the body of a public pull request the findings not fixed are only counted: `<n> findings not fixed`.>
 
 ## Assumptions taken without asking
 <Each choice you made yourself because one option was clearly better, one line: the choice and why. `None` otherwise.>
