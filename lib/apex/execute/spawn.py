@@ -6,7 +6,7 @@ back to git would leave a worktree Orca does not know under a run that expects O
 `<main>/.claude/worktrees/<run>-<name>`, as it was before Orca made them.
 
 A record `{path, branch, id, role, unit}` goes into the run's state (`st["worktrees"]`, saved through `save`) before Orca is asked, with no path
-yet, so a run cut inside the call leaves a trace and a resume fails closed instead of asking Orca for a second worktree; the path and the id
+yet, so a run cut inside the call leaves a trace and a resume says which stray worktree may be left (`Run.cut_start`); the path and the id
 are written once Orca answered. `id` is Orca's, None for a git worktree, and decides how `remove` removes it.
 
 Imports execute.orca and execute.base.

@@ -14,7 +14,10 @@ in its environment) fails with Orca 1.4.273's `no_active_sender_terminal`; `term
 found yet), and `terminal_discover_after: N` makes the first N `terminal create` calls answer `selector_not_found`, and `close_sender_after: N` closes the sender terminal after the N-th `worker-start`, and a `worker-start` from a closed terminal, or one that is not the terminal the Run was created from,
 answers `consumer_fenced`; `start_not_found: M` makes the first M `worker-start`s on a worktree answer `selector_not_found` even when `show` knows it; with `discover_after` set, `worker-start` on a worktree that is not yet discovered answers `selector_not_found`
 too (neither set: every worktree is known at once, as before). `down_shows: N` makes the first N `worker-show` calls answer `runtime_unavailable: Orca is restarting` (Orca restarting under a run). `send --to dispatch:<id>` of a released worker reopens it as Orca does (live probe): `delivery: reopened`, a NEW dispatch id, the same worktree, and the unit's next mode answers (`units: {T1: [bad-outside, ok]}`: the second launch is the repair); `delivery: "follow_up"` answers as Orca does for a settled worker not yet released (live: `follow_up`, `followUpOf`, a new dispatch id); `send_fail: [unit]` refuses it (`dispatch_not_found`). `status_down: true` answers every status send `runtime_unavailable`; `down_check: N` does so for `orchestration check` and `terminal show` from the N-th `worker-start` on; a `worker-show` of a dispatch the fake does not know answers `dispatch_not_found`; a unit's spec `commits: K` makes its executor reply line say `commits=K`. `start_hang: [unit]` makes the first `worker-start` of each of those units hang before any dispatch
-is made, after it writes the file `hung-<unit>` (holding the worktree's path) in $FAKE_ORCA_DIR: a run cut there has made the worktree and recorded no worker for it.
+is made, after it writes the file `hung-<unit>` (holding the worktree's path) in $FAKE_ORCA_DIR: a run cut there has made the worktree and recorded no worker for it. `start_lost: [unit]` hangs
+the same way once the worker is started: only the answer is lost. `orchestration worker-list --run R --full` lists the run's dispatches newest first, each with its worktree as `resource.worktreeId`
+(`<repo-id>::<path>`; `resource` is null once released, and `projection.workspace.id` has the same form), and no worktree without `--full`; `list_fail` refuses it, `list_next` gives it a `nextCursor`,
+`list_bare` leaves the worktrees out of the rows.
 Orchestrator steering (Orca 1.4.273, live probe): a worker's `worker_done` and a worker's `question` land in the run's inbox (`state.json["inbox"]`); `orchestration check
 --terminal T --run R --peek [--types a,b]` lists the unread ones of that run (only those types when `--types` is given) and never marks them read, `--peek` with `--all` is refused, a
 check with neither consumes; `send --type escalation` from a run's terminal is refused (`sender_not_assignee`), `--type status` to `orca_session_id:<uuid>` lands in `state.json["chat"]`
@@ -572,12 +575,15 @@ def _dispatch(argv):
         marker_path = os.path.join(git(wt, "rev-parse", "--absolute-git-dir").stdout.strip(), "apex-worker.json")
         marker = load_abs(marker_path)
         hung = os.path.join(DIR, "hung-%s" % (marker or {}).get("unit"))
-        if (marker or {}).get("unit") in behave.get("start_hang", []) and not os.path.exists(hung):  # Orca never answers this start: the test cuts the run here
+
+        def hang():
             with open(hung, "w", encoding="utf-8") as f:
                 f.write(wt)
             save_state()
             sysutil.unlock(LOCK)  # a start that never answers must not hold state.lock: the test reads the fake's files while it hangs
             time.sleep(3600)
+        if (marker or {}).get("unit") in behave.get("start_hang", []) and not os.path.exists(hung):  # Orca never answers this start: the test cuts the run here
+            hang()
         if (marker or {}).get("unit") in behave.get("start_fail", []):  # Orca refuses to start this worker
             done_log(refused="start_fail", start_try=wt)
             say(rc=1, error={"code": "invalid_argument", "message": "cannot start %s" % marker["unit"]})
@@ -620,7 +626,23 @@ def _dispatch(argv):
                         "status": git(wt, "status", "--porcelain").stdout, "head": git(wt, "rev-parse", "HEAD").stdout.strip(),
                         "open_before": len(open_now), "worktree": wt, "agent": flag(argv, "--agent"), "model": flag(argv, "--model"), "run": flag(argv, "--run"), "sender": sender,
                         "title": flag(argv, "--task-title"), "files_at_start": sorted(os.listdir(wt))})
+        if unit in behave.get("start_lost", []) and not os.path.exists(hung):
+            hang()
         say({"dispatchId": did, "taskId": "task_%d" % state["n"], "runId": flag(argv, "--run"), "state": "running"})
+    if argv[:2] == ["orchestration", "worker-list"]:
+        if behave.get("list_fail"):
+            done_log(refused="list_fail")
+            say(rc=1, error={"code": "internal", "message": behave["list_fail"]})
+        rows = []
+        for did, d in reversed(list(state["dispatches"].items())):
+            if d["orca_run"] != flag(argv, "--run"):
+                continue
+            row, wid = {"dispatchId": did}, "repo_1::" + d["worktree"]
+            if "--full" in argv and not behave.get("list_bare"):
+                row.update(resource=None if d["released"] else {"worktreeId": wid}, projection={"workspace": {"id": wid}})
+            rows.append(row)
+        done_log(listed=len(rows))
+        say(dict({"workers": rows}, **({"nextCursor": "cur-2"} if behave.get("list_next") else {})))
     if argv[:2] == ["orchestration", "worker-show"]:
         d = state["dispatches"].get(flag(argv, "--dispatch"))
         if state.get("down_n", 0) < behave.get("down_shows", 0):  # Orca is restarting: the first N `worker-show` calls answer runtime_unavailable

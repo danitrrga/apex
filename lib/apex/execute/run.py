@@ -71,7 +71,7 @@ Both are pauses: the owner checks, then `--resume`: the git-setup stop first sto
 State is `<apex folder>/runs/<run>/state.json`: the Orca run and the terminal made for it (the sender of `run-create`, closed after the workers when the run ends), the pid, the workers, the worktrees the run made, the journal of the `apex wave`
 calls it made (in order, with their results) and the result. `--resume R` runs the same path again: a call the journal holds is not made again (its
 result is read from it: a call replays the first entry not yet replayed whose words equal it exactly, never looking past a `wave merge`, since a wave's
-executors end in any order), a worker the state holds is polled, not started again. One live run per branch: a second `wave run` on it exits 2 naming the
+executors end in any order), a worker the state holds is polled, not started again, and a start that was cut is settled with Orca's list of the run's workers (`Run.cut_start`). One live run per branch: a second `wave run` on it exits 2 naming the
 run and `--resume`, and a lock on the branch (`lock_branch`, held until the process ends) closes the gap before the first record is written. A settled
 worker that cannot be released after RELEASE_TRIES keeps its slot: the run ends failed and starts nobody beside it. Whatever the ending, the run removes
 every worktree it made that holds no unmerged or uncommitted work and whose worker was released (execute/cleanup.py, which never forces) and names the
@@ -793,6 +793,37 @@ class Run:
         self.save()
         self.note("council fallback: " + why)
 
+    def record(self, job, k, worktree, dispatch=None, agent=None, model=None):
+        return {"unit": job.unit, "role": job.role, "worktree": os.path.realpath(worktree), "dispatch": dispatch, "state": None, "released": False,
+                "line": None, "started": time.time(), "idle_since": None, "agent": agent, "model": model, "attempt": k}
+
+    def cut_start(self, job, k, wt):
+        """An earlier start of launch `k` was cut: its worktree `wt` is recorded and no worker is. The record of the worker Orca has there (the start took effect), or None once the
+        worktree is gone and a new start may be made: never one in `wt`, where a start still under way would make two. What Orca does not say for sure ends the run."""
+        if not wt["path"]:  # cut inside `worktree create`: a worker is started only after the path is recorded
+            self.st["worktrees"].remove(wt)
+            self.note("worker %s: an earlier start was cut while its worktree was made; one on the branch %s may be left over" % (job.unit, wt["branch"]))
+            return None
+        try:
+            if wt.get("lost_run"):
+                raise WaveError("its Orca run %s could not be bound again" % wt["lost_run"])
+            dispatch = orca.worker_in(self.orca_run, wt["path"])
+            if dispatch:
+                rec = self.st["workers"]["%s/%d" % (job.unit, k)] = self.record(job, k, wt["path"], dispatch, *self.seat(job))
+                self.note("worker %s was started before the run was cut: taken back" % job.unit)
+                return rec
+            self.hold = True  # an interrupt between the removal and its record would leave the record of a worktree that is gone
+            notes = spawn.remove(wt, self.top)
+        except orca.OrcaDown:
+            raise
+        except WaveError as e:
+            raise WaveError("the worktree %s of %s is recorded and no worker is: an earlier start was cut, and Orca may have started that worker already; "
+                            "no second worktree is made (remove it with `apex wave remove`, then start the part again): %s" % (wt["path"], job.unit, e))
+        self.st["worktrees"].remove(wt)
+        self.note("worker %s: an earlier start was cut before Orca had a worker, its worktree is removed%s" % (job.unit, "".join("; " + x for x in notes)))
+        self.unhold()
+        return None
+
     def launch(self, job):
         """The record of the worker for the job's next launch: started now, or the one the state already holds."""
         k = self.counts[job.unit] = self.counts.get(job.unit, 0) + 1
@@ -807,20 +838,25 @@ class Run:
         have = {w["worktree"] for w in self.st["workers"].values()}
         orphan = [w for w in self.st["worktrees"] if w.get("unit") == job.unit and w.get("path") not in have and w.get("role") == job.role]
         if orphan:
-            raise WaveError("the worktree %s of %s is recorded and no worker is: an earlier start was cut, and Orca may have started that worker already; "
-                            "no second worktree is made (remove it with `apex wave remove`, then start the part again)" % (orphan[0].get("path") or "(not answered yet)", job.unit))
+            rec = self.cut_start(job, k, orphan[0])
+            if rec:
+                return rec
         suffix = "" if k == 1 else "-a%d" % k
         agent, model = self.seat(job)
         spec = self.spec(job, k)
+        branch = name = "apex-wt/%s-%s%s" % (self.run, job.unit, suffix)
+        n = 1
+        while out(self.repo, "rev-parse", "--verify", "-q", "refs/heads/" + branch):  # left by a start that was cut: Orca would check it out as it is
+            n += 1
+            branch = "%s-r%d" % (name, n)
         parent = self.phase_parent()  # before the hold: with Orca down it is asked for minutes
         self.hold = True  # until `run_jobs` has the record
         wt = spawn.create(self.st, self.save, main=self.main, repo=self.repo, run=self.run, name="%s-%s%s" % (os.path.basename(self.part).split("-")[0], job.unit, suffix),
-                          sha=job.head, branch="apex-wt/%s-%s%s" % (self.run, job.unit, suffix), role=job.role, unit=job.unit,
+                          sha=job.head, branch=branch, role=job.role, unit=job.unit,
                           comment="%s, %s, %s" % (job.role, agent, model), parent=parent)
         worktree = wt["path"]
         orca.prepare_worker(self.main, worktree, job.role, self.run, job.unit)
-        rec = {"unit": job.unit, "role": job.role, "worktree": os.path.realpath(worktree), "dispatch": None, "state": None, "released": False,
-               "line": None, "started": time.time(), "idle_since": None, "agent": None, "model": None, "attempt": k}
+        rec = self.record(job, k, worktree)
         title = "%s %s (%s%s)" % (os.path.basename(self.part), job.unit, job.role, ", #%d" % k if k > 1 else "")
         try:
             rec["dispatch"] = orca.start(self.orca_run, spec, model, worktree, self.st["terminal"], title=title, agent=agent)
@@ -1626,6 +1662,8 @@ class Run:
                 raise
             except orca.OrcaError as e:
                 self.note("the Orca run %s could not be bound to this terminal (%s): a new one is made, which cannot reach the workers of the old one" % (self.st["orca_run"], " ".join(str(e).split())[:150]))
+                for wt in self.st["worktrees"]:  # the new run's list does not have the workers of these (`cut_start`)
+                    wt.setdefault("lost_run", self.st["orca_run"])
                 self.st["orca_run"] = None
         self.orca_run = self.st.get("orca_run") or orca.run_create("apex %s (%s)" % (os.path.basename(self.part), self.run), term)
         self.st["orca_run"] = self.orca_run
