@@ -2,7 +2,8 @@
 """The repository's own workflow set (.github/workflows/): ci.yml is the one workflow a pull request runs, it calls checks.yml, and its job
 named `All checks` needs every other job of the file, runs `if: always()` and fails unless every needed job succeeded (a skipped one
 included), so a branch rule that requires `All checks` gates them all; the new-commits gitleaks scan ignores inline `gitleaks:allow`
-(they sit in the PR's own lines) and reads every file as text; every `uses:` of every workflow (*.yml and *.yaml) is pinned to a 40-hex commit (a local `./` workflow
+(they sit in the PR's own lines); both gitleaks scans read every file as text and what a merge commit adds, and fail when git fails inside
+gitleaks, and a base git does not know stops the first; every `uses:` of every workflow (*.yml and *.yaml) is pinned to a 40-hex commit (a local `./` workflow
 or a `docker://...@sha256:` image apart). No YAML library: the workflows are read as text (job ids are the keys indented two spaces
 under `jobs:`, `needs` is a flow list on one line, a commented line counts for nothing).
 
@@ -12,15 +13,24 @@ Seen red on the tree without ci.yml (the first FAIL lines):
   FAIL: ci.yml has a job named `All checks`: no ci.yml
 Seen red on the first ci.yml (7048280), for the two checks added after review:
   FAIL: ci.yml is sound: got ['the new-commits gitleaks scan does not pass --ignore-gitleaks-allow', '`All checks` lets a skipped job pass'], want []
+Seen red on the ci.yml whose scans skipped merge commits, for the parts in SCANS and for the step run on a toy repository:
+  FAIL: ci.yml is sound: got ['gitleaks, new commits: does not read merge commits', 'gitleaks, new commits: does not count the range on a line of its own', ...], want []
+  FAIL: the scan reads the text typed in a merge: commit <the merge> ... merge master (no diff under it)
+  FAIL: a base that is no commit fails the new-commits step before docker: exit 0, docker ['run', '--rm', ...]: ... fatal: Invalid revision range
 The other added checks are negative controls on mutated text.
 """
 import glob
+import json
 import os
 import re
+import shlex
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
+sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
+from apex import sysutil  # noqa: E402
 
 WF = os.path.join(helpers.ROOT, ".github", "workflows")
 s = helpers.Suite()
@@ -44,6 +54,36 @@ def jobs(text):
     return {parts[i]: parts[i + 1] for i in range(1, len(parts) - 1, 2)}
 
 
+def steps(text):
+    """{step name: its block of text} for the named steps of the gitleaks job."""
+    parts = re.split(r"^      - name: (.*)$", jobs(text).get("gitleaks", ""), flags=re.M)
+    return dict(zip(parts[1::2], parts[2::2]))
+
+
+NEW = "gitleaks, new commits"
+FULL = "gitleaks, full history (when the baseline or a gitleaks config changes)"
+GIT_ERROR = """          if grep -qF '[git] ' "$RUNNER_TEMP/gitleaks.log"; then
+            echo "git failed inside gitleaks, so not every commit was read"
+            exit 1
+          fi
+"""
+# (step, the text it must hold, the same text with the part taken out, what is then wrong)
+SCANS = (
+    (NEW, " --ignore-gitleaks-allow ", " ", "does not pass --ignore-gitleaks-allow"),
+    (NEW, '--log-opts="--text ', '--log-opts="', "does not pass --text"),
+    (NEW, '--remerge-diff $range"', '$range"', "does not read merge commits"),
+    (NEW, '\n          count=$(git rev-list --count "$range")', '\n          echo "$(git rev-list --count "$range")"', "does not count the range on a line of its own"),
+    (NEW, ' -v "$PWD/.git:/repo/.git" ', ' -v "$PWD/.git:/repo/.git:ro" ', "mounts .git read-only"),
+    (FULL, '--log-opts="--full-history --all --diff-filter=tuxdb ', '--log-opts="', "drops gitleaks' own git options"),
+    (FULL, "--text ", "", "does not pass --text"),
+    (FULL, '--remerge-diff"', '"', "does not read merge commits"),
+    (FULL, ' -v "$PWD:/repo" ', ' -v "$PWD:/repo:ro" ', "mounts .git read-only"),
+) + tuple(row for step in (NEW, FULL) for row in (
+    (step, GIT_ERROR, "", "does not look for an error of git"),
+    (step, "\n          set -o pipefail\n", "\n", "loses gitleaks' exit code in the pipe"),
+))
+
+
 def judge(text):
     """The problems of a ci.yml text, [] when it is sound."""
     out = []
@@ -52,11 +92,8 @@ def judge(text):
         out.append("ci.yml has no uncommented `pull_request:` trigger")
     if re.search(r"^    uses: \./\.github/workflows/checks\.yml(\s|$)", code, re.M) is None:
         out.append("ci.yml does not call ./.github/workflows/checks.yml")
-    scan = [l for l in code.split("\n") if "--log-opts" in l]
-    if len(scan) != 1 or "--ignore-gitleaks-allow" not in scan[0]:
-        out.append("the new-commits gitleaks scan does not pass --ignore-gitleaks-allow")
-    if len(scan) != 1 or '--log-opts="--text $range"' not in scan[0]:
-        out.append("the new-commits gitleaks scan does not pass --text")
+    scans = steps(code)
+    out += ["%s: %s" % (step, problem) for step, part, _, problem in SCANS if part not in scans.get(step, "")]
     js = jobs(code)
     agg = [k for k, b in js.items() if re.search(r"^    name: All checks\s*$", b, re.M)]
     if len(agg) != 1:
@@ -118,13 +155,66 @@ else:
     refused("a ci.yml whose pull_request trigger is commented out", ci.replace("\n  pull_request:", "\n  # pull_request:"), "pull_request")
     refused("an `All checks` without `if: always()`", ci.replace("    if: always()\n", ""), "always()")
     refused("`All checks` that lets a skipped job pass", ci.replace("contains(needs.*.result, 'skipped')", "contains(needs.*.result, 'nothing')"), "skipped")
-    refused("the new-commits gitleaks scan without --ignore-gitleaks-allow",
-            ci.replace(" --ignore-gitleaks-allow", ""), "--ignore-gitleaks-allow")
-    refused("the new-commits gitleaks scan without --text", ci.replace('"--text $range"', '"$range"'), "--text")
+    for step, part, without, problem in SCANS:
+        block = steps(ci).get(step, "")
+        s.eq("negative control: a scan that %s is refused for that alone (%s)" % (problem, step),
+             judge(ci.replace(block, block.replace(part, without))), ["%s: %s" % (step, problem)])
     # a job header with a trailing comment is a job (D): found by jobs(), and left out of `needs` it is refused
     s.eq("a job header with a trailing comment is still a job", sorted(jobs("jobs:\n  extra: # new\n    name: x\n")), ["extra"])
     refused("a job `extra: # new` left out of `needs`", ci.rstrip("\n") + "\n\n  extra: # new\n    runs-on: ubuntu-latest\n", "does not need extra")
     s.ok("on: has push to master", re.search(r"^  push:\n    branches: \[master\]", ci, re.M) is not None)
+
+
+def new_commits_step(script, repo, base):
+    """(exit code, output, docker's arguments or None when it was not called) of the step's own script, as GitHub runs it (`bash -e FILE`)."""
+    tmp = helpers.mkdtemp("apex-scan-")
+    log = os.path.join(tmp, "docker.json")
+    helpers.stub(os.path.join(tmp, "bin"), "docker", "import json, sys\njson.dump(sys.argv[1:], open(%r, 'w'))\n" % log)
+    env = helpers.clean_env(BASE=base, HEAD=helpers.git(repo, "rev-parse", "HEAD").strip(), RUNNER_TEMP=tmp.replace("\\", "/"),
+                            PATH=os.path.join(tmp, "bin") + os.pathsep + os.environ["PATH"])
+    r = subprocess.run([bash, "-e", helpers.write(tmp, "step.sh", script)], cwd=repo, env=sysutil.shell_env(env), capture_output=True,
+                       text=True, encoding="utf-8", errors="replace")
+    args = None
+    if os.path.exists(log):
+        with open(log, encoding="utf-8") as f:
+            args = json.load(f)
+    return r.returncode, r.stdout + r.stderr, args
+
+
+# the new-commits step run on a toy repository: a merge that types new text and brings old text of the base
+try:
+    bash = sysutil.posix_shell()
+except FileNotFoundError:
+    bash = ""
+if not os.path.basename(bash).startswith("bash"):
+    helpers.not_run_case("the new-commits step on a toy repository", "no bash")
+elif os.path.isfile(ci_path):
+    script = re.sub(r"^ {10}", "", steps(read(ci_path))[NEW].split("        run: |\n")[1].split("\n      #")[0], flags=re.M) + "\n"
+    repo = helpers.toy_repo({"a.txt": "one\n"})
+    helpers.git(repo, "switch", "-q", "-c", "pr")
+    helpers.write(repo, "pr.txt", "pr\n")
+    helpers.git(repo, "add", "pr.txt")
+    helpers.git(repo, "commit", "-q", "-m", "pr")
+    helpers.git(repo, "switch", "-q", "master")
+    helpers.write(repo, "old.txt", "old text of the base\n")
+    helpers.git(repo, "add", "old.txt")
+    helpers.git(repo, "commit", "-q", "-m", "master moves on")
+    base = helpers.git(repo, "rev-parse", "HEAD").strip()
+    helpers.git(repo, "switch", "-q", "pr")
+    helpers.git(repo, "merge", "-q", "--no-commit", "master")
+    helpers.write(repo, "a.txt", "one\ntyped in the merge\n")
+    helpers.git(repo, "add", "a.txt")
+    helpers.git(repo, "commit", "-q", "-m", "merge master")
+    s.eq("the toy merge has two parents", len(helpers.git(repo, "rev-parse", "HEAD^@").split()), 2)
+
+    rc, text, args = new_commits_step(script, repo, base)
+    opts = [a.split("=", 1)[1] for a in args or [] if a.startswith("--log-opts=")]
+    if s.ok("the new-commits step calls docker with one --log-opts and passes", rc == 0 and len(opts) == 1, "exit %s, %r: %s" % (rc, args, text)):
+        printed = helpers.git(repo, "log", "-p", "-U0", *shlex.split(opts[0]))
+        s.ok("the scan reads the text typed in a merge", "+typed in the merge" in printed, printed)
+        s.ok("the scan does not read the base's old text again", "old text of the base" not in printed, printed)
+    rc, text, args = new_commits_step(script, repo, "1" * 40)
+    s.ok("a base that is no commit fails the new-commits step before docker", rc != 0 and args is None, "exit %s, docker %r: %s" % (rc, args, text))
 
 # every `uses:` of every workflow
 files = sorted(glob.glob(os.path.join(WF, "*.yml")) + glob.glob(os.path.join(WF, "*.yaml")))
