@@ -151,6 +151,37 @@ def case_end_row_shape(root, S):
     S.eq("end row: the stage is unchanged", stages_mod.current(w.part), before)
 
 
+def case_end_row_paths(root, S):
+    """The audit row is committed: a worktree of the run and the project's own checkout are named there by their folder, however the path is written, and the rest of the reason
+    stays as it was. Seen red on the code before it:
+      FAIL: end row paths: with / as recorded: got 'see /home/someone/w/run-T3.', want 'see run-T3.'"""
+    from types import SimpleNamespace
+    from apex.execute import run as run_mod
+    w = world(tasks=[task("T1", 1, ["src/a.py"])])
+    st = {"run": "r-1", "state": "failed", "worktrees": [{"unit": "T1", "path": r"C:\Users\someone\w\run-T1"}, {"unit": "T2", "path": None}, {"unit": "T3", "path": "/home/someone/w/run-T3"}],
+          "workers": {"a": {"unit": "T4", "worktree": "D:/someone/run-T4"}, "b": {"unit": "T5"}}}
+    top = os.path.realpath(w.cwd)
+    main = os.path.realpath(run_mod.config.main_checkout(w.cwd))
+
+    def row(why):
+        run_mod.record_end(SimpleNamespace(part=w.part, top=w.cwd), st, why)
+        return state_mod.read_rows(os.path.join(w.part, "audit.tsv"))[-1]["detail"].split(" run r-1 failed: ", 1)[-1]
+    for name, why, want in (
+            ("as recorded", r"T1 left C:\Users\someone\w\run-T1 dirty", "T1 left run-T1 dirty"),
+            ("with the other slashes", "T1 left c:/Users/someone/w/run-T1/src/a.py dirty", "T1 left run-T1/src/a.py dirty"),
+            ("as Git Bash writes it", "cd /c/Users/someone/w/run-T1: no", "cd run-T1: no"),
+            ("escaped", r"{'C:\\Users\\someone\\w\\run-T1'}", "{'run-T1'}"),
+            ("with / as recorded", "see /home/someone/w/run-T3.", "see run-T3."),
+            ("of a worker", r"see (D:\someone\run-T4\x)", r"see (run-T4\x)"),
+            ("the phase's checkout", "in %s, twice in %s" % (w.cwd, top.replace("\\", "/")), "in %s, twice in %s" % ((os.path.basename(top),) * 2)),
+            ("the project's checkout", "in %s/.git" % main, "in %s/.git" % os.path.basename(main)),
+            ("control, no path of the run", "a  red\tcheck: src/run-T1/a.py, run-T1, https://example.test/w/run-T1 and 3 \\d", "a red check: src/run-T1/a.py, run-T1, https://example.test/w/run-T1 and 3 \\d"),
+            ("control, a folder whose name only starts the same", "see /home/someone/w/run-T30/x", "see /home/someone/w/run-T30/x"),
+            ("cut to 600 characters after the names", "/home/someone/w/run-T3 " + "x" * 700, "run-T3 " + "x" * 593)):
+        S.eq("end row paths: %s" % name, row(why), want)
+    S.ok("end row paths: no error is recorded", "audit_error" not in st, st.get("audit_error"))
+
+
 def case_end_inner_raise(root, S):
     """A run whose end cannot read the apex folder (`config.apex_dir` raises in `finish`) or the part's stage (`stages.current` raises in
     `record_end`) still leaves state.json ended, never `active`: both calls sat outside their try. Seen red on the code before the fix:
@@ -635,7 +666,7 @@ def case_orca_missing(root, S):
     S.eq("orca missing: a resumed run is refused", (r.returncode, "install Orca" in r.stderr, w.calls()), (2, True, []))
 
 
-CASES = [case_loop, case_failure, case_end_row_shape, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_commit, case_fix_open, case_no_cure, case_spec_caps, case_beside_rule, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
+CASES = [case_loop, case_failure, case_end_row_shape, case_end_row_paths, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_commit, case_fix_open, case_no_cure, case_spec_caps, case_beside_rule, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
 
 if __name__ == "__main__":
     try:
