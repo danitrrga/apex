@@ -224,6 +224,18 @@ def case_resume_cut_start(root, S):
          [start["dispatch"], old.get("path"), start["agent"], start["model"], True])
 
 
+def case_resume_cut_removal(root, S):
+    """The resume itself was killed after Orca removed the cut start's worktree and before the state said so: the path is gone, which counts as removed, and the branch Orca kept goes too.
+    Seen red while Orca was asked to remove it again: FAIL: cut removal: the resumed run is done: got 'failed', want 'done'"""
+    w, run, old = cut_start(root, S, "cut removal", start_hang=["T1"])
+    orchestra(w, "worktree", "rm", "--worktree", "id:" + old["id"])
+    held = lambda: helpers.git(w.repo, "branch", "--list", old["branch"]).strip()
+    S.ok("cut removal: the worktree is gone and its branch is not (control)", not os.path.exists(old["path"]) and bool(held()), held())
+    status, why, _ = resumed(w, root, S, "cut removal", run, 1)
+    S.eq("cut removal: the resumed run is done", status, "done")
+    S.eq("cut removal: the branch is gone", held(), "")
+
+
 def case_resume_start_unsure(root, S):
     """Orca does not say whether a start took effect (`outcome_unknown`, exit 1; here it did): the run pauses, and the resume takes the worker back.
     Seen red while it ended the run: FAIL: start unsure: the run pauses, resumable: got (1, 'failed', 'failed'), want (3, 'needs-owner', 'active')"""
@@ -578,7 +590,7 @@ def case_relay_resume(root, S):
     S.eq("relay resume: the worker was not started again", units(w), ["T1"])
 
 
-CASES = [case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
+CASES = [case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
 
 if __name__ == "__main__":
     try:

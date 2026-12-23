@@ -66,8 +66,10 @@ def _drop(st, save, rec):
 def remove(rec, repo):
     """Remove the worktree of `rec` and its branch, with no `--force`: an Orca one through `worktree rm --delete-branch`, a git one through `git worktree remove`,
     then `git branch -d` (run in `repo`, the worktree the branch was merged into) of a branch that is still there, since Orca keeps one that is not merged into
-    its default branch. WaveError when the worktree could not be removed; the notes (a list, empty when all is gone) say a branch that stayed."""
-    if rec.get("id"):
+    its default branch. A path that is gone counts as removed, and only its branch is left to delete. WaveError when the worktree could not be removed; the notes (a list, empty when all is gone) say a branch that stayed."""
+    if not os.path.exists(rec["path"]):
+        pass  # removed by a run that was killed before it said so
+    elif rec.get("id"):
         orca.worktree_rm(rec["id"])
     else:
         r = git(repo, "worktree", "remove", rec["path"])
