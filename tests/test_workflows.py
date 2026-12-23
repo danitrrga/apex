@@ -17,6 +17,8 @@ Seen red on the ci.yml whose scans skipped merge commits, for the parts in SCANS
   FAIL: ci.yml is sound: got ['gitleaks, new commits: does not read merge commits', 'gitleaks, new commits: does not count the range on a line of its own', ...], want []
   FAIL: the scan reads the text typed in a merge: commit <the merge> ... merge master (no diff under it)
   FAIL: a base that is no commit fails the new-commits step before docker: exit 0, docker ['run', '--rm', ...]: ... fatal: Invalid revision range
+Seen red on a ci.yml whose scans lost `2>&1 | tee "$RUNNER_TEMP/gitleaks.log"`, for the TEE rows (without them the suite passed):
+  FAIL: ci.yml is sound: got ['gitleaks, new commits: does not log what git says in gitleaks', ...], want []
 The other added checks are negative controls on mutated text.
 """
 import glob
@@ -67,6 +69,7 @@ GIT_ERROR = """          if grep -qF '[git] ' "$RUNNER_TEMP/gitleaks.log"; then
             exit 1
           fi
 """
+TEE = ' \\\n            2>&1 | tee "$RUNNER_TEMP/gitleaks.log"\n'
 # (step, the text it must hold, the same text with the part taken out, what is then wrong)
 SCANS = (
     (NEW, " --ignore-gitleaks-allow ", " ", "does not pass --ignore-gitleaks-allow"),
@@ -79,6 +82,7 @@ SCANS = (
     (FULL, '--remerge-diff"', '"', "does not read merge commits"),
     (FULL, ' -v "$PWD:/repo" ', ' -v "$PWD:/repo:ro" ', "mounts .git read-only"),
 ) + tuple(row for step in (NEW, FULL) for row in (
+    (step, TEE, "\n", "does not log what git says in gitleaks"),
     (step, GIT_ERROR, "", "does not look for an error of git"),
     (step, "\n          set -o pipefail\n", "\n", "loses gitleaks' exit code in the pipe"),
 ))
