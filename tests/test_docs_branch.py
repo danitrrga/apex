@@ -401,16 +401,22 @@ helpers.git(bz, "commit", "-q", "-m", "by pull request")
 helpers.git(bz, "push", "-q", "origin", "HEAD:refs/heads/next")
 helpers.git(bare_p, "update-ref", "refs/heads/master", "refs/heads/next")
 # Seen red before: FAIL: protected, docs_branch: the refused save is still on the local default branch: the line names on master: `git reset $(git merge-base HEAD origin/master)`, then `git pull`
-BACK = "`git reset $(git merge-base HEAD origin/%s)`, then `git pull`"
+PULL = "git pull --no-rebase"
+BACK = "`git reset $(git merge-base HEAD origin/%s)`, then `" + PULL + "`"
 refused("protected, docs_branch: the refused save is still on the local default branch", cp, bare_p, "on master: " + BACK % "master")
 s.ok("the guide names the same way back", BACK % "<default>" in read(README).replace("\r\n", "\n"))
 
 
-def way_back(repo):
-    """The two commands of the guide; the pull's (exit code, stderr)."""
-    helpers.git(repo, "reset", "-q", helpers.git(repo, "merge-base", "HEAD", "origin/master").strip())
-    r = subprocess.run(["git", "-C", repo, "pull", "-q"], env=helpers.clean_env(), capture_output=True, text=True, encoding="utf-8", errors="replace")
+def pull(repo):
+    """The pull of the guide's way back: (exit code, stderr)."""
+    r = subprocess.run(["git", "-C", repo, *PULL.split()[1:], "-q"], env=helpers.clean_env(), capture_output=True, text=True, encoding="utf-8", errors="replace")
     return r.returncode, r.stderr
+
+
+def way_back(repo):
+    """The two commands of the guide; what the pull answers."""
+    helpers.git(repo, "reset", "-q", helpers.git(repo, "merge-base", "HEAD", "origin/master").strip())
+    return pull(repo)
 
 
 bare_reset = os.path.join(helpers.mkdtemp("apex-clone-"), "c")
@@ -447,18 +453,26 @@ shutil.copytree(cd, rebased)
 r = subprocess.run(["git", "-C", rebased, "pull", "-q", "--rebase"], env=helpers.clean_env(), capture_output=True)
 s.eq("control: a rebase stops half way, on the older text", (r.returncode != 0, os.path.isdir(os.path.join(rebased, ".git", "rebase-merge")), read(os.path.join(rebased, ".apex/project.md"))),
      (True, True, "mine\n"))
-code, err = way_back(cd)
-s.ok("the way back, a document origin deleted: the pull names it and changes nothing", code != 0 and ".apex/project.md" in err, err)
-kept = os.path.join(helpers.mkdtemp("apex-kept-"), "project.md")
-shutil.move(os.path.join(cd, ".apex", "project.md"), kept)
-helpers.git(cd, "restore", ".apex/project.md")
-helpers.git(cd, "pull", "-q")
-os.makedirs(os.path.join(cd, ".apex"), exist_ok=True)
-shutil.move(kept, os.path.join(cd, ".apex", "project.md"))
-s.eq("the way back, a document origin deleted: the newest text, origin's file and the other commit's change are there",
-     [read(os.path.join(cd, f)) for f in (".apex/project.md", "new.txt", "README")], ["mine, newest\n", "new\n", "toy, mine\n"])
-s.eq("the way back, a document origin deleted: at origin's commit, no rebase under way", (rev(cd), os.path.exists(os.path.join(cd, ".git", "rebase-merge"))),
-     (rev(bare_d, "master"), False))
+# Seen red before, with a plain `git pull`:
+#   FAIL: the way back, a document origin deleted, pull.rebase=true: the pull names it and changes nothing: error: cannot pull with rebase: You have unstaged changes.
+for label in ("a document origin deleted", "a document origin deleted, pull.rebase=true"):
+    c = os.path.join(helpers.mkdtemp("apex-clone-"), "c")
+    shutil.copytree(cd, c)
+    if "pull.rebase" in label:
+        helpers.git(c, "config", "pull.rebase", "true")
+    code, err = way_back(c)
+    s.ok("the way back, %s: the pull names it and changes nothing" % label, code != 0 and ".apex/project.md" in err, err)
+    kept = os.path.join(helpers.mkdtemp("apex-kept-"), "project.md")
+    shutil.move(os.path.join(c, ".apex", "project.md"), kept)
+    helpers.git(c, "restore", ".apex/project.md")
+    code, err = pull(c)
+    s.ok("the way back, %s: the same pull again" % label, code == 0, err)
+    os.makedirs(os.path.join(c, ".apex"), exist_ok=True)
+    shutil.move(kept, os.path.join(c, ".apex", "project.md"))
+    s.eq("the way back, %s: the newest text, origin's file and the other commit's change are there" % label,
+         [read(os.path.join(c, f)) for f in (".apex/project.md", "new.txt", "README")], ["mine, newest\n", "new\n", "toy, mine\n"])
+    s.eq("the way back, %s: at origin's commit, no rebase under way" % label, (rev(c), os.path.exists(os.path.join(c, ".git", "rebase-merge"))),
+         (rev(bare_d, "master"), False))
 
 r = docs_branch(cp)
 s.eq("protected, docs_branch: set up: exit code", r.returncode, 0)
