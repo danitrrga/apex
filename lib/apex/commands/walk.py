@@ -38,7 +38,7 @@ from apex.execute.base import WaveError, git, out
 VERSION = "agent-browser 0.43.0"  # the version Orca bundles; any other is a NOT RUN
 LOCAL = ("127.0.0.1", "localhost", "::1")
 USAGE = ("usage: apex walk start --dir D --part N --round K [--repo P] | apex walk stop (--run R | --dir D)\n"
-         "       apex walk browser --run R SESSION VERB [ARGS...]\n")
+         "       apex walk browser --run R SESSION VERB [ARGS...] | apex walk converge --run R\n")
 MOVED = re.compile(r"(verified-.*\.json|rechecked-.*\.json|findings-.*\.md)\Z")
 DROPPED = ("run.json", "down.json", "login.json", "sessions", "profiles")
 NO_CHROME = ("Failed to launch Chrome", "Auto-launch failed")

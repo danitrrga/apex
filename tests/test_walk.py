@@ -697,7 +697,14 @@ def row(id, verdict, **kw):
 
 
 import contextlib, io  # noqa: E402
+from apex import routes  # noqa: E402
 from apex.commands import walk as walk_cmd  # noqa: E402
+
+# the usage names every verb the table of commands gives `apex walk`. Red before (the negative control):
+#   FAIL: the usage of `apex walk` names every verb: missing ['converge']
+VERBS = [r[0].split()[1] for r in routes.ROWS if r[0].startswith("walk ")]
+missing = [v for v in VERBS if "apex walk %s " % v not in walk_cmd.USAGE]
+s.ok("the usage of `apex walk` names every verb: missing %s" % missing, len(VERBS) >= 4 and not missing, walk_cmd.USAGE)
 
 
 def converge(rows_by_file, via_cli=False):
