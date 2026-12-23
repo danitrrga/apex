@@ -1749,9 +1749,17 @@ def drive(args, top, flags, state=None):
 
 def record_end(r, st, why):
     """A run that ends failed or needs-owner (not a fenced one, which resumes) leaves its reason in the part's audit log as a `stage` row that keeps the stage the part is in,
-    so a retake on another machine reads it from the branch: the run's state.json is not committed. A row that cannot be written is recorded in the state, never raised."""
+    so a retake on another machine reads it from the branch: the run's state.json is not committed. The row is, so each worktree of the run and the project's checkout is named in it
+    by its folder, however its path is written. A row that cannot be written is recorded in the state, never raised."""
     try:  # the stage is the row's first word (`state.last_stage` reads it): with none known, no row is written
-        detail = "%s run %s %s: %s" % (stages.current(r.part), st["run"], st["state"], " ".join(str(why).split())[:600])
+        why = " ".join(str(why).split())
+        paths = {r.top, config.main_checkout(r.top), config.repo_checkout(r.top)} | {w.get("path") for w in st.get("worktrees") or []} | {w.get("worktree") for w in (st.get("workers") or {}).values()}
+        for path in sorted(filter(None, paths), key=len, reverse=True):  # a worktree may lie inside the checkout
+            first, *rest = re.split(r"[\\/]+", path.rstrip("\\/"))
+            drive = first.endswith(":")  # Git Bash writes `C:/x` as `/c/x`
+            parts = ["(?:%s|[\\\\/]%s)" % (first, first[0]) if drive else re.escape(first)] + [re.escape(x) for x in rest]
+            why = re.sub(r"(?<![\w.~-])%s(?![\w-])" % r"[\\/]+".join(parts), lambda m: rest[-1], why, flags=re.I if drive else 0)
+        detail = "%s run %s %s: %s" % (stages.current(r.part), st["run"], st["state"], why[:600])
         audit.append_audit(r.part, "stage", detail=detail, cwd=r.top)
     except Exception as e:  # the run's end goes on whatever the part folder holds: state.json must not stay `active`
         st["audit_error"] = "%s: %s" % (type(e).__name__, e)
