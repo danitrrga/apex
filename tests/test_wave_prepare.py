@@ -960,6 +960,12 @@ def case_base_ci(R, S):
         S.eq("ci not used, %s: the checks run here" % label, (r.returncode, n), (0, 1))
         S.ok("ci not used, %s: one line says why" % label, r.stderr.count("base checks: CI not used") == 1 and "CI passed" not in r.stderr, r.stderr)
         S.eq("ci not used, %s: the row is the local one, not CI's" % label, source_rows(sc), ["profile"])
+    # Red before: FAIL: ci green, no default_branch: origin/HEAD names it: got (0, 1, False), want (0, 0, True)
+    sc = scene(branch=None)
+    helpers.git(sc.repo, "update-ref", "refs/remotes/origin/master", "HEAD")
+    helpers.git(sc.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master")
+    r, n = go(sc, tool_dir(stub(sc, [ok])))
+    S.eq("ci green, no default_branch: origin/HEAD names it", (r.returncode, n, "CI passed" in r.stderr), (0, 0, True))
     sc = scene(branch="main")  # a green push run of another branch name than the project's default branch is not asked for, so it is not found
     r, n = go(sc, tool_dir(stub(sc, [ok], branch="master")))
     S.eq("ci not used, the query names the configured branch (main), the stub wants master: the checks run here", (r.returncode, n), (0, 1))

@@ -64,7 +64,6 @@ DEFAULTS = {
     "limits": {"per_project": {}, "default_cap": {"supervised": 3, "unattended": 4}},
     "rounds": 3,
     "critique_rounds_unattended": 2,
-    "integrations": {"consent": False, "notifications": False},
     "paths": {},
 }
 
@@ -110,6 +109,18 @@ def repo_checkout(cwd=None):
     """The main working tree of the git repository `cwd` is in: the nested repository itself, where `main_checkout` is the
     workspace that declares it."""
     return _repo(cwd)[0]
+
+
+def default_branch(repo, named=None):
+    """The name of the default branch of the repository at `repo`: `named`, its `default_branch` in the configuration, when set; else the
+    branch `origin/HEAD` points at, when that branch is there; else None."""
+    if isinstance(named, str) and named:
+        return named
+    head = "refs/remotes/origin/HEAD"
+    r = _git(repo, "symbolic-ref", "--short", "-q", head)
+    if r.returncode or _git(repo, "rev-parse", "--verify", "--quiet", head + "^{commit}").returncode:
+        return None
+    return r.stdout.strip().split("/", 1)[-1]
 
 
 def _read(path):
