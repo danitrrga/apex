@@ -98,6 +98,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 
 from apex import config, state as audit, sysutil
 from apex.core import ci_gate, stages, tags, verify
@@ -690,7 +691,7 @@ class Run:
             if self.worker_ended(r["dispatch"]):
                 self.note("the orchestrator's answer to %s came after its worker ended: kept for its next attempt" % who)
             else:
-                r["giving"] = "%s-%s" % (self.run, re.sub(r"[^\w.-]", "_", sid))
+                r["giving"] = str(uuid.uuid5(uuid.NAMESPACE_URL, "%s-%s" % (self.run, re.sub(r"[^\w.-]", "_", sid))))  # Orca takes only a UUID
                 self.save()
                 try:
                     orca.reply(self.st["terminal"], r["question"], path, r["giving"])

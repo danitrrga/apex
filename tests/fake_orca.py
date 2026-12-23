@@ -24,7 +24,7 @@ check with neither consumes; `send --type escalation` from a run's terminal is r
 (`behave["status_fail"]` refuses it); every `send` that is not a follow-up answers with its message's id (`{"message": {"id": "msg_<n>"}}`), and `check --full` gives the rows as Orca keeps
 them (`from_handle`, `to_handle`, `thread_id`). `orchestration reply --id M` (live probes C and D): `--from` with the session variables in the environment is refused
 (`consumer_fenced`: a chat cannot reply in another caller's name); a reply to a worker's question wakes that worker as a `send` to its dispatch does; a reply to a status the run
-sent lands in that run's inbox (the run bound to the sender terminal) as a `status` titled `Re: <its subject>` with `thread_id` M; `--retry-request R` seen before replays
+sent lands in that run's inbox (the run bound to the sender terminal) as a `status` titled `Re: <its subject>` with `thread_id` M; `--retry-request R` is a UUID (any other text is refused, Orca 1.4.311), and one seen before replays
 its first answer and delivers nothing; `reply_fail` refuses the run's reply for good, `reply_down: N` answers the first N `runtime_unavailable` (nothing delivered), `reply_lost: N`
 delivers the first N and answers `timed out`. A `send` to `run:<id>` lands in that Run's inbox, unthreaded; `no_ids` makes a send to a chat name no message id; `start_fail:
 [unit]` refuses that unit's `worker-start`. Mode `ask` (`{mode: ask, question}`) posts a
@@ -36,6 +36,7 @@ import os
 import subprocess
 import sys
 import time
+import uuid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "lib"))
@@ -487,6 +488,11 @@ def _dispatch(argv):
         question = next((m for m in state.get("inbox", []) if m["id"] == mid), None)
         status = state.get("sent", {}).get(mid)
         rid = flag(argv, "--retry-request")
+        try:
+            uuid.UUID(rid or str(uuid.NAMESPACE_URL))
+        except ValueError:
+            done_log(reply={"id": mid, "from": sender, "body": body, "retry": rid}, refused="invalid_argument")
+            say(rc=1, error={"code": "invalid_argument", "message": "--retry-request must be the UUID Orca reported for the original request"})
         if rid and rid in state.setdefault("retried", {}):  # a reissued request replays its first result: nothing is delivered twice
             done_log(reply={"id": mid, "from": sender, "body": body, "retry": rid}, replayed=True)
             say(state["retried"][rid])
