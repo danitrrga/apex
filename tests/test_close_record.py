@@ -236,7 +236,7 @@ def case_reuse_failed(wr):
         s.ok("reuse, a failed run: no review of it is reused", not any("reused the review" in x for x in r.stdout.splitlines()), r.stdout)
         s.ok("reuse, a failed run: a fresh closing review ran", len(w.starts()) > before, "")
         p = os.path.join(w.part, "research", "close-record.json")
-        s.ok("reuse, a failed run: the record claims no fix that never landed", not os.path.exists(p) or "fixed:" not in open(p).read(), open(p).read() if os.path.exists(p) else "")
+        s.ok("reuse, a failed run: the record claims no fix that never landed", not os.path.exists(p) or "fixed on this branch" not in open(p).read(), open(p).read() if os.path.exists(p) else "")
     finally:
         wr._cleanup_world(w)
     # control: the fix landed and the next pass concluded: the record says fixed, and a fixed blocker is re-checked at the head
@@ -253,7 +253,11 @@ def case_reuse_failed(wr):
             p = os.path.join(w.part, "research", "close-record.json")
             rows = json.load(open(p))["findings"] if os.path.exists(p) else []
             s.ok("reuse, control (%s): the finding is fixed, and re-checked at the head when a blocker" % sev,
-                 len(rows) == 1 and rows[0]["why"].startswith("fixed:") and (key is None or bool(rows[0].get(key))), str(rows))
+                 len(rows) == 1 and rows[0]["why"].startswith("fixed on this branch:") and (key is None or bool(rows[0].get(key))), str(rows))
+            s.ok("reuse, control (%s): the finding's text is not in the record" % sev, bool(rows) and FINDING["claim"] not in open(p).read(), str(rows))
+            kept = [f for d, _, names in os.walk(os.path.join(w.cwd, helpers.git(w.cwd, "rev-parse", "--git-common-dir").strip(), "apex", "runs")) for f in
+                    (os.path.join(d, n) for n in names) if FINDING["claim"] in open(f, encoding="utf-8", errors="replace").read()]
+            s.ok("reuse, control (%s): the finding's text is in the run's own files" % sev, bool(kept), "no file of the runs holds it")
         finally:
             wr._cleanup_world(w)
 
@@ -563,12 +567,9 @@ def case_landed_after_ci_repair():
         close_mod.run_mod.steps = saved
 
 
-def case_unfixed_withheld():
-    """The record is a public comment on the PR, and any seat can raise a security weakness: a finding that is not fixed keeps its id, severity and disposition
-    there and none of its text, whichever seat raised it and whatever route left it open. Control: a fixed one keeps its text.
-    Seen red while only the security seat's were withheld:
-      FAIL: unfixed finding of the general reviewer: its text is not in the record: got 'not fixed: LEAK of the general reviewer', want no LEAK
-    and, while a fix that landed in part kept its text: FAIL: a fixed finding whose rest was raised again: ...: got {... 'why': 'fixed: LEAK of the part that landed' ...}"""
+def case_texts_withheld():
+    """The record is a public comment on the PR, posted before the merge, and any seat can raise a security weakness: a finding keeps its id, severity and
+    disposition there and none of its text, fixed or not, whichever seat raised it. Control: the text is in the run's own files (its recorded steps)."""
     from apex.execute import close as close_mod
     from apex.core import record as record_mod
     st = {"run": "run-s", "args": {"models": {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-sonnet-5-5"}},
@@ -576,13 +577,14 @@ def case_unfixed_withheld():
     row = lambda i, disp, why: {"id": i, "severity": "should", "disposition": disp, "why": why}
     first = [row("r1-S1", "fix", "fixed: LEAK landed"), row("r1-S2", "fix", "fixed: LEAK refused"), row("r1-S3", "fix", "fixed: LEAK never merged"),
              row("r1-SO1", "consider", "not fixed: LEAK considered"), row("r1-S4", "dismiss", "LEAK dismissed"), row("r1-F1", "consider", "not fixed: LEAK of the general reviewer"),
-             row("r1-G1", "dismiss", "LEAK of the council")]
+             row("r1-G1", "dismiss", "LEAK of the council"), row("r1-F2", "fix", "fixed: LEAK of the general reviewer landed"),
+             row("r1-G2", "fix", "fixed: LEAK of the council landed")]
     first.append(dict(row("r1-S5", "fix", "fixed: LEAK of the part that landed"), severity="blocker"))
     again = [row("r2-r1-S5", "consider", "not fixed: LEAK of the rest"), row("r2-r1-S2", "consider", "not fixed: LEAK raised again"), row("r2-F1", "consider", "not fixed: LEAK of an incomplete fix")]
     steps = [{"step": "review", "result": {"pass": "r1", "to": "H0"}},
              {"step": "findings", "result": {"looked_at": {"r1": ["a.py"], "r1-sec": ["a.py"]}, "record": first, "next": "fix",
                                              "seat_of": {r["id"]: {"F": "reviewer", "G": "council", "S": "security-reviewer"}[r["id"][3]] for r in first}}},
-             {"step": "integrate", "args": {"final": True, "findings": ["r1-S1", "r1-S2", "r1-S5"]},
+             {"step": "integrate", "args": {"final": True, "findings": ["r1-S1", "r1-S2", "r1-S5", "r1-F2", "r1-G2"]},
               "result": {"ok": True, "findings_check": {"ok": True, "open": ["r1-S2"], "why": "LEAK of the fixer"}, "locked": []}},
              {"step": "review", "result": {"pass": "r2", "to": "H1", "reviewers": [{"unit": "r2-recheck", "recheck": True}]}},
              {"step": "findings", "result": {"looked_at": {"r2-recheck": ["a.py"]}, "record": again, "next": "done", "seat_of": {"r2-r1-S2": "reviewer", "r2-F1": "reviewer"}}}]
@@ -599,7 +601,11 @@ def case_unfixed_withheld():
         why = got[i]["why"]
         s.ok("unfixed finding %s: its text is not in the record" % name, "LEAK" not in why and why.strip(), "got %r, want no LEAK" % why)
         s.eq("unfixed finding %s: its severity and disposition stay" % name, (got[i]["severity"], got[i]["disposition"]), ("should", disp))
-    s.eq("control: a fixed security finding keeps its text", got["r1-S1"]["why"], "fixed: LEAK landed")
+    for name, i in (("security reviewer", "r1-S1"), ("general reviewer", "r1-F2"), ("council", "r1-G2")):
+        s.eq("fixed finding of the %s: its row says fixed and withholds the text" % name, got[i],
+             {"id": i, "severity": "should", "disposition": "fix", "why": "fixed on this branch: its text is withheld here and kept in the run's files"})
+    s.ok("no planted text is anywhere in the record", "LEAK" not in json.dumps(rec), json.dumps(rec["findings"]))
+    s.ok("control: each planted text is in the run's own steps", all("LEAK" in r["why"] for x in steps for r in (x["result"].get("record") or [])), "")
     s.eq("a fixed finding whose rest was raised again: its row withholds the text and names the new one", got["r1-S5"],
          {"id": "r1-S5", "severity": "blocker", "disposition": "fix", "rechecked_at": "H1", "why": close_mod.WITHHELD + "; raised again as r2-r1-S5"})
     s.ok("a refused finding's row names the one that raised it again", "r2-r1-S2" in got["r1-S2"]["why"], got["r1-S2"]["why"])
@@ -638,48 +644,44 @@ def case_looked_at():
         s.ok("looked_at: %r leaves src/a.py unread" % path, any("did not read src/a.py" in x for x in record_mod.record_problems(rec, "medium", "H", ["src/a.py", "b.py"])))
 
 
-def case_paths_withheld():
-    """The close's own post refuses a record that holds a path of the machine (`tags record`), so the close withholds the claim of a fixed finding, and the reason of the fallback,
-    that hold one; the other rows keep their text. Seen red on the code before it:
-      FAIL: a close record whose claim and fallback hold a path: tags record finds none: got 'findings[0].why', want None"""
-    from apex import sysutil
+def case_fallback_words():
+    """The record's `fallback` is a fixed sentence with the configured agent and model of the council seat: no word of the run's reason, which can quote a worker, is
+    in the record. Control: the reason is in the run's own state."""
     from apex.execute import close as close_mod
     from apex.core import record as record_mod
-
-    def built(claim, why):
-        st = {"run": "run-p", "args": {"models": {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-haiku-4-5"}},
-              "fallback": {"model": "claude-sonnet-5-5", "why": why},
+    M = {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-haiku-4-5"}
+    says = "the council seat%s could not run: Opus and Sonnet stand for the two model families; the details are kept in the run's files"
+    config_says = "the council seat runs on Claude (agents.council): Opus and Sonnet stand for the two model families"
+    planted = {"model": "claude-sonnet-5-5", "why": "worker r1-review ended failed: LEAK in src/a.py"}
+    steps = [{"step": "review", "result": {"pass": "r1", "to": "H"}},
+             {"step": "findings", "result": {"looked_at": {"r1": ["a.py"], "r1-review": ["a.py"]}, "record": [], "next": "done"}}]
+    for name, fall, args, want in (
+            ("a reason with no path", planted, {"agents": {"council": "antigravity"}}, says % " (antigravity, gemini-4-neon)"),
+            ("a reason with a path of the machine", dict(planted, why="LEAK: D:/someone/report.json"), {"agents": {"council": "antigravity"}}, says % " (antigravity, gemini-4-neon)"),
+            ("a state with no agents", planted, {}, says % " (gemini-4-neon)"),
+            ("a state with no name of the seat", planted, {"models": {k: v for k, v in M.items() if k != "council"}}, says % ""),
+            ("control: the council on Claude by configuration", None, {"agents": {"council": "claude"}}, config_says)):
+        st = {"run": "run-p", "args": dict({"models": M}, **args), "fallback": fall,
               "workers": {"a": {"unit": "r1", "started": 1, "dispatch": "d1"}, "b": {"unit": "r1-review", "started": 2, "dispatch": "d2", "agent": "claude", "model": "claude-sonnet-5-5"}}}
-        rows = [{"id": i, "severity": "should", "disposition": "fix", "why": x} for i, x in (("r1-F1", claim), ("r1-F2", "fixed: a plain claim"))]
-        steps = [{"step": "review", "result": {"pass": "r1", "to": "H"}},
-                 {"step": "findings", "result": {"looked_at": {"r1": ["a.py"], "r1-review": ["a.py"]}, "record": rows, "next": "fix"}},
-                 {"step": "integrate", "args": {"final": True, "findings": ["r1-F1", "r1-F2"]}, "result": {"ok": True, "findings_check": {"ok": True, "open": []}, "locked": []}},
-                 {"step": "review", "result": {"pass": "r2", "to": "H"}},
-                 {"step": "findings", "result": {"looked_at": {}, "record": [], "next": "done"}}]
         saved = close_mod.run_mod.steps
         close_mod.run_mod.steps = lambda top, r: steps
         try:
-            return close_mod.record_of_run("/x", st, "H", {"severity": "high"})
+            rec = close_mod.record_of_run("/x", st, "H", {"severity": "high"})
         finally:
             close_mod.run_mod.steps = saved
-    rec = built("fixed: LEAK at /home/someone/x.py", "worker r1-review ended failed: D:/someone/report.json")
-    s.eq("a close record whose claim and fallback hold a path: tags record finds none", sysutil.machine_path(rec), None)
-    why = {f["id"]: f["why"] for f in rec["findings"]}
-    s.ok("the claim that holds a path is withheld, and says so", "LEAK" not in why["r1-F1"] and "withheld" in why["r1-F1"] and why["r1-F1"].startswith("fixed: "), why["r1-F1"])
-    s.eq("the other row keeps its text", why["r1-F2"], "fixed: a plain claim")
-    s.ok("the fallback still says why two Claude models stand", "Opus and Sonnet stand for the two model families" in rec["fallback"] and "withheld" in rec["fallback"], rec["fallback"])
-    s.eq("the record with the texts withheld passes the gate's rules", record_mod.record_problems(rec, "high", "H", ["a.py"]), [])
-    rec = built("fixed: LEAK", "Orca did not answer")
-    s.eq("control: with no path both texts stay", (rec["findings"][0]["why"], rec["fallback"]), ("fixed: LEAK", "Orca did not answer"))
+        s.eq("fallback, %s: the sentence" % name, rec["fallback"], want)
+        s.ok("fallback, %s: no planted text is in the record" % name, "LEAK" not in json.dumps(rec), json.dumps(rec))
+        s.eq("fallback, %s: the record passes the gate's rules" % name, record_mod.record_problems(rec, "high", "H", ["a.py"]), [])
+        if fall:
+            s.ok("fallback, %s, control: the planted text is in the run's state" % name, "LEAK" in json.dumps(st), "")
 
 
 def case_text(S=s):
     tpl = open(os.path.join(ROOT, "templates", "phase", "report.md"), encoding="utf-8").read()
     body = [x for x in tpl.splitlines() if x.strip() and not x.startswith("<!--")]
     s.ok("report.md opens with the Parcel line", bool(body) and body[0].startswith("Parcel: <severity> [<tags>]"), str(body[:1]))
-    # seen red before the words: FAIL: report.md: a public body only counts the findings not fixed: ## Done <One line per part or task: ...>
     done = tpl[tpl.index("## Done"):tpl.index("## Assumptions")]
-    S.ok("report.md: a public body only counts the findings not fixed", "In the body of a public pull request" in done and "only counted: `<n> findings not fixed`" in done, done)
+    S.ok("report.md: a public body only counts the findings", "In the body of a public pull request" in done and "only counted: `<n> findings fixed, <n> not fixed`" in done, done)
     closing = open(os.path.join(ROOT, "skills", "execute", "references", "closing.md"), encoding="utf-8").read()
     s.ok("closing.md runs `apex wave close --phase` with the PR number and puts its Parcel line at the top of the body",
          "apex wave close --phase" in closing and "--pr <number>" in closing and "Parcel:" in closing, "missing in closing.md")
@@ -704,9 +706,9 @@ if __name__ == "__main__":
     case_sec_fix()
     case_subphase_order()
     case_landed_after_ci_repair()
-    case_unfixed_withheld()
+    case_texts_withheld()
     case_looked_at()
-    case_paths_withheld()
+    case_fallback_words()
     case_fix_head(wr)
     case_two_part(wr)
     case_reuse(wr)

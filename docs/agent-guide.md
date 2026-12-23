@@ -363,8 +363,10 @@ plasma sync --apply
 A pull request's merge rule follows from the tags of what it changes. `.github/tags.json` of the base branch (apex's
 `data/tags.default.json` when the repository has none) gives each tag a `floor` severity and the path globs that carry it; a changed
 path takes the highest floor of the tags that match it (`unmatched` when none does, `medium` by default), and a PR's severity is the
-highest of its paths, its planner tags and any `sev:` or tag label (a label only raises). An edit to what the checks run
-(`trusted_edits`: the recipe, a workflow, any `package.json`, a file a check names) or to the gate's own files is `critical`. Globs: `**` crosses `/`, `*` and `?` do not, no braces, every match
+highest of its paths, its planner tags and any `sev:` or tag label (a label only raises). A repository's own catalogue replaces the
+default one, except that the default's paths of `area:gate`, `area:hooks` and `area:secrets` stay `critical` in every repository: CI,
+the recipe and the shared settings, agent hooks and settings, keys. An edit to what the checks run
+(`trusted_edits`: the recipe or the shared settings, a workflow, any `package.json`, a file a check names) or to the gate's own files is `critical`. Globs: `**` crosses `/`, `*` and `?` do not, no braces, every match
 ignores case. `apex tags check` prints the parcel, `<severity> [<tags>]: <why>`.
 
 | Severity | Review | Passes when (at the head) | Merges |
@@ -387,7 +389,9 @@ file (one GitHub shows no patch for is included), no blocker is open and every f
 makes the gate pending until the reviewers re-check. A reviewer may instead say `read_at` (the head it read): that seat must have a
 non-empty `looked_at` and counts beside one or more `recheck: true` reviewers, at least one at the head, each with a valid `read_at`
 and non-empty `looked_at`, whose `looked_at` across rounds cover every file the seat's lacks (a fresh session, not Haiku, not the
-author's model; it counts toward neither the two families nor the security lens). A record is self-attested: the gate catches a
+author's model; it counts toward neither the two families nor the security lens). The record that
+`wave close` writes gives each finding's id, severity and disposition and whether it is fixed, never its text, which stays in the run's
+files. A record is self-attested: the gate catches a
 missing review, a stale head, one family where two are owed and an unread file, not a false record. The author's model may be
 `dependabot`, with the same review owed, only when GitHub's API shows that Dependabot opened every PR at that head and is the author of
 every commit, each verified; `--check` cannot ask and says so.
