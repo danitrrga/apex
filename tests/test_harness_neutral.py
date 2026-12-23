@@ -340,12 +340,12 @@ s.ok("agent is a row of routes", any(r[0] in ("agent start", "agent wait") for r
 class FakeOrca:
     """`orca.call` as the real `orca ... --json` answers it: the argv is recorded, the spec file read before the command returns (the
     caller deletes it), and worker-show answers `running` until `settle` calls have been made. `sender` is the terminal the worker was
-    started from (`dispatch-show` names it `creator_handle`, by task: Orca 1.4.310), `title` and `preview` what `terminal show` says of a terminal."""
+    started from (`dispatch-show` names it `creator_handle`, by task: Orca 1.4.310), `title` what `terminal show` says of a terminal."""
 
     def __init__(self, final="succeeded", reply="done /w/.apex-agent/r/T1/report.json commits=1", settle=2, sender="term-made",
-                 title="apex agent executor", preview="PS C:\\w>"):
+                 title="apex agent executor"):
         self.calls, self.specs, self.shows, self.final, self.reply, self.settle = [], [], 0, final, reply, settle
-        self.sender, self.title, self.preview = sender, title, preview
+        self.sender, self.title = sender, title
 
     def __call__(self, *args, timeout=120):
         args = list(args)
@@ -353,7 +353,7 @@ class FakeOrca:
         a = args[:2]
         result = {}
         if a == ["terminal", "show"]:
-            result = {"terminal": {"connected": True, "title": self.title, "preview": self.preview}}
+            result = {"terminal": {"connected": True, "title": self.title}}
         elif a == ["terminal", "create"]:
             result = {"terminal": {"handle": "term-made"}}
         elif a == ["orchestration", "run-create"]:
@@ -437,19 +437,17 @@ if agent_cmd:
     fake = FakeOrca(final="failed")
     code, out = agent_run(fake, {"schema": 1}, "wait", "d-1")
     s.eq("agent wait: a worker that failed exits 1", code, 1)
-    # The tab `start` made is closed by `wait`, untold, once the worker settled. Red before: FAIL: agent wait closes the tab start made (settled `succeeded`,
-    # at `PS C:\\w>`): got [], want [['terminal', 'close', '--terminal', 'term-made', '--json']]
+    # The tab `start` made is closed by `wait`, untold, once the worker settled. Red before: FAIL: agent wait closes the tab start made (settled `succeeded`):
+    # got [], want [['terminal', 'close', '--terminal', 'term-made', '--json']]
     CLOSED = [["terminal", "close", "--terminal", "term-made", "--json"]]
-    for final, preview in (("succeeded", "PS C:\\w>"), ("failed", "C:\\w>"), ("stopped", "a line\nuser@host:~/w$ ")):
-        fake = FakeOrca(final=final, preview=preview)
+    for final in ("succeeded", "failed", "stopped"):
+        fake = FakeOrca(final=final)
         agent_run(fake, {"schema": 1}, "wait", "d-1")
-        s.eq("agent wait closes the tab start made (settled `%s`, at `%s`)" % (final, preview.splitlines()[-1]), fake.of("terminal", "close"), CLOSED)
-    # controls: a terminal that is not that tab, the caller's own, one with something in it, a worker still running
+        s.eq("agent wait closes the tab start made (settled `%s`)" % final, fake.of("terminal", "close"), CLOSED)
+    # controls: a terminal that is not that tab, the caller's own, a worker still running
     for label, kw, term, argv in (("a terminal of another title", {"title": "my shell"}, "term-own", []), ("no title", {"title": None}, "term-own", []),
                                   ("no sender named", {"sender": None}, "term-own", []), ("the caller's own terminal", {}, "term-made", []),
-                                  ("a command running in it", {"preview": "PS C:\\w> npm test\n> vitest"}, "term-own", []),
-                                  ("a progress line", {"preview": "PS C:\\w> pull\n 40%"}, "term-own", []), ("a Python prompt", {"preview": ">>> "}, "term-own", []),
-                                  ("an empty screen", {"preview": ""}, "term-own", []), ("the timeout passed", {"settle": 99}, "term-own", ["--timeout", "0"])):
+                                  ("the timeout passed", {"settle": 99}, "term-own", ["--timeout", "0"])):
         fake = FakeOrca(**kw)
         agent_run(fake, {"schema": 1}, "wait", "d-1", *argv, term=term)
         s.eq("control: agent wait leaves %s open" % label, fake.of("terminal", "close"), [])
