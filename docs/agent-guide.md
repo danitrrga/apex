@@ -538,7 +538,7 @@ phase of that run, anywhere else the phase `apex session` resolves, or none with
 part, branch, progress), the roadmap of its milestone, the phase's newest run with each worker's role, agent, model, state, start and
 worktree, and the activity log, newest first: the audit rows and the runs' and workers' starts and ends. It reads only files. `--cost`
 adds each worker's API-list-price $ from its worktree's transcripts (null, never 0, when none was read) and the phase's `apex wave cost`
-total; `--prs` adds the open pull requests on the phase's branch or a part's, each read as `apex pr status` reads it, with what the owner may
+total; `--prs` adds this repository's open pull requests (none from a fork) on the phase's branch or a part's, each read as `apex pr status` reads it, with what the owner may
 do (`can_arm`, `can_merge`, `merge_needs_admin`). With no GitHub origin or no `gh`, `prs` is null and `prs_error` says why. Exit 0, 2 for a
 usage error or outside a repository.
 

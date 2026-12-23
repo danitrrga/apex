@@ -208,8 +208,8 @@ def _cost(top, phase, st):
 
 def _pr_view(row, f):
     """What the sidebar shows of one PR (`row` from `gh pr list`, `f` the facts `pr.read` gives) and what the owner may do there. Merge is
-    offered on the owner's move with every check that counts green; `--admin` (merge_needs_admin) only where the gate holds the PR for the
-    owner, since the admin bypass would also skip a required check still running."""
+    offered on the owner's move with a check reported, every check that counts green and nothing owed to the gate; `--admin`
+    (merge_needs_admin) only where the gate holds the PR for the owner, since the admin bypass would also skip what is still owed."""
     from apex.commands import pr
     gate_state, gate_text = f["gate"] or (None, "")
     sev = _GATE.match(gate_text or "")
@@ -217,14 +217,16 @@ def _pr_view(row, f):
     what, why = pr.action(f)
     held = pr._held(f)
     open_ = f["state"] == "open"
-    ci_green = not f["failed"] and not f["pending"] and not f["truncated"] and f["checks"][0] == f["checks"][1]
+    said = pr.GATE_TEXT.fullmatch(gate_text or "")
+    reviewed = gate_state == "success" or (gate_state == "pending" and said is not None and pr._passed(re.sub(r"; ?owner merges$", "", said.group("what"))))
+    ci_green = f["checks"][1] > 0 and not f["failed"] and not f["pending"] and not f["truncated"] and f["checks"][0] == f["checks"][1]
     return {"number": f["number"], "title": row.get("title"), "url": row.get("url"), "head_ref": row.get("headRefName"), "state": f["state"],
             "head": f["head"], "severity": sev.group(1) if sev else None, "tags": [t for t in sev.group(2).split(", ") if t] if sev else [],
             "gate": {"state": gate_state, "text": gate_text} if f["gate"] else None,
             "checks": {"passed": f["checks"][0], "total": f["checks"][1], "failed": f["failed"], "pending": f["pending"]},
             "armed": f["armed"], "merge_state": f["merge_state"], "owner": code == 3, "action": what, "why": why,
             "can_arm": open_ and not f["armed"] and not held and not f["failed"] and gate_state not in ("failure", "error"),
-            "can_merge": open_ and code == 3 and ci_green and f["merge_state"] != "DIRTY", "merge_needs_admin": held}
+            "can_merge": open_ and code == 3 and ci_green and reviewed and f["merge_state"] != "DIRTY", "merge_needs_admin": held}
 
 
 def _pr_entry(row):
@@ -236,20 +238,23 @@ def _pr_entry(row):
 
 
 def _mine(rows, branch):
-    """The rows of `gh pr list` whose head is the phase's branch or one of its parts' (`apex/<milestone>-<NN>` then `-` or `.`)."""
+    """The rows of `gh pr list` whose head is the phase's branch or one of its parts' (`apex/<milestone>-<NN>` then `-` or `.`), in this
+    repository: anyone may open a PR from a fork's branch of that name."""
     m = _PHASE_BRANCH.match(branch or "")
     if not m:
         return []
     prefix = re.compile(r"%s(?:[.-]|\Z)" % re.escape(branch[:m.end(3)]))
-    return [x for x in rows if isinstance(x, dict) and prefix.match(x.get("headRefName") or "")]
+    return [x for x in rows if isinstance(x, dict) and x.get("isCrossRepository") is False and prefix.match(x.get("headRefName") or "")]
 
 
 def _prs(cwd, info):
     """(list, None) or (None, why)."""
-    if gh.origin(cwd) is None:
+    where = gh.origin(cwd)
+    if where is None:
         return None, "the origin of this checkout is not a GitHub repository"
     try:
-        r = subprocess.run([sysutil.program("gh"), "pr", "list", "--state", "open", "--limit", "100", "--json", "number,title,url,headRefName"],
+        r = subprocess.run([sysutil.program("gh"), "pr", "list", "--repo", "%s/%s" % where, "--state", "open", "--limit", "100",
+                            "--json", "number,title,url,headRefName,isCrossRepository"],
                            cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     except (OSError, subprocess.TimeoutExpired) as e:
         return None, "gh did not run: %s" % e

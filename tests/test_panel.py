@@ -131,11 +131,15 @@ s.eq("the other phase's worktree: that phase, and no run", (((got or {}).get("ph
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
 from apex.commands import panel as panel_mod  # noqa: E402
 
-rows = [{"number": n, "headRefName": h} for n, h in ((1, "apex/v1-01-alpha"), (2, "apex/v1-01.1-part"), (3, "apex/v1-010-other"),
+rows = [{"number": n, "headRefName": h, "isCrossRepository": False} for n, h in ((1, "apex/v1-01-alpha"), (2, "apex/v1-01.1-part"), (3, "apex/v1-010-other"),
                                                          (4, "apex/v1-02-beta"), (5, "feature/x"), (6, "apex/sub/v1-01-alpha"))]
 s.eq("the phase's PRs: its branch and its parts', not phase 010, another phase, a stray branch or a subproject's",
      [r["number"] for r in panel_mod._mine(rows, "apex/v1-01-alpha")], [1, 2])
 s.eq("a subproject phase's PRs", [r["number"] for r in panel_mod._mine(rows, "apex/sub/v1-01-alpha")], [6])
+
+# PR 18, S2: anyone can open a PR from a fork's branch of that name. Seen red before the fix: got [1, 2], want [1]
+s.eq("a fork's PR is not the phase's, nor one that does not say where it is from",
+     [r["number"] for r in panel_mod._mine([rows[0], dict(rows[1], isCrossRepository=True), {"number": 7, "headRefName": "apex/v1-01-alpha"}], "apex/v1-01-alpha")], [1])
 
 
 def facts(**over):
@@ -155,6 +159,16 @@ s.eq("held for the owner, every check green: merge with --admin, never arm", (v[
 #   FAIL: held for the owner, a required check still running: no merge (the admin bypass would skip it): got True, want False
 v = panel_mod._pr_view({}, facts(gate=HELD, checks=(2, 3), pending=["All checks"], merge_state="BLOCKED"))
 s.eq("held for the owner, a required check still running: no merge (the admin bypass would skip it)", v["can_merge"], False)
+# PR 18, S3: held for the owner is not reviewed. Seen red before the fix (can_merge was True for each but the last two):
+for why, over, want in (
+        ("the gate still owes a review", {"gate": ("pending", "critical [area:gate]: no review record; owner merges")}, False),
+        ("a `review` label, and the gate has not posted", {"gate": None, "labels": {"review"}}, False),
+        ("a `review` label, and a gate text nobody knows", {"gate": ("pending", ""), "labels": {"review"}}, False),
+        ("no check has reported", {"gate": HELD, "checks": (0, 0), "required": False}, False),
+        ("no check has reported, not held", {"checks": (0, 0)}, False),
+        ("a low change: CI alone is what the gate asks", {"gate": ("pending", "low [area:docs]: CI alone; owner merges")}, True),
+        ("a `review` label on a reviewed PR", {"labels": {"review"}}, True)):
+    s.eq("merge offered: %s" % why, panel_mod._pr_view({}, facts(**over))["can_merge"], want)
 v = panel_mod._pr_view({}, facts(checks=(2, 3), failed=["lint"]))
 s.eq("a failing check: neither arm nor merge", (v["can_arm"], v["can_merge"]), (False, False))
 

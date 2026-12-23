@@ -108,9 +108,11 @@ test('a tool call in one line', () => {
 
 test('apex is its checkout bin/apex through Python, never apex.cmd; apex on PATH when the plugin is not in a checkout', () => {
   const yes = () => true
-  assert.deepEqual(apexCommand('/c/apex/orca', 'win32', yes, (c) => c[0] === 'py'), ['py', '-3', join('/c/apex/orca', '..', 'bin', 'apex')])
-  assert.deepEqual(apexCommand('/c/apex/orca', 'linux', yes, yes).slice(0, 1), ['python3'])
-  assert.deepEqual(apexCommand('/c/apex/orca', 'linux', () => false, yes), ['apex'])
-  assert.deepEqual(apexCommand(null, 'win32', yes, yes), ['apex'])
+  const on = (...names: string[]) => (name: string) => (names.includes(name) ? `/bin/${name}` : null)
+  const script = join('/c/apex/orca', '..', 'bin', 'apex')
+  assert.deepEqual(apexCommand('/c/apex/orca', 'win32', yes, on('python', 'py'), (c) => c[0] === '/bin/py'), ['/bin/py', '-3', script])
+  assert.deepEqual(apexCommand('/c/apex/orca', 'linux', yes, on('python3', 'python'), yes), ['/bin/python3', script])
+  assert.deepEqual(apexCommand('/c/apex/orca', 'linux', () => false, on('python3', 'apex'), yes), ['/bin/apex'])
+  assert.deepEqual(apexCommand(null, 'win32', yes, on('apex'), yes), ['/bin/apex'])
+  assert.equal(apexCommand(null, 'win32', yes, on(), yes), null)
 })
-
