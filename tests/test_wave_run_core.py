@@ -144,7 +144,7 @@ def case_end_row_shape(root, S):
     from apex.execute import run as run_mod
     w = world(tasks=[task("T1", 1, ["src/a.py"])])
     before, rows_before = stages_mod.current(w.part), len(state_mod.read_rows(os.path.join(w.part, "audit.tsv")))
-    run_mod.record_end(SimpleNamespace(part=w.part, top=w.cwd), {"run": "r-1", "state": "failed"}, "first\tsecond\nthird\r\nfourth")
+    run_mod.record_end(SimpleNamespace(part=w.part, top=w.cwd, main=w.cwd, repo=w.cwd), {"run": "r-1", "state": "failed"}, "first\tsecond\nthird\r\nfourth")
     rows = state_mod.read_rows(os.path.join(w.part, "audit.tsv"))
     S.eq("end row: one row more", len(rows), rows_before + 1)
     S.ok("end row: kind stage and the whole reason on that one row", rows[-1]["kind"] == "stage" and all(x in rows[-1]["detail"] for x in ("first", "second", "third", "fourth")), "got %r" % rows[-1])
@@ -164,7 +164,7 @@ def case_end_row_paths(root, S):
     main = os.path.realpath(run_mod.config.main_checkout(w.cwd))
 
     def row(why):
-        run_mod.record_end(SimpleNamespace(part=w.part, top=w.cwd), st, why)
+        run_mod.record_end(SimpleNamespace(part=w.part, top=w.cwd, main=main, repo=main), st, why)
         return state_mod.read_rows(os.path.join(w.part, "audit.tsv"))[-1]["detail"].split(" run r-1 failed: ", 1)[-1]
     for name, why, want in (
             ("as recorded", r"T1 left C:\Users\someone\w\run-T1 dirty", "T1 left run-T1 dirty"),
@@ -180,6 +180,16 @@ def case_end_row_paths(root, S):
             ("cut to 600 characters after the names", "/home/someone/w/run-T3 " + "x" * 700, "run-T3 " + "x" * 593)):
         S.eq("end row paths: %s" % name, row(why), want)
     S.ok("end row paths: no error is recorded", "audit_error" not in st, st.get("audit_error"))
+    # Seen red while record_end asked the configuration: FAIL: end row paths: a configuration that cannot be read costs no row: got ('...', 'ConfigError: unreadable'), want ('late', None)
+    def boom(*a):
+        raise run_mod.config.ConfigError("unreadable")
+    saved = run_mod.config.main_checkout, run_mod.config.repo_checkout
+    run_mod.config.main_checkout = run_mod.config.repo_checkout = boom
+    try:
+        got = row("late")
+    finally:
+        run_mod.config.main_checkout, run_mod.config.repo_checkout = saved
+    S.eq("end row paths: a configuration that cannot be read costs no row", (got, st.get("audit_error")), ("late", None))
 
 
 def case_end_inner_raise(root, S):

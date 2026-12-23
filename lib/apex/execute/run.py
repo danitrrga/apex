@@ -1753,7 +1753,7 @@ def record_end(r, st, why):
     by its folder, however its path is written. A row that cannot be written is recorded in the state, never raised."""
     try:  # the stage is the row's first word (`state.last_stage` reads it): with none known, no row is written
         why = " ".join(str(why).split())
-        paths = {r.top, config.main_checkout(r.top), config.repo_checkout(r.top)} | {w.get("path") for w in st.get("worktrees") or []} | {w.get("worktree") for w in (st.get("workers") or {}).values()}
+        paths = {r.top, r.main, r.repo} | {w.get("path") for w in st.get("worktrees") or []} | {w.get("worktree") for w in (st.get("workers") or {}).values()}
         for path in sorted(filter(None, paths), key=len, reverse=True):  # a worktree may lie inside the checkout
             first, *rest = re.split(r"[\\/]+", path.rstrip("\\/"))
             drive = first.endswith(":")  # Git Bash writes `C:/x` as `/c/x`
