@@ -31,6 +31,14 @@ plasma (named forge at these commits), the engine that installs this plugin, com
   The rest of the repository's own .github/ (dependabot.yml, PULL_REQUEST_TEMPLATE.md, ISSUE_TEMPLATE/ticket.yml, from repo-kit/files/ @582258b)
   did not come with the import: plasma's .github/ is that same kit and runs apex's tests as the `apex` job of checks.yml.
 
+marshal-factory-v2, https://github.com/ski043/marshal-factory-v2, commit 641b310ada40535c1968960d925a7ab44d2f217a (MIT), Copyright (c) 2026 Jan Marshal.
+  Read for the Orca sidebar, in code of its own (each file carries a `referent:` header): orca/src/model.ts (a typed view folded from raw
+  facts, apps/web/src/live/timeline.ts and components/job/replay/model.ts), orca-ui/src/styles.css (the token layer of
+  apps/web/src/app/globals.css), parts.tsx, PlanView.tsx and WaveView.tsx (components/job/replay/run-replay.tsx, activity.tsx,
+  tool-receipt.tsx, working-out-loud.tsx), PrsView.tsx (components/inbox/* and app/(dashboard)/jobs/[id]/controls.tsx), ActivityView.tsx
+  (components/activity/activity-list.tsx), App.tsx (components/shell/app-shell.tsx, components/kit/use-list-keys.ts). No text is copied.
+  orca/panel/panel.js bundles React and React DOM (MIT) and lucide-react (ISC); their notices are orca/panel/panel.js.LEGAL.txt.
+
 trigger.dev, https://github.com/triggerdotdev/trigger.dev (Apache-2.0), Copyright 2023 Trigger.dev.
   Read for .github/workflows/ci.yml: .github/workflows/pr_checks.yml (the shape) and workflow-checks.yml (workflow security), in words of
   its own. No text is copied. (Kaneo's zizmor.yml, below, is the referent of .github/zizmor.yml only.)

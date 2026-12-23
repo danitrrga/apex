@@ -24,7 +24,8 @@ agents/<role>.md   one agent each, the neutral source; agents/render.py writes a
 data/              stages.json (the stage machine), tags.default.json (the tag catalogue), executor-brief.md
 templates/         the files `phase new`, `heal new` and `milestone new` write
 gate/ and .github/ the review gate: gate/review_gate.py, the reusable workflow review-gate.yml, checks.yml, tags.json
-orca/              an Orca plugin: the status chip and the Session panel
+orca/              the Orca plugin: the status chip and the sidebar, fed by `apex panel`
+orca-ui/           the source of the sidebar page; `npm run build` writes `orca/panel/`
 plasma-plugin.json the manifest a setup tool reads: skills, harness, permissions file, settings, gate section, the guide
 permissions.json   the allow rules a project's settings.local.json gets for apex's commands
 tests/             plain scripts, one file each, run one by one or all with the loop in CONTRIBUTING.md
@@ -473,10 +474,18 @@ seat`, removed with `apex worktree remove`). They are children of the phase's wo
 they are plain git worktrees under `<main checkout>/.claude/worktrees/`. A reviewer reads an Orca worktree and never a clone. An agent
 that writes starts with `apex base <sha>` and `apex scratch new <run> <unit>` and keeps its report and `TMPDIR` in that folder.
 
-**Orca plugin.** `orca/` is an Orca plugin (Orca 1.4.259 or later): a status bar chip for the workspace in view, whose bar is `progress`
-of `apex session --json`, and a "Session" panel. Load it with `orca plugin dev load <plugin folder>/orca` (Orca prints a fingerprint
-and the access it asks for: read the workspaces, run `apex` in them; approve with `--approve <fingerprint>`), remove it with `orca
-plugin dev unload`. Its tests are `orca plugin test` and `orca plugin check`; `apex` must be on Orca's own `PATH`.
+**Orca plugin.** `orca/` is an Orca plugin (Orca 1.4.291 or later): a status bar chip and the "apex" sidebar panel for the workspace in
+view, both fed by `apex panel` (section 7). The sidebar has four views: the live wave (each worker of the phase's newest run, its role,
+model, state, last tool call and cost; pressing one shows its terminal), the plan (the stage rail, the parts and the milestone's
+phases), the phase's open PRs with the Review gate and the owner's actions (open, re-check, arm, merge; merge asks twice and adds
+`--admin` only where the gate holds the PR for the owner) and the activity log. The worker runs `apex panel` every 5 s and `apex panel
+--cost --prs` every 30 s, takes each agent's state from `agent.status.changed` and its last tool call from the `agent.tool.after` hook,
+and starts apex as this checkout's `bin/apex` through Python (`apex.cmd` on a Windows PATH cannot be started without a shell). The panel is
+a React app whose source is `orca-ui/`, bundled into `orca/panel/` (committed: Orca does not bundle and a panel has no network): `npm ci &&
+npm run build` there after a change to it or to `orca/src/model.ts`, and `npm run check` fails when the committed bundle is stale. Load
+the plugin with `orca plugin dev load <plugin folder>/orca` (Orca prints a fingerprint and the access it asks for: the workspaces and
+their terminals, opening a workspace and focusing a terminal, agent status; approve with `--approve <fingerprint>`), remove it with
+`orca plugin dev unload`. Its tests are `orca plugin test` (no process runs: the worker's runner is replaced).
 
 ## 7. Commands
 
@@ -520,6 +529,18 @@ names both shas), and when HEAD moved while it ran. With no CI the checks run he
 
 `apex discuss [--json] [--phase PHASE]` is what the discuss opens with, read-only: the configuration, the phases and the
 models. `--phase` takes the same forms as `apex phase find`.
+
+### apex panel
+
+`apex panel [--cost] [--prs]` prints, as one JSON, what the Orca sidebar shows for the workspace it runs in, read-only and binding no
+session. The phase is the workspace's: a phase branch `apex/<milestone>-<NN>-...` names phase NN, a worker's branch `apex-wt/<run>-<unit>` the
+phase of that run, anywhere else the phase `apex session` resolves, or none with the open ones in `candidates`. It gives the phase (stage,
+part, branch, progress), the roadmap of its milestone, the phase's newest run with each worker's role, agent, model, state, start and
+worktree, and the activity log, newest first: the audit rows and the runs' and workers' starts and ends. It reads only files. `--cost`
+adds each worker's API-list-price $ from its worktree's transcripts (null, never 0, when none was read) and the phase's `apex wave cost`
+total; `--prs` adds the open pull requests on the phase's branch or a part's, each read as `apex pr status` reads it, with what the owner may
+do (`can_arm`, `can_merge`, `merge_needs_admin`). With no GitHub origin or no `gh`, `prs` is null and `prs_error` says why. Exit 0, 2 for a
+usage error or outside a repository.
 
 ### apex agent
 

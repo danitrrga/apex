@@ -1,11 +1,11 @@
 {
   "manifestVersion": 2,
   "id": "apex-session",
-  "name": "Apex session",
-  "version": "0.1.0",
-  "description": "Where the apex session of the workspace in view stands: project, stage and part, and the live apex wave run.",
+  "name": "Apex",
+  "version": "0.2.0",
+  "description": "The Apex phase of the workspace in view: its live wave (each worker, its model, state, last tool call and cost), its plan and roadmap, its pull requests with the review gate, and what happened.",
   "engines": {
-    "orca": ">=1.4.259"
+    "orca": ">=1.4.291"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -14,6 +14,14 @@
     "events": [
       {
         "on": "workspace.changed"
+      },
+      {
+        "on": "agent.status.changed"
+      }
+    ],
+    "hooks": [
+      {
+        "event": "agent.tool.after"
       }
     ],
     "statusBarItems": [
@@ -21,29 +29,36 @@
         "id": "session",
         "text": "Apex",
         "icon": "hammer",
-        "tooltip": "Apex session",
+        "tooltip": "Apex",
         "command": "open"
       }
     ],
     "panels": [
       {
         "id": "session",
-        "title": "Session",
+        "title": "Apex",
         "icon": "hammer",
-        "entry": "panel.html",
-        "ui": "html"
+        "entry": "panel/index.html",
+        "ui": "html",
+        "whenHidden": "keep"
       }
     ],
     "commands": [
       {
         "id": "open",
-        "title": "Open the Apex session"
+        "title": "Open the Apex sidebar"
       }
     ]
   },
   "capabilities": [
     {
       "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "agent:read"
     }
   ]
 }
