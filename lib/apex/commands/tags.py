@@ -58,8 +58,8 @@ USAGE = ("usage: apex tags list [--base REF] [--json]\n"
 VALUED = ("--base", "--phase", "--labels", "--check", "--pr", "--head")
 
 
-# a path that names this machine: a drive (`X:/`, not the `s:/` of a URL), a UNC share, or a person's home folder (Git Bash's and WSL's `/c/Users` too)
-MACHINE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]|(?<![\w\\.])\\{2,}[\w.?$-]+\\+[\w.?$-]|(?<![\w.~-])(?:/home|/Users|(?:/mnt|/cygdrive)?/[A-Za-z]/[Uu]sers)/\w")
+# a path that names this machine: a drive (`X:/name`) or a person's home folder. `why` is a claim that quotes code, so `%s:\n`, `\d:\d`, `s://` and sed's `s:/old:/new:` are none
+MACHINE = re.compile(r"(?<![\w%\\}])[A-Za-z]:(?:/|\\{1,2})[\w.-]{2,}(?![\w.-]|:/)|(?<![\w.~-])/(?:home|Users)/\w|/[A-Za-z]/Users/\w")
 
 
 class Usage(Exception):
@@ -238,7 +238,7 @@ def _record(opts, rest):
         return 1
     place = _machine_path(rec)
     if place:
-        print("a path of this machine at %s: the record is a public comment, so write the path relative to the repository or leave it out" % place)
+        print("a path of this machine at %s: the record is a public comment, so write the path relative to the repository or leave it out, and reword it if it is no path" % place)
         return 1
     cfg, repo = _cfg(), _here()
     asked = opts.get("--head") or "HEAD"

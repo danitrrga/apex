@@ -235,7 +235,7 @@ s.eq("record --post ignores a non-collaborator's copy", (code, [c[0] for c in ca
 PLACES = [("reviewers[0].looked_at[2]", x) for x in (r"C:\Users\someone\plan.md", "/srv/someone/plan.md", r"\\someone\share\plan.md", r"\someone\plan.md")]
 PLACES += [("findings[0].why", "fixed: see %s, line 3" % x) for x in (
     r"D:\someone\x.md", "d:/someone/x.md", "/home/someone/x.md", "(/Users/someone/x.md)", "/c/Users/someone/x.md", "/mnt/c/Users/someone/x.md",
-    "file:///home/someone/x.md", r"\\someone\share\x.md", r"C:\\Users\\someone\\x.md")]
+    "file:///home/someone/x.md", r"C:\\Users\\someone\\x.md", "GET /home/someone")]
 PLACES += [("fallback", "/home/someone"), ("a key of findings[0]", "/home/someone/x.md")]
 
 
@@ -256,9 +256,11 @@ for place, text in PLACES:
         calls.clear()
         code, out, err = run_inproc("record", *how, holding(place, text), "--base", "master")
         s.ok("record %s, %s at %s: refused in one line that names the place and not the path, no call to GitHub" % (how[0], text, place),
-             code == 1 and len(out.splitlines()) == 1 and " %s:" % place in out and "someone" not in out + err and not calls, repr((code, out, err, calls)))
+             code == 1 and len(out.splitlines()) == 1 and " %s:" % place in out and "reword" in out and "someone" not in out + err and not calls, repr((code, out, err, calls)))
 for place, text in [("reviewers[0].looked_at[2]", x) for x in ("docs/plan.md", "~/x", "https://example.test/home/x")] + [("findings[0].why", x) for x in (
-        "fixed: see https://example.test/home/x and s3://bucket/x", "fixed: ~/x and src/home/index.py", "fixed: GET /users/list in app/Users/list.py", "fixed: a line\nfeed, 10:/20")]:
+        "fixed: see https://example.test/home/x and s3://bucket/x", "fixed: ~/x and src/home/index.py", "fixed: GET /users/list in app/Users/list.py", "fixed: a line\nfeed, 10:/20",
+        # code quoted in a claim. Seen red: FAIL: record --post, control, no path of the machine: 'fixed: "%s://%s"' is posted: got (1, [], 'a path of this machine at ...
+        'fixed: "%s://%s"', r'fixed: "%s:\n"', r"fixed: \d\d:\d\d", r'fixed: "\\r\\n"', "fixed: sed 's:/old:/new:'", r'fixed: "a:\t"')]:
     calls.clear()
     code, out, err = run_inproc("record", "--post", "--pr", "7", holding(place, text), "--base", "master")
     s.eq("record --post, control, no path of the machine: %r is posted" % text, (code, [c[0] for c in calls if c[0] != "pages"], out.split(";")[0]), (0, ["POST"], "record valid"))
