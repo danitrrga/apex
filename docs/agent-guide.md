@@ -255,9 +255,9 @@ chooses this with one setting, `docs_branch: true`, in the shared file (or in ea
 3. From then on `apex docs commit` commits and pushes the documents to `apex-docs`, from a main checkout on any branch, and `apex phase
    list` and `apex phase new` fetch it first.
 
-When origin refused a save before the setting was on, its commit is still on the local default branch. When the refused documents are
-the only local commits there, run on `<default>` `git pull --rebase`, then `git reset origin/<default>`: the files stay, for step 2 and
-the next `apex docs commit`.
+When origin refused a save before the setting was on, its commit is still on the local default branch. Take it back there, on `<default>`:
+`git reset $(git merge-base HEAD origin/<default>)`, then `git pull`. Every local commit comes back as a change, and the documents wait
+for step 2 and the next `apex docs commit`. When the pull names a document, move it out of `.apex/` first, as "Everyone else" does below.
 
 Documents already in `.apex/` that origin's `apex-docs` lacks stay, and `apex docs commit` publishes them. One whose path `apex-docs`
 also holds with other contents is listed and refused: move it out of `.apex/`, run the command again, then merge by hand. The command
@@ -272,7 +272,7 @@ apex never moves the documents between the default branch and `apex-docs`. A liv
 
 When the default branch takes pull requests only, four things change:
 
-1. Turning it on, everyone's first step: `apex docs commit` cannot publish there, so their documents, those of open phases included, are merged into the default branch by pull request. No other pull request that touches `.apex/` is merged between the mover's `git pull` and the merge of `move-documents`.
+1. Turning it on, everyone's first step: `apex docs commit` cannot publish there, so their documents, those of open phases included, are merged into the default branch by pull request. No other pull request that touches `.apex/` is merged between the mover's `git pull` and the merge of `move-documents`. After it, an open pull request or phase branch that still changes `.apex/` takes that out before it is merged: merge the default branch into it (a conflict in `.apex/` may stay), then `git rm -r --cached .apex` and commit.
 2. The mover commits on a branch of its own (`git switch -c move-documents`) and names it instead of `<default>` in the push. To start again there, use `git pull origin <default>`.
 3. Once its pull request is merged, `git fetch origin` and `git switch -C <default> origin/<default>` come before the steps that are left.
 4. Turning it off, the mover pushes only its branch, `git push origin HEAD:refs/heads/move-documents`. After the merge and step 3, `git push origin :apex-docs` and then the commands that follow the push.

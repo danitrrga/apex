@@ -400,18 +400,66 @@ helpers.git(bz, "add", "-A")
 helpers.git(bz, "commit", "-q", "-m", "by pull request")
 helpers.git(bz, "push", "-q", "origin", "HEAD:refs/heads/next")
 helpers.git(bare_p, "update-ref", "refs/heads/master", "refs/heads/next")
-# Seen red before: FAIL: protected, docs_branch: the refused save is still on the local default branch: the line names on master: `git pull --rebase`, then `git reset origin/master`
-refused("protected, docs_branch: the refused save is still on the local default branch", cp, bare_p, "on master: `git pull --rebase`, then `git reset origin/master`")
+# Seen red before: FAIL: protected, docs_branch: the refused save is still on the local default branch: the line names on master: `git reset $(git merge-base HEAD origin/master)`, then `git pull`
+BACK = "`git reset $(git merge-base HEAD origin/%s)`, then `git pull`"
+refused("protected, docs_branch: the refused save is still on the local default branch", cp, bare_p, "on master: " + BACK % "master")
+s.ok("the guide names the same way back", BACK % "<default>" in read(README).replace("\r\n", "\n"))
+
+
+def way_back(repo):
+    """The two commands of the guide; the pull's (exit code, stderr)."""
+    helpers.git(repo, "reset", "-q", helpers.git(repo, "merge-base", "HEAD", "origin/master").strip())
+    r = subprocess.run(["git", "-C", repo, "pull", "-q"], env=helpers.clean_env(), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return r.returncode, r.stderr
+
+
 bare_reset = os.path.join(helpers.mkdtemp("apex-clone-"), "c")
 shutil.copytree(cp, bare_reset)
 helpers.git(bare_reset, "reset", "-q", "origin/master")
 s.eq("control: the reset alone shows origin's newer work as changed and deleted", helpers.git(bare_reset, "status", "--porcelain").splitlines(),
      [" M README", " D new.txt", "?? .apex/"])
-helpers.git(cp, "pull", "-q", "--rebase")
-helpers.git(cp, "reset", "-q", "origin/master")
+s.eq("the way back: the pull", way_back(cp), (0, ""))
 s.eq("the way back: only .apex/ is left, untracked", helpers.git(cp, "status", "--porcelain").splitlines(), ["?? .apex/"])
 s.eq("the way back: origin's newer work and the document are there", [read(os.path.join(cp, f)) for f in ("README", "new.txt", ".apex/project.md")],
      ["toy v2\n", "new\n", "ours\n"])
+
+# origin deleted a document the refused saves changed (the move by pull request). Control: a rebase stops half way, on the older text.
+bare_d = seed_world(None, files={".gitignore": ".claude/apex.json\n", ".apex/project.md": "old\n"})
+cd = clone(bare_d)
+for text in ("mine\n", "mine, newest\n"):
+    helpers.write(cd, ".apex/project.md", text)
+    helpers.git(cd, "commit", "-q", "-a", "-m", "refused save")
+helpers.write(cd, "README", "toy, mine\n")
+helpers.git(cd, "commit", "-q", "-a", "-m", "no document")
+still = os.path.join(helpers.mkdtemp("apex-clone-"), "c")
+shutil.copytree(cd, still)
+s.eq("the way back, origin not moved: every commit comes back as a change", (way_back(still), helpers.git(still, "status", "--porcelain").splitlines()),
+     ((0, ""), [" M .apex/project.md", " M README"]))
+bz = clone(bare_d, B, "Bea Bee")
+helpers.git(bz, "rm", "-r", "-q", "--cached", ".apex")
+helpers.write(bz, "new.txt", "new\n")
+helpers.git(bz, "add", "new.txt")
+helpers.git(bz, "commit", "-q", "-m", "the move")
+helpers.git(bz, "push", "-q", "origin", "master")
+helpers.git(cd, "fetch", "-q")
+rebased = os.path.join(helpers.mkdtemp("apex-clone-"), "c")
+shutil.copytree(cd, rebased)
+r = subprocess.run(["git", "-C", rebased, "pull", "-q", "--rebase"], env=helpers.clean_env(), capture_output=True)
+s.eq("control: a rebase stops half way, on the older text", (r.returncode != 0, os.path.isdir(os.path.join(rebased, ".git", "rebase-merge")), read(os.path.join(rebased, ".apex/project.md"))),
+     (True, True, "mine\n"))
+code, err = way_back(cd)
+s.ok("the way back, a document origin deleted: the pull names it and changes nothing", code != 0 and ".apex/project.md" in err, err)
+kept = os.path.join(helpers.mkdtemp("apex-kept-"), "project.md")
+shutil.move(os.path.join(cd, ".apex", "project.md"), kept)
+helpers.git(cd, "restore", ".apex/project.md")
+helpers.git(cd, "pull", "-q")
+os.makedirs(os.path.join(cd, ".apex"), exist_ok=True)
+shutil.move(kept, os.path.join(cd, ".apex", "project.md"))
+s.eq("the way back, a document origin deleted: the newest text, origin's file and the other commit's change are there",
+     [read(os.path.join(cd, f)) for f in (".apex/project.md", "new.txt", "README")], ["mine, newest\n", "new\n", "toy, mine\n"])
+s.eq("the way back, a document origin deleted: at origin's commit, no rebase under way", (rev(cd), os.path.exists(os.path.join(cd, ".git", "rebase-merge"))),
+     (rev(bare_d, "master"), False))
+
 r = docs_branch(cp)
 s.eq("protected, docs_branch: set up: exit code", r.returncode, 0)
 s.ok("protected, docs_branch: set-up says who can read the documents", SAID in r.stdout and PUBLIC in r.stdout, r.stdout)
