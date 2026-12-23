@@ -229,6 +229,40 @@ calls.clear()
 code, out, err = run_inproc("record", "--post", "--pr", "7", good, "--base", "master")
 s.eq("record --post ignores a non-collaborator's copy", (code, [c[0] for c in calls if c[0] != "pages"]), (0, ["POST"]))
 
+# the record is a public comment: a path of the machine in it is refused before anything is posted, by its place and never by its text.
+# Red on the code before:
+#   FAIL: record --post, /home/someone at fallback: refused in one line that names the place and not the path, no call to GitHub: (0, 'record valid; comment created on #7\n', ...
+PLACES = [("reviewers[0].looked_at[2]", x) for x in (r"C:\Users\someone\plan.md", "/srv/someone/plan.md", r"\\someone\share\plan.md", r"\someone\plan.md")]
+PLACES += [("findings[0].why", "fixed: see %s, line 3" % x) for x in (
+    r"D:\someone\x.md", "d:/someone/x.md", "/home/someone/x.md", "(/Users/someone/x.md)", "/c/Users/someone/x.md", "/mnt/c/Users/someone/x.md",
+    "file:///home/someone/x.md", r"\\someone\share\x.md", r"C:\\Users\\someone\\x.md")]
+PLACES += [("fallback", "/home/someone"), ("a key of findings[0]", "/home/someone/x.md")]
+
+
+def holding(place, text):
+    """The valid record with `text` put at `place`."""
+    new = json.loads(json.dumps(dict(rec, findings=[{"id": "r1-F1", "severity": "should", "disposition": "fix", "why": "fixed: a row"}])))
+    if place.startswith("reviewers"):
+        new["reviewers"][0]["looked_at"].append(text)
+    elif place == "fallback":
+        new["fallback"] = text
+    else:
+        new["findings"][0]["why" if place.endswith("why") else text] = text
+    return helpers.write(work, "holding.json", json.dumps(new))
+
+
+for place, text in PLACES:
+    for how in (["--check"], ["--post", "--pr", "7"]):
+        calls.clear()
+        code, out, err = run_inproc("record", *how, holding(place, text), "--base", "master")
+        s.ok("record %s, %s at %s: refused in one line that names the place and not the path, no call to GitHub" % (how[0], text, place),
+             code == 1 and len(out.splitlines()) == 1 and " %s:" % place in out and "someone" not in out + err and not calls, repr((code, out, err, calls)))
+for place, text in [("reviewers[0].looked_at[2]", x) for x in ("docs/plan.md", "~/x", "https://example.test/home/x")] + [("findings[0].why", x) for x in (
+        "fixed: see https://example.test/home/x and s3://bucket/x", "fixed: ~/x and src/home/index.py", "fixed: GET /users/list in app/Users/list.py", "fixed: a line\nfeed, 10:/20")]:
+    calls.clear()
+    code, out, err = run_inproc("record", "--post", "--pr", "7", holding(place, text), "--base", "master")
+    s.eq("record --post, control, no path of the machine: %r is posted" % text, (code, [c[0] for c in calls if c[0] != "pages"], out.split(";")[0]), (0, ["POST"], "record valid"))
+
 # --post compares git's files with the ones GitHub lists for the PR, which are the ones the gate judges. A stacked PR whose parent was merged
 # keeps its old base on GitHub until someone sets it again: the parent's files are listed too and the gate refuses a record that is right.
 # Red on the code before:

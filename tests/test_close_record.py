@@ -567,7 +567,8 @@ def case_unfixed_withheld():
     """The record is a public comment on the PR, and any seat can raise a security weakness: a finding that is not fixed keeps its id, severity and disposition
     there and none of its text, whichever seat raised it and whatever route left it open. Control: a fixed one keeps its text.
     Seen red while only the security seat's were withheld:
-      FAIL: unfixed finding of the general reviewer: its text is not in the record: got 'not fixed: LEAK of the general reviewer', want no LEAK"""
+      FAIL: unfixed finding of the general reviewer: its text is not in the record: got 'not fixed: LEAK of the general reviewer', want no LEAK
+    and, while a fix that landed in part kept its text: FAIL: a fixed finding whose rest was raised again: ...: got {... 'why': 'fixed: LEAK of the part that landed' ...}"""
     from apex.execute import close as close_mod
     from apex.core import record as record_mod
     st = {"run": "run-s", "args": {"models": {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-sonnet-5-5"}},
@@ -576,11 +577,12 @@ def case_unfixed_withheld():
     first = [row("r1-S1", "fix", "fixed: LEAK landed"), row("r1-S2", "fix", "fixed: LEAK refused"), row("r1-S3", "fix", "fixed: LEAK never merged"),
              row("r1-SO1", "consider", "not fixed: LEAK considered"), row("r1-S4", "dismiss", "LEAK dismissed"), row("r1-F1", "consider", "not fixed: LEAK of the general reviewer"),
              row("r1-G1", "dismiss", "LEAK of the council")]
-    again = [row("r2-r1-S2", "consider", "not fixed: LEAK raised again"), row("r2-F1", "consider", "not fixed: LEAK of an incomplete fix")]
+    first.append(dict(row("r1-S5", "fix", "fixed: LEAK of the part that landed"), severity="blocker"))
+    again = [row("r2-r1-S5", "consider", "not fixed: LEAK of the rest"), row("r2-r1-S2", "consider", "not fixed: LEAK raised again"), row("r2-F1", "consider", "not fixed: LEAK of an incomplete fix")]
     steps = [{"step": "review", "result": {"pass": "r1", "to": "H0"}},
              {"step": "findings", "result": {"looked_at": {"r1": ["a.py"], "r1-sec": ["a.py"]}, "record": first, "next": "fix",
                                              "seat_of": {r["id"]: {"F": "reviewer", "G": "council", "S": "security-reviewer"}[r["id"][3]] for r in first}}},
-             {"step": "integrate", "args": {"final": True, "findings": ["r1-S1", "r1-S2"]},
+             {"step": "integrate", "args": {"final": True, "findings": ["r1-S1", "r1-S2", "r1-S5"]},
               "result": {"ok": True, "findings_check": {"ok": True, "open": ["r1-S2"], "why": "LEAK of the fixer"}, "locked": []}},
              {"step": "review", "result": {"pass": "r2", "to": "H1", "reviewers": [{"unit": "r2-recheck", "recheck": True}]}},
              {"step": "findings", "result": {"looked_at": {"r2-recheck": ["a.py"]}, "record": again, "next": "done", "seat_of": {"r2-r1-S2": "reviewer", "r2-F1": "reviewer"}}}]
@@ -598,14 +600,51 @@ def case_unfixed_withheld():
         s.ok("unfixed finding %s: its text is not in the record" % name, "LEAK" not in why and why.strip(), "got %r, want no LEAK" % why)
         s.eq("unfixed finding %s: its severity and disposition stay" % name, (got[i]["severity"], got[i]["disposition"]), ("should", disp))
     s.eq("control: a fixed security finding keeps its text", got["r1-S1"]["why"], "fixed: LEAK landed")
+    s.eq("a fixed finding whose rest was raised again: its row withholds the text and names the new one", got["r1-S5"],
+         {"id": "r1-S5", "severity": "blocker", "disposition": "fix", "rechecked_at": "H1", "why": close_mod.WITHHELD + "; raised again as r2-r1-S5"})
     s.ok("a refused finding's row names the one that raised it again", "r2-r1-S2" in got["r1-S2"]["why"], got["r1-S2"]["why"])
     s.eq("the record with withheld text passes the gate's rules", record_mod.record_problems(rec, "medium", "H1", ["a.py"]), [])
+
+
+def case_looked_at():
+    """The record names each file a reviewer read by its path in the repository, whichever worktree of the run it stood in, and names nothing outside of it:
+    such a path is no file of the change, so a file of the same name inside is still unread.
+    Seen red on the code before it:
+      FAIL: looked_at: /work/top/src/a.py is written relative to the repository: got ['/work/top/src/a.py'], want ['src/a.py']
+      FAIL: looked_at: '/home/someone/src/a.py', outside the repository, is left out: got ['/home/someone/src/a.py', 'b.py'], want ['b.py']"""
+    from apex.execute import close as close_mod
+    from apex.core import record as record_mod
+    st = {"run": "run-1", "args": {"checkout": "D:/phase", "models": {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-sonnet-5-5"}},
+          "worktrees": [{"unit": "r1", "path": "C:/w/run-r1"}, {"unit": "r2", "path": None}, {"unit": "r1-review", "path": "/home/someone/wt/run-r1-review"}],
+          "workers": {"a": {"unit": "r1", "started": 1, "dispatch": "d1", "worktree": "C:\\w\\run-r1"}}}
+
+    def looked(*paths):
+        saved = close_mod.run_mod.steps
+        close_mod.run_mod.steps = lambda top, r: [{"step": "review", "result": {"pass": "r1", "to": "H"}}, {"step": "findings", "result": {"looked_at": {"r1": list(paths)}, "next": "done"}}]
+        try:
+            return close_mod.record_of_run("/work/top", st, "H", {"severity": "medium"})
+        finally:
+            close_mod.run_mod.steps = saved
+    for path, want in ((r"C:\w\run-r1\docs\plan.md", "docs/plan.md"), ("c:/W/run-r1/src/A.py", "src/A.py"), ("/c/w/run-r1/src/a.py", "src/a.py"),
+                       ("/home/someone/wt/run-r1-review/src/a.py", "src/a.py"), ("/work/top/src/a.py", "src/a.py"), (r"D:\phase\src\a.py", "src/a.py"),
+                       ("src/a.py", "src/a.py"), (r".\src\a.py", "src/a.py"), ("C:/w/run-r1/x/../src/a.py", "src/a.py")):
+        rec = looked(path)
+        s.eq("looked_at: %s is written relative to the repository" % path, rec["reviewers"][0]["looked_at"], [want])
+        s.eq("looked_at: %s counts as read" % path, record_mod.record_problems(rec, "medium", "H", [want]), [])
+    for path in (r"C:\Users\someone\notes\src\a.py", "/home/someone/src/a.py", "C:/w/run-r1-old/src/a.py", "C:/w/run-r1/../other/src/a.py", "../other/src/a.py",
+                 "/HOME/someone/wt/run-r1-review/src/a.py", "~/src/a.py", r"\\server\share\src\a.py", "file:///C:/Users/someone/src/a.py", "C:/w/run-r1", ""):
+        rec = looked(path, "b.py")
+        s.eq("looked_at: %r, outside the repository, is left out" % path, rec["reviewers"][0]["looked_at"], ["b.py"])
+        s.ok("looked_at: %r leaves src/a.py unread" % path, any("did not read src/a.py" in x for x in record_mod.record_problems(rec, "medium", "H", ["src/a.py", "b.py"])))
 
 
 def case_text(S=s):
     tpl = open(os.path.join(ROOT, "templates", "phase", "report.md"), encoding="utf-8").read()
     body = [x for x in tpl.splitlines() if x.strip() and not x.startswith("<!--")]
     s.ok("report.md opens with the Parcel line", bool(body) and body[0].startswith("Parcel: <severity> [<tags>]"), str(body[:1]))
+    # seen red before the words: FAIL: report.md: a public body only counts the findings not fixed: ## Done <One line per part or task: ...>
+    done = tpl[tpl.index("## Done"):tpl.index("## Assumptions")]
+    S.ok("report.md: a public body only counts the findings not fixed", "In the body of a public pull request" in done and "only counted: `<n> findings not fixed`" in done, done)
     closing = open(os.path.join(ROOT, "skills", "execute", "references", "closing.md"), encoding="utf-8").read()
     s.ok("closing.md runs `apex wave close --phase` with the PR number and puts its Parcel line at the top of the body",
          "apex wave close --phase" in closing and "--pr <number>" in closing and "Parcel:" in closing, "missing in closing.md")
@@ -631,6 +670,7 @@ if __name__ == "__main__":
     case_subphase_order()
     case_landed_after_ci_repair()
     case_unfixed_withheld()
+    case_looked_at()
     case_fix_head(wr)
     case_two_part(wr)
     case_reuse(wr)
