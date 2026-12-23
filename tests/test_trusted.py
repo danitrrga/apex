@@ -148,10 +148,13 @@ s.eq("a package in yarn's cache", edits([".yarn/cache/x.zip"], ["yarn test"]), [
 
 # ---- a file that a check names ------------------------------------------------------------------------------------------
 # Wherever the name stands, and from any folder, since a check may `cd` first: a file too many only hands over the merge.
+# Red before the words of a command were normalised: FAIL: './scripts//b.sh' names scripts/b.sh: got [], want [...] (and the four other spellings)
 for path, command in (("scripts/b.sh", "echo a\n./scripts/b.sh"), ("scripts/b.sh", "echo a # it's\n./scripts/b.sh"), ("scripts/b.sh", "python3 \\\n  scripts/b.sh"),
                       ("scripts/b.sh", "make && \\\n./scripts/b.sh"), ("scripts/b.sh", "echo a#b; ./scripts/b.sh"), ("scripts/b.sh", 'bash -c "./scripts/b.sh"'),
                       ("scripts/b.sh", "A=1 scripts/b.sh>log"), ("Scripts/B.sh", "./scripts/b.sh"), ("my scripts/b.sh", "'my scripts/b.sh'"), ("my b.sh", "./my\\ b.sh"),
                       ("web/x.sh", "cd web && ./x.sh"), ("web/x.py", "cd web && python3 x.py"), ("web/a/x.sh", "cd web && cd a && bash x.sh"), ("x.sh", "cd web && ../x.sh"),
+                      ("scripts/b.sh", "./scripts//b.sh"), ("scripts/b.sh", "bash scripts/./b.sh"), ("scripts/b.sh", "web/../scripts/b.sh"), ("run", "web/../run"),
+                      ("my scripts/b.sh", "'my scripts/a/..//b.sh'"),
                       ("web/run", "cd web && ./run"), ("api/x.sh", "(cd web && ./y.sh); (cd api && ./x.sh)")):
     s.eq("%r names %s" % (command, path), edits([path], [command]), ["The pull request edits %s, which the check `%s` runs." % (path, command)])
 for path, command in (("bin/test", "python3 bin/apex test"), ("lib/index.js", "node src/index.js"), ("b.sh", "./scripts/b.sh"), ("scripts/b.sh", "./scripts/b.shx"),

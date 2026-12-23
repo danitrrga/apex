@@ -105,10 +105,17 @@ def _commands(checks):
     return raw_commands(checks)
 
 
+def _plain(word):
+    """A path of a command without its `//`, `/./` and `a/..`; one left with no folder keeps a `./`, which says it is a path."""
+    path = posixpath.normpath(word.group())
+    return path if "/" in path else "./" + path
+
+
 def _names(command, path):
     """Whether a command names the changed file `path`, whole or from a folder above it, as an argument or a comment too: a file too many
     only hands over the merge. A bare word counts when it has a script's extension (`cd web && python3 x.py`): `test` is no file."""
-    command, parts = re.sub(r"[\\'\"]", "", command), path.split("/")
+    command = re.sub(r"[^\s;&|()<>=`]*/[^\s;&|()<>=`]*", _plain, re.sub(r"[\\'\"]", "", command))
+    parts = path.split("/")
     for i in range(len(parts)):
         tail = "/".join(parts[i:])
         dots = "*" if "/" in tail or _SCRIPT_EXT.search(tail) else "+"
