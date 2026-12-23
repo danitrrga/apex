@@ -7,7 +7,7 @@ the branch lock (`run.lock_branch`) is held by the kernel only while a live driv
 liveness. When `state.json` omits `branch`, `cleanup._refuse_live` fails closed to the PID check. `apex wave list` also
 catches `config.ConfigError` and exits 2 in one line instead of printing a traceback on an unreadable `.claude/apex.json`.
 
-Red before the fix (python3 plugins/apex/tests/test_wave_liveness.py on 7b560c1, 13 of 23 checks failed):
+Red before the fix (python3 plugins/fwx/tests/test_wave_liveness.py on 7b560c1, 13 of 23 checks failed):
   FAIL: stale active + live unrelated pid: wave remove exits 0: got 2, want 0
   FAIL: stale active + live unrelated pid: wave remove is not refused as still running: stderr='apex wave remove: run 01-alpha-be41d10-1 is still running (pid 1677): its worktrees and report folders are in use; remove them after it ends\n'
   FAIL: stale active + live unrelated pid: wave remove cleared scratch: /tmp/apex-wt-4lbcgk95/phase/.apex-agent/01-alpha-be41d10-1/r1
@@ -15,7 +15,7 @@ Red before the fix (python3 plugins/apex/tests/test_wave_liveness.py on 7b560c1,
   FAIL: stale active + live unrelated pid: wave run --resume entered drive: exit=2 stderr='apex wave run: run 01-alpha-be41d10-1 is already running on phase (pid 1677): wait for it, or start again with `apex wave run --resume 01-alpha-be41d10-1` once it ended\n' stdout=''
   FAIL: broken apex.json (plain): exit 2: got 1, want 2
   FAIL: broken apex.json (plain): exactly one stderr line: got 46, want 1
-  FAIL: broken apex.json (plain): stderr starts with apex wave list:: stderr='Traceback (most recent call last):\n  File ".../plugins/apex/lib/apex/config.py", line 125, in _read\n    data = json.loads(text)...'
+  FAIL: broken apex.json (plain): stderr starts with apex wave list:: stderr='Traceback (most recent call last):\n  File ".../plugins/fwx/lib/fwx/config.py", line 125, in _read\n    data = json.loads(text)...'
   FAIL: broken apex.json (plain): no Python traceback: stderr='Traceback (most recent call last):...'
   FAIL: broken apex.json (--json): exit 2: got 1, want 2
   FAIL: broken apex.json (--json): exactly one stderr line: got 46, want 1

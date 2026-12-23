@@ -119,6 +119,8 @@ hub = {"files": ["README.md", "logo.png"], "pull": {}}  # what GitHub lists for 
 
 def fake_pages(path, key=None, cwd=None):
     calls.append(("pages", path))
+    if path.endswith("/pulls/7/commits"):
+        return hub["commits"]
     return [f if isinstance(f, dict) else {"filename": f} for f in hub["files"]] if path.endswith("/pulls/7/files") else list(existing)
 
 
@@ -162,6 +164,23 @@ existing.append({"id": 10, "body": record.render(rec), "author_association": "ME
 code, out, err = run_inproc("record", "--post", "--pr", "7", good, "--base", "master")
 s.eq("record --post leaves the newest record alone when it is the same", (code, [c[0] for c in calls if c[0] != "pages"], out.strip()),
      (0, [], "record valid; comment unchanged on #7; it starts no gate run: if the PR's base was refreshed, run the gate's last job again"))
+
+# an author that is Dependabot: --check accepts it and says what the gate asks, --post asks GitHub itself. Red before:
+#   FAIL: record --check, author dependabot: got (1, "the author's model 'dependabot' is no model ..."), want (0, 'record valid; ...')
+BOT = {"login": "dependabot[bot]", "id": 49699333, "type": "Bot"}
+by_bot = helpers.write(work, "bot.json", json.dumps(dict(rec, author={"model": "dependabot", "session": "any"})))
+code, out, err = run_inproc("record", "--check", by_bot, "--base", "master")
+s.eq("record --check, author dependabot", (code, out.strip()),
+     (0, "record valid; the gate also asks GitHub whether Dependabot wrote every commit"))
+for name, user, want in (("its own", BOT, (0, ["POST"], "record valid; comment created on #7")),
+                         ("a person's", {"login": "octocat", "id": 583231, "type": "User"},
+                          (1, [], "nothing posted: author dependabot, but #7 was opened by octocat"))):
+    calls.clear()
+    hub["pull"] = {"number": 7, "user": user, "commits": 1, "head": {"sha": head}}
+    hub["commits"] = [{"sha": head, "author": BOT, "committer": BOT, "commit": {"verification": {"verified": True}}}]
+    code, out, err = run_inproc("record", "--post", "--pr", "7", by_bot, "--base", "master")
+    s.eq("record --post, author dependabot, a pull request %s" % name, (code, [c[0] for c in calls if c[0] == "POST"], out.strip()), want)
+hub["pull"] = {}
 
 
 def not_armed(path, key=None, cwd=None):

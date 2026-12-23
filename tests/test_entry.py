@@ -80,6 +80,37 @@ else:
 r = subprocess.run([sys.executable, entry, "--help"], capture_output=True, text=True)
 s.ok("python bin/apex --help still works: the file stays a Python script", r.returncode == 0 and r.stdout.startswith("usage: apex"), r.stderr[-200:])
 
+# ---- a git.exe lying in the checkout never runs ------------------------------------------------------------------------
+# Windows looks a bare name up in the working folder before PATH, unless NoDefaultCurrentDirectoryInExePath is set.
+# Seen red before bin/apex set it itself (the same through `sh bin/apex`; apex.cmd already did):
+#   FAIL: python bin/apex base: the planted git never ran: got ['-C ...\\planted rev-parse --show-toplevel'], want []
+#   FAIL: python bin/apex base: the real git answers, exit code (stderr 'apex base: not a linked worktree: ...'): got 42, want 0
+if not WINDOWS:
+    helpers.not_run_case("a git.exe planted in the checkout", "only Windows looks a program up in the working folder")
+else:
+    checkout = helpers.add_worktree(helpers.toy_repo(), "planted")  # `apex base` answers 0 in a linked worktree
+    sha = helpers.git(checkout, "rev-parse", "HEAD").strip()
+    ran = os.path.join(helpers.mkdtemp("apex-planted-"), "ran")
+    helpers.stub(checkout, "git", "import sys\nopen(%r, 'a').write(' '.join(sys.argv[1:]) + '\\n')\nsys.exit(1)\n" % ran)
+    bare_env = helpers.clean_env()
+    bare_env.pop("NODEFAULTCURRENTDIRECTORYINEXEPATH", None)  # os.environ holds its names in capitals on Windows
+
+    def in_checkout(*argv):
+        """The run of `argv` in the checkout and what the planted git was asked."""
+        r = subprocess.run(argv, cwd=checkout, env=bare_env, capture_output=True, text=True)
+        asked = open(ran).read().splitlines() if os.path.exists(ran) else []
+        if asked:
+            os.remove(ran)
+        return r, asked
+
+    s.eq("control: the planted git runs for a bare name without the variable",
+         in_checkout(sys.executable, "-c", "import subprocess; subprocess.run(['git', 'planted'])")[1], ["planted"])
+    ways = [("python bin/apex", [sys.executable, entry])] + ([("sh bin/apex", [sh, entry])] if sh else [])
+    for way, argv in ways:
+        r, asked = in_checkout(*argv, "base", sha)
+        s.eq("%s base: the planted git never ran" % way, asked, [])
+        s.eq("%s base: the real git answers, exit code (stderr %r)" % (way, r.stderr[-200:]), r.returncode, 0)
+
 # ---- the two apex commands that replace them --------------------------------------------------------------------------
 repo = os.path.realpath(helpers.toy_repo({"README": "toy\n", "notes.txt": "keep out\n"}))
 phase = os.path.join(repo, ".apex", "milestones", "v1", "phases", "01-a")

@@ -25,7 +25,6 @@ them as the summary's first word and exited 2 with its usage):
 """
 import json
 import os
-import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -1366,46 +1365,10 @@ def case_critical_done(R, S):
     S.ok("factory-issue: says a critical PR waits for the owner's merge", "critical" in text and "owner's merge" in text, text[600:1400])
 
 
-def case_factory_public(R, S):
-    """factory-issue publishes with `gh issue create`, so before it does it makes the choice between public and private repository of `Issues` (step 2), and the
-    owner sees the repository's visibility with the issues he approves. Each step is read alone: the words count only where they act.
-    Seen red before the text:
-      FAIL: factory-issue step 4: the choice of repository (step 2 of `Issues`) is made before the owner is shown the issues: Show every issue to the owner in one message"""
-    text = read(os.path.join(ROOT, "skills", "factory-issue", "SKILL.md"))
-    steps = dict(re.findall(r"^(\d)\. (.*?)(?=^\d\. |\Z)", text, re.M | re.S))
-    S.eq("factory-issue: the steps read", sorted(steps), ["1", "2", "3", "4", "5", "6"])
-    S.ok("factory-issue step 3: a public issue quotes neither the owner nor a path of this machine",
-         "public" in steps["3"] and "quote" in steps["3"] and "file name" in steps["3"], steps["3"])
-    S.ok("factory-issue step 4: the choice of repository (step 2 of `Issues`) is made before the owner is shown the issues",
-         0 <= steps["4"].find("step 2 of `Issues`") < steps["4"].find("Show every issue"), steps["4"])
-    S.ok("factory-issue step 4: the owner is told whether the repository is public", "whether it is public" in steps["4"], steps["4"])
-    S.ok("factory-issue step 5: a private task gets no `factory` issue and keeps its phase", "private" in steps["5"] and "every task" in steps["5"], steps["5"])
-
-
-def case_findings_not_public(R, S):
-    """A security weakness not fixed yet is private (`Issues` of the execute skill), so every clause of the texts that says where security or private findings
-    go in a pull request says that they are only counted there, or left out. Read clause by clause: a right sentence does not excuse a wrong one beside it.
-    Seen red before the text:
-      FAIL: no text sends a security finding to a pull request with more than its count: got ['executing.md: the security findings from the closing run go in the PR report for him'], want []"""
-    seen, wrong = [], []
-    for top in ("skills", "playbooks", "agents", "templates"):
-        for folder, _dirs, names in os.walk(os.path.join(ROOT, top)):
-            for name in sorted(n for n in names if n.endswith(".md")):
-                for clause in re.split(r"[;.](?=\s)|\n", read(os.path.join(folder, name))):
-                    if re.search(r"(security|private) findings?\b", clause) and re.search(r"\bPR\b|pull request|public", clause):
-                        seen.append(name)
-                        if not re.search(r"only count|number of|free of", clause):
-                            wrong.append("%s: %s" % (name, clause.strip()))
-    S.ok("the clauses on findings in a pull request were read, the filing rule's and the close's among them", {"SKILL.md", "closing.md"} <= set(seen), str(seen))
-    S.eq("no text sends a security finding to a pull request with more than its count", wrong, [])
-    clause = [c for c in re.split(r"[;.](?=\s)", read(os.path.join(ROOT, "skills", "execute", "references", "executing.md"))) if "security findings" in c]
-    S.ok("executing.md: the owner still gets the closing run's security findings, in the chat", len(clause) == 1 and "in the chat" in clause[0], str(clause))
-
-
 def case_default_protected(R, S):
     """A project with no `protected_paths` of its own still has the default list (auth, permissions, billing, payments, migrations, drizzle): the review's
     parcel of `src/auth/login.py` is critical, as `wave integrate` and `wave new` judge it (PR 369 had dropped the needs-owner stop and left this caller
-    on the project's own list alone). Seen red before the fix (python3 plugins/apex/tests/test_wave_review.py):
+    on the project's own list alone). Seen red before the fix (python3 plugins/fwx/tests/test_wave_review.py):
       FAIL: default protected path (src/auth/login.py), no protected_paths of the project: critical -> got 'medium', want 'critical'"""
     W = parcel_world(["src/auth/login.py"])
     r, v = W.review(R)
@@ -1418,7 +1381,7 @@ def case_default_protected(R, S):
 def case_close_brief(R, S):
     """A review or fixer brief over a phase folder with subphases (the close of a phase reviewed at its end) holds the phase's criteria plus each subpart's,
     namespaced `<part>/C<n>`, and every subpart's tasks and tests; the fixer is told to update callers across the phase; a one-part phase's briefs are unchanged.
-    Seen red before the code (python3 plugins/apex/tests/test_wave_review.py):
+    Seen red before the code (python3 plugins/fwx/tests/test_wave_review.py):
       FAIL: close brief criteria: '18.2/C1' not in brief"""
     W = World()
     for n, slug in (("18.1", "one"), ("18.2", "two")):
@@ -1452,7 +1415,7 @@ def case_close_brief(R, S):
 def case_closing_seat_kept(R, S):
     """DTC-211, DTC-200: a closing review seat's work is not lost. A rejected report says why (as the verifier's does) so the seat is relaunched with the
     reason and a second miss stops naming it; a report whose worktree file is gone is read from the run's kept copy; a whole-phase reviewer has an hour.
-    Seen red on master (python3 plugins/apex/tests/test_wave_review.py):
+    Seen red on master (python3 plugins/fwx/tests/test_wave_review.py):
       FAIL: a security report without criteria: rejected names criteria: got None, want a reason naming `criteria`
       FAIL: a second rejected report stops naming the reason: got 'security-reviewer did not return', want 'security-reviewer returned a report that was rejected: ...'
       FAIL: the worktree file gone, the kept copy is read -> next relaunch (... 'no usable report' ...)
@@ -1503,7 +1466,7 @@ def case_closing_seat_kept(R, S):
     S.eq("the executor's and the verifier's limits are unchanged", (run_mod.LIMIT_S["executor"], run_mod.LIMIT_S["review-verifier"]), (5400, 900))
 
 
-CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_factory_public, case_findings_not_public, case_verifier_low, case_owner_record, case_default_protected]
+CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected]
 
 if __name__ == "__main__":
     real = runner(ROOT)

@@ -14,7 +14,8 @@ parcel of REF...HEAD as `<severity> [<tags>]: <why>`, with the `tags` and `ui` o
 subphases'), the labels given, `protected_paths` and the trusted edits of the project's checks and `worktree_setup`. `record` judges a record file by
 core.record against the parcel of REF...<head>: it prints `record valid` or the first problem; `--post` then puts it on the PR
 as its newest marked comment (core.gh; an older one is never edited, so the posted record is the one the gate reads), and posts
-nothing for an invalid record, nor when GitHub lists a file for the PR that git does not (`_unlisted`). A record that
+nothing for an invalid record, nor when GitHub lists a file for the PR that git does not (`_unlisted`), nor for an author `dependabot` when
+GitHub shows that PR N is not Dependabot's whole work (core.record.not_dependabots; `--check` knows no PR and says that the gate asks). A record that
 holds a path of the machine is refused by both, with its place (`sysutil.machine_path`). Every verb looks at the working tree it runs in (`git rev-parse --show-toplevel`), a linked
 worktree included, never the main checkout. `audit` warns, one `WARN` line per file, where reach
 (core.reach: 10 or more non-test importers, high; named by a hook command of the committed .claude/settings.json, critical) is
@@ -229,18 +230,25 @@ def _record(opts, rest):
     head = r.stdout.strip()
     p = _parcel(opts, cfg, repo, head)
     files = _diff_files(repo, p["base"], head)
-    problems = record.record_problems(rec, p["severity"], head, files)
+    problems = record.record_problems(rec, p["severity"], head, files, dependabot=True)
     if problems:
         print(problems[0])
         return 1
+    by_bot = rec["author"]["model"] == record.DEPENDABOT
     if not opts.get("--post"):
-        print("record valid")
+        print("record valid" + ("; the gate also asks GitHub whether Dependabot wrote every commit" if by_bot else ""))
         return 0
     try:
         why = _unlisted(int(opts["--pr"]), repo, p["base"], head, p["paths"], len(files))
         if why:
             print(why)
             return 1
+        if by_bot:
+            pull = "repos/{owner}/{repo}/pulls/%d" % int(opts["--pr"])
+            why = record.not_dependabots(gh.api(pull, cwd=repo), gh.pages(pull + "/commits", cwd=repo))
+            if why:
+                print("nothing posted: " + why)
+                return 1
         done = _post(int(opts["--pr"]), record.render(rec), repo)
     except gh.GhNotArmed as e:
         sys.stderr.write("apex tags record: NOT RUN, NOT ARMED (%s)\n" % e)

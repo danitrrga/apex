@@ -151,7 +151,7 @@ The `project` table:
   `checks_quick`, which always runs here. In a `checks_quick` command `{base}` is replaced, before it runs, by the commit origin
   already holds of the phase branch (`refs/remotes/origin/<branch>`), else the merge-base with the default branch, else the head
   before this merge: the range the next push sends, so a check can scan only the commits about to be pushed
-  (`gitleaks git --log-opts={base}..HEAD`); every brief and a red check's `why` show the command with the sha filled in. A red CI
+  (`gitleaks git --log-opts="--text {base}..HEAD"`); every brief and a red check's `why` show the command with the sha filled in. A red CI
   run puts its failed jobs and the command that reads their log (`gh run view <id> -R <owner/repo> --log-failed`) in the brief of the
   fixer.
 - `project.wave_ci` (`false`): CI after every wave, not only at the end of the part (a run of CI costs minutes, so it is opt-in). With
@@ -388,7 +388,9 @@ makes the gate pending until the reviewers re-check. A reviewer may instead say 
 non-empty `looked_at` and counts beside one or more `recheck: true` reviewers, at least one at the head, each with a valid `read_at`
 and non-empty `looked_at`, whose `looked_at` across rounds cover every file the seat's lacks (a fresh session, not Haiku, not the
 author's model; it counts toward neither the two families nor the security lens). A record is self-attested: the gate catches a
-missing review, a stale head, one family where two are owed and an unread file, not a false record.
+missing review, a stale head, one family where two are owed and an unread file, not a false record. The author's model may be
+`dependabot`, with the same review owed, only when GitHub's API shows that Dependabot opened every PR at that head and is the author of
+every commit, each verified; `--check` cannot ask and says so.
 
 **Arming.** Agents do not merge. `apex tags arm --pr N` arms GitHub's auto-merge as the owner, only when the PR is open, not a draft,
 based on the default branch, the repository allows auto-merge and the default branch requires `Review gate`, its severity is below
