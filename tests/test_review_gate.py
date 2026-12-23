@@ -14,6 +14,7 @@ The gate was there first. What BREAKS and the controls do not plant was seen red
   an unreadable twin left out:      FAIL: an API error in call 3, `repos/o/r/pulls/8`: got ([('success', ...)], False), want (...)
   a NameError before the post:      FAIL: the head moved while deciding: got [('error', '... is not defined')], want []
   the reason of a status not cut:   FAIL: a long reason keeps who merges: critical [area:hooks]: reviewer 1 ...
+  the gate before Dependabot:       FAIL: dependabot, medium, one reviewer: got [('pending', "medium []: the author's model 'dependabot' is no model ...
   trusted.py out of area:gate:      FAIL: lib/apex/core/trusted.py decides merges: its severity in apex's catalogue: got 'high', want 'critical'
 """
 import contextlib
@@ -56,15 +57,30 @@ def read(path):
         return f.read()
 
 
+# Users as GitHub's API shows them: a user is its id, whatever its login says.
+DEPENDABOT = {"login": "dependabot[bot]", "id": 49699333, "type": "Bot"}
+WEB_FLOW = {"login": "web-flow", "id": 19864447, "type": "User"}
+PERSON = {"login": "octocat", "id": 583231, "type": "User"}
+
+
+def commit(sha=HEAD, author=DEPENDABOT, committer=WEB_FLOW, verified=True):
+    """A commit as `pulls/N/commits` lists it. The e-mail is Dependabot's in each: it proves nothing."""
+    return {"sha": sha, "author": author, "committer": committer, "commit": {
+        "author": {"name": "dependabot[bot]", "email": "49699333+dependabot[bot]@users.noreply.github.com"},
+        "verification": {"verified": verified}}}
+
+
 # ---- a fake GitHub -------------------------------------------------------------------------------------------------
 
 
-def pr(files, records=(), number=7, labels=(), base="master", state="open", head=HEAD, counted=None, repo="o/r"):
-    """A pull request: GitHub's pull object (`counted` its changed_files), its file listing and its comments."""
+def pr(files, records=(), number=7, labels=(), base="master", state="open", head=HEAD, counted=None, repo="o/r", commits=(), user=None,
+       commit_count=None):
+    """A pull request: GitHub's pull object (`counted` its changed_files, `commit_count` its commits), its file listing, comments and commits."""
     files = [f if isinstance(f, dict) else {"filename": f, "patch": "@@ -1 +1 @@"} for f in files]
     return {"meta": {"number": number, "state": state, "labels": [{"name": x} for x in labels], "changed_files": counted or len(files),
-                     "base": {"ref": base}, "head": {"sha": head, "repo": {"full_name": repo}}},
-            "files": files, "comments": list(records)}
+                     "base": {"ref": base}, "head": {"sha": head, "repo": {"full_name": repo}}, "user": user or PERSON,
+                     "commits": len(commits) if commit_count is None else commit_count},
+            "files": files, "comments": list(records), "commits": list(commits)}
 
 
 class GitHub:
@@ -101,7 +117,7 @@ class GitHub:
             self.seen.update(m["number"] for m in rows)
         else:
             kind, number, what = args[1][len("repos/o/r/"):].split("/")
-            assert (kind, what) in (("pulls", "files"), ("issues", "comments")), args
+            assert (kind, what) in (("pulls", "files"), ("pulls", "commits"), ("issues", "comments")), args
             rows = self.prs[int(number)][what]
         return "\n".join(json.dumps(x, ensure_ascii=False) for x in rows)  # as `gh` prints them: text that is not ASCII stays as it is
 
@@ -125,12 +141,12 @@ def posted(gate, prs, repo, **github):
 SONNET, OPUS, GEMINI = "claude-sonnet-5-5", "claude-opus-5-5", "gemini-4-neon"
 
 
-def rec(severity, files, models=None, head=HEAD, assoc="OWNER", at=1):
+def rec(severity, files, models=None, head=HEAD, assoc="OWNER", at=1, author=OPUS):
     """The comment of a review record of `files`, posted at second `at`; the last reviewer holds the security lens."""
     models = models or ([SONNET] if severity == "medium" else [SONNET, GEMINI])
     seats = [{"model": m, "session": "s-%d" % i, "lens": "general", "looked_at": list(files)} for i, m in enumerate(models)]
     seats[-1]["lens"] = "security"
-    body = {"version": 1, "head": head, "severity": severity, "author": {"model": OPUS, "session": "s-author"}, "reviewers": seats,
+    body = {"version": 1, "head": head, "severity": severity, "author": {"model": author, "session": "s-author"}, "reviewers": seats,
             "findings": []}
     return {"body": "<!-- apex:review-record -->\n```json\n%s\n```\n" % json.dumps(body), "author_association": assoc,
             "created_at": "2001/01/01 00:00:%02d" % at}
@@ -230,6 +246,51 @@ CASES.update({
     "a recipe that is not JSON": ([pr(DOCS)], [("error", CANNOT + "Expecting value: line 1 column 1 (char 0)")], {"recipe": "nope"}),
 })
 
+# A record whose author is Dependabot: GitHub must show that it opened every pull request at the head and wrote every commit of them.
+BOT_OK = rec("medium", MEDIUM, author="dependabot")
+
+
+def bots(commits=None, user=DEPENDABOT, record=BOT_OK, files=MEDIUM, **kw):
+    return pr(files, [record] if record else [], user=user, commits=[commit()] if commits is None else commits, **kw)
+
+
+def refused(why):
+    return [("pending", "medium []: author dependabot, but " + why)]
+
+
+NOT_ITS = "commit %s of #7 is not its own: "
+CASES.update({
+    "dependabot, medium, one reviewer": ([bots()], [MED_PASS], {}),
+    "dependabot, two commits, one it committed itself": ([bots([commit(OLD, committer=DEPENDABOT), commit()])], [MED_PASS], {}),
+    "dependabot, high, a council": ([bots(files=HIGH, record=rec("high", HIGH, author="dependabot"))], [("success", "high [area:core]: " + VALID)], {}),
+    "dependabot, high, one reviewer": ([bots(files=HIGH, record=rec("high", HIGH, [SONNET], author="dependabot"))], [
+        ("pending", "high [area:core]: high owes two models: two families, or one Claude Opus and one Claude Sonnet with `fallback` (Claude Haiku never counts)")], {}),
+    "dependabot, critical": ([bots(files=CRITICAL, record=rec("critical", CRITICAL, author="dependabot"))],
+                             [("pending", "critical [area:hooks]: " + VALID + OWNER)], {}),
+    "dependabot, opened by a person": ([bots(user=PERSON)], refused("#7 was opened by octocat"), {}),
+    "dependabot, opened by a person with its login": ([bots(user=dict(PERSON, login="dependabot[bot]"))],
+                                                      refused("#7 was opened by dependabot[bot]"), {}),
+    "dependabot, its id on a user that is no bot": ([bots(user=dict(DEPENDABOT, type="User"))], refused("#7 was opened by dependabot[bot]"), {}),
+    "dependabot, a person's commit before its own": ([bots([commit(OLD, author=PERSON), commit()])],
+                                                     refused(NOT_ITS % "bbbbbbb" + "author octocat, committer web-flow"), {}),
+    "dependabot, its author but a person's committer": ([bots([commit(committer=PERSON)])],
+                                                        refused(NOT_ITS % "aaaaaaa" + "author dependabot[bot], committer octocat"), {}),
+    "dependabot, a commit not verified": ([bots([commit(verified=False)])],
+                                          refused(NOT_ITS % "aaaaaaa" + "author dependabot[bot], committer web-flow, not verified"), {}),
+    "dependabot, a commit whose e-mail GitHub gives no user": ([bots([commit(author=None)])],
+                                                               refused(NOT_ITS % "aaaaaaa" + "author nobody, committer web-flow"), {}),
+    "dependabot, a commit with no verification": ([bots([dict(commit(), commit={})])],
+                                                  refused(NOT_ITS % "aaaaaaa" + "author dependabot[bot], committer web-flow, not verified"), {}),
+    "dependabot, a short listing": ([bots(commit_count=2)], refused("GitHub lists 1 of the 2 commits of #7"), {}),
+    "dependabot, one commit listed twice": ([bots([commit(), commit()])], refused("GitHub lists 1 of the 2 commits of #7"), {}),
+    "dependabot, no commit": ([bots([])], refused("GitHub lists 0 of the 0 commits of #7"), {}),
+    "dependabot, a listing without the head": ([bots([commit(OLD)])], refused("the commits of #7 do not hold its head"), {}),
+    "dependabot, a twin a person opened": ([bots(), bots(number=8, user=PERSON, record=None)], refused("#8 was opened by octocat"), {}),
+    "dependabot, a twin of its own": ([bots(), bots(number=8, record=None)], [MED_PASS], {}),
+    "dependabot, a reviewer of that name": ([bots(record=rec("medium", MEDIUM, ["dependabot"], author="dependabot"))],
+                                            [("pending", "medium []: reviewer 1 (dependabot): no known model family")], {}),
+})
+
 # The protections of the merge, each broken on purpose: (the text of the gate, what replaces it, the row that must then fail).
 BREAKS = [
     ("owner = reaches or OWNER_LABEL in", "owner = OWNER_LABEL in", "critical, a valid record"),
@@ -256,6 +317,8 @@ BREAKS = [
     ("if not still(now):", "if False:", "the head moved while deciding"),
     ('if names != meta["changed_files"]:', "if False:", "a file listing cut short"),
     ('post("error", ', 'post("success", ', "a malformed catalogue"),
+    ("why = next(", "why = None and next(", "dependabot, opened by a person"),
+    ("for m, _, _ in prs if", "for m, _, _ in prs[:1] if", "dependabot, a twin a person opened"),
 ]
 
 
@@ -354,6 +417,18 @@ def main():
         got = case(load(broken(old, new)), name)  # a wrong verdict, not an error or a crash
         s.ok("control: %r in place of %r fails the row `%s`" % (new, old, name),
              got != CASES[name][1] and [state for state, _ in got] in (["success"], ["pending"]), repr(got))
+
+    # the commits are read once for each pull request at the head, and only for a record that names Dependabot
+    for name, prs, want in (("an ordinary record", [bots(record=MED_OK)], []), ("no record", [bots(record=None)], []),
+                            ("a stale record of Dependabot", [bots(record=rec("medium", MEDIUM, head=OLD, author="dependabot"))], []),
+                            ("a record of Dependabot", [bots(), bots(number=8, record=None)], [7, 8])):
+        calls = posted(gate, prs, toy())[2]
+        s.eq("the commits read for %s" % name, [c[1] for c in calls if c[-1] == ".[]" and c[1].endswith("/commits")],
+             ["repos/o/r/pulls/%d/commits" % n for n in want])
+    ready = [bots()]
+    at = [n for n, c in enumerate(posted(gate, ready, toy())[2]) if c[1:2] == ["repos/o/r/pulls/7/commits"]]
+    s.eq("an API error when the commits are read: error", [posted(gate, ready, toy(), fail=n)[:2] for n in at],
+         [([("error", CANNOT + "gh api: HTTP 502")], True)])
 
     # a reason too long for GitHub's 140 characters is cut, never who merges
     files = ["hooks/a.py", "hooks/" + "b" * 200]

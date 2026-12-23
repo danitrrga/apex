@@ -20,6 +20,8 @@ core/record.py, seen red (first FAIL line):
       FAIL: the newest record at the head decides: an older passing one does not: ({...the older record...}, None)
   - a reviewer of the author's model refused even beside one of another model (:168):
       FAIL: high council whose Claude seat is the author's model (Claude + Gemini 4 Neon) passes: got ["every reviewer is the author's own model (claude-opus-5-5)"], want []
+Before an author could be Dependabot:
+  - FAIL: dependabot: medium, one reviewer passes: got ["record_problems() got an unexpected keyword argument 'dependabot'"], want []
 """
 import json
 import os
@@ -361,5 +363,37 @@ nofail("high: recheck with missing read_at beside a valid recheck",
 nofail("high: recheck with read_at null beside a valid recheck",
        rnew("high", [old("claude-opus-5-5", "s-1"), old("gemini-4-neon", "s-2"),
                      recheck(session="s-re1", read_at=None, looked=["lib/a.py"]), recheck(session="s-re2")]), "high", "read_at")
+
+# Dependabot as the author: no model, so accepted only when the caller says that GitHub shows it wrote the whole change; what is owed stays.
+BOT = {"model": "dependabot", "session": "any"}
+WROTE = {"dependabot": True}
+
+
+def bot(r, severity="medium", **kw):
+    try:
+        return record.record_problems(dict(r, author=BOT), severity, HEAD, FILES, **kw)
+    except TypeError as e:
+        return [str(e)]
+
+
+s.eq("dependabot: medium, one reviewer passes", bot(rec(), **WROTE), [])
+s.eq("dependabot: high, a council passes", bot(rec("high", council), "high", **WROTE), [])
+s.eq("dependabot: critical, a council with a security seat passes", bot(rec("critical", sec_other), "critical", **WROTE), [])
+s.eq("dependabot: by default refused", bot(rec()), [getattr(record, "NOT_DEPENDABOT", "no such line")])
+for label, r, severity, word in (
+        ("high, one reviewer", rec("high"), "high", "two"),
+        ("critical, no security seat", rec("critical", council), "critical", "security"),
+        ("a reviewer named dependabot", rec(reviewers=[seat("dependabot", "s-1")]), "medium", "no known model family"),
+        ("a reviewer in the author's session", rec(reviewers=[seat("claude-sonnet-5-5", "any")]), "medium", "session")):
+    got = bot(r, severity, **WROTE)
+    s.ok("dependabot: %s fails" % label, any(word in p for p in got), repr(got))
+s.eq("dependabot is no model", record.model_id("dependabot"), None)
+try:
+    got = record.judge([comment(dict(good, author=BOT))], "medium", HEAD, FILES, **WROTE)[1]
+except TypeError as e:
+    got = str(e)
+s.eq("dependabot: judge passes the word of its caller on", got, None)
+s.eq("dependabot: judge refuses it by default", record.judge([comment(dict(good, author=BOT))], "medium", HEAD, FILES),
+     (None, getattr(record, "NOT_DEPENDABOT", "no such line")))
 
 s.done()
