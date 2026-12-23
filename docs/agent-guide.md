@@ -151,7 +151,7 @@ The `project` table:
   `checks_quick`, which always runs here. In a `checks_quick` command `{base}` is replaced, before it runs, by the commit origin
   already holds of the phase branch (`refs/remotes/origin/<branch>`), else the merge-base with the default branch, else the head
   before this merge: the range the next push sends, so a check can scan only the commits about to be pushed
-  (`gitleaks git --log-opts={base}..HEAD`); every brief and a red check's `why` show the command with the sha filled in. A red CI
+  (`gitleaks git --log-opts="--text {base}..HEAD"`); every brief and a red check's `why` show the command with the sha filled in. A red CI
   run puts its failed jobs and the command that reads their log (`gh run view <id> -R <owner/repo> --log-failed`) in the brief of the
   fixer.
 - `project.wave_ci` (`false`): CI after every wave, not only at the end of the part (a run of CI costs minutes, so it is opt-in). With
