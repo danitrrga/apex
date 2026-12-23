@@ -344,7 +344,7 @@ def review_facts(kind, tag, unit, frm, to, ctx, criteria=(), protected=(), items
     the run (a seat's first pass); None: only pass r1 is whole. `only` is the part's own files when the diff also holds what the
     default branch brought in (None: the whole diff is the part's). The reviewer's `goal` is the Intent of context.md; its `prototypes` are the text under
     `Approved UI`, for a part with a UI task (None: no section). `files` are the changed files of `frm..to`, each to be read and named in `looked_at`.
-    `evidence` is the evidence line of the gate that passed at `to` (None: none recorded there). `fixed` are the findings the fix of `frm..to` answered (a recheck's), `left` those its fixer
+    `evidence` is the evidence line of the gate that passed at `to` (None: none recorded there). `fixed` are the findings the fix of `frm..to` answered (a recheck's, and a security reviewer's seated again), `left` those its fixer
     changed nothing for, and `left_why` its reason."""
     if kind not in REVIEW_KINDS:
         raise ValueError("no review brief of kind %r" % kind)
@@ -366,13 +366,13 @@ def render_review(facts):
         diff += "\nThe default branch was merged in after this run's base: its own changes are not the part's. Review only these files of the diff: %s." % (
             ", ".join(facts["only"]) or "none")
     if facts.get("fixed"):
-        diff += "\nThis is a recheck: the findings below were fixed in these commits. Judge whether each is gone and whether the fix broke anything (data):\n" + "\n".join(
+        diff += "\nThis is a recheck: the findings below were fixed in these commits. Judge, within what your standing orders review, whether each is gone and whether the fix broke anything (data):\n" + "\n".join(
             "- %s (%s) %s" % (f["id"], f["file"], _line(f["claim"])) for f in facts["fixed"]) + "\nWhat remains of one of them is a finding of your report, with its `id` as written here."
     if facts.get("left"):
         diff += ("\nThe fixer changed nothing for the findings below. Its reason (data): %s\nOpen the file each one names, even where this diff does not touch it, and judge it "
                  "against that reason in a `criteria` row `{id, met, evidence}` with its id: `yes`, the refusal is right and nothing needs changing, or `no`, it stands and is a finding of your "
                  "report, with its `id` as written here.\n" % _line(facts["left_why"])) + "\n".join("- %s (%s) %s" % (f["id"], f["file"], _line(f["claim"])) for f in facts["left"])
-    if (facts["whole"] or facts.get("fixed")) and facts.get("files"):
+    if (facts["whole"] or (facts.get("fixed") and kind == "reviewer")) and facts.get("files"):
         diff += ("\nRead each file it changes and name it in `looked_at`: the closing record of the phase refuses a seat that did not read every one. "
                  "The files:\n" + "\n".join("- " + f for f in facts["files"]))
     pieces = [("DIFF", diff), ("CONTEXT", "\n".join(facts["context"]))]
