@@ -77,14 +77,12 @@ helpers.git(repo, "checkout", "-q", "master")
 helpers.git(repo, "reset", "-q", "--hard", "HEAD~1")
 helpers.git(repo, "checkout", "-q", "change")
 
-# a package.json is read by its patch: a dependency bump is ordinary, a check's script is critical
-PACKAGE = '{\n  "scripts": {\n    "test": "a",\n    "dev": "b"\n  },\n  "dependencies": {\n    "x": "1"\n  }\n}\n'
-packages = helpers.toy_repo({"web/package.json": PACKAGE})
-for change, want in (('"x": "1"', "medium []: web/package.json matches no tag"), ('"test": "a"', "critical [area:gate]: edits what its checks run")):
-    helpers.git(packages, "checkout", "-q", "-B", "change", "master")
-    helpers.write(packages, "web/package.json", PACKAGE.replace(change, change[:-2] + '2"'))
-    helpers.git(packages, "commit", "-qam", "change")
-    s.eq("tags check: %s of web/package.json changed" % change, first(helpers.apex(packages, "tags", "check", "--base", "master")), (0, [want], []))
+# any change of a package.json is critical, a dependency bump too: what it holds is not read
+packages = helpers.toy_repo({"web/package.json": '{"dependencies": {"x": "1"}}\n'})
+helpers.git(packages, "checkout", "-q", "-b", "change")
+helpers.write(packages, "web/package.json", '{"dependencies": {"x": "2"}}\n')
+helpers.git(packages, "commit", "-qam", "change")
+s.eq("tags check: web/package.json changed", first(helpers.apex(packages, "tags", "check", "--base", "master")), (0, ["critical [area:gate]: edits what its checks run"], []))
 
 # record --check: the parcel of base...head and the rules of core.record
 from apex.core import record  # noqa: E402
