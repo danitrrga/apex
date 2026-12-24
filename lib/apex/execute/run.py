@@ -614,6 +614,10 @@ class Run:
                 self._check_sender()
                 raise self.unreachable(e, "the %s of %s is unanswered: %s" % (m["type"], who, subject[len(who) + 3:][:100]))
             done[m["id"]] = dispatch
+            if rec:  # before `note` saves: a run cut there must not resume with the question forwarded and its worker taken as idle
+                now = time.time()
+                rec["asking"] = rec["ask_since"] = now
+                rec["asked_idle"] = False
             if sid:
                 relay[sid] = {"question": m["id"], "dispatch": dispatch, "unit": rec["unit"] if rec else None, "subject": subject, "text": question, "answer": None}
                 self.note("%s of %s sent to the orchestrator; its answer: orca orchestration reply --id %s --body-file -" % (m["type"], who, sid))
@@ -622,10 +626,6 @@ class Run:
                 self.announce("norelay:%s" % m["id"], "[%s] answer cannot be relayed" % who,
                               "Orca named no id for the message that forwarded this %s, so the run cannot match a reply to it and the worker of %s will not get one through "
                               "the run. It waits until its question limit." % (m["type"], who), best_effort=True)
-            if rec:
-                now = time.time()
-                rec["asking"] = rec["ask_since"] = now
-                rec["asked_idle"] = False
             self.save()
         self.relay()
 
