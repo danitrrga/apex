@@ -802,9 +802,9 @@ class Run:
     def renamed(self, job, k, wt):
         """Drop the record `wt` of launch `k`; its next worktree and branch take a name this run never used (`-r<n>`), saved with the drop: a start still under way
         names the old path, which must not come to hold another worker."""
-        self.st["worktrees"].remove(wt)
         again, key = self.st.setdefault("restarts", {}), "%s/%d" % (job.unit, k)
         again[key] = again.get(key, 0) + 1
+        self.st["worktrees"].remove(wt)
         self.save()
 
     def cut_start(self, job, k, wt):
