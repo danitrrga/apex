@@ -121,13 +121,13 @@ def outside_problem(rep):
 
 def keep_outside(rep, unit):
     """A report's `outside` list (empty when absent) with each item that has a problem replaced by a record that says so, in the dict shape the part report reads
-    (`facts._keyed`, `integrate._kept`): where (the item's own when it reads, else its place in the list), what (the item's own text first, then that it is
+    (`facts._keyed`, `integrate._kept`): where (the item's own when it reads, else its place in the list of `unit`: an issue is found by it alone, `facts._filed`), what (the item's own text first, then that it is
     unreadable and why) and fix (read it in the report of `unit`).
     What is wrong in a side note never costs a finished task its merge, and never hides the note from the owner."""
     items = rep.get("outside", [])
     fix = "read the item in the report of task %s and handle it by hand" % unit
     if not isinstance(items, list):
-        return [dict(where="outside", what="%s [unreadable: %s]" % (one_line(json.dumps(items), 300), outside_problem(rep)), fix=fix)]
+        return [dict(where="outside of %s" % unit, what="%s [unreadable: %s]" % (one_line(json.dumps(items), 300), outside_problem(rep)), fix=fix)]
     kept = []
     for k, o in enumerate(items, 1):
         why = item_problem(o)
@@ -135,7 +135,7 @@ def keep_outside(rep, unit):
             kept.append(o)
             continue
         dic = isinstance(o, dict)
-        where = o["where"] if dic and isinstance(o.get("where"), str) and WHERE.match(o["where"]) else "outside item %d" % k
+        where = o["where"] if dic and isinstance(o.get("where"), str) and WHERE.match(o["where"]) else "outside item %d of %s" % (k, unit)
         own = o["what"] if dic and isinstance(o.get("what"), str) and o["what"].strip() else o if isinstance(o, str) else json.dumps(o)
         kept.append(dict(where=where, what="%s [unreadable outside item %d: %s]" % (one_line(own, 300), k, why), fix=fix))
     return kept

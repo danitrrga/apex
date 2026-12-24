@@ -481,7 +481,7 @@ in `.github/tags.json` is above the task's own severity (Principle 12) has faile
 the new attempt is told to drop the change and report the defect in `outside`.
 
 A needs-owner stop is a pause (state `active`, workers kept, `--resume` carries on) when Orca faulted past `APEX_ORCA_RETRY_S`
-(300 s), when the shared git setup changed while a batch ran, and when a read-only seat changed tracked files (or HEAD) in its worktree twice; open
+(300 s), when Orca gave no clear answer to a worker's start (the resume asks it whether the worker is there), when the shared git setup changed while a batch ran, and when a read-only seat changed tracked files (or HEAD) in its worktree twice; open
 review findings, a fixer with no commit, rounds or the mechanical limit (two fixers per failure) used up and a red base the part did not make are ends, and
 `--resume` refuses them. An interrupt is a pause too: to pause a run, interrupt its own terminal (`orca terminal send --terminal <handle>
 --interrupt`). Its workers are stopped and kept, `--resume` sends each on from where it was, and `apex wave remove --run R` drops the run
@@ -632,7 +632,8 @@ head, fetch the base, or refresh the PR's base, which GitHub keeps stale on a st
 file to the record. A record that holds a path of the machine is refused with the place it is at, since the comment is public: in a text, a
 drive with a name of two or more characters after it (`X:/name`) or a home folder (`/home/<x>`, `/Users/<x>`, `/<letter>/Users/<x>`; a web
 route of that form too: reword it); in `looked_at`, any absolute path. When the comment is `unchanged` after a refresh, run the gate's last
-job again. With no `--base` and no apex configuration these verbs read the catalogue at `origin/HEAD`.
+job again. With no `--base` these verbs read the catalogue at `origin/<default_branch>`, at the local branch when origin has none here,
+and with no apex configuration at `origin/HEAD`.
 A `phase:v2-14` or `phase:to-place` tag is carried in the parcel and
 never changes its severity.
 

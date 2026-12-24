@@ -384,8 +384,7 @@ def case_terminal_alive(root, S):
 def case_spawn_worktrees(root, S):
     """Each worker's worktree is made by Orca (execute/spawn.py), a child row of the phase worktree: `--parent-worktree path:<phase worktree>` when `worktree list` shows it,
     `--no-parent` when it does not, `--name <part>-<unit>[-a<k>]`, `--branch apex-wt/<run>-<unit>[-a<k>]`, `--base-branch <the job's head>`, `--setup skip` and a comment
-    naming role, agent and model. A report is copied to `reports/<unit>[-<k>]/` whatever folder Orca chose; a start cut after the record fails closed on resume
-    with no second `worktree create`. Seen red on the code before the change (launch made its worktree with git):
+    naming role, agent and model. A report is copied to `reports/<unit>[-<k>]/` whatever folder Orca chose. Seen red on the code before the change (launch made its worktree with git):
       FAIL: child rows: orca was asked no 'worktree create' (calls: ['repo list', 'terminal create', ..., 'worktree show', 'orchestration worker-start'])
       FAIL: report kept as reports/1-T1/report.json, want reports/T1/report.json"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["failed-report", "ok"]}})
@@ -411,18 +410,6 @@ def case_spawn_worktrees(root, S):
     r = w.run(root=root)
     made = creates(w)
     S.ok("no parent: a phase worktree `worktree list` does not show is asked with --no-parent", bool(made) and all("--no-parent" in a and "--parent-worktree" not in a for a in made), "got %r" % made)
-
-    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {}, "start_hang": ["T1"]})
-    seed_phase_row(w)
-    p = start_run(w, root, APEX_RUN_LIMIT_S=str(60 * T))
-    wait_for(lambda: os.path.exists(os.path.join(w.dir, "hung-T1")) or p.poll() is not None)
-    kill_group(p)
-    run = w.runs()[0] if w.runs() else ""
-    before = len(creates(w))
-    r = w.run("--resume", run, root=root, APEX_RUN_LIMIT_S=str(60 * T))
-    m = line_of(r)
-    S.ok("cut start: the resume fails closed on T1's recorded worktree", bool(m) and m.group(2) == "failed" and "T1" in m.group(3) and "no worker" in m.group(3), "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
-    S.eq("cut start: no second `worktree create`, no worker", (len(creates(w)) - before, units(w)), (0, []))
 
 
 CASES = [case_nested, case_nested_resume, case_terminal, case_terminal_resume, case_edit_fake_state, case_terminal_discover, case_own_terminal, case_fenced, case_terminal_alive, case_spawn_worktrees]

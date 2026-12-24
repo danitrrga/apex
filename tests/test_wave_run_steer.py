@@ -65,7 +65,8 @@ def events(w):
 def case_reply_retried(root, S):
     """The run's reply is asked again through a transient fault with one `--retry-request` id, so a reply whose answer was lost replays instead of reaching the worker twice
     (S1, O2: review round 1 of PR 15). Orca answers the first reply `runtime_unavailable` (nothing delivered) and loses the answer of the second (delivered).
-    Seen red on the code before (one attempt, no retry id): FAIL: retried: the worker got the answer once -> []"""
+    Seen red on the code before (one attempt, no retry id): FAIL: retried: the worker got the answer once -> []
+    and with an id that is no UUID, which Orca 1.4.311 refuses (`--retry-request must be the UUID Orca reported for the original request`): the same line"""
     w = ask_world({"T1": {"mode": "ask", "question": "which colour?"}}, reply_down=1, reply_lost=1)
     p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
@@ -197,7 +198,7 @@ def case_relay_direct(root, S):
         S.ok("direct: a notice whose send got no answer is not marked sent, so it is tried again -> %s" % r.st["announced"], r.st["announced"] == [])
 
         def refused(*a, **k):  # a refusal stays dropped, once (case_stall_notice pins it)
-            raise orca_m.OrcaError("orca orchestration send failed (exit 1): unavailable: the chat cannot be reached")
+            raise orca_m.OrcaRefused("orca orchestration send failed (exit 1): unavailable: the chat cannot be reached")
         orca_m.send_status = refused
         r.announce("k", "subject", "body", best_effort=True)
         S.eq("direct: a notice Orca refused is dropped for good", r.st["announced"], ["k"])
