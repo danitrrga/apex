@@ -148,7 +148,8 @@ def cmd_list(a):
                          "author": state.author(p), "subphases": [x.name for x in state.subphases(p)]})
             if me is not False:
                 rows[-1]["yours"] = state.author(p) is not None and state.mine(p, me)
-        out["milestones"].append({"name": m, "phases": rows})
+        out["milestones"].append({"name": m, "phases": rows,
+                                  "heals": [{"name": h.name, "dir": str(h), "open": state.heal_open(h)} for h in state.heals(scope, m)]})
     if a.json:
         _dump(out)
         return 0
@@ -158,6 +159,8 @@ def cmd_list(a):
                                          "  " + p["author"] + ("  (yours)" if p.get("yours") else "") if p["author"] else ""))
             for x in p["subphases"]:
                 print("    %s" % x)
+        for h in m["heals"]:
+            print("%s/heal/%s  %s" % (m["name"], h["name"], "open" if h["open"] else "closed"))
     return 0
 
 
@@ -490,7 +493,7 @@ def parser():
     sp = add("resolve", cmd_resolve, "where the session is: its phase, binding it when exactly one phase is open")
     sp.add_argument("--json", action="store_true")
     sp.add_argument("--session")
-    sp = add("list", cmd_list, "the milestones and phases of a scope, with each phase's stage")
+    sp = add("list", cmd_list, "the milestones, phases and heals of a scope, with each phase's stage and whether a heal is open")
     sp.add_argument("--json", action="store_true")
     sp.add_argument("--subproject")
     sp = add("find", cmd_find, "the folder of a phase or part by its number, as in v1 --phase 8.1")
