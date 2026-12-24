@@ -344,7 +344,9 @@ def case_open_runs():
       FAIL: --open: a state file that holds { is named: got (2, [])
       FAIL: --open: outside a git repository: got (2, []), want (0, [])
       FAIL: --open: no git is no answer: got (2, '', 'usage: apex wave list [--json]\\n')
-      FAIL: --open: a nested repository: got [], want ['01-alpha-aaaaaaa-1']"""
+      FAIL: --open: a nested repository: got [], want ['01-alpha-aaaaaaa-1']
+    Red while every cut run was offered `--resume`:
+      FAIL: --open: a cut run whose checkout is gone: got (0, ['01-alpha-b2eafb7-1 part=01-alpha was cut: `apex wave run --resume 01-alpha-b2eafb7-1` carries it on, ...'])"""
     repo, wt, head, part, run_id, run_dir = make_scene()
     s.eq("--open: a run folder with no state is no run", opened(wt), (0, []))
     code = "import sys\nsys.path.insert(0, %r)\nfrom apex.execute import run\nlock = run.lock_branch(%r, 'phase')\nprint('LOCKED', flush=True)\nsys.stdin.read()\n"
@@ -361,13 +363,15 @@ def case_open_runs():
     s.eq("--open: a broken apex.json hides no run", opened(wt), cut)
     os.remove(os.path.join(repo, ".claude", "apex.json"))
     s.eq("--open: a missing apex.json hides no run", opened(wt), cut)
+    write_active_state(run_dir, run_id, "phase", part, os.path.join(wt, "gone"), head, holder.pid)
+    s.eq("--open: a cut run whose checkout is gone", opened(wt), (0, ["%s part=01-alpha was cut and its checkout is gone: `apex wave remove --run %s` drops it" % (run_id, run_id)]))
     for state in ("done", "failed", "needs-owner"):
         write_state(repo, run_id, state=state, pid=os.getpid())
         s.eq("--open: a run that ended %s" % state, opened(wt), (0, []))
     for text in ("{", "[]", "{}"):
         path = helpers.write(run_dir, "state.json", text)
         code, rows = opened(wt)
-        s.ok("--open: a state file that holds %s is named" % text, code == 0 and len(rows) == 1 and path in rows[0], "got %r" % ((code, rows),))
+        s.ok("--open: a state file that holds %s is named" % text, code == 0 and len(rows) == 1 and rows[0].endswith("delete %s once no process of that run is left" % path), "got %r" % ((code, rows),))
 
 
 def case_open_runs_nowhere():

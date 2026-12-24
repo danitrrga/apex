@@ -318,10 +318,16 @@ def open_runs(cwd):
         except (OSError, ValueError):
             st = None
         if not isinstance(st, dict) or not (resumable(st) or st.get("state") in STATES):
-            rows.append("%s cannot be read, so nobody can tell whether it runs: look at %s" % (run, path))
+            rows.append("%s cannot be read, so nobody can tell whether it runs: delete %s once no process of that run is left" % (run, path))
         elif resumable(st):
-            rows.append("%s part=%s %s" % (run, os.path.basename(st.get("part_dir") or "?"), "is running (pid %s): wait for it to end" % st.get("pid")
-                        if running(cwd, st) else "was cut: `apex wave run --resume %s` carries it on, `apex wave remove --run %s` drops it" % (run, run)))
+            checkout = (st.get("args") or {}).get("checkout")
+            if running(cwd, st):
+                what = "is running (pid %s): wait for it to end" % st.get("pid")
+            elif checkout and not os.path.isdir(checkout):  # `--resume` has nowhere to work
+                what = "was cut and its checkout is gone: `apex wave remove --run %s` drops it" % run
+            else:
+                what = "was cut: `apex wave run --resume %s` carries it on, `apex wave remove --run %s` drops it" % (run, run)
+            rows.append("%s part=%s %s" % (run, os.path.basename(st.get("part_dir") or "?"), what))
     return rows
 
 
