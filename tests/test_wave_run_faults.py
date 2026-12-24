@@ -405,8 +405,12 @@ def case_resume_unknown_dispatch(root, S):
 
 
 def case_start_left_open(root, S):
-    """An executor whose start fails each time and leaves something open: the run ends failed with Orca's own words.
+    """An executor whose start fails and leaves something open is tried once more in a new worktree; when that fails too, the run ends failed with Orca's own words.
+    Control, seen red with `orca.left_open` answering False: FAIL: left open once: ... got ('needs-owner', ['T1'], 1), want ('done', ['T1', 'T1'], 2)
     Seen red while they were dropped: FAIL: left open twice: the end of the run says why: 'executor did not return: T1'"""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["fail", "ok"]}, "start_unsure": {"T1": "left open"}})
+    m = line_of(w.run(root=root))
+    S.eq("left open once: the run ends done, one worktree for each try", (m and m.group(2), units(w), len({x["worktree"] for x in w.starts()})), ("done", ["T1", "T1"], 2))
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": "fail"}, "start_unsure": {"T1": "left open"}})
     r = w.run(root=root)
     m = line_of(r)
