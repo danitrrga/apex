@@ -18,6 +18,7 @@ Imports only the standard library.
 import copy
 import json
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -78,6 +79,10 @@ class UnreadableFile(ConfigError):
     """The file cannot be read, is no JSON or is no object (not a wrong value in it): `apex session --json` still answers then."""
 
 
+class NoRepository(ConfigError):
+    """The folder is in no git repository apex can work in, so it holds no run."""
+
+
 def _git(cwd, *args):
     try:
         return subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -96,13 +101,13 @@ def _repo(cwd):
     if common:
         common = os.path.normpath(common)  # git on Windows answers C:/x/.git: the system's own form, as every other path here
     if r.returncode or not common:
-        raise ConfigError("not in a git repository: %s (run apex inside the project's checkout)" % cwd)
+        raise NoRepository("not in a git repository: %s (run apex inside the project's checkout)" % cwd)
     wt = _git(cwd, "config", "--file", os.path.join(common, "config"), "--get", "core.worktree")
     if wt.returncode == 0 and wt.stdout.strip():
         return os.path.abspath(os.path.join(common, wt.stdout.strip())), common
     if os.path.basename(common) == ".git":
         return os.path.dirname(common), common
-    raise ConfigError("cannot find the main checkout: the git dir %s is not a .git folder and names no work tree" % common)
+    raise NoRepository("cannot find the main checkout: the git dir %s is not a .git folder and names no work tree" % common)
 
 
 def repo_checkout(cwd=None):
@@ -215,6 +220,24 @@ def apex_dir(cwd=None):
     """`<git common dir of the home>/apex`, the one folder where apex keeps its sessions, runs, briefs and the gate lock, the same
     from every worktree and every nested repository of a workspace. Creates nothing."""
     return os.path.join(_home(cwd)[1], "apex")
+
+
+def apex_dirs(cwd=None):
+    """Every folder `apex_dir` may name while the configuration cannot be trusted: that one when it can be told, none outside a repository. A
+    nested repository whose enclosing `.claude/apex.json` is broken may be the workspace's or its own home: both folders."""
+    try:
+        repo, common = _repo(cwd)
+    except NoRepository:
+        return []
+    try:
+        return [apex_dir(cwd)]
+    except ConfigError:
+        found = [os.path.join(common, "apex")]
+    outer = next((p for p in map(str, pathlib.Path(repo).parents) if os.path.exists(os.path.join(p, FILE))), None)
+    try:
+        return found + [os.path.join(_repo(outer)[1], "apex")] if outer else found
+    except NoRepository:
+        return found
 
 
 def _merge(base, over):

@@ -168,6 +168,9 @@ def case_interrupt(root, S):
         S.ok("%s: the run is paused, exit 3" % label, r.returncode == 3 and bool(m) and m.group(2) == "needs-owner" and "paused by SIGINT" in why, "exit %d, %r %r" % (r.returncode, m and m.group(0), r.stderr[-300:]))
         S.ok("%s: the message names both ways on" % label, "apex wave run --resume %s" % run in why and "apex wave remove --run %s" % run in why, why)
         S.eq("%s: the state stays active" % label, w.state(run)["state"], "active")
+        # Seen red before `--open` existed: FAIL: interrupt: `wave list --open` names the paused run: got ''
+        said = helpers.apex(w.cwd, "wave", "list", "--open", env=w.env()).stdout
+        S.ok("%s: `wave list --open` names the paused run" % label, said.startswith(run + " ") and "`apex wave run --resume %s`" % run in said, "got %r" % said)
         t2 = [d for d in w.dispatches().values() if d["unit"] == "T2"]
         S.eq("%s: T2 is stopped, not released" % label, [(d["state"], d["released"]) for d in t2], [("running" if "stop_fail" in extra else "stopped", False)])
         if extra:
@@ -179,6 +182,8 @@ def case_interrupt(root, S):
             r = helpers.apex(w.cwd, "wave", "remove", "--run", run, env=w.env())
             S.ok("%s: `wave remove` releases T2 and ends the run" % label, r.returncode == 0 and w.state(run)["state"] != "active" and all(d["released"] for d in w.dispatches().values()),
                  "exit %d, %r, state %r" % (r.returncode, (r.stdout + r.stderr)[-300:], w.state(run)["state"]))
+            r = helpers.apex(w.cwd, "wave", "list", "--open", env=w.env())
+            S.eq("%s: the run is open no more" % label, (r.returncode, r.stdout), (0, ""))
             continue
         helpers.write(w.dir, "go-T2", "")
         r = w.run("--resume", run, root=root)

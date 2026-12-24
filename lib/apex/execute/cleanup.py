@@ -222,16 +222,16 @@ def records(top, run):
     return {os.path.realpath(w["path"]): w for w in found or [] if isinstance(w, dict) and isinstance(w.get("path"), str)}
 
 
-def lock_path(top, branch):
-    """The file of `branch`'s one-run lock, under the apex folder's `runs/`."""
-    return os.path.join(config.apex_dir(top), "runs", ".lock-%s" % hashlib.sha1(branch.encode("utf-8")).hexdigest()[:16])
+def lock_path(top, branch, runs=None):
+    """The file of `branch`'s one-run lock, under the apex folder's `runs/` (`runs`, when the caller has found that folder: finding it asks git)."""
+    return os.path.join(runs or os.path.join(config.apex_dir(top), "runs"), ".lock-%s" % hashlib.sha1(branch.encode("utf-8")).hexdigest()[:16])
 
 
-def branch_locked(top, branch):
+def branch_locked(top, branch, runs=None):
     """Whether a process holds `branch`'s exclusive run lock: the one sign of a live run that a reused pid cannot fake. An unreadable apex folder
     or lock file counts as held."""
     try:
-        path = lock_path(top, branch)
+        path = lock_path(top, branch, runs)
     except config.ConfigError:
         return True
     try:

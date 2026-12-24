@@ -20,7 +20,7 @@ starts anyone, then drives the part to its end with every agent an Orca worker (
 talks to Orca) and prints one line, `run <R> <done|failed|needs-owner>: <why>`, exit 0, 1 and 3 for the three; it exits 2 when a live run already
 holds the branch (naming it and `--resume`). `wave list` prints one line per run (id, part,
 branch, state, pid, whether an active one lives, open workers of the total, last step, the command that resumes a cut one); `wave list --json` prints `{"runs": [...]}` with the planned waves, the workers
-and the last progress lines of each (the Orca sidebar reads `apex panel` instead).
+and the last progress lines of each (the Orca sidebar reads `apex panel` instead); `wave list --open` prints one line per run an update must wait for (run.open_runs).
 
 `apex base <sha> [--worktree P]` is step 0 of every agent that writes: exit 0 when the current folder is a linked worktree
 (the one at `P`, when given) whose HEAD is `<sha>` (a fresh worktree, as Claude Code made it and nothing written in it, is first moved there: execute/base.py `_fresh`),
@@ -86,7 +86,7 @@ PREPARE_USAGE = ("usage: apex wave new --part-dir D --plane session|factory --br
                  "[--fix F] [--revert IDS] [--from gate]\n")
 RUN_USAGE = ("usage: apex wave run --part-dir D --plane session|factory --branch W [--unattended] [--fix F] [--revert IDS] "
              "[--from gate] [--orchestrator orca_session_id:<uuid>]   |   apex wave run --resume R [--orchestrator orca_session_id:<uuid>]\n")
-LIST_USAGE = "usage: apex wave list [--json]\n"
+LIST_USAGE = "usage: apex wave list [--json]   |   apex wave list --open\n"
 CLOSE_USAGE = "usage: apex wave close --phase D [--pr N] [--orchestrator orca_session_id:<uuid>]\n"
 COST_USAGE = "usage: apex wave cost --phase D [--json]\n"
 CHECK_USAGE = "usage: apex base <sha> [--worktree P]   (sha: 7 to 40 hex digits)\n"
@@ -189,7 +189,7 @@ def _say_cut(top, part_dir):
         if facts._same(st.get("part_dir"), part_dir):
             if st.get("state") == "done" or run_mod.running(top, st):
                 cut = None
-            elif st.get("state") == "active":
+            elif run_mod.resumable(st):
                 cut = st
     if cut:
         run_mod.progress("run %s of this part was cut on branch %s: `apex wave run --resume %s` resumes it there" % (cut["run"], cut.get("branch"), cut["run"]))
@@ -222,8 +222,8 @@ def do_run(argv):
             if not _RUN_NAME.match(got["--resume"]) or run_mod.load_state(top, got["--resume"]) is None:
                 raise base.WaveError("--resume %s: no such run (`apex wave list`)" % got["--resume"])
             saved = run_mod.load_state(top, got["--resume"])
-            if saved["state"] != "active":
-                raise base.WaveError("run %s ended %s: there is nothing to resume" % (saved["run"], saved["state"]))
+            if not run_mod.resumable(saved):
+                raise base.WaveError("run %s ended %s: there is nothing to resume" % (saved["run"], saved.get("state")))
             prep.need_orca(saved["args"].get("plane"))
             if orch and (saved["args"].get("plane") == "factory" or saved["args"].get("unattended")):
                 raise base.WaveError("--orchestrator: run %s is a factory or unattended run, which has nobody to steer it" % saved["run"])
@@ -355,16 +355,19 @@ def do_cost(argv):
 
 
 def do_list(argv):
-    if argv and argv != ["--json"]:
+    if argv not in ([], ["--json"], ["--open"]):
         sys.stderr.write(LIST_USAGE)
         return 2
     try:
-        top = base.require_top(os.getcwd())
-        rows = run_mod.listing_json(top) if argv else run_mod.listing(top)
+        if argv == ["--open"]:
+            rows = run_mod.open_runs(os.getcwd())
+        else:
+            top = base.require_top(os.getcwd())
+            rows = run_mod.listing_json(top) if argv else run_mod.listing(top)
     except (base.WaveError, config.ConfigError) as e:
         sys.stderr.write("apex wave list: %s\n" % e)
         return 2
-    if argv:
+    if argv == ["--json"]:
         print(json.dumps({"runs": rows}))
         return 0
     for row in rows:

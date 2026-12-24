@@ -326,9 +326,99 @@ def case_dead_run_retired():
     s.eq("wave list shows the run failed", [x.get("state") for x in rows], ["failed"])
 
 
+def opened(cwd, **env):
+    """`wave list --open` run in `cwd`: (exit code, its lines)."""
+    r = helpers.apex(cwd, "wave", "list", "--open", env=env)
+    return r.returncode, r.stdout.splitlines()
+
+
+def write_state(checkout, name, **st):
+    helpers.write(os.path.join(checkout, ".git", "apex", "runs", name), "state.json", json.dumps(dict({"run": name, "part_dir": name[:8], "branch": name}, **st)))
+
+
+def case_open_runs():
+    """`wave list --open`: one line per run that runs or that `--resume` would carry on. A real pause is in test_wave_run_signals.py.
+    Red before the four `--open` cases had their code (`wave list` refused the option with its usage):
+      FAIL: --open: a living run: got (2, []), want (0, ['01-alpha-8c53cbf-1 part=01-alpha is running (pid 47880): wait for it to end'])
+      FAIL: --open: a run that ended done: got (2, []), want (0, [])
+      FAIL: --open: a state file that holds { is named: got (2, [])
+      FAIL: --open: outside a git repository: got (2, []), want (0, [])
+      FAIL: --open: no git is no answer: got (2, '', 'usage: apex wave list [--json]\\n')
+      FAIL: --open: a nested repository: got [], want ['01-alpha-aaaaaaa-1']
+      FAIL: --open: one line per run, 1 and 40: got [0, 0], want [1, 40]"""
+    repo, wt, head, part, run_id, run_dir = make_scene()
+    s.eq("--open: a run folder with no state is no run", opened(wt), (0, []))
+    code = "import sys\nsys.path.insert(0, %r)\nfrom apex.execute import run\nlock = run.lock_branch(%r, 'phase')\nprint('LOCKED', flush=True)\nsys.stdin.read()\n"
+    holder = subprocess.Popen([PY, "-c", code % (os.path.join(ROOT, "lib"), wt)], cwd=wt, env=helpers.clean_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        s.eq("--open: the living run holds its lock", holder.stdout.readline().strip(), "LOCKED")
+        write_active_state(run_dir, run_id, "phase", part, wt, head, holder.pid)
+        s.eq("--open: a living run", opened(wt), (0, ["%s part=01-alpha is running (pid %d): wait for it to end" % (run_id, holder.pid)]))
+    finally:
+        stop_proc(holder)
+    cut = (0, ["%s part=01-alpha was cut: `apex wave run --resume %s` carries it on, `apex wave remove --run %s` drops it" % (run_id, run_id, run_id)])
+    s.eq("--open: a cut run", opened(wt), cut)
+    helpers.write(repo, ".claude/apex.json", "{\n")
+    s.eq("--open: a broken apex.json hides no run", opened(wt), cut)
+    os.remove(os.path.join(repo, ".claude", "apex.json"))
+    s.eq("--open: a missing apex.json hides no run", opened(wt), cut)
+    for state in ("done", "failed", "needs-owner"):
+        write_state(repo, run_id, state=state, pid=os.getpid())
+        s.eq("--open: a run that ended %s" % state, opened(wt), (0, []))
+    for text in ("{", "[]", "{}"):
+        path = helpers.write(run_dir, "state.json", text)
+        code, rows = opened(wt)
+        s.ok("--open: a state file that holds %s is named" % text, code == 0 and len(rows) == 1 and path in rows[0], "got %r" % ((code, rows),))
+
+
+def case_open_runs_nowhere():
+    """`wave list --open` where there can be no run prints nothing and exits 0; with no git to ask it exits 2, since that is no answer."""
+    empty = helpers.toy_repo()
+    s.eq("--open: no runs folder and no apex.json", opened(empty), (0, []))
+    helpers.write(empty, ".claude/apex.json", "{\n")
+    s.eq("--open: no runs folder and a broken apex.json", opened(empty), (0, []))
+    s.eq("--open: outside a git repository", opened(helpers.mkdtemp_nogit()), (0, []))
+    r = helpers.apex(empty, "wave", "list", "--open", env={"PATH": helpers.mkdtemp("apex-no-git-")})
+    s.ok("--open: no git is no answer", r.returncode == 2 and not r.stdout and "cannot run git" in r.stderr, "got %r" % ((r.returncode, r.stdout, r.stderr[-200:]),))
+
+
+def case_open_runs_nested():
+    """A repository nested in a workspace keeps its runs in the workspace's folder; with the workspace's file broken nobody can tell, so both are read."""
+    ws = helpers.toy_repo()
+    helpers.write(ws, ".claude/apex.json", json.dumps({"schema": 1, "project": {"repos": {"code": {"path": "code"}}}}))
+    nested = os.path.join(ws, "code")
+    os.makedirs(nested)
+    helpers.git(nested, "init", "-q")
+    write_state(ws, "01-alpha-aaaaaaa-1", state="active", pid=0)
+    write_state(nested, "02-gamma-bbbbbbb-1", state="active", pid=0)
+    s.eq("--open: a nested repository", [x.split()[0] for x in opened(nested)[1]], ["01-alpha-aaaaaaa-1"])
+    helpers.write(ws, ".claude/apex.json", "{\n")
+    s.eq("--open: a nested repository, the workspace's apex.json broken", sorted(x.split()[0] for x in opened(nested)[1]), ["01-alpha-aaaaaaa-1", "02-gamma-bbbbbbb-1"])
+
+
+def case_open_runs_git_calls():
+    """`wave list --open` starts as many programs for 40 runs as for one (each has a live pid, so each branch lock is looked at)."""
+    repo = helpers.toy_repo()
+    probe = ("import subprocess, sys\nsys.path.insert(0, %r)\nfrom apex.commands import wave\nstarted, real = [], subprocess.Popen.__init__\n"
+             "def init(self, *a, **k):\n    started.append(1)\n    real(self, *a, **k)\nsubprocess.Popen.__init__ = init\n"
+             "code = wave.main(['list', '--open'])\nprint('exit', code, 'started', len(started))\n" % os.path.join(ROOT, "lib"))
+    got = []
+    for count in (1, 40):
+        for n in range(count):
+            write_state(repo, "01-alpha-aaaaaaa-%d" % n, state="active", pid=os.getpid())
+        lines = subprocess.run([PY, "-c", probe], cwd=repo, env=helpers.clean_env(), capture_output=True, text=True).stdout.splitlines()
+        got.append((len(lines) - 1, lines[-1]))
+    s.eq("--open: one line per run, 1 and 40", [n for n, _ in got], [1, 40])
+    s.ok("--open: as many programs started for 40 runs as for 1", got[0][1] == got[1][1] and got[0][1].startswith("exit 0 started ") and not got[0][1].endswith(" 0"), "got %r" % got)
+
+
 case_stale_active_reused_pid()
 case_dead_run_retired()
 case_live_lock_holder()
 case_missing_branch_fails_closed()
 case_broken_apex_json_wave_list()
+case_open_runs()
+case_open_runs_nowhere()
+case_open_runs_nested()
+case_open_runs_git_calls()
 s.done()

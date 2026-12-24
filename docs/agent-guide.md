@@ -700,6 +700,8 @@ then labels, post and arm; with `--orchestrator` it moves into an `apex close <p
 orchestrator's chat and subagents, the workers, the Gemini seats counted and never priced, the council fallbacks) in at most 8
 `cost:` lines, which `wave close` also ends with, saved in the phase's `research/cost.json`; exit 2 with no run of the phase, 77 when no
 Claude token could be read. `wave list` shows one line per run (`--json`: also the planned waves, the workers and the last events).
+`wave list --open` is what Plasma's update asks before it changes anything (`busy` in `plasma-plugin.json`): one line per run it must wait
+for, or per state file nobody can read, and nothing when there is none. A cut or paused run counts as open until it is resumed to its end or removed.
 The steps `wave run` makes are commands too, each recorded in the run's files: `wave merge --part-dir D --run R (--branches B... |
 --final)` joins the branches and runs the gate; `wave report` judges an executor's report (a task whose branch changed a file outside its own list whose floor in `.github/tags.json` is above the task's own severity has failed its attempt (a scope breach, a round spent; section 6): Principle 12; the catalogue is read at the run's base and at HEAD, the higher floor, trusted edits counted as the gate counts them, and one that cannot be read stops the run as unproven); `wave review` writes a review pass's briefs
 and `wave findings` reads it; `wave fix` decides whether a failure may be fixed, spending a round; `wave revert --findings IDS` undoes
