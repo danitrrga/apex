@@ -149,7 +149,7 @@ s.ok("facts, red evidence: the status and the gate lines", r.stdout.startswith("
 
 sg = Scene()
 rg = sg.run("01-alpha-ddddddd-1", 1)
-sg.call(rg, "integrate", {"ok": True, "verify": {"rc": 0}}, {"branches": ["worktree-agent-x"]})
+sg.call(rg, "integrate", {"ok": True, "merged": ["worktree-agent-x"], "verify": {"rc": 0}}, {"branches": ["worktree-agent-x"]})
 sg.evidence(0)
 r = sg.facts()
 s.eq("facts, a run that merged and never ran the gate: exit", r.returncode, 1)

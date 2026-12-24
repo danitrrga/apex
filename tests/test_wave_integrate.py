@@ -1343,6 +1343,19 @@ def case_summary(R, S):
     v = J(r) or {}
     S.eq("summary, an earlier run that never ran the gate, green evidence of HEAD from elsewhere: gate got %r" % v.get("gate"), (v.get("gate"), r.returncode), ("fail", 1))
     S.ok("summary: it says which run and why", se.run in v.get("why", "") and "gate" in v.get("why", ""), repr(v.get("why")))
+    S.ok("summary: a run that merged a branch is told so", "merged branches and never ran the gate" in v.get("why", ""), repr(v.get("why")))
+    # a closing run whose verifier did not answer: its only merge call found nothing to merge, and it ended before any gate. Seen red:
+    #   FAIL: summary, a run that merged nothing: why: got 'run <id> merged branches and never ran the gate: no `integrate --final` among its calls'
+    sq = Scene()
+    plant(sq, "integrate", {"branches": [], "findings": [], "final": False, "update": True}, {"ok": True, "merged": []})
+    plant(sq, "findings", {}, {"next": "stop", "why": "review-verifier did not return"})
+    helpers.write(os.path.join(sq.common, "apex", "runs", sq.run), "state.json",
+                  json.dumps({"run": sq.run, "branch": "phase", "state": "failed", "result": {"status": "failed", "why": "review-verifier did not return"}}))
+    sq.evidence(0)
+    r = summ(R, sq, "--part-dir", sq.part)
+    v = J(r) or {}
+    S.eq("summary, a run that merged nothing and never ran its gate: still no pass", (v.get("gate"), r.returncode), ("fail", 1))
+    S.eq("summary, a run that merged nothing: why", v.get("why"), "run %s has not run its gate and merged no worker's branch: review-verifier did not return" % sq.run)
     sk = Scene(checks=["exit 1"])
     b = sk.agent("one", [("src/a.py", "a1\n", None)])
     ok_json(S, "summary, a run whose last gate is red", sk.integrate(R, b, extra=("--final",)), code=1)

@@ -281,14 +281,17 @@ def holder(top, branch):
 
 
 def listing(top):
-    """One line per run: id, part, branch, state, pid and whether it lives, open workers of the total, last step."""
+    """One line per run: id, part, branch, state, pid, for an `active` one whether it lives, open workers of the total, last step, and for a cut one the command that resumes it."""
     rows = []
     for st in all_states(top):
         workers = list((st.get("workers") or {}).values())
         opened = [w for w in workers if not w.get("released")]
-        rows.append("%s part=%s branch=%s %s pid=%s %s workers=%d/%d step=%s" % (
+        active = st.get("state") == "active"
+        lives = active and running(top, st)
+        rows.append("%s part=%s branch=%s %s pid=%s%s workers=%d/%d step=%s%s" % (
             st.get("run"), os.path.basename(st.get("part_dir") or "?"), st.get("branch"), st.get("state"), st.get("pid"),
-            "alive" if running(top, st) else "dead", len(opened), len(workers), st.get("step") or "-"))
+            (" alive" if lives else " dead") if active else "", len(opened), len(workers), st.get("step") or "-",
+            " (cut: `apex wave run --resume %s` resumes it)" % st.get("run") if active and not lives else ""))
     return rows
 
 
@@ -902,7 +905,7 @@ class Run:
         rec["started"] = time.time()
         rec["agent"], rec["model"] = agent, model  # what was started: the closing record names the model from here, never from the configuration
         self.st["workers"][key] = rec
-        self.note("worker %s started (%s, %s%s)" % (job.unit, job.role, model, ", attempt %d" % k if k > 1 else ""))
+        self.note("worker %s started (%s, %s%s)%s" % (job.unit, job.role, model, ", attempt %d" % k if k > 1 else "", ", told: " + report.one_line(job.note, 200) if job.note else ""))
         return rec
 
     def send_on(self, rec, name, subject, text):
@@ -1178,9 +1181,15 @@ class Run:
     def read(line):
         return str(line).split(" ", 1)[0] in ("done", "reviewed", "verdicts")
 
-    def finished(self, job, line):
-        ok = self.read(line)
-        self.note("worker %s done" % job.unit if ok else "worker %s failed: %s" % (job.unit, str(line or "no reply")[:200]))
+    def finished(self, job, rec, line):
+        if self.read(line):
+            return self.note("worker %s done" % job.unit)
+        said = report.EXEC_LINE.match(str(line))
+        rep = report.read_report_json(rec["report"]) if said and rec.get("report") else None
+        if isinstance(rep, dict) and rep.get("status") == said.group(1):  # the reason in its report, not the path of it
+            why = report._said({"reason": rep.get("question")} if said.group(1) == "question" else rep, 200)
+            line = why if said.group(1) == "failed" else "%s: %s" % (said.group(1), why)
+        self.note("worker %s failed: %s" % (job.unit, str(line or "no reply")[:200]))
 
     def run_jobs(self, jobs, width=None, tick=None):
         """Start and judge `jobs`, at most `cap` open at once (`width` fewer where the wave is serial); a worker is released as it settles. `tick(active)`, each
@@ -1202,7 +1211,7 @@ class Run:
                     if not self.vet(job, rec, snap, batch):
                         queue.insert(0, job)
                         continue
-                    self.finished(job, rec["line"])
+                    self.finished(job, rec, rec["line"])
                     self.judge(job, rec, rec["line"], queue, active)
                 else:
                     active.append((job, rec))
@@ -1231,7 +1240,7 @@ class Run:
                 if not self.vet(job, rec, snap, batch):
                     queue.insert(0, job)
                     continue
-                self.finished(job, line)
+                self.finished(job, rec, line)
                 self.judge(job, rec, line, queue, active)
             if active and not moved:
                 time.sleep(self.poll_s)
@@ -1253,8 +1262,8 @@ class Run:
         else:
             queue.insert(0, job)
 
-    def repair(self, job, note):
-        """A rejected executor report goes back to the worker that wrote it: `note` (what to rewrite) as a follow-up to its dispatch, which Orca reopens in the same session and
+    def repair(self, job, note, why):
+        """A rejected executor report (`why`) goes back to the worker that wrote it: `note` (what to rewrite) as a follow-up to its dispatch, which Orca reopens in the same session and
         worktree under a new dispatch id, recorded on the worker's record (its worktree, branch and unit stay); polled as before, its next line is judged again. One repair per
         unit (`state["repaired"]`); True when the worker was reopened, False when Orca refused (the worker is gone) and the caller relaunches as it always did, or when Orca did not
         answer for a best-effort job, which gives up."""
@@ -1283,7 +1292,7 @@ class Run:
         rec.setdefault("repaired_lines", []).append(rec["line"])
         rec.update(dispatch=new, released=False, state=None, line=None, started=time.time(), idle_since=None, settled_since=None, asking=None, asked_idle=None, ask_since=None)
         job.reopened = True
-        self.note("worker %s: its report was rejected, sent back to the same worker" % job.unit)
+        self.note("worker %s: its report was rejected, sent back to the same worker: %s" % (job.unit, report.one_line(why, 200)))
         self.save()
         self.unhold()
         return True
@@ -1323,11 +1332,13 @@ class Run:
                 return False
             if nxt == "relaunch":
                 job.note = r.get("note") or ""
-                if job.note and self.repair(job, job.note):
+                if job.note and self.repair(job, job.note, r.get("why")):
                     job.note = ""
                 return False
             if nxt == "retry":
                 self.spend(r.get("why"), ids)
+                if self.read(line):  # `finished` said it was done: `wave report` refused what it changed
+                    self.note("worker %s starts again: %s" % (unit, report.one_line((r.get("last") or {}).get("reason") or r.get("why"), 200)))
                 job.prev, job.prev_kept, job.note = r.get("last"), (job.rec or {}).get("report"), ""
                 return False
             if nxt == "owner":
