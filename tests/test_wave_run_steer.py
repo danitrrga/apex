@@ -213,6 +213,25 @@ def case_relay_direct(root, S):
             setattr(orca_m, k, v)
 
 
+def case_cut_after_forward(root, S):
+    """A run cut just after it recorded a forwarded question knows on resume that the worker waits on it: no saved state holds the question as forwarded without `asking`, or the
+    resume stops the worker as idle before its answer comes.
+    Seen red while the progress line saved the one before the other: FAIL: cut after forward: every state that holds the relay says T1 asks: got [None, True], want [True, True]"""
+    saved = {k: getattr(orca_mod, k) for k in ("peek_questions", "peek_answers", "send_status")}
+    try:
+        orca_mod.peek_questions = lambda *a: [{"id": "q_1", "type": "question", "subject": "Question", "body": "which colour?", "payload": {"dispatchId": "ctx_1"}}]
+        orca_mod.peek_answers, orca_mod.send_status = lambda *a: [], lambda *a, **k: "s_1"
+        r = bare_run(helpers.mkdtemp("apex-relay-"), workers={"T1/1": {"unit": "T1", "dispatch": "ctx_1", "released": False}})
+        r.part, states = "01-alpha", []
+        r.save = lambda: states.append(json.loads(json.dumps(r.st)))
+        r.steer()
+        asking = [bool(x["workers"]["T1/1"].get("asking")) or None for x in states if x.get("relay")]
+        S.eq("cut after forward: every state that holds the relay says T1 asks", asking, [True] * max(1, len(asking)))
+    finally:
+        for k, v in saved.items():
+            setattr(orca_mod, k, v)
+
+
 def case_second_answer(root, S):
     """The orchestrator replies twice to one question: the worker gets the first answer once, and the second is noted, not given (R5). The inbox is read while the
     worker that asked still runs, not only while a question waits.
@@ -671,7 +690,7 @@ def case_steer_other_terminal(root, S):
     kill_group(q)
 
 
-CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:
