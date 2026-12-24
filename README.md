@@ -1,5 +1,7 @@
 # Apex
 
+[Website](https://apex.danitrrga.com) · [Docs](https://apex.danitrrga.com/docs/)
+
 Apex is the rules that hold the power of your agents: the tightest point of a corner, where you hold the line at speed.
 
 **Run a software project with agents in structured steps: a plan, waves of agents that carry it out in their own worktrees, and the checks that gate every wave and every merge.**
