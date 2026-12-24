@@ -3,10 +3,9 @@ import type { Site } from 'plasma-webpage/src/docs/sites';
 const apex: Site = {
   name: 'Apex',
   url: 'https://apex.danitrrga.com',
-  // The docs of Apex are offline while its landing page is made. Delete this line and publish to bring them back.
-  offlineTo: 'https://github.com/danitrrga/apex',
   repo: 'https://github.com/danitrrga/apex',
   marks: '/apex',
+  front: true,
   other: { title: 'Plasma', href: 'https://plasma.danitrrga.com/' },
   menu: [
     { title: 'Get started', pages: ['what-apex-is', 'install', 'your-first-piece-of-work'] },

@@ -1,0 +1,19 @@
+---
+// The idea that makes Apex different, as one statement: it is yours, and it gets smaller when models get better.
+import { links } from '../links';
+
+const rules: readonly [text: string, gone: boolean][] = [
+  ['Read a file before you edit it', true],
+  ['Run the tests after every change', true],
+  ['Say what you are going to do', true],
+  ['See a test fail before you trust it', false],
+  ['Never review your own work', false],
+  ['Ask about taste, never about facts', false],
+];
+---
+<div class="evolve">
+  <div class="wrap">
+    <div><h2>When models get better, you delete the rules they no longer need</h2><p>Every skill, agent and rule in Apex is plain text and code. You can read it, change it and throw it away. <a href={links.repo}>It is all open.</a></p></div>
+    <ol aria-label="Rules of a project, some of them deleted">{rules.map(([text, gone]) => <li class:list={{ gone }}>{gone ? <s>{text}</s> : text}<span>{gone ? 'deleted' : ''}</span></li>)}</ol>
+  </div>
+</div>

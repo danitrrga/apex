@@ -1,0 +1,19 @@
+---
+// The first screen. The picture is the inside of the vessel: two curved walls, the shape of the logo, and light held in the two seams. Drawn live in characters.
+import Actions from './Actions.astro';
+import AgentLogo, { type Agent } from 'plasma-webpage/src/components/AgentLogo.astro';
+import Drawing from './Drawing.astro';
+import Window from './Window.astro';
+
+const agents: readonly [Agent, string][] = [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity']];
+---
+<div class="hero">
+  <Drawing name="vessel" at={[0, -0.09]} full />
+  <div class="title">
+    <p class="works">Open source plugin for{agents.map(([agent, name]) => <span><AgentLogo agent={agent} />{name}</span>)}</p>
+    <h1 class="t-display">The rules that hold<br />the power of your agents</h1>
+    <p class="t-lead">Apex is the platform under your coding agents. They plan before they write, work side by side, and merge only when others have read the change.</p>
+    <Actions />
+  </div>
+  <Window />
+</div>

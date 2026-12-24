@@ -1,0 +1,56 @@
+---
+// From an idea to one branch: the whole way as one picture, what happens before the code, and the agents that write it.
+import AgentLogo, { type Agent } from 'plasma-webpage/src/components/AgentLogo.astro';
+import Card from './Card.astro';
+import Drawing from './Drawing.astro';
+import Icon from 'plasma-webpage/src/components/Icon.astro';
+import Lead from 'plasma-webpage/src/components/Lead.astro';
+import Stream from './Stream.astro';
+
+const lanes: readonly [task: string, model: string][] = [['Retry queue', 'sonnet'], ['Backoff table', 'sonnet'], ['Retry log', 'haiku'], ['Job limits', 'sonnet'], ['Docs', 'haiku']];
+const models: readonly [role: string, model: string, agent: Agent, note: string][] = [
+  ['Planner', 'opus', 'claude', 'Writes the plan'],
+  ['Executor', 'sonnet', 'claude', 'Or haiku, for a small task'],
+  ['Reviewer', 'codex', 'codex', 'Reads every change'],
+  ['Second reader', 'gemini', 'antigravity', 'Joins when the risk is high'],
+];
+---
+<div class="sec wrap" id="steps">
+  <Lead title={['Seven stages,', 'one fixed order']} text="The order is a table in the code, not a line in a prompt. No agent can jump ahead to the code, or past the review." />
+  <Stream />
+  <div class="grid steps-grid">
+    <Card title="Your decisions." text="Only taste and direction are asked. Your words are kept, and so is what you turned down.">
+      <blockquote class="said-so" aria-hidden="true"><div class="said-top"><Icon name="edit" />How often do we try a job again?</div><p>“Three is plenty.”</p><div><span>Decided</span>Stop after three tries</div><div><span>Turned down</span><s>Try until it works</s></div></blockquote>
+    </Card>
+    <Card title="Pre-mortem." text="Before any plan, one agent assumes the work has failed, and asks why.">
+      <div class="doubt" aria-hidden="true">
+        <div class="fade"><div class="page back"></div>
+        <div class="page">
+          <div class="hd"><Icon name="file" />context.md</div>
+          <p>A job is tried three times.</p>
+          <p>Each try waits longer.</p>
+          <p class="hold">Empty jobs already work.</p>
+          <p>A failed job is shown.</p>
+        </div></div>
+        <div class="slip"><b>Invented</b>No file shows this. Ask before you build on it.</div>
+      </div>
+    </Card>
+    <Card title="The plan." text="Every task has its files, its wave and the test that proves it.">
+      <div class="map" aria-hidden="true">
+        <svg viewBox="0 0 384 300" preserveAspectRatio="none" fill="none"><path d="M60 42H248Q255 42 255 50V132Q255 140 262 140H340" /><path d="M60 238H248Q255 238 255 230V148Q255 140 262 140H340" /><path class="hot" d="M118 140H340" /></svg>
+        <span class="wave-n one">Wave 1</span><span class="wave-n two">Wave 2</span>
+        <b class="t1">T1<i>Retry queue</i></b><b class="t3">T3<i>Retry log</i></b><b class="t6">T6<i>Alerts</i></b>
+        <div class="open"><b>T2<i>Backoff table</i></b><dl><dt>File</dt><dd>src/backoff.ts</dd><dt>Test</dt><dd>400 ms, not 200</dd></dl></div>
+      </div>
+    </Card>
+  </div>
+</div>
+<div class="waves" id="waves">
+  <div class="wrap"><Lead title={['Side by side,', 'then one branch']} text="Each agent works in its own worktree. When the checks pass, the work becomes one branch and the next wave starts." /></div>
+  <div class="lanes" role="img" aria-label="Five tasks run side by side and come out as one branch.">
+    <Drawing name="waves" unit="1.316h" at={[-0.06, 0]} />
+    <div class="wrap"><ul>{lanes.map(([task, model]) => <li>{task}<small>{model}</small></li>)}</ul><p>One branch<small>18 checks passed</small></p></div>
+  </div>
+  <div class="wrap"><ol class="crew">{models.map(([role, model, agent, note]) => <li><span>{role}</span><b><AgentLogo agent={agent} />{model}</b><small>{note}</small></li>)}</ol>
+  <p class="crew-say"><b>Models.</b> Pick one for each role and size of task. You see what the phase costs as it runs.</p></div>
+</div>

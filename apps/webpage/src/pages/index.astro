@@ -1,8 +1,28 @@
 ---
-// Apex has no landing page yet: its address leads to the docs. The page that replaces this one brings its own look.
+import Evolve from '../components/Evolve.astro';
+import Finale from '../components/Finale.astro';
+import Header from '../components/Header.astro';
+import Hero from '../components/Hero.astro';
+import Proof from '../components/Proof.astro';
+import Start from '../components/Start.astro';
+import Steps from '../components/Steps.astro';
+import Why from '../components/Why.astro';
+import Page from '../layouts/Page.astro';
+
+const title = 'Apex: the rules that hold the power of your agents';
+const description = 'An open source platform for Claude Code, Codex and Antigravity. Agents plan before they write, work side by side, and merge only when others have read the change.';
 ---
-<!doctype html>
-<meta charset="utf-8" />
-<meta http-equiv="refresh" content="0;url=/docs/" />
-<title>Apex</title>
-<a href="/docs/">The docs of Apex</a>
+<Page title={title} description={description}>
+  <a class="skip" href="#main">Skip to the content</a>
+  <Header />
+  <main id="main">
+    <Hero />
+    <Why />
+    <Steps />
+    <Proof />
+    <Evolve />
+    <Start />
+  </main>
+  <Finale />
+</Page>
+<script src="../scripts/main.ts"></script>

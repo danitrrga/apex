@@ -15,7 +15,7 @@ const wrong = async () => {
       check(md.status === 200 && /markdown/.test(md.headers.get('content-type')), 'the Markdown of a page is not served as Markdown')
       const listed = [...(await map.text()).matchAll(/<loc>([^<]*)</g)].map(m => m[1]); check(listed.length > 10, 'the sitemap is missing')
       for (const [url, status] of await Promise.all(listed.map(async x => [x, (await get(x)).status]))) check(status === 200, `${url} answers ${status}`)
-      check(root.status === 200 && (await root.text()).includes('/docs/'), `the bare address does not lead to the docs (${root.status})`)
+      const front = await root.text(); check(root.status === 200 && front.includes(`rel="canonical" href="${site.url}/"`) && front.includes('href="/docs/"'), `the landing page is not at the bare address (${root.status})`)
     }
   } catch (e) { faults.push(`${site.url}: ${e.cause?.code ?? e.message}`) }
   return faults
