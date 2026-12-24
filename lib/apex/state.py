@@ -49,7 +49,7 @@ _SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*\Z")
 _PHASE_PATH = re.compile(r"(^|/)" + re.escape(PLAN_DIR) + r"/(subprojects/[^/]+/)?milestones/v\d+(\.\d+)?/phases/\d+(\.\d+)*-[^/]+\Z")
 _SCOPE_PATH = re.compile(r"(^|/)" + re.escape(PLAN_DIR) + r"(/subprojects/[^/]+)?\Z")
 _TEMPLATES = Path(__file__).resolve().parents[2] / "templates"
-_CLOSED_HEAL = re.compile(r"# .*\n\s*Closed: \d{4}-\d\d-\d\d\b")  # `Closed: <date>` directly under the title of a heal's status.md
+_CLOSED_HEAL = re.compile(r"(?:\s|<!--[\s\S]*?-->)*# .*\n\s*Closed: \d{4}-\d\d-\d\d\b")  # `Closed: <date>` directly under the title of a heal's status.md, a note above it or not
 _TEMPLATE_NOTE = re.compile(r"<!-- (referent|copied-from)\b.*-->\s*\Z")
 
 

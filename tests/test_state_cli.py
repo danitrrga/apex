@@ -395,6 +395,8 @@ clean("new-phase numbers past the phases, not the heal folders (07-dep-sweep is 
 # title of status.md, else open, a folder without status.md included. Seen red before:
 #   FAIL: phase list --json: the heals: got [None], want [[{'name': '01-closed', ...
 #   FAIL: phase list: the heals: got [], want ['v1/heal/01-closed  closed', ...
+# and, while the title had to be the first line, `v1/heal/09-note-above  open` in:
+#   FAIL: phase list: the heals: got ['v1/heal/01-closed  closed', ...
 hl = helpers.toy_repo({"README": "toy\n", ".gitignore": ".apex/\n"})
 st(hl, "phase", "new", "alpha", session="s-l")
 DAY = "-".join(("2001", "01", "02"))  # in pieces: the personal-data check reads a date as private
@@ -405,7 +407,9 @@ HEALS = (("01-closed", "# Status: 01-closed\nClosed: %s\nTwo faults fixed.\n\n##
          ("05-lower-down", "# Status: 05-lower-down\n\n## Done\nClosed: %s\n" % DAY, True),
          ("06-no-date", "# Status: 06-no-date\nClosed: <date>\n", True),
          ("07-no-status", None, True),
-         ("08-not-utf8", b"# Status: caf\xe9\nClosed: %s\n" % DAY.encode(), False))
+         ("08-not-utf8", b"# Status: caf\xe9\nClosed: %s\n" % DAY.encode(), False),
+         ("09-note-above", "<!-- a note\nof two lines -->\n\n# Status: 09-note-above\nClosed: %s\n" % DAY, False),
+         ("10-bom", "\ufeff# Status: 10-bom\nClosed: %s\n" % DAY, False))
 hlroot = os.path.join(hl, ".apex", "milestones", "v1", "heal")
 for name, text, _ in HEALS:
     os.makedirs(os.path.join(hlroot, name))
@@ -422,7 +426,7 @@ clean("phase list with heals", r, 0)
 s.eq("phase list: the heals", [l for l in r.stdout.splitlines() if "/heal/" in l], ["v1/heal/%s  %s" % (n, "open" if o else "closed") for n, _, o in HEALS])
 st(hl, "heal", "new", "fresh", session="s-l")
 s.eq("phase list: a heal just made from the template is open", [h["open"] for m in js(st(hl, "phase", "list", "--json").stdout).get("milestones", []) for h in m.get("heals", [])
-                                                               if h["name"] == "09-fresh"], [True])
+                                                               if h["name"] == "11-fresh"], [True])
 
 # a milestone that holds only heal work has no phase, and the first phase made in it is 01
 mo = helpers.toy_repo({"README": "toy\n", ".gitignore": ".apex/\n"})
