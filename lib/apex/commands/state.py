@@ -92,9 +92,9 @@ def part_repos(r, always=False):
         return None
     branch = phase_branch(r)
 
-    def entry(name, path, default_branch):
+    def entry(name, path, named):
         made = os.path.join(main, ".claude", "worktrees", worktree_name(r, name))
-        return {"name": name, "path": path, "default_branch": default_branch, "worktree": branch_holder(path, branch) or made}
+        return {"name": name, "path": path, "default_branch": config.default_branch(path, named), "worktree": branch_holder(path, branch) or made}
 
     out = []
     for part in r["subphases"] or [phase]:
@@ -223,7 +223,7 @@ def cmd_new_milestone(a):
 
 def cmd_cancel(a):
     state.cancel_phase(a.phase_dir)
-    print("cancelled %s" % os.path.abspath(a.phase_dir))
+    print("deleted %s" % os.path.abspath(a.phase_dir))
     return 0
 
 
@@ -376,10 +376,7 @@ PUSH_TRIES = 3  # the push, then up to two more after a fetch and a rebase
 
 
 def _default_branch(main):
-    name = config.load(main, quiet=True)["project"].get("default_branch")
-    if not name:
-        r = state._git(main, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD")
-        name = r.stdout.strip().split("/", 1)[-1] if r.returncode == 0 else ""
+    name = config.default_branch(main, config.load(main, quiet=True)["project"].get("default_branch"))
     if not name:
         raise state.StateError("the default branch is not known: set project.default_branch in .claude/apex.json")
     return name

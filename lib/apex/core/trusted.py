@@ -6,8 +6,8 @@ The checks are trusted (their commands come from the recipe, `project.checks` in
 only as honest as the files it runs. A PR that edits any of them hands the merge to a person, whatever its evidence says.
 `trusted_edits` gives one reason per thing touched, and an empty list when the PR touches none:
 
-- the recipe itself, `.claude/apex.json`, the CI workflows, `.github/workflows/**`, and every `package.json`, always: what it holds is
-  not read, so a dependency bump counts too;
+- the recipe itself, `.claude/apex.json` or the project's shared settings `.claude/plasma-project.json`, the CI workflows,
+  `.github/workflows/**`, and every `package.json`, always: what it holds is not read, so a dependency bump counts too;
 - the package manager's settings and the lockfiles (PACKAGE_FILES), at any depth, when a check names a package manager or a
   worktree setup (`setup`, the commands of `project.worktree_setup`) is configured: an install runs what the worktree holds before
   any person reads the diff;
@@ -32,7 +32,7 @@ import re
 
 from apex.core import globs
 
-RECIPE_PATH = ".claude/apex.json"
+RECIPE_PATHS = [".claude/apex.json", ".claude/plasma-project.json"]
 WORKFLOWS = [".github/workflows/**"]
 PACKAGE_JSON = "package.json"
 DEFAULT_CHECKS = ("test", "lint", "typecheck", "build")
@@ -141,8 +141,8 @@ def trusted_edits(changed_files, checks, setup=()):
     def edited(patterns):
         return [f for f in touched if globs.matches_any(f, patterns, nocase=True)]
 
-    if edited([RECIPE_PATH]):
-        reasons.append("The pull request edits the recipe its checks come from: %s." % _list(edited([RECIPE_PATH])))
+    if edited(RECIPE_PATHS):
+        reasons.append("The pull request edits the recipe its checks come from: %s." % _list(edited(RECIPE_PATHS)))
     if edited(WORKFLOWS):
         reasons.append("The pull request edits CI workflows (%s)." % _list(edited(WORKFLOWS)))
     if edited(["**/" + PACKAGE_JSON]):

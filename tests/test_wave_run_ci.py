@@ -516,6 +516,8 @@ def case_fixer_gives_up(root, S):
       FAIL: gives up (question): the orchestrator is told how it ended -> ['... ended owner with no fix ...']
       FAIL: gives up (question): the fixer's prompt says a failed costs nothing and stops nothing
       FAIL: gives up (settle): the orchestrator is told how it ended -> ["... ended failed with no fix ..."]
+    and while a failed start with no `error` object was no refusal:
+      FAIL: gives up (start refused): the run is done: got '... run <id> needs-owner: Orca gave no clear answer to the start of fix-1, which may be running ...'
     Control, red on a mutant (`wave_ci_settle` running again a fixer that gave up beside the executors): FAIL: gives up (question): one fixer, started once: got ['fix-1', 'fix-1'], want ['fix-1']"""
     red = {"conclusion": "failure", "jobs": ["suite"]}
     held = dict(red, hold=True)

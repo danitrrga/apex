@@ -178,25 +178,114 @@ def case_resume_retry_mirror(root, S):
          (journal_units(w), [x["words"][:2] for x in w.state(run)["steps"]].count(["wave", "fix"]) if run else None), (["T2", "T1", "T1"], 1))
 
 
-def case_resume_cut_start(root, S):
-    """A run cut while Orca starts a worker (its worktree made and recorded in the state, the worker not yet) fails closed on resume: Orca may have started
-    that worker already (its output goes to ignored paths, so the worktree reads clean), and the run cannot see the old run's dispatches, so the resume does
-    not reuse the worktree and starts no second worker: it ends failed and the owner decides (its cleanup then removes the worktree as any failed run's does,
-    which keeps one only when it is dirty). The fake's `start_hang` holds the start, so the cut always falls there.
-    Seen red against an adopting launch (the first commit of this change): FAIL: cut start: the resume fails closed on T1's worktree: got 'run 01-alpha-<sha>-1 done: ...'"""
-    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {}, "start_hang": ["T1"]})
+def cut_start(root, S, label, **behave):
+    """A run cut while Orca starts T1: its worktree is made and recorded, no worker is. (the world, the run, the record of the worktree)"""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave=dict({"units": {}}, **behave))
     p = start_run(w, root, APEX_RUN_LIMIT_S=str(60 * T))
     got = wait_for(lambda: os.path.exists(os.path.join(w.dir, "hung-T1")) or p.poll() is not None)
-    S.ok("cut start: the first run is cut while Orca starts T1", bool(got) and p.poll() is None, "run exited %r before Orca hung the start" % p.poll())
+    S.ok("%s: the first run is cut while Orca starts T1" % label, bool(got) and p.poll() is None, "run exited %r before Orca hung the start" % p.poll())
     kill_group(p)
     run = w.runs()[0] if w.runs() else ""
     st = w.state(run) if run else {}
-    S.eq("cut start: T1's worktree is made and recorded, no worker is", (sorted(x["unit"] for x in st.get("worktrees", [])), sorted(st.get("workers", {}))), (["T1"], []))
+    S.eq("%s: T1's worktree is made and recorded, no worker is" % label, (sorted(x["unit"] for x in st.get("worktrees", [])), sorted(st.get("workers", {}))), (["T1"], []))
+    return w, run, (st.get("worktrees") or [{}])[0]
+
+
+def resumed(w, root, S, label, run, started):
+    """The end of the resumed run: (status, why, stdout). Whatever it is, Orca started `started` workers in all and never two in one worktree."""
     r = w.run("--resume", run, root=root, APEX_RUN_LIMIT_S=str(60 * T))
+    where = [x["worktree"] for x in w.starts()]
+    S.eq("%s: workers started, and the worktrees they got" % label, (len(where), len(set(where))), (started, started))
     m = line_of(r)
-    S.ok("cut start: the resume fails closed on T1's worktree", bool(m) and m.group(2) == "failed" and "no worker is" in m.group(3),
-         "got %r %r; the cut run's state was %r, why %r" % (r.stdout[-300:], r.stderr[-300:], st.get("state"), (st.get("result") or {}).get("why")))
-    S.eq("cut start: no worker started", units(w), [])
+    return (m.group(2), m.group(3), r.stdout) if m else (None, r.stderr[-300:], r.stdout)
+
+
+def case_resume_cut_start(root, S):
+    """A run cut while Orca starts a worker carries on when resumed. Orca lists no worker in the recorded worktree (`start_hang`): the worktree is removed and the start is made in a new one.
+    Orca lists one (`start_lost`: the start took effect and only its answer was lost): it is the worker of this launch, and nothing is started.
+    Seen red while the resume refused both:
+      FAIL: cut start: the resumed run is done: got 'failed', want 'done'
+      FAIL: lost answer: the resumed run is done: got 'failed', want 'done'
+    and while the new worktree took the free name of the removed one, where a start still under way would land:
+      FAIL: cut start: the new worktree has a path and a branch of its own: got (False, False), want (True, True)"""
+    w, run, old = cut_start(root, S, "cut start", start_hang=["T1"])
+    status, why, _ = resumed(w, root, S, "cut start", run, 1)
+    S.eq("cut start: the resumed run is done", status, "done")
+    S.eq("cut start: the old worktree is removed before the new one is made", [c.get("removed") or c.get("created") for c in w.calls() if c.get("removed") or c.get("created")][:3], [old.get("id"), old.get("id"), "wt_2"])
+    new = w.state(run)["worktrees"][-1]
+    S.eq("cut start: the new worktree has a path and a branch of its own", (new["path"] != old.get("path"), new["branch"] != old.get("branch")), (True, True))
+    S.eq("cut start: the spec and the worker are attempt 1's", (sorted(os.listdir(os.path.join(w.common, "apex", "runs", run, "specs"))), sorted(w.state(run)["workers"])), (["T1-1.md"], ["T1/1"]))
+
+    w, run, old = cut_start(root, S, "lost answer", start_lost=["T1"])
+    status, why, _ = resumed(w, root, S, "lost answer", run, 1)
+    S.eq("lost answer: the resumed run is done", status, "done")
+    rec, start = w.state(run)["workers"].get("T1/1") or {}, w.starts()[0]
+    S.eq("lost answer: the worker taken back is the one Orca started", [rec.get(x) for x in ("dispatch", "worktree", "agent", "model", "released")],
+         [start["dispatch"], old.get("path"), start["agent"], start["model"], True])
+
+
+def case_resume_cut_removal(root, S):
+    """The resume itself was killed after Orca removed the cut start's worktree and before the state said so: the path is gone, which counts as removed, and the branch Orca kept goes too.
+    Seen red while Orca was asked to remove it again: FAIL: cut removal: the resumed run is done: got 'failed', want 'done'"""
+    w, run, old = cut_start(root, S, "cut removal", start_hang=["T1"])
+    orchestra(w, "worktree", "rm", "--worktree", "id:" + old["id"])
+    held = lambda: helpers.git(w.repo, "branch", "--list", old["branch"]).strip()
+    S.ok("cut removal: the worktree is gone and its branch is not (control)", not os.path.exists(old["path"]) and bool(held()), held())
+    status, why, _ = resumed(w, root, S, "cut removal", run, 1)
+    S.eq("cut removal: the resumed run is done", status, "done")
+    S.eq("cut removal: the branch is gone", held(), "")
+
+
+def case_resume_start_unsure(root, S):
+    """Orca does not say whether a start took effect (here it did): `outcome_unknown` with exit 1, or a CLI that died with no JSON. The run pauses, and the resume takes the worker back.
+    Seen red while it ended the run: FAIL: start unsure (outcome_unknown): the run pauses, resumable: got (1, 'failed', 'failed'), want (3, 'needs-owner', 'active')
+    and while any exit 1 was a refusal: FAIL: start unsure (died): the run pauses, resumable: got (1, 'failed', 'failed'), want (3, 'needs-owner', 'active')"""
+    for how in ("outcome_unknown", "died"):
+        label = "start unsure (%s)" % how
+        w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {}, "start_unsure": {"T1": how}})
+        r = w.run(root=root)
+        m, run = line_of(r), (w.runs() or [""])[0]
+        S.eq("%s: the run pauses, resumable" % label, (r.returncode, m and m.group(2), w.state(run)["state"]), (3, "needs-owner", "active"))
+        S.ok("%s: it says why" % label, bool(m) and "the start of T1" in m.group(3) and "--resume %s" % run in m.group(3), r.stdout[-400:])
+        status, why, _ = resumed(w, root, S, label, run, 1)
+        S.eq("%s: the resumed run is done" % label, status, "done")
+
+
+def case_resume_cut_start_branch(root, S):
+    """The branch of the cut start is still there, so the new worktree gets another one: a cut inside `worktree create` left a worktree nobody recorded (the record has no path), or
+    the removal kept a branch that holds a commit. The run's lines name it.
+    Seen red while the resume refused both, and then with the taken branch asked for again:
+      FAIL: no path yet: the resumed run is done: got 'failed', want 'done'
+      FAIL: branch kept: the resumed run is done: got 'failed', want 'done'"""
+    for label in ("no path yet", "branch kept"):
+        w, run, old = cut_start(root, S, label, start_hang=["T1"])
+        if label == "no path yet":
+            path = os.path.join(w.common, "apex", "runs", run, "state.json")
+            st = w.state(run)
+            st["worktrees"][0].update(path=None, id=None)
+            helpers.write(os.path.dirname(path), "state.json", json.dumps(st))
+        else:
+            helpers.git(old["path"], "commit", "-q", "--allow-empty", "-m", "left behind")
+        status, why, said = resumed(w, root, S, label, run, 1)
+        S.eq("%s: the resumed run is done" % label, status, "done")
+        S.ok("%s: the new worktree has a path of its own" % label, os.path.basename(w.starts()[0]["worktree"]) == "01-T1-r1", w.starts()[0]["worktree"])
+        S.ok("%s: a line names the branch left" % label, any(old["branch"] in x and "T1" in x for x in said.splitlines()), said[-600:])
+
+
+def case_resume_cut_start_closed(root, S):
+    """What Orca does not say for sure fails closed, with the reason: no second worktree and no second worker beside one that may live (`start_lost`: it does).
+    Seen red while the refusal gave no reason: FAIL: closed (list_fail): failed, and why: got ('failed', '... then start the part again)')
+    and with the list of the new Orca run believed: FAIL: closed (run_use_fail): workers started, and the worktrees they got: got (2, 1), want (1, 1)"""
+    for cut, behave, reason in (("start_lost", {"list_fail": "the list broke"}, "the list broke"), ("start_lost", {"list_next": True}, "more than one page"),
+                                ("start_lost", {"list_bare": True}, "does not say its worktree"), ("start_lost", {"run_use_fail": True}, "could not be bound again"),
+                                ("start_hang", {"rm_fail": "a session is live there"}, "a session is live there")):
+        label = "closed (%s)" % list(behave)[0]
+        w, run, old = cut_start(root, S, label, **{cut: ["T1"]})
+        w.behave.update(behave)
+        w.set_behave()
+        status, why, _ = resumed(w, root, S, label, run, 1 if cut == "start_lost" else 0)
+        S.ok("%s: failed, and why" % label, status == "failed" and "no worker is" in why and reason in why, "got %r" % ((status, why),))
+        S.eq("%s: no second worktree" % label, len([c for c in w.calls() if c.get("created")]), 1)
 
 
 def case_replay_merge_fence(root, S):
@@ -504,7 +593,7 @@ def case_relay_resume(root, S):
     S.eq("relay resume: the worker was not started again", units(w), ["T1"])
 
 
-CASES = [case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
+CASES = [case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
 
 if __name__ == "__main__":
     try:

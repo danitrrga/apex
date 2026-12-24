@@ -14,7 +14,7 @@ This is the one module that starts a worker, the seam 01-factory adds `claude -p
     from one apex made for the run (`terminal_create`, closed when the run ends), named with `--from`,
     because with those variables gone Orca has no sender for them (`no_active_sender_terminal`; `orchestration send` takes `--from` too, apex sends none,
     the workers do from their own terminals; worker-show, -read, -stop and -release take none); the workers' `worker_done` go to the run's inbox, not to any chat;
-  - the calls the poll loop makes (`show`, `last_text`, `peek_questions`, `peek_answers`, `send_status`, `reply`, `stop`, `release`) and `run_use` are asked again when Orca answers a transient
+  - the calls the poll loop makes (`show`, `last_text`, `worker_in`, `peek_questions`, `peek_answers`, `send_status`, `reply`, `stop`, `release`) and `run_use` are asked again when Orca answers a transient
     fault (`runtime_unavailable`, a refused or reset connection, a CLI time-out), with a growing pause, for RETRY_S in all (APEX_ORCA_RETRY_S; the pause starts at
     APEX_ORCA_RETRY_POLL_S); past it `OrcaDown` (an OrcaError) is raised, and the run is fenced, not failed (execute/run.py). A call that starts something
     (`worker-start`, `run-create`, `worktree create`) is never repeated: the answer that was lost may have been a success;
@@ -50,6 +50,7 @@ REVIEW_ROLES = ("reviewer", "security-reviewer", "review-verifier", "pre-mortem"
 REVIEW_PLUGINS = ("apex@apex", "ponytail@ponytail")
 UNUSED_TOOLS = ("Agent", "AskUserQuestion", "ListAgents", "ReportFindings", "ScheduleWakeup", "ShareOnboardingGuide", "Workflow")  # built-in tools no worker called in 175 transcripts
 TRANSIENT = ("runtime_unavailable", "connection refused", "connection reset", "econnrefused", "econnreset", "timed out")  # what an OrcaError says of a fault that passes
+UNKNOWN = "outcome_unknown"  # Orca's word, in the JSON of a `worker-start` that exits 1, for a start that may have taken effect
 REPLY_LINE = re.compile(
     r"(?:(?:done|wrong-base|question|failed) (?:\S+[/\\])?\.apex-agent[/\\]\S+[/\\]report\.json commits=\d+"
     r"|reviewed (?:\S+[/\\])?\.apex-agent[/\\]\S+[/\\]report\.json looked_at=\d+ findings=\d+ criteria_no=\d+ criteria_unproven=\d+"
@@ -63,6 +64,11 @@ DISCOVER_S, DISCOVER_POLL_S = 60.0, 1.0  # how long `start` waits for Orca to di
 
 class OrcaError(WaveError):
     """A call to Orca failed or answered something unreadable."""
+
+
+class OrcaRefused(OrcaError):
+    """Orca itself answered that the call failed (JSON whose `ok` is false: an `error` object, or the `result` of a
+    `worker-start` or a follow-up that failed), or never came to know the worktree a call needs (`_discover`)."""
 
 
 class OrcaDown(OrcaError):
@@ -95,9 +101,9 @@ def retrying(attempt, retry=True):
 
 
 def answered_no(e):
-    """Whether the OrcaError `e` is an answer that refused the call (Orca replied with an error, and not a transient one), as against a transport failure or a time-out, after which
-    the call may have been done."""
-    return "failed (exit" in str(e) and not transient(e)
+    """Whether the OrcaError `e` is an answer that refused the call (JSON whose `ok` is false, and not a transient fault), as against a transport failure, a time-out, a
+    CLI that died with no readable answer or an `outcome_unknown`, after which the call may have been done."""
+    return isinstance(e, OrcaRefused) and not transient(e) and UNKNOWN not in str(e)
 
 
 def unknown_dispatch(e):
@@ -130,7 +136,9 @@ def _json(r, args):
             why = err["code"] + ": " + err["message"]
         else:  # an error object with a null or missing field must stay an OrcaError: a TypeError here skipped the rest of a release
             why = (r.stderr.strip() or r.stdout.strip())[:200]
-        raise OrcaError("orca %s failed (exit %d): %s" % (" ".join(args[:2]), r.returncode, why))
+        if UNKNOWN in r.stdout and UNKNOWN not in why:
+            why += " (%s)" % UNKNOWN
+        raise (OrcaRefused if isinstance(body, dict) and body.get("ok") is False else OrcaError)("orca %s failed (exit %d): %s" % (" ".join(args[:2]), r.returncode, why))
     return body.get("result") or {}
 
 
@@ -231,7 +239,7 @@ def _not_found(e):
 
 def _discover(attempt, never):
     """`attempt()` until Orca knows the worktree it names: a `selector_not_found` is retried for DISCOVER_S (every DISCOVER_POLL_S), any other OrcaError is raised,
-    and past the bound the OrcaError says `never` and the last answer."""
+    and past the bound the OrcaRefused says `never` and the last answer."""
     bound, poll = env_seconds("APEX_ORCA_DISCOVER_S", DISCOVER_S), env_seconds("APEX_ORCA_DISCOVER_POLL_S", DISCOVER_POLL_S)
     deadline = time.monotonic() + bound
     while True:
@@ -241,7 +249,7 @@ def _discover(attempt, never):
             if not _not_found(e):
                 raise
             if time.monotonic() >= deadline:
-                raise OrcaError("%s in %d s (last answer: %s)" % (never, bound, e))
+                raise OrcaRefused("%s in %d s (last answer: %s)" % (never, bound, e))
             time.sleep(poll)
 
 
@@ -262,7 +270,7 @@ def terminal_create(path, title, command=None):
 
 def start(run, spec_file, model, worktree, sender, title=None, agent="claude"):
     """`worker-start` in `worktree`, once Orca knows it: Orca discovers a worktree made with git only after a while (`selector_not_found` until then),
-    so ask `worktree show` and retry a `selector_not_found` of `worker-start` for DISCOVER_S; past that, OrcaError naming the worktree."""
+    so ask `worktree show` and retry a `selector_not_found` of `worker-start` for DISCOVER_S; past that, OrcaError naming the worktree (a refusal: nothing was started)."""
     args = ("orchestration", "worker-start", "--spec-file", spec_file, "--run", run, "--agent", agent, "--model", model,
             "--worktree", "path:" + worktree, "--from", sender) + (("--task-title", title) if title else ())
 
@@ -278,6 +286,27 @@ def start(run, spec_file, model, worktree, sender, title=None, agent="claude"):
 
 def show(dispatch, retry=True):
     return retrying(lambda: result("orchestration", "worker-show", "--dispatch", dispatch), retry)
+
+
+def worker_in(run, worktree):
+    """The dispatch of the newest worker the Orca run `run` has in `worktree`, or None when it has none there. OrcaError when the list cannot prove that: a row that
+    does not say its worktree (it has one only with `--full`), or a list that goes on past its page."""
+    got = retrying(lambda: result("orchestration", "worker-list", "--run", run, "--full"))
+    rows = got.get("workers")
+    if not isinstance(rows, list) or got.get("nextCursor"):
+        raise OrcaError("orca worker-list %s" % ("has more than one page" if isinstance(rows, list) else "named no workers"))
+    want, found = os.path.normcase(os.path.realpath(worktree)), None
+    for row in rows:  # newest first
+        try:
+            dispatch, wid = row["dispatchId"], row["resource"]["worktreeId"] if row.get("resource") else row["projection"]["workspace"]["id"]
+            path = wid.split("::", 1)[1]  # `<repo-id>::<path>`
+        except (AttributeError, IndexError, KeyError, TypeError):
+            dispatch = path = None
+        if not dispatch or not path:
+            raise OrcaError("orca worker-list has a worker that does not say its worktree: %s" % json.dumps(row)[:200])
+        if found is None and os.path.normcase(os.path.realpath(path)) == want:
+            found = dispatch
+    return found
 
 
 def _messages(node):

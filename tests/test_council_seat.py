@@ -3,8 +3,8 @@ r"""The council's second seat (12.4 T2): lib/apex/config.py, lib/apex/execute/pr
 
 A high or critical parcel owes two model families (core.record). The seat is the role `council`: its worker agent defaults to antigravity and its
 model to gemini-4-neon (Gemini 4 Neon), and `apex wave run` starts it through `orca.start` like any role. When Orca cannot start that agent the seat
-becomes the other Claude model of Opus and Sonnet beside the reviewer (core.record's one fallback pair) and the run says why in its state (`fallback`), where the close reads the
-text the record carries. Haiku is never a council seat: config refuses it. A reviewer whose model would be the executor's own is moved up to Opus
+becomes the other Claude model of Opus and Sonnet beside the reviewer (core.record's one fallback pair) and the run says why in its state (`fallback`); the
+record of the close carries a fixed sentence. Haiku is never a council seat: config refuses it. A reviewer whose model would be the executor's own is moved up to Opus
 by prepare.py, so a medium record never fails on "every reviewer is the author's own model".
 
 The fake Orca is tests/fake_orca.py behind a wrapper that refuses `worker-start --agent antigravity` (the control: the plain fake accepts it).
@@ -16,6 +16,8 @@ Seen red on the code before it (python3 tests/test_council_seat.py; the role did
   FAIL: prepare, medium seat: executor and reviewer both sonnet -> the reviewer is the other Claude model: got 'sonnet', want 'opus'
   FAIL: run, Orca accepts antigravity: the council seat's agent: got 'claude', want 'antigravity'
   FAIL: run, Orca refuses antigravity: the council falls back to Claude Sonnet beside the Opus reviewer: ...
+and while a failed start (`ok` false and a `result`, no `error`, as Orca's CLI prints it) was no refusal, so the run paused (exit 3):
+  FAIL: run, Orca refuses antigravity: the council falls back to Claude Sonnet beside the Opus reviewer (the pair the record accepts): got (None, None), want ('claude', 'sonnet')
 """
 import contextlib
 import io
@@ -146,7 +148,9 @@ def refusing_orca(w):
     code = ("import json, os, runpy, sys\n"
             "if '--agent' in sys.argv and sys.argv[sys.argv.index('--agent') + 1] == 'antigravity':\n"
             "    open(os.path.join(%r, 'refused.log'), 'a').write(sys.argv[sys.argv.index('--model') + 1] + '\\n')\n"
-            "    print(json.dumps({'ok': False, 'error': {'code': 'agent_unavailable', 'message': 'agent antigravity is not installed'}}))\n"
+            "    why = 'agent antigravity is not installed'\n"
+            "    print('error: start_failed: agent_start: ' + why, file=sys.stderr)\n"
+            "    print(json.dumps({'ok': False, 'result': {'dispatchId': 'ctx_0', 'state': 'failed', 'failedStage': 'agent_start', 'lastError': why}}))\n"
             "    sys.exit(1)\n"
             "sys.argv[0] = %r\nrunpy.run_path(%r, run_name='__main__')\n" % (w.dir, fake, fake))
     helpers.stub(w.bin, "orca", code)
@@ -179,7 +183,9 @@ def case_run(S):
                 from apex.execute import close
                 head = helpers.git(w.cwd, "rev-parse", "HEAD").strip()
                 rec = close.record_of_run(w.cwd, w.state(m.group(1)), head, {"severity": "critical"}) if m else {}
-                S.ok("a council that fell back: the record carries `fallback` with the reason", "antigravity" in str(rec.get("fallback")), str(rec.get("fallback")))
+                S.ok("a council that fell back: the record carries `fallback` naming the seat", "antigravity, gemini-4-neon" in str(rec.get("fallback")), str(rec.get("fallback")))
+                S.ok("a council that fell back: Orca's error is in the run's state and not in the record", "not installed" in str(fb.get("why")) and "not installed" not in json.dumps(rec),
+                     "%s | %s" % (fb.get("why"), rec.get("fallback")))
                 S.ok("a council that fell back: the council's model is the one started", "sonnet" in [r["model"] for r in rec.get("reviewers", [])], str(rec.get("reviewers")))
         finally:
             wr._cleanup_world(w)

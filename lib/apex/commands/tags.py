@@ -9,7 +9,7 @@
     apex tags label  --pr N [--base REF] [--phase DIR]
     apex tags arm    --pr N
 
-The catalogue is the one `REF` holds (core.tags.load), `REF` being `--base` or the project's `default_branch`. `check` prints the
+The catalogue is the one `REF` holds (core.tags.load), `REF` being `--base` or the project's default branch. `check` prints the
 parcel of REF...HEAD as `<severity> [<tags>]: <why>`, with the `tags` and `ui` of the phase's tasks (its plan.md and its
 subphases'), the labels given, `protected_paths` and the trusted edits of the project's checks and `worktree_setup`. `record` judges a record file by
 core.record against the parcel of REF...<head>: it prints `record valid` or the first problem; `--post` then puts it on the PR
@@ -33,7 +33,7 @@ says SKIP and NOT RUN as in `sync`. A PR with auto-merge armed (see `arm`) whose
 `arm` turns GitHub's auto-merge on for PR N as the owner when the review gate would let it merge (core.arm says the four rules):
 exit 0 armed or merged, 1 not armed (SKIP, owner merges, an untrusted `Review gate`), 77 gh missing or without a login (NOT RUN, NOT ARMED).
 
-Without `--base`, the ref is the project's `default_branch`, else `origin/HEAD`: a repository with no apex config works.
+Without `--base`, the ref is `origin/<default_branch>` of the project, else the local `default_branch`, else `origin/HEAD`: a repository with no apex config works.
 
 Exit 0 done (a valid record), 1 the catalogue, the parcel or the record is wrong, 2 a bad option, git cannot say,
 or gh failed.
@@ -129,16 +129,22 @@ def _unlisted(pr, repo, base, head, paths, count):
 
 
 def _base(opts, cfg):
-    base = opts.get("--base") or cfg["project"].get("default_branch") or _origin_head()
+    base = opts.get("--base") or _default(cfg) or _origin("HEAD")
     if not base:
         raise Usage("no --base given, no project.default_branch configured and no origin/HEAD: say which ref holds the catalogue")
     return base
 
 
-def _origin_head():
-    """`origin/HEAD` when this repository has one (a clone does), else None: the default branch of a repository with no apex config."""
-    r = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "origin/HEAD^{commit}"], capture_output=True, text=True)
-    return None if r.returncode else "origin/HEAD"
+def _origin(name):
+    """`origin/<name>` when this repository has it, else None. `origin/HEAD` (a clone has one) is the default branch of a repository with no apex config."""
+    r = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/%s^{commit}" % name], capture_output=True, text=True)
+    return None if r.returncode else "origin/" + name
+
+
+def _default(cfg):
+    """The project's `default_branch` as origin has it, else the local one (it may be behind, or hold commits no pull request compares with); None when none is configured."""
+    name = cfg["project"].get("default_branch")
+    return name and (_origin(name) or name)
 
 
 def _phase_inputs(dir_):
@@ -268,7 +274,7 @@ def _audit(opts):
     if not pys:
         print("apex tags audit: NOT RUN, NOT ARMED (no Python file to measure)")
         return 77
-    catalogue, source = tags.load(repo, opts.get("--base") or cfg["project"].get("default_branch") or "HEAD")
+    catalogue, source = tags.load(repo, opts.get("--base") or _default(cfg) or "HEAD")
     counts, resolved = reach.fan_in(repo, files)
     try:
         commands = reach.hook_commands(repo)
@@ -345,7 +351,7 @@ def _tag_names(catalogue):
 
 def _sync(opts):
     cfg, repo = _cfg(), _here()
-    catalogue, source = tags.load(repo, opts.get("--base") or cfg["project"].get("default_branch") or "HEAD")
+    catalogue, source = tags.load(repo, opts.get("--base") or _default(cfg) or "HEAD")
     names = _tag_names(catalogue) + [SEV + x for x in tags.SEVERITIES]
     apply = bool(opts.get("--apply"))
     try:

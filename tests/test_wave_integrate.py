@@ -109,6 +109,11 @@ class Scene:
             helpers.git(wt, "commit", "-q", "-m", "work on %s\n\n%s" % (rel, trailers))
         return branch
 
+    def made(self, *branches, **state):
+        """The run's state.json, naming the worktrees of `branches` as the ones the run made."""
+        helpers.write(os.path.join(self.common, "apex", "runs", self.run), "state.json",
+                      json.dumps(dict({"run": self.run, "state": "done", "worktrees": [{"path": self.trees[b], "branch": b, "id": None} for b in branches]}, **state)))
+
     def lock(self, branch, pid, start):
         helpers.git(self.repo, "worktree", "lock", "--reason", "claude agent agent-x (pid %d start %s)" % (pid, start), self.trees[branch])
 
@@ -211,6 +216,7 @@ def case_integrate_clean(R, S):
     S.eq("integrate: the last merge is --no-ff (two parents)", len(parents) - 1, 2)
     S.eq("integrate: both changes are in", (open(os.path.join(sc.cwd, "src/a.py")).read(), open(os.path.join(sc.cwd, "src/b.py")).read()), ("a1\n", "b2\n"))
     S.ok("integrate: the merged worktrees are removed", not exists(sc.trees[b1]) and not exists(sc.trees[b2]))
+    S.eq("integrate: a worktree it removed is not recorded as the run's", v.get("trees"), {})  # without the `del`: got {'worktree-agent-one': ...}, want {}
     S.ok("integrate: the branches go with them", "worktree-agent-one" not in helpers.git(sc.repo, "branch", "--list"))
     S.eq("integrate: no round spent, no row written", (sc.rounds(), sc.audit()), ("rounds 0/3", []))
     S.eq("integrate: quick not run when there is none", v.get("quick", {}).get("ran"), False)
@@ -987,6 +993,7 @@ def case_cleanup(R, S):
     sc.lock(livel, *sc.live())
     p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"], cwd=sc.trees[busy], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     sc.procs.append(p)
+    sc.made(pl, unm, dirty, stale, livel, busy)
     r = sc.call(R, "cleanup", "--run", sc.run)
     v = ok_json(S, "cleanup", r)
     removed = [x.get("branch") for x in v.get("removed") or []]
@@ -1008,7 +1015,7 @@ def case_cleanup(R, S):
         S.ok("cleanup: the planted process's worktree is listed too", any(x.get("pid") == p.pid and x.get("worktree") == sc.trees[busy] for x in left), repr(left))
     else:
         helpers.not_run_case("cleanup: lists the leftover processes", "no /proc to read a process's current folder")
-    S.eq("cleanup: the call left its file in the run", sc.step_files(), ["1-cleanup.json"])
+    S.eq("cleanup: the call left its file in the run", sc.step_files(), ["1-cleanup.json", "state.json"])
     sc.stop()
 
     # a run with nothing to clean: looked at zero worktrees, said so
@@ -1016,6 +1023,61 @@ def case_cleanup(R, S):
     v = ok_json(S, "cleanup, nothing of the run", sz.call(R, "cleanup", "--run", sz.run))
     S.eq("cleanup, nothing of the run: empty lists", (v.get("removed"), v.get("kept"), v.get("leftover")), ([], [], []))
     sz.stop()
+
+
+def case_cleanup_ownership(R, S):
+    """`wave remove` takes what the run's files name, never what its merged history reaches: once the run is merged into the default branch, a worktree
+    made from there holds the run's `Apex-Run` commits and is somebody else's.
+    Seen red while a commit's trailer decided it (python3 tests/test_wave_integrate.py case_cleanup_ownership):
+      FAIL: ownership: a clean worktree made after the run was merged stays, with its branch: got (False, False), want (True, True)
+      FAIL: ownership: a path the run recorded that holds another branch now stays: got (False, False), want (True, True)
+      FAIL: ownership: a branch name the run merged, used again in another worktree, stays: got (False, False), want (True, True)
+      FAIL: ownership: the default branch's worktree stays after `wave merge --branches master`: got (False, False), want (True, True)"""
+    sc = Scene()
+
+    def there(branch):
+        return exists(sc.trees[branch]), helpers.git(sc.repo, "branch", "--list", branch).strip() != ""
+    mine = sc.agent("mine", [("src/a.py", "a1\n", None)])
+    named = sc.agent("named", [("src/b.py", "b1\n", None)])
+    unnamed = sc.agent("unnamed", [("src/c.py", "c1\n", None)])
+    helpers.write(sc.trees[named], "stray.txt", "x\n")  # so `wave merge` leaves the worktree for `wave remove`
+    ok_json(S, "ownership, merge", sc.integrate(R, named))
+    again = sc.agent("again", [("src/d.py", "d1\n", None)])
+    ok_json(S, "ownership, a second merge that names the first branch again", sc.integrate(R, named, again))
+    os.remove(os.path.join(sc.trees[named], "stray.txt"))
+    for b in (mine, unnamed):
+        helpers.git(sc.cwd, "merge", "-q", "--no-ff", "-m", "merge " + b, b)
+    helpers.git(sc.repo, "merge", "-q", "--no-ff", "-m", "merge phase", "phase")
+    plant(sc, "integrate", {"branches": ["oldstep"]}, {"merged": ["oldstep"]})  # a step file from before the paths were kept
+    for b in ("stranger", "reused", "nulled", "oldstep", again):  # `again`: its worktree and branch went with the merge, and the name is used once more
+        sc.trees[b] = os.path.realpath(helpers.add_worktree(sc.repo, b))
+    helpers.write(os.path.join(sc.common, "apex", "runs", sc.run), "state.json", json.dumps({"run": sc.run, "state": "done", "worktrees": [
+        {"path": sc.trees[mine], "branch": mine, "id": None}, {"path": sc.trees["reused"], "branch": "worktree-agent-gone", "id": None},
+        {"path": sc.trees["nulled"], "branch": None, "id": None}]}))
+    v = ok_json(S, "ownership", sc.call(R, "cleanup", "--run", sc.run, cwd=sc.repo))
+    S.eq("ownership: a clean worktree made after the run was merged stays, with its branch", there("stranger"), (True, True))
+    S.eq("ownership: a path the run recorded that holds another branch now stays", there("reused"), (True, True))
+    S.eq("ownership: a branch name the run merged, used again in another worktree, stays", there(again), (True, True))
+    S.eq("ownership: a branch named by a step file with no path stays", there("oldstep"), (True, True))
+    # Seen red with None read as "any branch": FAIL: ownership: a path recorded with no branch (detached) ...: got (False, False), want (True, True)
+    S.eq("ownership: a path recorded with no branch (detached) that holds a branch now stays", there("nulled"), (True, True))
+    S.ok("ownership: the phase worktree stays", exists(sc.cwd))
+    S.eq("ownership: a worktree no file of the run names stays, whatever its commits say", there(unnamed), (True, True))
+    S.eq("ownership: the run's own go: one its state.json names, one its `wave merge` named", (there(mine), there(named)), ((False, False), (False, False)))
+    S.eq("ownership: only the reused paths are listed as kept, with the reason", sorted((x["branch"], x["why"]) for x in v.get("kept") or []),
+         [("nulled", "not on a detached HEAD, as the run made it"), ("reused", "not on worktree-agent-gone, as the run made it")])
+    sc.stop()
+
+    sd = Scene()  # the default branch in a linked worktree, named in a merge
+    helpers.git(sd.repo, "checkout", "-q", "-b", "desk")
+    wt = os.path.join(helpers.mkdtemp("apex-default-"), "master")
+    helpers.git(sd.repo, "worktree", "add", "-q", wt, "master")
+    got = lambda: (exists(wt), helpers.git(sd.repo, "branch", "--list", "master").strip() != "")  # noqa: E731
+    ok_json(S, "default branch, merge", sd.integrate(R, "master"))
+    S.eq("ownership: the default branch's worktree stays after `wave merge --branches master`", got(), (True, True))
+    ok_json(S, "default branch, remove", sd.call(R, "cleanup", "--run", sd.run))
+    S.eq("ownership: and after `wave remove`", got(), (True, True))
+    sd.stop()
 
 
 def case_cleanup_scratch(R, S):
@@ -1029,6 +1091,16 @@ def case_cleanup_scratch(R, S):
         r = sc.call(R, "scratch", run, "r1")
         S.eq("cleanup scratch, setup: scratch for %s" % run, r.returncode, 0)
         helpers.write(os.path.join(os.path.realpath(sc.cwd), ".apex-agent", run, "r1"), "report.json", "{}\n")
+    # Seen red while the configuration was read at the first removal: FAIL: cleanup, unreadable apex.json: refused before anything goes: got (2, False), want (2, True)
+    conf = os.path.join(sc.repo, ".claude", "apex.json")
+    with open(conf, encoding="utf-8") as f:
+        good = f.read()
+    helpers.write(sc.repo, ".claude/apex.json", "{")
+    wt = sc.agent("one", [])
+    sc.made(wt)
+    r = sc.call(R, "cleanup", "--run", sc.run)
+    S.eq("cleanup, unreadable apex.json: refused before anything goes", (r.returncode, exists(mine)), (2, True))
+    helpers.write(sc.repo, ".claude/apex.json", good)
     v = ok_json(S, "cleanup, scratch of the run", sc.call(R, "cleanup", "--run", sc.run))
     S.eq("cleanup: the run's scratch folder is removed and listed", (v.get("scratch"), exists(mine)), ([os.path.dirname(mine)], False))
     S.ok("cleanup: another run's scratch folder and the ignore file stay while it is there", exists(os.path.join(theirs, "report.json")) and exists(os.path.join(os.path.dirname(os.path.dirname(mine)), ".gitignore")))
@@ -1072,7 +1144,7 @@ def case_cleanup_live_run(R, S):
     pid, _ = sc.live()
     folder = os.path.join(sc.common, "apex", "runs", sc.run)
     os.makedirs(folder)
-    helpers.write(folder, "state.json", json.dumps({"run": sc.run, "branch": "phase", "state": "active", "pid": pid, "worktrees": [{"path": sc.trees[wt]}]}))
+    helpers.write(folder, "state.json", json.dumps({"run": sc.run, "branch": "phase", "state": "active", "pid": pid, "worktrees": [{"path": sc.trees[wt], "branch": wt}]}))
     lock = run_mod.lock_branch(sc.repo, "phase")
     try:
         r = sc.call(R, "cleanup", "--run", sc.run)
@@ -1085,7 +1157,7 @@ def case_cleanup_live_run(R, S):
     S.eq("live run: nothing was recorded for the refused call", sc.step_files(), ["state.json"])
     # the same state with a dead pid is a run that was killed: swept
     dead, _ = sc.dead()
-    helpers.write(folder, "state.json", json.dumps({"run": sc.run, "state": "active", "pid": dead, "worktrees": [{"path": sc.trees[wt]}]}))
+    helpers.write(folder, "state.json", json.dumps({"run": sc.run, "state": "active", "pid": dead, "worktrees": [{"path": sc.trees[wt], "branch": wt}]}))
     v = ok_json(S, "dead run", sc.call(R, "cleanup", "--run", sc.run))
     S.ok("dead run: swept", not exists(sc.trees[wt]) and not exists(scratch), repr(v))
     # a finished run is swept whatever its pid
@@ -1096,9 +1168,10 @@ def case_cleanup_live_run(R, S):
     helpers.git(sc.cwd, "merge", "-q", "--no-ff", "-m", "merge " + wt2, wt2)
     root = getattr(R, "root", ROOT)
     code = ("import json, os, sys; sys.path.insert(0, %r); from apex.execute import cleanup\n"
-            "open(%r, 'w').write(json.dumps({'run': %r, 'state': 'active', 'pid': os.getpid()}))\n"
-            "got = cleanup.cleanup('.', %r, (), ())\n"
-            "print(json.dumps([x['branch'] for x in got['removed']]))\n" % (os.path.join(root, "lib"), os.path.join(folder, "state.json"), sc.run, sc.run))
+            "open(%r, 'w').write(json.dumps({'run': %r, 'state': 'active', 'pid': os.getpid(), 'worktrees': [{'path': %r, 'branch': %r}]}))\n"
+            "got = cleanup.cleanup('.', %r, *cleanup.recorded_of(%r, %r))\n"
+            "print(json.dumps([x['branch'] for x in got['removed']]))\n" % (os.path.join(root, "lib"), os.path.join(folder, "state.json"), sc.run, sc.trees[wt2], wt2, sc.run,
+                                                                  os.path.join(sc.common, "apex"), sc.run))
     r = subprocess.run([PY, "-c", code], cwd=sc.cwd, env=helpers.clean_env(**IDENT), capture_output=True, text=True)
     S.eq("driver: its own end-of-run cleanup still removes: %s" % r.stderr.strip()[-200:], (r.returncode, r.stdout.strip()), (0, json.dumps([wt2])))
     sc.stop()
@@ -1541,7 +1614,7 @@ def case_next_rules(R, S):
 
 CASES = [case_integrate_clean, case_integrate_conflict, case_integrate_quick, case_quick_base, case_quick_base_origin, case_quick_base_brief, case_integrate_dirty, case_integrate_lock,
          case_integrate_findings, case_integrate_resume, case_findings_two_commits, case_integrate_final, case_integrate_default_merge, case_integrate_gate_only,
-         case_integrate_paths, case_finding_scope, case_fix_round, case_mechanical_round, case_fixer_previous, case_wave_fix_ui, case_update, case_cleanup, case_cleanup_scratch, case_cleanup_no_proc, case_cleanup_live_run, case_orca_removal, case_summary, case_summary_outside,
+         case_integrate_paths, case_finding_scope, case_fix_round, case_mechanical_round, case_fixer_previous, case_wave_fix_ui, case_update, case_cleanup, case_cleanup_ownership, case_cleanup_scratch, case_cleanup_no_proc, case_cleanup_live_run, case_orca_removal, case_summary, case_summary_outside,
          case_step_files, case_next, case_next_rules]
 
 

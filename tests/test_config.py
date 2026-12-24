@@ -89,6 +89,15 @@ s.eq("main_checkout from the main checkout", config.main_checkout(main), main)
 cfg2, _ = load(main)
 s.eq("load from the main checkout: the same file", cfg2.get("_source") if isinstance(cfg2, dict) else cfg2, path)
 
+# --- `integrations`, which no code read, is no key of apex; a generated file still carries it, a value of the wrong type too, and loads
+# Seen red before the key left DEFAULTS: FAIL: DEFAULTS has no integrations key
+s.ok("DEFAULTS has no integrations key", "integrations" not in config.DEFAULTS)
+for value in ({"consent": True, "notifications": False}, "nonsense"):
+    withkey = helpers.toy_repo()
+    put(withkey, {"schema": 1, "rounds": 7, "integrations": value})
+    cfg, _ = load(withkey)
+    s.eq("a file with integrations %r loads, its other keys read" % (value,), cfg.get("rounds") if isinstance(cfg, dict) else cfg, 7)
+
 # --- a generated file that still carries a key apex no longer has (`project.surface_context`, dropped by the owner's decision)
 # loads: an unknown key under `project` is ignored. The default table has no such key either.
 # Seen red on the code before the key was removed from DEFAULTS:
