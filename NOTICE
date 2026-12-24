@@ -27,7 +27,8 @@ plasma (named forge at these commits), the engine that installs this plugin, com
   tests/test_sysutil.py (t_pid_gone)                            from tests/test_sysutil.py @99fd5dc4
   .github/workflows/ci.yml and .github/zizmor.yml                from repo-kit/files/common/.github/ @a10bd73b; ci.yml with the default branch
                                                                 filled in, plasma's own ci.yml's current action pins and its two gitleaks steps
-                                                                with their comments (@457e4446), and `All checks` failing on a skipped job
+                                                                with their comments (@457e4446), `All checks` failing on a skipped job, and a
+                                                                concurrency group of its own for each push to master
   The rest of the repository's own .github/ (dependabot.yml, PULL_REQUEST_TEMPLATE.md, ISSUE_TEMPLATE/ticket.yml, from repo-kit/files/ @582258b)
   did not come with the import: plasma's .github/ is that same kit and runs apex's tests as the `apex` job of checks.yml.
 
