@@ -29,3 +29,21 @@
 .evolve ol{list-style:none;margin:0;padding:0;display:grid;gap:8px;-webkit-mask:linear-gradient(90deg,#000 56%,transparent 100%);mask:linear-gradient(90deg,#000 56%,transparent 100%)} .evolve li{display:grid;grid-template-columns:318px auto;align-items:center;height:70px;padding:0 24px;border-radius:9px;font-size:20px;line-height:28px;letter-spacing:-.018em;color:#fff;background:linear-gradient(128deg,oklch(0.335 calc(0.03*var(--tc)) var(--th)),oklch(0.225 calc(0.022*var(--tc)) var(--th)) 34%,oklch(0.165 calc(0.016*var(--tc)) var(--th)) 72%);border:1px solid oklch(0.95 calc(0.03*var(--tc)) var(--th)/.17);box-shadow:inset 0 1px 0 oklch(0.97 calc(0.02*var(--tc)) var(--th)/.16),0 18px 30px -10px #000} .evolve li span{font-size:14px;line-height:20px;color:oklch(0.75 calc(0.09*var(--ac)) var(--ah))}
 .evolve .gone{color:oklch(0.56 calc(0.02*var(--tc)) var(--th));background:none;border:1px dashed oklch(0.95 calc(0.03*var(--tc)) var(--th)/.14);box-shadow:none} .evolve s{text-decoration-thickness:1px;text-decoration-color:oklch(0.75 calc(0.1*var(--ac)) var(--ah))}
 @media(max-width:1339px){ .council{grid-template-columns:minmax(0,1fr) 150px minmax(0,1fr);padding-inline:28px} .read pre u{width:28px;padding-right:8px} .council code,.council pre{font-size:12px;letter-spacing:-.02em} .more-grid .o{margin-inline:36px 0} .walk{margin:52px 22px 0 36px} .walk .found{width:206px;right:-6px} .line-job b{margin-right:14%} .t-f.on span{padding-right:22px;font-size:12.5px;white-space:nowrap} .said-so{margin-inline:22px} .evolve h2{font-size:44px;line-height:46px} .evolve li{font-size:16.5px;height:60px;padding:0 18px;grid-template-columns:262px auto} .evolve .wrap{gap:40px} .wall{font-size:13px} .opening h2{font-size:42px;line-height:44px} .opening p{width:340px;font-size:16px;line-height:25px}}
+/* below 1074 pixels the words of the opening stand under each other, the readers get the room between them, and the statement stands over its rules */
+@media(max-width:1073px){
+  .opening{display:flex;flex-direction:column;justify-content:flex-end;gap:16px;height:420px;padding:0 32px 34px} .opening :is(h2,p){position:static;width:auto;max-width:520px} .opening p{font-size:18px;line-height:28px}
+  .council{grid-template-columns:minmax(0,1fr) 116px minmax(0,1fr);padding-inline:24px} .council small,.row-f em,.wall,.t-s,.t-cut,.t-f.on span,.line-job em,.line-job b{font-size:14px} .read{height:326px}
+  .walk,.more-grid .o{margin-block:24px} .o.thread{--right:94%}
+  .evolve .wrap{grid-template-columns:minmax(0,1fr);gap:44px} .evolve p{max-width:640px} .evolve li{grid-template-columns:minmax(0,1fr) auto} .evolve ol{-webkit-mask:linear-gradient(90deg,#000 84%,transparent 130%);mask:linear-gradient(90deg,#000 84%,transparent 130%)}
+}
+@media(max-width:759px){
+  .opening{height:440px;padding:0 20px 28px} .opening canvas{left:auto;right:0;width:150%} .opening h2{font-size:min(42px,9.6vw);line-height:1.06}
+  /* one reader under the other, the wall lying between them */
+  .council{display:flex;flex-direction:column;padding:24px 16px 28px} .read{order:-2;height:auto;-webkit-mask:none;mask:none} .council .wall{position:static;order:-1;display:flex;align-items:center;gap:14px;height:76px;translate:none;font-size:14px} .council .wall br{display:none}
+  .council .wall::before,.council .wall::after{position:static;flex:1;width:auto;height:1px;background:linear-gradient(90deg,oklch(0.8 calc(0.12*var(--ac)) var(--ah)/0),oklch(0.82 calc(0.12*var(--ac)) var(--ah)))} .council .wall::after{rotate:180deg} .wall~.read~.read{order:0}
+  .lead-in{height:32px;background:linear-gradient(color-mix(in srgb,var(--m5) 60%,transparent) 0 0) center/1px 100% no-repeat} .lead-in path{display:none}
+  .gate-in{grid-template-columns:minmax(0,1fr)} .yours-now{border:0;border-top:1px solid var(--hair);padding:20px} .council .yours-now small{max-width:none} .yours-now span{margin-top:18px}
+  .says{grid-template-columns:minmax(0,1fr)} .says .cap{padding:24px 20px 26px}
+  .more-grid .o{margin:32px 0 0 20px} .walk{margin:32px 20px 0} .walk .found{right:0}
+  .evolve{margin-top:112px;padding:0} .evolve .wrap{padding-inline:4px} .evolve h2{font-size:min(42px,10vw);line-height:1.06} .evolve p{margin-top:18px} .evolve li{height:56px;padding:0 14px;font-size:15px}
+}

@@ -41,3 +41,19 @@ em,i,u{font-style:normal;text-decoration:none}
 .crew{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid oklch(0.903 calc(0.054*var(--tc)) var(--th)/.16)} .crew li{padding:22px 32px 24px;border-left:1px solid oklch(0.903 calc(0.054*var(--tc)) var(--th)/.1)} .crew li:first-child{border:0} .crew span,.crew small{display:block;font-size:14px;line-height:20px;color:oklch(0.708 calc(0.024*var(--tc)) var(--th))} .crew b{display:flex;align-items:center;gap:11px;margin:8px 0 6px;font:400 26px/34px var(--sans);letter-spacing:-.03em;color:#fff} .crew .ag{width:21px;height:21px} .crew .cx{filter:invert(.93)}
 .crew-say{padding:26px 32px 0;font-size:18px;line-height:28px;letter-spacing:-.012em;color:oklch(0.774 calc(0.021*var(--tc)) var(--th))} .crew-say b{font-weight:500;color:#fff}
 @media(max-width:1339px){.said-so p{font-size:38px;white-space:nowrap} .map{margin-inline:22px} .map .open{width:186px;padding-inline:12px} .cap{padding-inline:22px} .doubt{margin-inline:22px} .doubt .page{right:16px} .slip{width:212px} .map>b{padding:0 10px} .crew li{padding-inline:20px}}
+/* below 1074 pixels: on a tablet a card lies down, its picture beside its words; on a phone one card stands under the other */
+@media(max-width:1073px){
+  .sec{padding-top:128px} .lead{grid-template-columns:minmax(0,1fr);padding-bottom:56px;gap:20px} .lead p{max-width:640px;font-size:21px;line-height:31px}
+  .steps-grid,.more-grid{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto} .steps-grid{margin-top:72px}
+  .steps-grid .cel,.more-grid .cel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;padding-block:16px} .steps-grid .cap,.more-grid .cap{margin:0;min-height:0;padding-block:24px}
+  .doubt .slip::before{right:84px;top:-58px;height:58px} .doubt .slip::after{right:81px;top:-62px}
+  .o small,.said-so .said-top,.wave-n,.lanes small{font-size:14px} .crew li{padding-inline:16px}
+}
+@media(max-width:759px){
+  .sec{padding-top:112px} .lead{padding:0 4px 44px;gap:16px} .lead h2{font-size:min(42px,10vw);line-height:1.06} .lead p{font-size:18px;line-height:28px}
+  .steps-grid{margin-top:56px} .steps-grid .cel,.more-grid .cel{display:flex;align-items:stretch;padding-block:0} .steps-grid .cap,.more-grid .cap{padding:20px 20px 28px}
+  .said-so{margin:28px 20px 0;height:auto} .said-so p{margin:16px 0 28px -.42em} .said-so div:last-child{margin-bottom:8px} .doubt,.map{margin:32px 20px 0}
+  /* the waves: the names stand before the lanes */
+  .waves{padding-top:120px} .lanes{height:316px} .lanes canvas{left:auto;right:0;width:calc(100% - 108px);-webkit-mask:linear-gradient(90deg,transparent,#000 14%);mask:linear-gradient(90deg,transparent,#000 14%)} .lanes li{left:4px;line-height:20px} .lanes p{right:4px} .lanes li:nth-child(1){top:calc(50% - 112px)} .lanes li:nth-child(2){top:calc(50% - 56px)} .lanes li:nth-child(4){top:calc(50% + 56px)} .lanes li:nth-child(5){top:calc(50% + 112px)}
+  .crew{grid-template-columns:1fr 1fr} .crew li:nth-child(odd){border-left:0} .crew li:nth-child(n+3){border-top:1px solid oklch(0.903 calc(0.054*var(--tc)) var(--th)/.1)} .crew-say{padding-inline:4px}
+}
