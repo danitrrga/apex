@@ -32,7 +32,8 @@ delivers the first N and answers `timed out`. A `send` to `run:<id>` lands in th
 `question` (or Orca's own `escalation`: `{type, subject, payload}`) and parks the worker (ready, idle, not waiting on a person), and a `send` to its `dispatch:<id>` (or a reply to its question) wakes it: it works (running, activity
 working, for one `worker-show`), commits, posts its `worker_done` and settles; its `after_answer` may be `hang`, `later` or `failed-report` instead (`wake`). `merge: <unit>` makes a resolver merge that unit's branch. `reply_delay: S` keeps a `succeeded` worker's reply line out of `worker-read` for `S` seconds after its first `succeeded` `worker-show` (and drops it if `worker-release` runs early). A unit's spec may carry `tamper: [act, ...]` (see `tamper`): the worker changes the shared git setup, or leaves a file in its worktree, as it starts. The worker reads its role, run and unit from the marker `apex-worker.json` in its git dir, as the real one does.
 `source_changed: [unit]` refuses the first `worker-read` of that unit that carries a cursor, once (`source_changed`). `dispatch-show --task T` names the sender of the task's
-`worker-start` as `creator_handle`; `send --body-file -` reads stdin.
+`worker-start` as `creator_handle`. A consuming `check` that takes an open question wakes its worker, told to decide alone (live, Orca 1.4.311), and a question
+the run replied to is no longer unread.
 """
 import json
 import os
@@ -441,9 +442,7 @@ def _dispatch(argv):
         sender = need_sender()
         to, typ, subject = flag(argv, "--to"), flag(argv, "--type"), flag(argv, "--subject")
         body = flag(argv, "--body")
-        if flag(argv, "--body-file") == "-":
-            body = sys.stdin.read()
-        elif body is None and flag(argv, "--body-file"):
+        if body is None and flag(argv, "--body-file"):
             with open(flag(argv, "--body-file"), encoding="utf-8") as f:
                 body = f.read()
         sent = {"to": to, "type": typ, "subject": subject, "body": body}
@@ -521,6 +520,7 @@ def _dispatch(argv):
         if question is not None:  # the run answers its worker's question (probe C): the worker wakes
             did = (question.get("payload") or {}).get("dispatchId") or question.get("owner")
             d = state["dispatches"].get(did)
+            question["handled"] = True
             if d and d["mode"] == "ask":
                 wake(behave, state, d, did, body)
         elif status is not None:  # the chat answers the run's status (probe D): a `status` in the run's inbox, `Re: <subject>`, threaded on it
@@ -553,6 +553,10 @@ def _dispatch(argv):
         if "--peek" not in argv and "--all" not in argv:
             for m in rows:
                 m["handled"] = True
+                did = (m.get("payload") or {}).get("dispatchId")
+                d = state["dispatches"].get(did)
+                if m["type"] == "question" and d and d["mode"] == "ask":
+                    wake(behave, state, d, did, "Your coordinator stopped without answering: decide it yourself")
         done_log(check={"peek": "--peek" in argv, "types": types, "ids": [m["id"] for m in rows]})
         say({"messages": [shown(m, "--full" in argv) for m in rows]})
     if argv[:2] == ["orchestration", "run-create"]:
