@@ -41,7 +41,7 @@ After his yes:
 
 1. **Close** the thread's open PR and the issues it opened, each with a one-line reason. Only a PR the owner or his agents opened; anyone else's PR is reported, never closed. Closed in favour of another open PR: leave the shared issue open for that PR to close, and comment on that PR with a link to the one closed.
 2. **Clean up** what the thread started, each by its recorded handle and nothing else: its worktree (`orca worktree rm --worktree path:<p> --delete-branch`, or `git worktree remove` for a plain one) once it holds no uncommitted work, its workers (`orca orchestration worker-release --dispatch <id>`), a process by a PID whose command line was checked first. Never by port, name or pattern. Uncommitted work that is not the thread's own stays, and the report names it.
-3. **Report** what was closed and removed, and what stays: a branch not proved merged is kept (`--delete-branch` deletes only a merged one), and a phase or heal is closed only by the owner's own command. A step that failed is named and the thread stays open.
+3. **Report** what was closed and removed, and what stays: a branch not proved merged is kept (`--delete-branch` deletes only a merged one), a phase is closed only by the owner's own command, and a heal by the closing step of the `heal` skill, with the owner's agreement. A step that failed is named and the thread stays open.
 
 ## 4B. CONTINUE
 
