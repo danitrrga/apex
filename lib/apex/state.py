@@ -726,11 +726,19 @@ def _check_phase_dir(phase_dir, what):
 
 def new_milestone(scope, name=None):
     """Make `<scope>/milestones/vN/` with its milestone.md and return it. `name` is `vN` or `vN.M`, default the next whole number after
-    the highest (v1 in an empty scope); one that exists is refused. `scope` is `.apex` or `.apex/subprojects/<name>`."""
+    the highest (v1 in an empty scope); one that exists is refused. `scope` is `.apex` or `.apex/subprojects/<name>`; a missing
+    `.apex/` is made with its project.md."""
     scope = _check_scope(scope)
     if name is not None and not _MILESTONE.match(name):
         raise StateError("bad milestone name %r: vN or vN.M" % (name,))
-    text = _read_template("milestone.md")
+    project, text = _read_template("project.md"), _read_template("milestone.md")  # both, before any folder
+    root = scope if scope.name == PLAN_DIR else scope.parents[1]
+    try:
+        os.makedirs(str(root))
+    except FileExistsError:  # there already, or another session made it first and writes project.md
+        pass
+    else:
+        _write_new(root / "project.md", project)
     if name is None:
         name = "v%d" % (max((_version(m)[0] for m in milestones(scope)), default=0) + 1)
     d = scope / "milestones" / name
@@ -741,6 +749,23 @@ def new_milestone(scope, name=None):
         raise StateError("milestone %s already exists in %s" % (name, scope))
     _write_new(d / "milestone.md", text.replace("<vN>", name))
     return d
+
+
+def _place(scope, milestone):
+    """The folder of `milestone`, or else of the scope's highest one, for a new phase or heal. A scope with none gets v1, and what is
+    missing above it; a named one that does not exist is refused, with nothing made."""
+    m = milestone or current_milestone(scope)
+    if m is None:
+        try:
+            return new_milestone(scope, "v1")  # named: the scope had none a moment ago, and a rival's v1 must not make this a v2
+        except StateError:  # a session that began at the same moment made v1 first
+            m = current_milestone(scope)
+            if m is None:
+                raise
+    elif not (scope / "milestones" / m).is_dir():
+        raise StateError("milestone %s does not exist in %s: `apex milestone new %s%s` makes it"
+                         % (m, scope, m, "" if scope.name == PLAN_DIR else " --subproject " + scope.name))
+    return scope / "milestones" / m
 
 
 def new_phase(slug, subproject=None, milestone=None, cwd=None, session=None, issue=None):
@@ -760,26 +785,8 @@ def new_phase(slug, subproject=None, milestone=None, cwd=None, session=None, iss
     bound = read_session(cwd, session)
     if subproject is None and bound:
         subproject = bound["subproject"]
-    root = plan_root(cwd)
-    scope = scope_root(root, subproject)
-    texts = {n: _read_template(n) for n in ("project.md", "milestone.md", "phase/context.md")}  # all of them, before any folder
-    try:
-        os.makedirs(str(root))
-    except FileExistsError:  # another session made `.apex/` first and writes project.md
-        pass
-    else:
-        _write_new(root / "project.md", texts["project.md"])
-    m = milestone or current_milestone(scope)
-    if m is None:
-        try:
-            m = new_milestone(scope, "v1").name  # named: the scope had none a moment ago, and a rival's v1 must not make this a v2
-        except StateError:  # a session that began at the same moment made v1 first
-            m = current_milestone(scope)
-            if m is None:
-                raise
-    elif not (scope / "milestones" / m).is_dir():
-        raise StateError("milestone %s does not exist in %s: `apex milestone new` makes it" % (m, scope))
-    parent = scope / "milestones" / m / "phases"
+    text = _read_template("phase/context.md")  # before any folder
+    parent = _place(scope_root(plan_root(cwd), subproject), milestone) / "phases"
     if issue is None:
         d = _claim(parent, lambda n: "%02d-%s" % (n, slug), _next_number(parent))
     else:
@@ -792,7 +799,7 @@ def new_phase(slug, subproject=None, milestone=None, cwd=None, session=None, iss
             os.mkdir(str(d))  # creates or fails: a rival that took the number since the look makes this fail
         except FileExistsError:
             raise StateError("%s already has a phase numbered %d: %s is taken" % (parent, n, issue))
-    _write_new(d / "context.md", texts["phase/context.md"].replace("<phase folder name>", d.name))
+    _write_new(d / "context.md", text.replace("<phase folder name>", d.name))
     _new_tsv(d / "audit.tsv", AUDIT_COLUMNS)
     if me:
         append_audit(d, "author", me + (" " + issue if issue else ""))
@@ -804,19 +811,15 @@ def new_phase(slug, subproject=None, milestone=None, cwd=None, session=None, iss
 def new_heal(slug, subproject=None, milestone=None, cwd=None, session=None):
     """Make the next heal folder `NN-slug` of the scope's milestone, with `plan.md` and `status.md`, and return it. A heal
     is no phase: its number counts the folders of `heal/` only, and the session is not bound to it. The scope is chosen as
-    `new_phase` chooses it. Unlike a phase it makes no `.apex/` and no milestone: with none to put it in it is refused."""
+    `new_phase` chooses it, and the missing pieces are made as it makes them, so a heal can be the first thing in a project."""
     _check_slug(slug)
     if milestone is not None and not _MILESTONE.match(milestone):
         raise StateError("bad milestone name %r: vN or vN.M" % (milestone,))
     bound = read_session(cwd, session)
     if subproject is None and bound:
         subproject = bound["subproject"]
-    scope = scope_root(plan_root(cwd), subproject)
-    m = milestone or current_milestone(scope)
-    if m is None or not (scope / "milestones" / m).is_dir():
-        raise StateError("%s has no milestone%s: `apex milestone new` makes one" % (scope, "" if m is None else " " + m))
     texts = {n: _read_template(n) for n in ("heal/plan.md", "heal/status.md")}  # both, before any folder
-    parent = scope / "milestones" / m / "heal"
+    parent = _place(scope_root(plan_root(cwd), subproject), milestone) / "heal"
     d = _claim(parent, lambda n: "%02d-%s" % (n, slug), _next_number(parent))
     _write_new(d / "plan.md", texts["heal/plan.md"].replace("<heal folder name>", d.name))
     _write_new(d / "status.md", texts["heal/status.md"].replace("<heal folder name>", d.name))

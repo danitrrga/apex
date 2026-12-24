@@ -207,6 +207,7 @@ def cmd_new_phase(a):
 
 
 def cmd_new_heal(a):
+    _pull_default()
     print(state.new_heal(a.slug, subproject=a.subproject, milestone=a.milestone, session=a.session))
     return 0
 
@@ -217,10 +218,8 @@ def cmd_new_subphase(a):
 
 
 def cmd_new_milestone(a):
-    root = state.plan_root()
-    if not root.exists():
-        raise state.StateError("%s does not exist: `apex phase new SLUG` makes it with its project.md" % root)
-    print(state.new_milestone(state.scope_root(root, a.subproject), a.name))
+    _pull_default()
+    print(state.new_milestone(state.scope_root(state.plan_root(), a.subproject), a.name))
     return 0
 
 
@@ -387,8 +386,8 @@ def _default_branch(main):
 
 def _pull_default():
     """Shared documents (`config.docs_shared`): fetch origin and fast-forward where they are kept (the default branch of the main
-    checkout, or `.apex/` when it is a worktree of `apex-docs`), so what others pushed is on disk before a phase is listed or a number is checked. Never
-    changes a working file except by the fast-forward; whatever stops it (another branch, a local commit, a change git will not
+    checkout, or `.apex/` when it is a worktree of `apex-docs`), so what others pushed is on disk before a phase is
+    listed, a number is checked or a missing `.apex/` is made. Never changes a working file except by the fast-forward; whatever stops it (another branch, a local commit, a change git will not
     fast-forward over, origin unreachable, the setting and origin disagreeing) leaves the checkout as it is and prints one line on
     stderr with the command to run, and the command goes on with what is on disk."""
     main = config.main_checkout()
