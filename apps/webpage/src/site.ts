@@ -5,6 +5,7 @@ const apex: Site = {
   url: 'https://apex.danitrrga.com',
   repo: 'https://github.com/danitrrga/apex',
   marks: '/apex',
+  picture: { src: '/apex/share.jpg', alt: 'Apex. The rules that hold the power of your agents.' },
   front: true,
   other: { title: 'Plasma', href: 'https://plasma.danitrrga.com/' },
   menu: [
