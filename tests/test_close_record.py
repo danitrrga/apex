@@ -617,11 +617,11 @@ def case_looked_at():
     such a path is no file of the change, so a file of the same name inside is still unread.
     Seen red on the code before it:
       FAIL: looked_at: /work/top/src/a.py is written relative to the repository: got ['/work/top/src/a.py'], want ['src/a.py']
-      FAIL: looked_at: '/home/someone/src/a.py', outside the repository, is left out: got ['/home/someone/src/a.py', 'b.py'], want ['b.py']"""
+      FAIL: looked_at: '/home/user/src/a.py', outside the repository, is left out: got ['/home/user/src/a.py', 'b.py'], want ['b.py']"""
     from apex.execute import close as close_mod
     from apex.core import record as record_mod
     st = {"run": "run-1", "args": {"checkout": "D:/phase", "models": {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-sonnet-5-5"}},
-          "worktrees": [{"unit": "r1", "path": "C:/w/run-r1"}, {"unit": "r2", "path": None}, {"unit": "r1-review", "path": "/home/someone/wt/run-r1-review"}],
+          "worktrees": [{"unit": "r1", "path": "C:/w/run-r1"}, {"unit": "r2", "path": None}, {"unit": "r1-review", "path": "/home/user/wt/run-r1-review"}],
           "workers": {"a": {"unit": "r1", "started": 1, "dispatch": "d1", "worktree": "C:\\w\\run-r1"}}}
 
     def looked(*paths):
@@ -632,13 +632,13 @@ def case_looked_at():
         finally:
             close_mod.run_mod.steps = saved
     for path, want in ((r"C:\w\run-r1\docs\plan.md", "docs/plan.md"), ("c:/W/run-r1/src/A.py", "src/A.py"), ("/c/w/run-r1/src/a.py", "src/a.py"),
-                       ("/home/someone/wt/run-r1-review/src/a.py", "src/a.py"), ("/work/top/src/a.py", "src/a.py"), (r"D:\phase\src\a.py", "src/a.py"),
+                       ("/home/user/wt/run-r1-review/src/a.py", "src/a.py"), ("/work/top/src/a.py", "src/a.py"), (r"D:\phase\src\a.py", "src/a.py"),
                        ("src/a.py", "src/a.py"), (r".\src\a.py", "src/a.py"), ("C:/w/run-r1/x/../src/a.py", "src/a.py")):
         rec = looked(path)
         s.eq("looked_at: %s is written relative to the repository" % path, rec["reviewers"][0]["looked_at"], [want])
         s.eq("looked_at: %s counts as read" % path, record_mod.record_problems(rec, "medium", "H", [want]), [])
-    for path in (r"C:\Users\someone\notes\src\a.py", "/home/someone/src/a.py", "C:/w/run-r1-old/src/a.py", "C:/w/run-r1/../other/src/a.py", "../other/src/a.py",
-                 "/HOME/someone/wt/run-r1-review/src/a.py", "~/src/a.py", r"\\server\share\src\a.py", "file:///C:/Users/someone/src/a.py", "C:/w/run-r1", ""):
+    for path in (r"C:\Users\user\notes\src\a.py", "/home/user/src/a.py", "C:/w/run-r1-old/src/a.py", "C:/w/run-r1/../other/src/a.py", "../other/src/a.py",
+                 "/HOME/user/wt/run-r1-review/src/a.py", "~/src/a.py", r"\\server\share\src\a.py", "file:///C:/Users/user/src/a.py", "C:/w/run-r1", ""):
         rec = looked(path, "b.py")
         s.eq("looked_at: %r, outside the repository, is left out" % path, rec["reviewers"][0]["looked_at"], ["b.py"])
         s.ok("looked_at: %r leaves src/a.py unread" % path, any("did not read src/a.py" in x for x in record_mod.record_problems(rec, "medium", "H", ["src/a.py", "b.py"])))
@@ -657,7 +657,7 @@ def case_fallback_words():
              {"step": "findings", "result": {"looked_at": {"r1": ["a.py"], "r1-review": ["a.py"]}, "record": [], "next": "done"}}]
     for name, fall, args, want in (
             ("a reason with no path", planted, {"agents": {"council": "antigravity"}}, says % " (antigravity, gemini-4-neon)"),
-            ("a reason with a path of the machine", dict(planted, why="LEAK: D:/someone/report.json"), {"agents": {"council": "antigravity"}}, says % " (antigravity, gemini-4-neon)"),
+            ("a reason with a path of the machine", dict(planted, why="LEAK: D:/user/report.json"), {"agents": {"council": "antigravity"}}, says % " (antigravity, gemini-4-neon)"),
             ("a state with no agents", planted, {}, says % " (gemini-4-neon)"),
             ("a state with no name of the seat", planted, {"models": {k: v for k, v in M.items() if k != "council"}}, says % ""),
             ("control: the council on Claude by configuration", None, {"agents": {"council": "claude"}}, config_says)):

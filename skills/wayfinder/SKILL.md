@@ -41,7 +41,7 @@ Only after his yes, and only through apex's commands. A phase holds `premortem.m
 
 - **Plain Claude**, phase without those files: `apex phase remove <phase>`, then do the work.
 - **Plain Claude**, phase holding one of them: `apex stage <phase> cancelled --why "wayfinder: plain Claude: <reason>"`, then `apex session attach --root` (or `--subproject S`), since a session left bound to a cancelled phase still resolves to it; then do the work.
-- **A heal**, the same removal or the same stage, then `apex session attach --root` (`--subproject S`) in the stage case, then `apex heal new <slug>` (the heal skill's steps 5 to 7 follow).
+- **A heal**, the same removal or the same stage, then `apex session attach --root` (`--subproject S`) in the stage case, then `apex heal new <slug>` (the heal skill's steps 5 to 8 follow).
 - **This phase**, and **This phase, with parts**: nothing when a phase is named, hand back to the discuss; with none named, `apex phase new <slug>`, then `apex session attach <phase>`. For parts, never make the subphase folders yourself: the planner does, after the pre-mortem.
 - **Several phases**: `apex phase new <slug> --milestone <vN>` for each (when a command refuses, show its refusal line to the person as it is and do what it names: ask for the issue key, never add `--take` unless the person asked), and write in each `context.md` its **Question**, the one decision or investigation it resolves, sized to one session. Then `apex session attach <phase>` for the one the discuss goes on with.
 - **A milestone**: `apex milestone new`, then fill its `milestone.md` as the map (below), then `apex phase new <slug> --milestone <vN>` for the first tickets you can state sharply, then `apex session attach <phase>`.

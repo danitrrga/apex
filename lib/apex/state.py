@@ -49,6 +49,7 @@ _SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*\Z")
 _PHASE_PATH = re.compile(r"(^|/)" + re.escape(PLAN_DIR) + r"/(subprojects/[^/]+/)?milestones/v\d+(\.\d+)?/phases/\d+(\.\d+)*-[^/]+\Z")
 _SCOPE_PATH = re.compile(r"(^|/)" + re.escape(PLAN_DIR) + r"(/subprojects/[^/]+)?\Z")
 _TEMPLATES = Path(__file__).resolve().parents[2] / "templates"
+_CLOSED_HEAL = re.compile(r"(?:\s|<!--[\s\S]*?-->)*# .*\n\s*Closed: \d{4}-\d\d-\d\d\b")  # `Closed: <date>` directly under the title of a heal's status.md, a note above it or not
 _TEMPLATE_NOTE = re.compile(r"<!-- (referent|copied-from)\b.*-->\s*\Z")
 
 
@@ -161,6 +162,20 @@ def phases(scope, milestone):
         raise StateError("bad milestone name %r: vN or vN.M" % (milestone,))
     parent = Path(scope) / "milestones" / milestone / "phases"
     return [parent / n for n in sorted(_dirs(str(parent), _PHASE), key=_num_key)]
+
+
+def heals(scope, milestone):
+    """The heal folders of a milestone, as Paths, in numeric order."""
+    parent = Path(scope) / "milestones" / milestone / "heal"
+    return [parent / n for n in sorted(_dirs(str(parent), _PHASE), key=_num_key)]
+
+
+def heal_open(heal_dir):
+    """False when status.md says `Closed: <date>` directly under its title; a heal without the line, or without the file, is open."""
+    try:
+        return not _CLOSED_HEAL.match((Path(heal_dir) / "status.md").read_text(encoding="utf-8-sig", errors="replace"))
+    except OSError:
+        return True
 
 
 def subphases(phase_dir):

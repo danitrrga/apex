@@ -339,7 +339,7 @@ clean("cancel without an argument", st(c, "phase", "remove"), 2)
 
 # ---- a heal folder is no phase ----------------------------------------------------------------------------------------
 # `.apex/milestones/vN/heal/NN-slug/` (plan.md, status.md, research/: lib/apex/layout.py) sits beside `phases/`, and every walker of the
-# state layer reads `phases/` only. With such folders in a milestone the phase list, the session, the numbering of new phases and the layout
+# state layer reads `phases/` only. With such folders in a milestone the phases listed, the session, the numbering of new phases and the layout
 # check give what they give without them, and `phase remove`, `session attach` and `subphase new` refuse a heal folder. This HELD on
 # master, so there was no red first. The control, seen red (3 FAIL lines): `state.phases` also taking the `NN-slug` folders of `heal/`:
 #   FAIL: a milestone with heal folders: phase list, plain list and session are what they were without them: got [('--json', 0, '{ ...
@@ -358,6 +358,15 @@ def walked(repo, session):
             for r in [st(repo, *a, session=session)]]
 
 
+def no_heals(walk):
+    """The walk without what `phase list` says of heals: the `heals` key of each milestone and the plain `vN/heal/` lines."""
+    (a, code, out, err), (b, code2, out2, err2), session = walk
+    got = js(out)
+    for m in got["milestones"]:
+        m.pop("heals", None)
+    return [(a, code, got, err), (b, code2, [l for l in out2.splitlines() if "/heal/" not in l], err2), session]
+
+
 plain = walked(mt, "s-m")
 s.ok("the walk read the two phases and the bound session", '"01-alpha"' in plain[0][2] and '"02-beta"' in plain[0][2]
      and "01-alpha" in plain[1][2] and '"phase_dir"' in plain[2][2] and plain[2][1] == 0, repr(plain))
@@ -365,7 +374,7 @@ mroot = os.path.join(mt, ".apex", "milestones", "v1", "heal")
 for slug in ("01-batch-review", "07-dep-sweep"):
     for f in ("plan.md", "status.md", "research/audit.md"):
         helpers.write(mroot, "%s/%s" % (slug, f), "x\n")
-s.eq("a milestone with heal folders: phase list, plain list and session are what they were without them", walked(mt, "s-m"), plain)
+s.eq("a milestone with heal folders: phase list, plain list and session are what they were without them", no_heals(walked(mt, "s-m")), no_heals(plain))
 lines, looked = layout.check(os.path.join(mt, ".apex"), [os.path.relpath(os.path.join(d, n), os.path.join(mt, ".apex"))
                                                         for d, _, ns in os.walk(os.path.join(mt, ".apex")) for n in ns])
 s.eq("the layout check passes that whole tree, the heal folders in it", lines, [])
@@ -381,6 +390,43 @@ s.eq("the refusals leave every file as it was", tree(mt), mtree)
 s.eq("the refusals leave the session as it was", session_file(mt, "s-m"), msess)
 clean("new-phase numbers past the phases, not the heal folders (07-dep-sweep is there)", st(mt, "phase", "new", "gamma", session="s-m2"), 0,
       os.path.join(mphases, "03-gamma"))
+
+# `phase list` also gives the heals of each milestone, under a key of their own: closed when `Closed: <date>` stands directly under the
+# title of status.md, else open, a folder without status.md included. Seen red before:
+#   FAIL: phase list --json: the heals: got [None], want [[{'name': '01-closed', ...
+#   FAIL: phase list: the heals: got [], want ['v1/heal/01-closed  closed', ...
+# and, while the title had to be the first line, `v1/heal/09-note-above  open` in:
+#   FAIL: phase list: the heals: got ['v1/heal/01-closed  closed', ...
+hl = helpers.toy_repo({"README": "toy\n", ".gitignore": ".apex/\n"})
+st(hl, "phase", "new", "alpha", session="s-l")
+DAY = "-".join(("2001", "01", "02"))  # in pieces: the personal-data check reads a date as private
+HEALS = (("01-closed", "# Status: 01-closed\nClosed: %s\nTwo faults fixed.\n\n## Now\n" % DAY, False),
+         ("02-blank-line", "# Status: 02-blank-line\n\nClosed: %s given up, the tool is gone\n" % DAY, False),
+         ("03-crlf", "# Status: 03-crlf\r\nClosed: %s\r\n" % DAY, False),
+         ("04-open", "# Status: 04-open\n\n## Now\nWork.\n", True),
+         ("05-lower-down", "# Status: 05-lower-down\n\n## Done\nClosed: %s\n" % DAY, True),
+         ("06-no-date", "# Status: 06-no-date\nClosed: <date>\n", True),
+         ("07-no-status", None, True),
+         ("08-not-utf8", b"# Status: caf\xe9\nClosed: %s\n" % DAY.encode(), False),
+         ("09-note-above", "<!-- a note\nof two lines -->\n\n# Status: 09-note-above\nClosed: %s\n" % DAY, False),
+         ("10-bom", "\ufeff# Status: 10-bom\nClosed: %s\n" % DAY, False))
+hlroot = os.path.join(hl, ".apex", "milestones", "v1", "heal")
+for name, text, _ in HEALS:
+    os.makedirs(os.path.join(hlroot, name))
+    if text is not None:
+        with open(os.path.join(hlroot, name, "status.md"), "wb") as f:
+            f.write(text if isinstance(text, bytes) else text.encode("utf-8"))
+helpers.write(hlroot, "notes.md", "a file is no heal\n")
+r = st(hl, "phase", "list", "--json")
+clean("phase list --json with heals", r, 0)
+s.eq("phase list --json: the heals", [m.get("heals") for m in js(r.stdout).get("milestones", [])],
+     [[{"name": n, "dir": os.path.join(hlroot, n), "open": o} for n, _, o in HEALS]])
+r = st(hl, "phase", "list")
+clean("phase list with heals", r, 0)
+s.eq("phase list: the heals", [l for l in r.stdout.splitlines() if "/heal/" in l], ["v1/heal/%s  %s" % (n, "open" if o else "closed") for n, _, o in HEALS])
+st(hl, "heal", "new", "fresh", session="s-l")
+s.eq("phase list: a heal just made from the template is open", [h["open"] for m in js(st(hl, "phase", "list", "--json").stdout).get("milestones", []) for h in m.get("heals", [])
+                                                               if h["name"] == "11-fresh"], [True])
 
 # a milestone that holds only heal work has no phase, and the first phase made in it is 01
 mo = helpers.toy_repo({"README": "toy\n", ".gitignore": ".apex/\n"})

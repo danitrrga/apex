@@ -27,7 +27,7 @@ ROWS = [
     # the session, the phases, the milestones and the files of the state
     ("session", "state resolve", "state", ["resolve"], "which phase the session is in, binding it when exactly one is open: [--json] [--session ID]"),
     ("session attach", "state use", "state", ["use"], "bind the session to a phase folder, a subproject or the root"),
-    ("phase list", "state list", "state", ["list"], "the milestones and phases of a scope, with each phase's stage"),
+    ("phase list", "state list", "state", ["list"], "the milestones, phases and heals of a scope, with each phase's stage and whether a heal is open"),
     ("phase find", None, "state", ["find"], "the folder of a phase or part by its number, as in `v1 --phase 8.1` (`.1` only for a part): [vM --phase N[.K]] [--json]"),
     ("phase new", "state new-phase", "state", ["new-phase"], "make the next phase folder and bind the session to it"),
     ("phase remove", "state cancel", "state", ["cancel"], "delete a phase whose discuss was cancelled, and nothing else"),
