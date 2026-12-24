@@ -107,6 +107,11 @@ def answered_no(e):
     return isinstance(e, OrcaRefused) and not transient(e) and UNKNOWN not in str(e) and LEFT not in str(e)
 
 
+def left_open(e):
+    """Whether the OrcaError `e` is the answer of a start that failed for sure and left something open in the worktree."""
+    return isinstance(e, OrcaRefused) and LEFT in str(e) and UNKNOWN not in str(e)
+
+
 def unknown_dispatch(e):
     """Whether the OrcaError `e` says Orca does not know the dispatch (or selector) asked about."""
     text = str(e).lower()
