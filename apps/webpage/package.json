@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@astrojs/ts-content-mapper": "^0.2.1",
+    "@lobehub/icons-static-svg": "1.107.0",
     "@types/node": "^24",
     "playwright-core": "1.66.1",
     "typescript": "^7.1.2"

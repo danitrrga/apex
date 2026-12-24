@@ -1,0 +1,13 @@
+/* What is Apex alone, on top of system.css. Dark, with one material in two states: cold metal, and the same metal where the power presses it.
+   The palette is Titanium: blue steel that takes every colour when it is heated, violet, rose, straw.
+   m1 to m6 is the metal from its darkest light to its brightest; h1 to h6 the same for the heat; th and tc the hue of the interface and how much of it
+   (it is nearly grey, colour belongs to the drawings and to what is held); ah and ac the hue of the accent and how strong it is. */
+:root{--m1:#080a10;--m2:#171b2e;--m3:#2f3a63;--m4:#5a6fa8;--m5:#a3b7dc;--m6:#eef3fc;--h1:#150a1c;--h2:#43206b;--h3:#8e3f9e;--h4:#e06a90;--h5:#f8b184;--h6:#fff0d8;--th:275;--tc:.34;--ah:56;--ac:1.12}
+:root{--metal:var(--m1) var(--m2) var(--m3) var(--m4) var(--m5) var(--m6);--heat:var(--h1) var(--h2) var(--h3) var(--h4) var(--h5) var(--h6);
+  --ground:oklch(.142 calc(.012*var(--tc)) var(--th));--raise-1:oklch(.178 calc(.014*var(--tc)) var(--th));--raise-2:oklch(.215 calc(.018*var(--tc)) var(--th));--raise-3:oklch(.272 calc(.024*var(--tc)) var(--th));
+  --ink:oklch(.973 calc(.01*var(--tc)) var(--th));--ink-2:oklch(.745 calc(.022*var(--tc)) var(--th));--ink-3:oklch(.585 calc(.024*var(--tc)) var(--th));
+  --accent:oklch(.752 calc(.097*var(--ac)) var(--ah));--on-accent:oklch(.17 calc(.03*var(--ac)) var(--ah));
+  /* how a drawing is lit: its characters, the glow of its surface, and from which heat on it is hot */
+  --light:1;--glow:.40;--hot-from:.47}
+canvas[data-art]{display:block;width:100%;height:100%;opacity:0;transition:opacity 700ms var(--ease)} canvas[data-ready]{opacity:1}
+@media (prefers-reduced-motion:reduce){canvas[data-art]{transition:none}}

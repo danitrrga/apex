@@ -1,0 +1,79 @@
+---
+// The workflow as one picture: every line is a piece of an idea. Some end at the pre-mortem, all are pressed through the gate where you say go,
+// five agents carry them side by side, two readers take them apart, and they leave as one line.
+// The order is data/stages.json of the plugin.
+const steps: readonly [name: string, who: string, back?: string][] = [
+  ['Discuss', 'You decide'],
+  ['Pre-mortem', 'Doubts the idea', 'Back to 01 if a fact is invented'],
+  ['Plan', 'Files and tests'],
+  ['Post-mortem', 'Doubts the plan'],
+  ['Execute', 'Waves of agents'],
+  ['Review', 'Fresh readers', 'Back to 05 if a blocker is open'],
+  ['Close', 'One pull request'],
+];
+
+const ALL = 54; // lines that come in
+const LANES = 5;
+const EACH = 8; // lines in each lane: 40 stay
+const STAY = LANES * EACH;
+const GATE = 545;
+let seed = 11;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+// which lines end at the pre-mortem: spread over the whole width of the flow
+const ends = new Set<number>();
+while (ends.size < ALL - STAY) ends.add(1 + Math.floor(rnd() * (ALL - 2)));
+
+type Point = readonly [x: number, y: number];
+const smooth = (points: readonly Point[]) => points.reduce((d, [x, y], k) => {
+  if (k === 0) return `M${x} ${y.toFixed(1)}`;
+  const [x0, y0] = points[k - 1]!;
+  const m = ((x + x0) / 2).toFixed(1);
+  return `${d}C${m} ${y0.toFixed(1)} ${m} ${y.toFixed(1)} ${x} ${y.toFixed(1)}`;
+}, '');
+
+const lost: { d: string; x: number; y: number }[] = [];
+const kept: string[] = [];
+let n = 0;
+for (let i = 0; i < ALL; i++) {
+  const s = (i / (ALL - 1)) * 2 - 1;
+  const loose = () => (rnd() - 0.5) * 26;
+  const start: Point[] = [[-520, s * 210 + loose()], [-240, s * 176 + loose()], [10, s * 150 + loose()], [140, s * 128 + loose() * 0.4]];
+  if (ends.has(i)) {
+    const x = 176 + rnd() * 74;
+    const y = s * 118 + loose() * 0.5;
+    lost.push({ d: smooth([...start, [x, y]]), x, y });
+    continue;
+  }
+  const k = n++;
+  const t = (k / (STAY - 1)) * 2 - 1;
+  const lane = Math.floor(k / EACH);
+  const inLane = (k % EACH) - (EACH - 1) / 2;
+  const reader = t < 0 ? -1 : 1;
+  const inReader = (k % (STAY / 2)) - (STAY / 2 - 1) / 2;
+  kept.push(smooth([...start, [292, t * 74], [430, t * 58], [GATE, t * 5], [622, (lane - 2) * 58 + inLane * 4.6], [678, (lane - 2) * 58 + inLane * 4.6], [752, reader * 31 + inReader * 2.1], [826, reader * 31 + inReader * 2.1], [905, t * 0.9], [1600, t * 0.9]]));
+}
+const pulses = kept.filter((_, k) => k % 6 === 1);
+---
+<div class="stream">
+  <div class="stream-art">
+  <svg viewBox="0 0 1000 340" preserveAspectRatio="none" role="img" aria-label="Many loose lines come in, some end at the pre-mortem, the others pass a narrow gate, run in five lanes, are read twice and leave as one.">
+    <defs>
+      <linearGradient id="flow" gradientUnits="userSpaceOnUse" x1="-420" x2="1500" y1="0" y2="0"><stop offset="0" style="stop-color:var(--m3);stop-opacity:0" /><stop offset=".2" style="stop-color:color-mix(in oklab,var(--m3) 20%,var(--m4))" /><stop offset=".40" style="stop-color:color-mix(in oklab,var(--m4) 60%,var(--m5))" /><stop offset=".452" style="stop-color:color-mix(in oklab,var(--m4) 55%,var(--h3))" /><stop offset=".476" style="stop-color:color-mix(in oklab,var(--h3) 40%,var(--h4))" /><stop offset=".490" style="stop-color:var(--h5)" /><stop offset=".498" style="stop-color:var(--h6)" /><stop offset=".503" style="stop-color:#fff" /><stop offset=".508" style="stop-color:var(--h6)" /><stop offset=".516" style="stop-color:var(--h5)" /><stop offset=".532" style="stop-color:color-mix(in oklab,var(--h3) 40%,var(--h4))" /><stop offset=".556" style="stop-color:color-mix(in oklab,var(--m4) 60%,var(--h3))" /><stop offset=".585" style="stop-color:color-mix(in oklab,var(--m4) 45%,var(--m5))" /><stop offset=".635" style="stop-color:color-mix(in oklab,var(--m4) 45%,var(--m5))" /><stop offset=".662" style="stop-color:color-mix(in oklab,var(--m4) 50%,var(--h3))" /><stop offset=".680" style="stop-color:var(--h4)" /><stop offset=".697" style="stop-color:var(--h5)" /><stop offset=".71" style="stop-color:var(--h6)" /><stop offset=".79" style="stop-color:var(--h5)" /><stop offset="1" style="stop-color:var(--h4);stop-opacity:0" /></linearGradient>
+      <linearGradient id="gone" gradientUnits="userSpaceOnUse" x1="-420" x2="250" y1="0" y2="0"><stop offset="0" style="stop-color:var(--m3);stop-opacity:0" /><stop offset=".55" style="stop-color:color-mix(in oklab,var(--m3) 30%,var(--m4))" /><stop offset="1" style="stop-color:color-mix(in oklab,var(--h4) 50%,var(--m4))" /></linearGradient>
+      <radialGradient id="heat"><stop offset="0" style="stop-color:var(--h5);stop-opacity:.5" /><stop offset=".35" style="stop-color:var(--h4);stop-opacity:.18" /><stop offset="1" style="stop-color:var(--h4);stop-opacity:0" /></radialGradient>
+    </defs>
+    <g transform="translate(0 170)">
+      <ellipse cx={GATE} cy="0" rx="92" ry="128" fill="url(#heat)" />
+      <ellipse cx="930" cy="0" rx="120" ry="60" fill="url(#heat)" opacity=".7" />
+      <g class="lost">{lost.map(({ d }) => <path d={d} />)}</g>
+      <g class="kept">{kept.map((d) => <path d={d} />)}</g>
+      <g class="pulse">{pulses.map((d, k) => <path d={d} pathLength="1000" style={`--t:${7 + (k * 5) % 4}s;--w:${-((k * 2.7) % 9)}s`} />)}</g>
+    </g>
+  </svg>
+  {lost.map(({ x, y }) => <i class="end" style={`left:${x / 10}%;top:${((y + 170) / 340) * 100}%`}></i>)}
+  </div>
+  <p class="drop-word">What does not hold ends here</p>
+  <p class="gate-word">You say go</p>
+  <ol>{steps.map(([name, who, back], k) => <li><em>0{k + 1}</em><b>{name}</b><span>{who}</span>{back && <small>{back}</small>}</li>)}</ol>
+</div>

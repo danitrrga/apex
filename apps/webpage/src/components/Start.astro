@@ -1,0 +1,22 @@
+---
+import Command from 'plasma-webpage/src/components/Command.astro';
+import Icon from 'plasma-webpage/src/components/Icon.astro';
+import Lead from 'plasma-webpage/src/components/Lead.astro';
+import { links } from '../links';
+
+const config = `{ "schema": 1,
+  "project": {
+    "checks": ["npm test"],
+    "default_branch": "main" } }`;
+---
+<div class="sec wrap" id="start">
+  <Lead title={['Start with', 'one phase']} text="You need git, Python 3.11 or newer, and an agent you already use." />
+  <ol class="grid begin">
+    <li><em>01</em><h3>Install it</h3><p>In Claude Code. For Codex and Antigravity too, use <a href={links.plasma}>Plasma</a>: <code>plasma plugin add danitrrga/apex</code>.</p><div><Command code="claude plugin marketplace add danitrrga/apex" /><Command code="claude plugin install apex@apex" /></div></li>
+    <li><em>02</em><h3>Say what your checks are</h3><p>Put your test commands in <code>.claude/apex.json</code>. They decide when a wave has passed. The <a href={links.guide}>guide</a> has the one worktree setting a first wave needs.</p><div class="cmd conf"><code data-command>{config}</code><button type="button" aria-label="Copy the file"><Icon name="copy" /></button></div></li>
+    <li><em>03</em><h3>Talk about the change</h3><p>Apex asks about direction and taste, and writes down what you decide. In Codex and Antigravity, ask for the skill by its name.</p><div><Command prompt=">" code="/apex:discuss" /></div></li>
+    <li><em>04</em><h3>Test the idea, then let it run</h3><p>The first command looks for holes in the idea, writes the plan and stops for you. The second one starts the waves, in <a href={links.orca}>Orca</a>, an app that runs many agents side by side.</p><div><Command prompt=">" code="/apex:premortem" /><Command prompt=">" code="/apex:execute" /></div></li>
+    <li class="small-bug"><b>Only a small bug?</b> It does not need seven stages. Say <code>heal</code>, and it is fixed, checked and closed in one session.</li>
+  </ol>
+  <div id="said" class="hear" role="status"></div>
+</div>

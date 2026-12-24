@@ -10,7 +10,7 @@ pnpm docs-check   # tries the built docs in Chrome
 sh tools/publish.sh   # builds, checks and puts the site online (Vercel, project apex-docs); only from master; --dry stops before that
 ```
 
-The docs are offline while the landing page is made: `offlineTo` in `src/site.ts` is set, so publishing puts up a redirect to that address and nothing else. Delete the line and publish to bring them back.
+To take the site offline, set `offlineTo` in `src/site.ts` to an address and publish: every page then leads there.
 
 ## What is here, and what comes from Plasma
 
@@ -22,6 +22,13 @@ Here is only what is Apex's own:
 - `src/content/docs/apex/`: the text of the docs.
 - `src/pictures.ts` and `src/way.ts`: the picture of the whole of Apex.
 - `public/apex/`: the logo and the icons.
-- `src/pages/index.astro`: the start of the site. It only leads to `/docs/`; the landing page goes here, with a look of its own.
+- `src/pages/index.astro`: the landing page, one line for each section.
 
-The landing page takes nothing from Plasma unless it imports it: a component as `plasma-webpage/src/components/NAME.astro`, the values and the look of the shared parts as `plasma-webpage/src/design-system/system.css`.
+## The landing page
+
+It has a look of its own. What it shares with Plasma it imports: a component as `plasma-webpage/src/components/NAME.astro`, the values and the look of the shared parts as `plasma-webpage/src/design-system/system.css`. The page is plain HTML when it arrives; its only scripts are the drawings and the copy buttons.
+
+- `src/components/` are the parts. `Drawing.astro` is the canvas of every drawing.
+- `src/scripts/drawings.ts` has the formula of each drawing (`vessel` and `out` are two places inside the same vessel), `ascii.ts` turns its light into characters.
+- In `src/styles/`: `apex.css` has the palette, `cards.css` the grid and the small cards, `window.css` the window of the first screen, `why.css` the platform and the comparison, `stream.css` the workflow as one picture, `proof.css` the readers, the gate and the statement, `page.css` the layout.
+- Add `?still` to the address to see the drawings stand still (`?still=35` shows second 35).

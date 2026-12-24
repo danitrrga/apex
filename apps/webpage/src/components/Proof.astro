@@ -1,0 +1,68 @@
+---
+// Before it merges: two readers who cannot see each other, the gate they lead to, and the proof under it.
+import AgentLogo from 'plasma-webpage/src/components/AgentLogo.astro';
+import Card from './Card.astro';
+import Drawing from './Drawing.astro';
+import Icon from 'plasma-webpage/src/components/Icon.astro';
+
+const files = [['docs/retry.md', 1, 'low'], ['src/queue.ts', 2, 'medium'], ['src/backoff.ts', 2, 'medium'], ['.github/workflows/ci.yml', 4, 'critical']] as const;
+---
+<div class="sec wrap" id="proof">
+  <div class="opening"><Drawing name="fan" unit="0.67w" at={[0.14, 0.02]} /><h2>Whoever checks it<br />did not make it</h2><p>Fresh agents read every change. What it touches decides how many, and who may merge it.</p></div>
+  <div class="council">
+    <p class="wall"><span>Neither<br />sees the other</span></p>
+    <div class="read" aria-hidden="true">
+      <div class="top-line"><AgentLogo agent="claude" />Claude</div>
+      <pre><u>40</u>{"  "}const base = 200{'\n'}<span class="out-line"><u>41</u>- await sleep(base)</span>{'\n'}<span class="in-line"><u>41</u>+ await sleep(base * 2 ** n)</span>{'\n'}<u>42</u>{"  "}return send(job)</pre>
+      <div class="note bad"><span class="tick bad"><Icon name="x" /></span><span>1 blocker<small>The wait never grows</small></span></div>
+      <div class="note"><span class="tick good"><Icon name="ok" /></span><span>Fixed, and read again</span></div>
+    </div>
+    <div class="read" aria-hidden="true">
+      <div class="top-line"><AgentLogo agent="antigravity" />Gemini</div>
+      <pre><u>11</u>const queue = open(name){'\n'}<span class="mark-line"><u>12</u>const limit = 3</span>{'\n'}<u>13</u>let tries = 0{'\n'}<u>14</u>while (tries &lt; limit)</pre>
+      <div class="note"><span class="tick"><Icon name="edit" /></span><span>1 remark<small>The limit is also in config.ts</small></span></div>
+      <div class="note"><span class="tick good"><Icon name="ok" /></span><span>No blocker</span></div>
+    </div>
+    <svg class="lead-in" viewBox="0 0 1000 72" preserveAspectRatio="none" aria-hidden="true"><path d="M205 0V20Q205 36 214 36H391Q400 36 400 52V72" /><path d="M795 0V20Q795 36 786 36H609Q600 36 600 52V72" /></svg>
+    <div class="gate-box" aria-hidden="true">
+      <div class="top-line"><Icon name="shield" />Review gate<span>4 files changed</span></div>
+      <div class="gate-in">
+        <div>{files.map(([file, level, word]) => <div class:list={['row-f', { hold: level === 4 }]}><span class="bars" data-n={level}><i></i><i></i><i></i><i></i></span><code>{file}</code><em>{word}</em></div>)}</div>
+        <div class="yours-now"><b>Yours to merge</b><small>Two readers and a security review are done.</small><span>Merge</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="grid says">
+    <p class="cap"><b>Different model families.</b> One model sees what another one misses. On risky changes the gate enforces two families, each reading alone, so you can merge with more confidence.</p>
+    <p class="cap"><b>Review gate.</b> Low risk merges once the checks pass. A change to your pipeline, hooks or keys waits for you.</p>
+  </div>
+  <div class="grid more-grid">
+    <Card title="Checks." text="A test has to fail on the old code first. Only then does passing mean something.">
+      <div class="o shell" aria-hidden="true">
+        <div class="hd"><Icon name="term" />npm test</div>
+        <pre><b>waits longer each time</b>{'\n'}<span class="in-line">expected  400 ms</span>{'\n'}<span class="out-line">received  200 ms</span></pre>
+        <div class="then"><span class="tick good"><Icon name="ok" /></span>Passes after the change</div>
+      </div>
+    </Card>
+    <Card title="A real browser." text="Agents click through your app like a hurried user, and compare it with the prototype you approved.">
+      <div class="walk" aria-hidden="true">
+        <div class="fade"><div class="site">
+          <div class="site-bar"><i></i><i></i><i></i><code>localhost:3000/jobs</code></div>
+          <h4>Jobs</h4>
+          <div class="line-job"><span class="lamp off"></span>Invoices<em>Failed</em><b>Retry<svg viewBox="0 0 16 18" width="17" height="19"><path d="M1 1l5 14 2.400-5.600L14 7z" /></svg></b></div>
+          <div class="line-job"><span class="lamp"></span>Reports<em>Done</em></div>
+        </div></div>
+        <div class="slip found"><b>Two clicks send it twice</b>The approved prototype sends it once.</div>
+      </div>
+    </Card>
+    <Card title="Files, not memory." text="Every stage leaves a file. A session that dies is picked up from there.">
+      <div class="o bare thread" aria-hidden="true">
+        <div class="t-s">Monday</div>
+        {['context.md', 'premortem.md', 'plan.md'].map((name) => <div class="t-f"><i></i>{name}</div>)}
+        <div class="t-cut">The session ended</div>
+        <div class="t-s">Tuesday</div>
+        <div class="t-f on"><i></i>audit.tsv<span>Goes on from wave 1</span></div>
+      </div>
+    </Card>
+  </div>
+</div>

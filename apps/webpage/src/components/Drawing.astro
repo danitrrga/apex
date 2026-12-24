@@ -1,0 +1,19 @@
+---
+// A drawing in characters (src/scripts/drawings.ts). It is the picture itself, never a background behind a panel.
+import type { DrawingName } from '../scripts/drawings';
+
+interface Props {
+  name: DrawingName;
+  /** How many pixels count as 1 in the formula. "0.5w" is half the width, so words stay on their place in the drawing. Without it: the height. */
+  unit?: number | `${number}w`;
+  /** Moves the middle. */
+  at?: readonly [number, number];
+  /** Smaller characters, for a small drawing. */
+  fine?: boolean;
+  /** More light on the surface: all metal. */
+  full?: boolean;
+}
+
+const { name, unit, at, fine = false, full = false } = Astro.props;
+---
+<canvas data-art={name} data-unit={unit} data-at={at?.join(',')} data-fine={fine ? '' : undefined} data-full={full ? '' : undefined} aria-hidden="true"></canvas>

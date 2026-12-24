@@ -1,0 +1,52 @@
+---
+// Apex at work: the phases, the conversation, and its panel in Orca (orca-ui/src/WaveView.tsx shows the same facts). On top, the next phase at its stop: planned, doubted, and nothing built until you say go.
+import AgentLogo from 'plasma-webpage/src/components/AgentLogo.astro';
+import Icon from 'plasma-webpage/src/components/Icon.astro';
+
+const phases = [['01-queue', 'Closed', 'done'], ['02-billing', 'Closed', 'done'], ['03-retry', 'Execute', 'now'], ['04-status', 'Needs you', 'asks'], ['05-docs', '', '']] as const;
+const stages = ['Discuss', 'Pre-mortem', 'Plan', 'Post-mortem', 'Execute', 'Review', 'Close'];
+const NOW = 4;
+// what stands behind the next phase before any code: the stop after the post-mortem
+const ready = [['Discuss', '5 decisions, in your words'], ['Pre-mortem', '1 invented fact caught'], ['Plan', '6 tasks in 2 waves'], ['Post-mortem', 'No blocker left']] as const;
+---
+<div class="desk-wrap" role="img" aria-label="Apex running a phase in Orca: five agents share the first wave, and the next phase is planned and waits for you to say go.">
+  <div class="desk">
+    <div class="desk-left">
+      <div class="desk-top"><Icon name="side" />relay</div>
+      <h4>Milestone 2</h4>
+      {phases.map(([name, stage, state]) => <div class:list={['ph', state]}><i>{state === 'done' && <Icon name="ok" />}</i><code>{name}</code><span>{stage}</span></div>)}
+    </div>
+    <div class="desk-mid">
+      <div class="desk-top">relay<u>/</u><b>03-retry</b><span>apex/v2-03-retry</span></div>
+      <ol class="stages">{stages.map((name, k) => <li class:list={[{ past: k < NOW, at: k === NOW }]}>{name}</li>)}</ol>
+      <div class="chat-col">
+        <div class="mine"><code>/apex:execute</code></div>
+        <p class="nm"><AgentLogo agent="claude" />Claude</p>
+        <p>The plan holds. Wave 1 has five tasks, each in its own worktree.</p>
+        <div class="fact"><Icon name="ok" /><b>Retry queue</b><span>18 checks passed on a clean tree</span></div>
+        <div class="fact"><Icon name="term" /><b>Backoff table</b><span>Failed first: expected 400 ms, got 200</span></div>
+        <p>Wave 2 starts when all five have passed.</p>
+      </div>
+      <div class="write">Answer, or ask anything<u><Icon name="up" /></u></div>
+    </div>
+    <div class="desk-right">
+      <div class="views"><img src="/apex/logo-small.webp" alt="" width="20" height="18" /><b>Wave</b><span>Plan</span><span>PRs</span><span>Activity</span></div>
+      <div class="running"><i></i><code>wave-1</code><span>running</span><code>12m</code></div>
+      <div class="strip"><em>1</em><b class="done">T1</b><b class="on">T2</b><b class="on">T3</b><b class="done">T4</b><b class="done">T5</b><em>2</em><b>T6</b></div>
+      <h4>Live<span>2</span></h4>
+      <div class="wk"><div><i></i><code>T2</code><span>executor, sonnet</span><code>4m, $0.31</code></div><p><Icon name="edit" />Edit<code>src/backoff.ts</code></p></div>
+      <div class="wk"><div><i></i><code>T3</code><span>executor, haiku</span><code>2m, $0.04</code></div><p><Icon name="term" />Bash<code>npm test -- log</code></p></div>
+      <h4>Settled<span>3</span></h4>
+      <div class="wk"><div><Icon name="ok" /><code>T1</code><span>executor, sonnet</span><code>$0.42</code></div></div>
+      <div class="wk"><div><Icon name="ok" /><code>T4</code><span>executor, sonnet</span><code>$0.38</code></div></div>
+      <div class="wk"><div><Icon name="ok" /><code>T5</code><span>executor, haiku</span><code>$0.06</code></div></div>
+      <dl><dt>Phase cost</dt><dd>$2.33</dd></dl>
+    </div>
+  </div>
+  <div class="ready">
+    <div class="ready-top"><code>04-status</code><span>Waits for you</span></div>
+    <p>The plan is ready.<br />You say go.</p>
+    <ol>{ready.map(([stage, result]) => <li><b>{stage}</b><span>{result}</span></li>)}</ol>
+    <div class="go-now"><code>/apex:execute</code><kbd>Enter</kbd></div>
+  </div>
+</div>
