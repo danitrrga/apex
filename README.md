@@ -44,7 +44,8 @@ apex --help                  # every command, grouped by object
 
 In a session you rarely type these: you start a skill, in words (Codex and Antigravity) or as `/apex:<skill>` (Claude Code):
 `discuss`, `premortem` (closes the discussion and runs the checks before any code, then stops for you), `execute`, `heal`,
-`recap`, `catch-up`, `gather-context`, `wayfinder`. Every command and every key is in the [agent guide](docs/agent-guide.md).
+`recap`, `catch-up`, `gather-context`, `wayfinder`, `setup-documents` (writes the project's purpose, identity, value and philosophy
+from a conversation with you; typed only). Every command and every key is in the [agent guide](docs/agent-guide.md).
 
 ## Configure
 
