@@ -32,7 +32,7 @@ html{-webkit-text-size-adjust:100%}
   :root:has(#site-menu:popover-open) .menu-button .open{display:none} :root:has(#site-menu:popover-open) .menu-button .shut{display:block}
 }
 /* a browser without popovers (before iOS 17) shows the links in a row under the bar */
-@supports not selector(:popover-open){@media(max-width:900px){.bar .menu-button{display:none} .bar nav{display:flex;justify-content:space-between;position:absolute;inset:100% 0 auto;margin:0;gap:12px;padding:0 var(--side);background:var(--ground);white-space:nowrap}}}
+@supports not selector(:popover-open){@media(max-width:900px){.hero{margin-top:0} .bar .menu-button{display:none} .bar nav{display:flex;justify-content:space-between;position:absolute;inset:100% 0 auto;margin:0;gap:12px;padding:0 var(--side);background:var(--ground);white-space:nowrap}}}
 @media(max-width:759px){
   :root{--side:16px} .hero{--first:850px;padding-top:calc(var(--first)*.72)} .title{top:calc(var(--first)*.428)} .title h1{font-size:min(46px,11.2vw);line-height:1.07} .title .t-lead{margin:16px 0 26px} .works{flex-wrap:wrap;justify-content:center;gap:4px 16px;margin-bottom:16px} .works i{flex-basis:100%}
   #why{padding-top:128px} .begin{grid-template-columns:minmax(0,1fr)} .begin>li,.begin .small-bug{padding:24px 20px 26px}
@@ -40,4 +40,4 @@ html{-webkit-text-size-adjust:100%}
   .last{height:auto;margin-top:96px;padding:380px 0 72px} .last>canvas{inset:0 0 auto;height:440px} .last>.wrap{display:block} .last>.wrap>div{padding:0 4px} .last h2{font-size:min(56px,14vw);line-height:1.02} .foot span{margin-left:0}
 }
 /* a phone on its side */
-@media(max-width:1073px) and (max-height:500px){.hero{--first:600px}}
+@media(min-width:560px) and (max-width:1073px) and (max-height:500px){.hero{--first:600px}}
