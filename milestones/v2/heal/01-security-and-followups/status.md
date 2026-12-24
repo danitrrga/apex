@@ -1,17 +1,16 @@
 # Status: 01-security-and-followups
 
 ## Now
-- 64 in apex, critical: what the gate counts as an edit of what the checks trust. Head 0aac288. Sonnet (security) reviewed it, its re-check runs; Gemini after 09:48. After its merge the gate's pin moves in plasma, stack and design.
-- 567 in plasma, a draft, critical: the default branch as it looks after the move, head aa08417d, no conflict. The re-check runs; Gemini after 09:48, after 64. Merged only after the documents are published.
-- The coordinator publishes the documents of plasma and apex by the steps it has. Everything they need is merged; it has to be installed first.
-- design waits for the owner with its gate pin.
+- 64 in apex, critical: what the gate counts as an edit of what the checks trust. Head 0aac288, checks green, Sonnet (security) and a fresh re-check are clean. Missing: Gemini after 09:48, the record, the owner's yes. After its merge the gate's pin moves.
+- 567 in plasma, a draft, critical: the default branch as it looks after the move, head aa08417d, no conflict, the Claude re-check is clean. Missing: Gemini after 64, the record, the owner's yes. Merged only after plasma's documents are published.
+- The documents of apex are published on `apex-docs`; those of plasma follow by the same steps. The installed apex and plasma are up to date.
 
 ## Resume here
-1. After 09:48: Gemini on 64 (brief `review-locks-gemini.md`), then on 567 (`review-plasma-docs-gemini.md`), one session each. Then each record at the head and the message to the coordinator.
-2. The pin after 64: plasma, stack, design.
+1. After 09:48: Gemini on 64, then on 567, one session each. Then each record at the head and the message to the coordinator.
+2. The pin after 64, in each repository that calls the gate.
 3. When all is merged or answered: `worker_done`.
 
-Gemini only while its week is under 70 %. No `apex wave run` before the coordinator says that the installed apex is updated. Each merged worktree goes with `orca worktree rm`, one by one, after a look at `git status` and at commits that are not on origin, then its local and remote branch.
+Gemini only while its week is under 70 %. Each merged worktree goes with `orca worktree rm`, one by one, after a look at `git status` and at commits that are not on origin, then its local and remote branch.
 
 ## Done
 Merged on 2026-12-24:
