@@ -78,7 +78,12 @@ def _norm(path):
 
 
 def raw_commands(checks):
-    """The commands of a list of checks (strings, or dicts with a `command`) that are not blank, as written. Anything but an iterable of checks raises, as it always has."""
+    """The commands of a list of checks (strings, or dicts with a `command`) that are not blank, as written; None is no checks, and
+    any other value that is no list or tuple raises ValueError."""
+    if checks is None:
+        return []
+    if not isinstance(checks, (list, tuple)):
+        raise ValueError("project.checks is %r, not a list of commands" % (checks,))
     out = []
     for check in checks:
         command = check.get("command") if isinstance(check, dict) else check
@@ -92,7 +97,7 @@ def raw_commands(checks):
 def commands(checks):
     """The commands the gate runs: the non-blank commands of the checks, stripped (`evidence.plan_checks` reads its recipe through
     this). `trusted_edits` reads the same commands through `raw_commands`, so what is watched is what is run."""
-    return [c.strip() for c in raw_commands(checks or [])]
+    return [c.strip() for c in raw_commands(checks)]
 
 
 def _plain(word):

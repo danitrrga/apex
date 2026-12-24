@@ -47,11 +47,14 @@ def rules():
 
 
 def recipe(root, tags):
-    """The checks of the recipe committed at HEAD of `root`, [] when it has none or there is no recipe; `tags` reads it."""
+    """The checks of the recipe committed at HEAD of `root` as written, None when it has none or there is no recipe; `tags` reads it."""
     text = tags.read(root, "HEAD", RECIPE)
     if text is None:
-        return []
-    return (json.loads(text).get("project") or {}).get("checks") or []
+        return None
+    project = json.loads(text).get("project")
+    if project is not None and not isinstance(project, dict):
+        raise ValueError("project is %r, not a table" % (project,))
+    return (project or {}).get("checks")
 
 
 def describe(head_part, what, tail=""):
@@ -107,7 +110,7 @@ def evaluate_head(prs, catalogue_root=None, commits=lambda meta: []):
     paths = list(dict.fromkeys(files + [f["previous_filename"] for f in listed if f.get("previous_filename")]))
     catalogue, source = tags.load(catalogue_root, "HEAD")
     checks = recipe(catalogue_root, tags)
-    if not checks:
+    if checks in (None, []):
         print("checks: NOT RUN, NOT ARMED (no checks in a committed %s)" % RECIPE)
     parcel = tags.classify(paths, catalogue, labels=labels, trusted=trusted.trusted_edits(paths, checks))
     print("catalogue %s: %s" % (source, tags.line(parcel)))

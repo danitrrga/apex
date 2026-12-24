@@ -171,7 +171,7 @@ def _parcel(opts, cfg, repo, head):
     planner, ui = _phase_inputs(opts["--phase"]) if opts.get("--phase") else ([], False)
     labels = [x for x in (opts.get("--labels") or "").split(",") if x]
     p = tags.classify(paths, catalogue, tags=planner, labels=labels, protected=cfg["project"]["protected_paths"] or [],
-                      trusted=trusted.trusted_edits(paths, cfg["project"]["checks"] or []), ui=ui)
+                      trusted=trusted.trusted_edits(paths, cfg["project"]["checks"]), ui=ui)
     p.update(source=source, base=base, paths=paths)
     return p
 

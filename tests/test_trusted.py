@@ -121,13 +121,15 @@ r = trusted.trusted_edits(["Makefile", ".github/workflows/a.yml", "bin/apex"], [
 s.ok("one reason per thing touched, checks given as plain commands", len(r) == 3, "got %r" % r)
 r = trusted.trusted_edits(["./Makefile"], ["make test"])
 s.ok("a leading ./ is not a different file", len(r) == 1, "got %r" % r)
-# Red before the fix (`checks or []` turned a falsy non-list into no checks): FAIL: a falsy non-list is refused: got [] (master raised TypeError)
-for bad in (False, 0, "", 0.0):
-    try:
-        got = trusted.trusted_edits(["package.json"], bad)
-    except (TypeError, ValueError):
-        got = "refused"
-    s.eq("a falsy non-list is refused: %r" % (bad,), got if bad != "" else "refused", "refused")
+for bad in (False, 0, "", 0.0, {}, 5, "make test", {"command": "make test"}):
+    for read in (trusted.commands, lambda checks: trusted.trusted_edits(["Makefile"], checks)):
+        try:
+            got = read(bad)
+        except (TypeError, ValueError) as e:
+            got = str(e)
+        s.eq("a non-list is refused: %r" % (bad,), got, "project.checks is %r, not a list of commands" % (bad,))
+for none in (None, [], ()):  # control: these hold no checks
+    s.eq("no checks: %r" % (none,), (trusted.commands(none), trusted.trusted_edits(["Makefile"], none)), ([], []))
 s.eq("trusted reads the commands as written, minus the blank ones",
      trusted.raw_commands(["  a  ", "", {"command": " b"}, "  "]), ["  a  ", " b"])
 s.eq("the gate's commands are the same ones, stripped", trusted.commands(["  a  ", "", {"command": " b"}, "  "]), ["a", "b"])

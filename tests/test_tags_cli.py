@@ -239,6 +239,16 @@ helpers.git(npm_repo, "commit", "-qm", "npmrc")
 r = helpers.apex(npm_repo, "tags", "check", "--base", "master")
 s.ok("whatever the checks are, an .npmrc edit is critical area:gate", r.stdout.startswith("critical [area:gate"), repr(first(r)))
 
+# a recipe of a wrong type is a broken configuration: one line, exit 2
+for args in (("check", "--base", "master"), ("arm", "--pr", "7")):
+    for bad in ({"checks": "make test"}, {"checks": {}}, {"checks": False}, {"checks": [5]}, {"protected_paths": "lib/**"}, []):
+        helpers.write(npm_repo, ".claude/apex.json", json.dumps({"schema": 1, "project": bad}))
+        r = helpers.apex(npm_repo, "tags", *args)
+        s.eq("tags %s, project %r: exit 2 and one line naming it" % (args[0], bad),
+             (r.returncode, r.stdout, len(r.stderr.splitlines()), "project is" in r.stderr or any("project.%s is" % k in r.stderr for k in bad)), (2, "", 1, True))
+helpers.write(npm_repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"checks": None}}))
+s.eq("control: null checks are no checks", helpers.apex(npm_repo, "tags", "check", "--base", "master").returncode, 0)
+
 # round 3: --post reads marked comments as judge does, collaborators only: a newest marked comment by anyone else, even with this
 # very body, is no record, so the record is posted. Red on e85eef3:
 #   FAIL: record --post ignores a non-collaborator's copy: got (0, []), want (0, ['POST'])

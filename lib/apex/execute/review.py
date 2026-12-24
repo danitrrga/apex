@@ -112,7 +112,7 @@ def parcel(top, data, cfg, base, to):
         catalogue, _ = tags.load(top, base)
         planner = list(dict.fromkeys(t for task in data["tasks"] for t in task.get("tags") or []))
         paths = integrate._changed(top, base, cfg, to)
-        edits = trusted.trusted_edits(paths, cfg["project"]["checks"] or [])
+        edits = trusted.trusted_edits(paths, cfg["project"]["checks"])
         return tags.classify(paths, catalogue, tags=planner, protected=cfg["project"]["protected_paths"] or [], trusted=edits,
                              ui=any(task["ui"] for task in data["tasks"]))
     except tags.TagsError as e:
@@ -136,7 +136,7 @@ def _critical_floor(top, cfg, base, frm, to):
         return False
     try:
         catalogue, _ = tags.load(top, base)
-        edits = trusted.trusted_edits(paths, cfg["project"]["checks"] or [])
+        edits = trusted.trusted_edits(paths, cfg["project"]["checks"])
         return tags.classify(paths, catalogue, protected=cfg["project"]["protected_paths"] or [], trusted=edits)["severity"] == "critical"
     except tags.TagsError as e:
         raise WaveError("the parcel of %s..%s cannot be computed: %s" % (frm[:8], to[:8], e))
