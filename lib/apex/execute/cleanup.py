@@ -7,15 +7,16 @@ when the pid is gone or has another start time; `unknown` for a lock whose reaso
 stale: it cannot be shown dead); `none` for an unlocked worktree. Without `/proc` (Windows, macOS) the start time cannot be read:
 a live pid (`sysutil.pid_alive`) is `live`, so a reused pid keeps a worktree rather than losing one, and a gone pid is `stale`.
 
-A worktree belongs to run `R` only when the run's own files name it: an `integrate` call of the run named its branch (`recorded`), or
-`apex wave run` made it for the run (`owned`: the paths in the run's `state.json`, a detached reviewer's or a commit-less one included).
-The `Apex-Run: R` of its commits says nothing: once the run is merged, every newer branch has them. So a worktree of a run driven by hand
-whose branch no recorded `wave merge` named is neither removed nor listed.
+A worktree belongs to run `R` only when the run's own files record this path with this branch: `apex wave run` made it (`worktrees` of the
+run's `state.json`, a detached reviewer's, branch None, or a commit-less one included), or an `integrate` call of the run named its branch
+and left the worktree there (`trees` of its result). The branch alone says nothing (a name is used again), nor the `Apex-Run: R` of its
+commits (once the run is merged, every newer branch has them). So a worktree of a run driven by hand whose branch no recorded `wave merge`
+named, or one named by a step file with no `trees`, is neither removed nor listed.
 
-`cleanup(cwd, run, recorded)` removes what is safe and says why for the rest: an unlocked, clean worktree whose branch is merged
+`cleanup(cwd, run, recorded, owned)` removes what is safe and says why for the rest: an unlocked, clean worktree whose branch is merged
 into the checkout's branch goes (`git worktree remove`, never `--force`, then `git branch -d`); a live one, a dirty one, one with
-commits that are not merged (a detached one whose HEAD is not on the checkout's branch included), one on the default branch, one at a path of
-`state.json` that holds another branch than the run made there and one whose lock could not be cleared stay, in `kept` with the reason. A stale lock is cleared
+commits that are not merged (a detached one whose HEAD is not on the checkout's branch included), one on the default branch, one at a recorded
+path that holds another branch than the run recorded there and one whose lock could not be cleared stay, in `kept` with the reason. A stale lock is cleared
 (`git worktree unlock`) and then the worktree is treated like any other. `leftover` lists the processes whose current directory
 is inside a worktree of the run (a runaway shell of an agent was the largest thing left running; Linux only, empty without
 `/proc`); none is killed. The phase
@@ -119,10 +120,10 @@ def merged(top, branch):
     return git(top, "merge-base", "--is-ancestor", "refs/heads/" + branch, "HEAD").returncode == 0
 
 
-def remove(top, wt, rec=None):
-    """Remove an unlocked, clean, merged worktree and its branch: None when it is gone, else why it stayed. Never forces. `rec` is the run's record of
-    the worktree (`records`): one with an Orca id goes through spawn (Orca's `worktree rm`, which its registry needs), any other through git."""
-    if wt["branch"] in verify.default_names(top, config.load(top, quiet=True)):
+def remove(top, wt, defaults, rec=None):
+    """Remove an unlocked, clean, merged worktree and its branch: None when it is gone, else why it stayed. Never forces. `defaults` are the names of
+    the default branch, whose worktree always stays. `rec` is the run's record of the worktree (`records`): one with an Orca id goes through spawn (Orca's `worktree rm`, which its registry needs), any other through git."""
+    if wt["branch"] in defaults:
         return "%s is the default branch" % wt["branch"]
     if dirty(wt["path"]):
         return "dirty: uncommitted or untracked files"
@@ -192,9 +193,9 @@ def _scratch(top, run):
 
 
 def recorded_of(apex_folder, run):
-    """(branches, paths) a run's own files name: the branches its `integrate` calls merged and the worktrees `apex wave run` made for it."""
+    """({(path, branch)}, {path}) of the worktrees a run's own files record: those its `integrate` calls named and left, and those `apex wave run` made for it."""
     folder = os.path.join(apex_folder, "runs", run)
-    branches, paths = set(), set()
+    found = set()
     for name in os.listdir(folder) if os.path.isdir(folder) else []:
         try:
             with open(os.path.join(folder, name), encoding="utf-8") as f:
@@ -204,10 +205,10 @@ def recorded_of(apex_folder, run):
         if not isinstance(rec, dict):
             continue
         if rec.get("step") == "integrate":
-            branches.update((rec.get("args") or {}).get("branches") or [])
+            found.update((path, branch) for branch, path in ((rec.get("result") or {}).get("trees") or {}).items())
         if name == "state.json":
-            paths.update(w["path"] for w in rec.get("worktrees") or [] if isinstance(w, dict) and w.get("path"))
-    return branches, paths
+            found.update((os.path.realpath(w["path"]), w.get("branch")) for w in rec.get("worktrees") or [] if isinstance(w, dict) and w.get("path"))
+    return found, {path for path, _ in found}
 
 
 def records(top, run):
@@ -322,11 +323,10 @@ def cleanup(cwd, run, recorded=(), owned=(), hold=None, keep=None):
         raise WaveError("the checkout %s is on no branch: cleanup runs from the phase branch's checkout" % top)
     base_of(top, run)  # refuses a run of another repository, whose branch names could be this one's too
     _refuse_live(top, run)
+    defaults = verify.default_names(top, config.load(top, quiet=True))  # before anything is removed: it raises on a configuration it cannot read
     every = worktrees(top)
     known = records(top, run)
-    owned = {os.path.realpath(p) for p in owned}
-    mine = [w for w in every[1:] if w["path"] != top and w["branch"] != phase
-            and (w["branch"] in recorded or w["path"] in owned)]
+    mine = [w for w in every[1:] if w["path"] != top and w["branch"] != phase and w["path"] in owned]
     if keep:
         keep([w["path"] for w in mine])
     scratch = _scratch(top, run)
@@ -337,9 +337,9 @@ def cleanup(cwd, run, recorded=(), owned=(), hold=None, keep=None):
         if w["path"] in (hold or {}):
             result["kept"].append(dict(item, why=hold[w["path"]]))
             continue
-        made = known.get(w["path"], {}).get("branch", w["branch"])
-        if w["branch"] not in recorded and w["branch"] != made:
-            result["kept"].append(dict(item, why="not on %s, as the run made it" % (made or "a detached HEAD")))
+        if (w["path"], w["branch"]) not in recorded:
+            made = sorted(b or "a detached HEAD" for p, b in recorded if p == w["path"])
+            result["kept"].append(dict(item, why="not on %s, as the run made it" % " or ".join(made)))
             continue
         if state == "live":
             result["kept"].append(dict(item, why="live agent (pid %s)" % pid_of(w)))
@@ -353,7 +353,7 @@ def cleanup(cwd, run, recorded=(), owned=(), hold=None, keep=None):
                 result["kept"].append(dict(item, why="stale lock, could not unlock: %s" % r.stderr.strip()))
                 continue
             was_stale = True
-        why = remove(top, w, known.get(w["path"]))
+        why = remove(top, w, defaults, known.get(w["path"]))
         if why is None:
             result["removed"].append(item)
         else:

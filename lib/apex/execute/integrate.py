@@ -503,7 +503,7 @@ def _update_from_default(top, cfg, run, result, say, soft=False):
 def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda line: None, update=False, steps=()):
     """(exit code, result). The result is C.2's: {ok, head, merged, conflict, remaining (the branches after the one that conflicted,
     not merged yet: the caller merges them after the resolver), locked, findings_check, quick, verify,
-    protected}, and `setup` (the line `worktree setup failed: ...`) only when the setup after the merges failed. Raises WaveError for what stops it before it merges anything.
+    protected, trees ({branch: path} of the named worktrees that are still there)}, and `setup` (the line `worktree setup failed: ...`) only when the setup after the merges failed. Raises WaveError for what stops it before it merges anything.
     `steps` are the run's recorded calls: the reason of the fixer whose branch leaves a finding open is read there (`findings_check.why`).
     `update` merges only the default branch, when the phase branch is behind it (before the work, so a conflict shows up first): `base` is then the new merge-base."""
     top = _top(cwd)
@@ -536,6 +536,7 @@ def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda li
             result["base"] = update_base(top, cfg)
         return step or (0 if result["ok"] else 1, result)
     by_branch = {w["branch"]: w for w in cleanup.worktrees(top)[1:] if w["branch"]}
+    result["trees"] = {b: by_branch[b]["path"] for b in branches if b in by_branch}  # what `wave remove` may take: this path with this branch
     for b in branches:
         w = by_branch.get(b)
         if w and cleanup.lock_state(w) in ("live", "unknown"):
@@ -568,9 +569,11 @@ def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda li
     for b in result["merged"]:
         w = by_branch.get(b)
         if w and cleanup.lock_state(w) == "none":
-            why = cleanup.remove(top, w, known.get(w["path"]))
+            why = cleanup.remove(top, w, verify.default_names(top, cfg), known.get(w["path"]))
             if why:
                 say("worktree of %s stays: %s" % (b, why))
+            else:
+                del result["trees"][b]  # gone: the same path and name are somebody else's from here on
     result["head"] = verify.head(top)
     if result["conflict"]:
         return 1, result
