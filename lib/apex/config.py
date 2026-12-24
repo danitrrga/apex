@@ -18,7 +18,6 @@ Imports only the standard library.
 import copy
 import json
 import os
-import pathlib
 import re
 import subprocess
 import sys
@@ -220,24 +219,6 @@ def apex_dir(cwd=None):
     """`<git common dir of the home>/apex`, the one folder where apex keeps its sessions, runs, briefs and the gate lock, the same
     from every worktree and every nested repository of a workspace. Creates nothing."""
     return os.path.join(_home(cwd)[1], "apex")
-
-
-def apex_dirs(cwd=None):
-    """Every folder `apex_dir` may name while the configuration cannot be trusted: that one when it can be told, none outside a repository. A
-    nested repository whose enclosing `.claude/apex.json` is broken may be the workspace's or its own home: both folders."""
-    try:
-        repo, common = _repo(cwd)
-    except NoRepository:
-        return []
-    try:
-        return [apex_dir(cwd)]
-    except ConfigError:
-        found = [os.path.join(common, "apex")]
-    outer = next((p for p in map(str, pathlib.Path(repo).parents) if os.path.exists(os.path.join(p, FILE))), None)
-    try:
-        return found + [os.path.join(_repo(outer)[1], "apex")] if outer else found
-    except NoRepository:
-        return found
 
 
 def _merge(base, over):

@@ -344,8 +344,7 @@ def case_open_runs():
       FAIL: --open: a state file that holds { is named: got (2, [])
       FAIL: --open: outside a git repository: got (2, []), want (0, [])
       FAIL: --open: no git is no answer: got (2, '', 'usage: apex wave list [--json]\\n')
-      FAIL: --open: a nested repository: got [], want ['01-alpha-aaaaaaa-1']
-      FAIL: --open: one line per run, 1 and 40: got [0, 0], want [1, 40]"""
+      FAIL: --open: a nested repository: got [], want ['01-alpha-aaaaaaa-1']"""
     repo, wt, head, part, run_id, run_dir = make_scene()
     s.eq("--open: a run folder with no state is no run", opened(wt), (0, []))
     code = "import sys\nsys.path.insert(0, %r)\nfrom apex.execute import run\nlock = run.lock_branch(%r, 'phase')\nprint('LOCKED', flush=True)\nsys.stdin.read()\n"
@@ -383,33 +382,37 @@ def case_open_runs_nowhere():
 
 
 def case_open_runs_nested():
-    """A repository nested in a workspace keeps its runs in the workspace's folder; with the workspace's file broken nobody can tell, so both are read."""
+    """A repository nested in a workspace keeps its runs in the workspace's folder; with the workspace's file broken nobody can tell where they are, so
+    that is no answer: exit 2, naming the file. Seen red while both folders were read:
+      FAIL: --open: a nested repository, the workspace's apex.json broken: got (0, '01-alpha-aaaaaaa-1 part=01-alpha was cut: ...', '')"""
     ws = helpers.toy_repo()
     helpers.write(ws, ".claude/apex.json", json.dumps({"schema": 1, "project": {"repos": {"code": {"path": "code"}}}}))
     nested = os.path.join(ws, "code")
     os.makedirs(nested)
     helpers.git(nested, "init", "-q")
     write_state(ws, "01-alpha-aaaaaaa-1", state="active", pid=0)
-    write_state(nested, "02-gamma-bbbbbbb-1", state="active", pid=0)
     s.eq("--open: a nested repository", [x.split()[0] for x in opened(nested)[1]], ["01-alpha-aaaaaaa-1"])
     helpers.write(ws, ".claude/apex.json", "{\n")
-    s.eq("--open: a nested repository, the workspace's apex.json broken", sorted(x.split()[0] for x in opened(nested)[1]), ["01-alpha-aaaaaaa-1", "02-gamma-bbbbbbb-1"])
+    r = helpers.apex(nested, "wave", "list", "--open")
+    s.ok("--open: a nested repository, the workspace's apex.json broken", r.returncode == 2 and not r.stdout and os.path.join(ws, ".claude", "apex.json") in r.stderr,
+         "got %r" % ((r.returncode, r.stdout, r.stderr[-200:]),))
 
 
 def case_open_runs_git_calls():
-    """`wave list --open` starts as many programs for 40 runs as for one (each has a live pid, so each branch lock is looked at)."""
+    """`wave list --open` starts as many programs for one open run beside 40 ended ones as for the open one alone: ended runs are the many."""
     repo = helpers.toy_repo()
     probe = ("import subprocess, sys\nsys.path.insert(0, %r)\nfrom apex.commands import wave\nstarted, real = [], subprocess.Popen.__init__\n"
              "def init(self, *a, **k):\n    started.append(1)\n    real(self, *a, **k)\nsubprocess.Popen.__init__ = init\n"
              "code = wave.main(['list', '--open'])\nprint('exit', code, 'started', len(started))\n" % os.path.join(ROOT, "lib"))
-    got = []
-    for count in (1, 40):
-        for n in range(count):
-            write_state(repo, "01-alpha-aaaaaaa-%d" % n, state="active", pid=os.getpid())
-        lines = subprocess.run([PY, "-c", probe], cwd=repo, env=helpers.clean_env(), capture_output=True, text=True).stdout.splitlines()
-        got.append((len(lines) - 1, lines[-1]))
-    s.eq("--open: one line per run, 1 and 40", [n for n, _ in got], [1, 40])
-    s.ok("--open: as many programs started for 40 runs as for 1", got[0][1] == got[1][1] and got[0][1].startswith("exit 0 started ") and not got[0][1].endswith(" 0"), "got %r" % got)
+
+    def count():
+        return subprocess.run([PY, "-c", probe], cwd=repo, env=helpers.clean_env(), capture_output=True, text=True).stdout.splitlines()
+    write_state(repo, "01-alpha-aaaaaaa-0", state="active", pid=os.getpid())
+    alone = count()
+    for n in range(1, 41):
+        write_state(repo, "01-alpha-aaaaaaa-%d" % n, state="done", pid=os.getpid())
+    s.ok("--open: the open run's line and the programs it took", len(alone) == 2 and alone[1].startswith("exit 0 started ") and not alone[1].endswith(" 0"), "got %r" % alone)
+    s.eq("--open: as many programs started beside 40 ended runs", count(), alone)
 
 
 case_stale_active_reused_pid()
