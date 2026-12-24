@@ -11,20 +11,20 @@ default. In a `repos` workspace each nested repository is asked for its own cata
 `owner_merges` (optional, a severity, critical when absent) is the severity from which the owner merges; see owner_merges().
 
 A tag's name is its kind and a word (`area:` or `surface:`); its floor is a severity, low < medium < high < critical. A glob is
-apex.core.globs's, the one engine (a `{` is refused, since it would be read literally). Every match of a catalogue, of GATE_PATHS and
-of `protected_paths` ignores case: a file system or a tool that folds case (`.ENV`, `.Claude/`, `.GITHUB/`) gets no way around a
-tag. GATE_PATHS match at any depth.
+apex.core.globs's, the one engine (a `{` is refused, since it would be read literally). Every match of a catalogue and of
+`protected_paths` ignores case: a file system or a tool that folds case (`.ENV`, `.Claude/`, `.GITHUB/`) gets no way around a tag.
 
 The parcel (classify): its severity is the highest of each changed path's highest floor (`unmatched` for a path no tag names;
 the caller gives both names of a rename, as `changed` does), the floors of the planner's tags, the catalogue tags and `sev:`
 labels a person added (in any case of letters), area:protected when a path matches `protected_paths` or DEFAULT_PROTECTED_PATHS (every caller, the gate included, classifies by the one list), area:gate when trusted_edits is non-empty, and
 surface:ui for a `ui: true` task. A phase tag (`phase:v2-14`, `phase:to-place`: the milestone, a hyphen and the phase number, or "place it at the next planning") names
 the phase a PR (as a label) or an issue belongs to (a plan's phase is its folder: a planner tag is refused); it has no paths and no floor, so a parcel lists it and it never changes the severity.
-Nothing lowers it: the gate's own files and apex's recipe (GATE_PATHS) are critical whatever the
-catalogue says, and a catalogue cannot set a BUILTIN tag (area:gate, area:hooks, area:secrets, area:protected) below apex's floor. Zero changed paths is an error, never low. Unknown labels are ignored; a planner tag the catalogue lacks is an error.
+Nothing lowers it: a path the default catalogue puts under area:gate, area:hooks or area:secrets keeps that tag whatever the
+repository's own catalogue says, and a catalogue cannot set a BUILTIN tag (area:gate, area:hooks, area:secrets, area:protected) below apex's floor. Zero changed paths is an error, never low. Unknown labels are ignored; a planner tag the catalogue lacks is an error.
 
 Imports apex.core.globs and the standard library.
 """
+import functools
 import json
 import os
 import re
@@ -36,7 +36,6 @@ SEVERITIES = ("low", "medium", "high", "critical")
 FILE = ".github/tags.json"
 DEFAULT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))),
                        "data", "tags.default.json")
-GATE_PATHS = ["**/" + FILE, "**/.github/workflows/**", "**/.github/actions/**", "**/.github/scripts/**", "**/.claude/apex.json"]
 # copied-from: marshal-factory lib/merge-decision.ts @999ad209598517a4c826073b5a0edc2a4097a4fa (`DEFAULT_PROTECTED_PATHS` as it stood
 # at `ee22770^`, word for word): the globs a task may not write without the security review, in every project.
 DEFAULT_PROTECTED_PATHS = ("drizzle/**", "**/migrations/**", "**/auth/**", "**/permissions/**", "**/billing/**", "**/payments/**",
@@ -111,6 +110,13 @@ def default():
         return validate(json.load(f), DEFAULT), "default"
 
 
+@functools.lru_cache(maxsize=None)
+def _kept():
+    """{tag: globs} of the default catalogue's critical BUILTIN tags, which hold under any catalogue; the file is read once."""
+    own = default()[0]["tags"]
+    return {name: own[name]["paths"] for name, least in BUILTIN.items() if least == "critical" and name in own}
+
+
 def _git(repo, *args):
     return subprocess.run(["git", "-C", repo] + list(args), capture_output=True, text=True, encoding="utf-8")
 
@@ -151,11 +157,9 @@ def floor(catalogue, tag):
 
 
 def path_tags(path, catalogue):
-    """The tags whose globs match `path`, with area:gate for a gate file."""
+    """The tags whose globs match `path`, the catalogue's and apex's own (_kept)."""
     out = [name for name, t in catalogue["tags"].items() if globs.matches_any(path, t["paths"], nocase=True)]
-    if globs.matches_any(path, GATE_PATHS, nocase=True) and "area:gate" not in out:
-        out.append("area:gate")
-    return out
+    return out + [name for name, paths in _kept().items() if name not in out and globs.matches_any(path, paths, nocase=True)]
 
 
 def classify(paths, catalogue, tags=(), labels=(), protected=(), trusted=(), ui=False):

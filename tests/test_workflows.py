@@ -115,6 +115,31 @@ def judge(text):
     return out
 
 
+def group_of(text, names):
+    """The concurrency group of a workflow text for one run: each `${{ a || b }}` is the first of its names with a value in `names`, whose
+    keys are GitHub's own (`github.run_id`). A name that `names` lacks is a KeyError."""
+    line = re.search(r"^concurrency:\n  group: (.*)$", text, re.M).group(1)
+    return re.sub(r"\$\{\{ (.*?) \}\}", lambda m: next((v for v in [names[n.strip()] for n in m.group(1).split("||")] if v), ""), line)
+
+
+def check_groups(text):
+    """What is wrong with the concurrency groups of a ci.yml text: two pushes to the default branch have two, two pushes of one PR have one."""
+    def push(run):
+        return group_of(text, {"github.workflow": "CI", "github.event.pull_request.number": "", "github.ref": "refs/heads/main", "github.run_id": run})
+
+    def pr(number, run):
+        return group_of(text, {"github.workflow": "CI", "github.event.pull_request.number": number, "github.ref": "refs/pull/%s/merge" % number,
+                               "github.run_id": run})
+    out = []
+    if push("101") == push("102"):
+        out.append("two pushes to the default branch share the group %s" % push("101"))
+    if pr("7", "103") != pr("7", "104"):
+        out.append("two pushes of one PR have the groups %s and %s" % (pr("7", "103"), pr("7", "104")))
+    if pr("7", "103") == pr("8", "105"):
+        out.append("two PRs share the group %s" % pr("7", "103"))
+    return out
+
+
 PIN = re.compile(r"^\s*(?:-\s+)?uses:\s*(\S+)")
 
 
@@ -166,6 +191,17 @@ else:
     # a job header with a trailing comment is a job (D): found by jobs(), and left out of `needs` it is refused
     s.eq("a job header with a trailing comment is still a job", sorted(jobs("jobs:\n  extra: # new\n    name: x\n")), ["extra"])
     refused("a job `extra: # new` left out of `needs`", ci.rstrip("\n") + "\n\n  extra: # new\n    runs-on: ubuntu-latest\n", "does not need extra")
+    s.eq("ci.yml: a group for each push to the default branch, one for each PR", check_groups(ci), [])
+    for names, want in (("github.event.pull_request.number || github.ref", ["two pushes to the default branch share the group CI-refs/heads/main"]),
+                        ("github.run_id", ["two pushes of one PR have the groups CI-103 and CI-104"])):
+        s.eq("negative control: a group by %s is refused" % names,
+             check_groups(re.sub(r"^(  group: .*-\$\{\{ ).*( \}\})$", lambda m: m.group(1) + names + m.group(2), ci, flags=re.M)), want)
+    for wrong in ("run_id", "github.run.id"):
+        try:
+            got = check_groups(ci.replace("|| github.run_id }}", "|| %s }}" % wrong))
+        except KeyError as e:
+            got = e.args[0]
+        s.eq("negative control: a group by %s, no name of GitHub's, is a KeyError" % wrong, got, wrong)
     s.ok("on: has push to master", re.search(r"^  push:\n    branches: \[master\]", ci, re.M) is not None)
 
 

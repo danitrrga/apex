@@ -224,12 +224,7 @@ def toplevel(cwd):
 
 def default_names(root, cfg):
     """The names of the default branch: the configuration's, the remote's, else main and master."""
-    names = set()
-    if cfg["project"].get("default_branch"):
-        names.add(cfg["project"]["default_branch"])
-    r = _git(root, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD")
-    if r.returncode == 0 and r.stdout.strip() and _git(root, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD^{commit}").returncode == 0:
-        names.add(r.stdout.strip().split("/", 1)[-1])
+    names = {n for n in (cfg["project"].get("default_branch"), config.default_branch(root)) if n}
     return names or {"main", "master"}
 
 

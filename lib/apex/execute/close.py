@@ -25,14 +25,14 @@ import re
 import subprocess
 import sys
 
-from apex import config, plan, plan_step, state, sysutil
+from apex import config, plan, plan_step, state
 from apex.core import gh, record, tags, verify
 from apex.execute import orca, prepare, review, run as run_mod
 from apex.execute.base import WaveError, out, require_top
 
 RECORD_FILE = os.path.join("research", "close-record.json")  # where the .apex naming rule of lib/apex/layout.py takes it
 WITHHELD = "not fixed: its text is withheld here and kept in the run's files"
-PATH_WITHHELD = "its text names a path of a machine, so it is withheld here and kept in the run's files"  # `tags record` refuses such a record
+FIXED = "fixed on this branch: its text is withheld here and kept in the run's files"
 UNIT = re.compile(r"r\d+(-review|-council|-sec|-recheck)?\Z")  # `-council` is the second seat's unit in the run folders of an earlier phase
 STATUS = {0: "done", 1: "failed", 3: "needs-owner"}
 SEATS = {"": "reviewer", "-review": "council", "-sec": "security-reviewer", "-recheck": "reviewer"}
@@ -130,8 +130,8 @@ def record_of_run(top, st, head, parcel):
     relaunched or fallen-back seat is named as it ran; an older run without it, the configuration's); `looked_at` is strictly what that worker reported reading, as paths in the repository (`_inside`), `read_at` is the pass's `to`
     commit, and fix-diff passes (`rN-recheck`, re-seated `rN-sec`) carry `recheck: true`. Findings are the rows of every pass (the last row of an id wins); a finding routed `fix` is `fixed:`
     only when its fix landed, a later pass concluded (a fixed blocker is then re-checked at the head) and did not raise the rest of it again; one its fixer refused is `dismiss` once the re-check judged it; otherwise a blocker stays open. The record is posted as a PR comment and any seat can
-    raise a security weakness, so every finding that is not fixed says WITHHELD instead of its text and of any reason, which stay in the run's own files; a fixed one's text, or the fallback's, that holds a path of the machine is withheld too (PATH_WITHHELD). When the council runs on Claude,
-    by the run's fallback or by configuration, `fallback` says so (core.record: Opus and Sonnet then stand for the two families)."""
+    raise a security weakness, so it holds no finding's text and no reason, which stay in the run's own files: a fixed one says FIXED, any other WITHHELD. When the council runs on Claude,
+    by the run's fallback or by configuration, `fallback` says so in a fixed sentence, never with the run's own reason, which can quote a worker (core.record: Opus and Sonnet then stand for the two families)."""
     steps = run_mod.steps(top, st["run"])
     reviews = [r for r in steps if r.get("step") == "review"]
     if not reviews:
@@ -158,7 +158,10 @@ def record_of_run(top, st, head, parcel):
         seat = SEATS[suffix]
         model = last.get("model") or ((fall or {}).get("model") if seat == "council" and fall else models["security_reviewer" if seat == "security-reviewer" else seat])
         if seat == "council" and (last.get("agent") == "claude" or (not last.get("agent") and fall)):
-            council_on_claude = (fall or {}).get("why") or "the council seat runs on Claude (agents.council): Opus and Sonnet stand for the two model families"
+            council_on_claude = "the council seat runs on Claude (agents.council): Opus and Sonnet stand for the two model families"
+            if fall:
+                named = ", ".join(x for x in ((st["args"].get("agents") or {}).get("council"), models.get("council")) if x)
+                council_on_claude = "the council seat%s could not run: Opus and Sonnet stand for the two model families; the details are kept in the run's files" % (" (%s)" % named if named else "")
         seen = set(looked.get(unit, set()))
         entry = {"model": model, "session": last.get("dispatch") or "%s/%s" % (st["run"], last["unit"]),
                  "lens": "security" if seat == "security-reviewer" else "general", "looked_at": sorted(seen)}
@@ -185,10 +188,7 @@ def record_of_run(top, st, head, parcel):
         elif row["id"] in refused:  # the re-check judged the fixer's reason
             row.update(disposition="dismiss", why="%s; %s" % (WITHHELD, "raised again as %s" % again if again else "the re-check did not raise it again"))
         else:
-            if again:
-                row["why"] = "%s; raised again as %s" % (WITHHELD, again)
-            elif sysutil.machine_path(row["why"]):
-                row["why"] = "fixed: " + PATH_WITHHELD
+            row["why"] = "%s; raised again as %s" % (WITHHELD, again) if again else FIXED
             if row["severity"] == "blocker":
                 row["rechecked_at"] = head
         findings.append(row)
@@ -196,8 +196,6 @@ def record_of_run(top, st, head, parcel):
            "author": {"model": models["fixer"], "session": "run:%s" % st["run"]}, "reviewers": revs, "findings": findings}
     if council_on_claude:
         rec["fallback"] = council_on_claude
-        if sysutil.machine_path(council_on_claude):
-            rec["fallback"] = "the council seat could not run: Opus and Sonnet stand for the two model families; the error is not quoted, " + PATH_WITHHELD
     return rec
 
 

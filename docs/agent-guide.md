@@ -102,8 +102,8 @@ the next sync. Where no setup tool writes the file, write it by hand to the sche
 ```
 
 A hand-written file needs `project.checks` (the commands that gate a wave: `apex verify` and `apex wave new` refuse with none) and
-`project.default_branch` (the session's phase branch starts from it and the closing's pull request goes to it; no setup tool reads
-it from git for you). Before the first `apex wave run`, `worktree.baseRef` must be `"head"` in `.claude/settings.local.json` (or
+`project.default_branch` (the session's phase branch starts from it and the closing's pull request goes to it; without it
+the phase's worktree, the base check in CI, `apex verify` and the documents take the branch `origin/HEAD` names). Before the first `apex wave run`, `worktree.baseRef` must be `"head"` in `.claude/settings.local.json` (or
 another of the project's Claude settings files): without it an agent's worktree starts from the default branch and not from the
 phase branch, and `apex wave new` refuses and says so.
 
@@ -132,8 +132,6 @@ Every top-level key of `DEFAULTS`, with what it changes:
 - `rounds` (default `3`): the cap of rounds a job may use; `apex rounds <dir>` counts against it.
 - `critique_rounds_unattended` (default `2`): the cap of critique rounds of a plan when nobody is present.
 - `factory`: `ui_bugs` (`false`) sends mechanical UI fixes to the factory, and `apex discuss` reads it. Any other key is ignored.
-- `integrations`: which optional tools are armed, each `false` by default: `consent` (the consent window) and `notifications`. plasma
-  writes them from its own switches and has none for `notifications`, so that one stays `false`.
 - `paths` (default `{}`): where a project's own tools are; `paths.verdict` is the verdict tool `apex discuss` reports to the demo agent.
 
 The `project` table:
@@ -141,7 +139,7 @@ The `project` table:
 - `project.name`, `project.main_checkout`: the project's name and main checkout; plasma writes them, and without a file they are the
   folder's name and path.
 - `project.default_branch`: the branch pull requests go to, which `apex verify` treats as the default branch (plasma reads it from
-  git); `project.factory_branch` (default `"factory"`) is where factory work lands.
+  git; unset, the phase's worktree, the base check in CI, `apex verify` and the documents take the branch `origin/HEAD` names); `project.factory_branch` (default `"factory"`) is where factory work lands.
 - `project.checks` (default `[]`): the commands that gate a wave; `project.checks_quick` (`[]`) are the quick ones `apex wave` runs in
   each worktree. At the end of a part the gate is GitHub CI when it can answer: with a GitHub origin, `gh` signed in and a workflow
   file named `ci.yml` in the repository's `.github/workflows`, apex pushes the phase branch (`apex/<milestone>-<phase>`, never forced)
@@ -193,7 +191,7 @@ The file is generated, so change its source and not the file. For plasma that is
 for a `project` key) or `plugin_settings.apex` of `config/plasma.json` for any other, then `plasma sync --apply NAME` (plain `plasma
 sync` shows what would change). Not every key reads from there: `factory.ui_bugs` is the project file's `factory_ui_bugs`;
 `project.name` is the project file's `project`; `project.default_branch` is read from git; `project.factory_branch` is fixed at
-`"factory"`; each `integrations` switch is plasma's own switch for that tool. Where no setup tool writes the file, edit
+`"factory"`. Where no setup tool writes the file, edit
 `.claude/apex.json` by hand. Either way, end a model change with `apex model <role> <size>` to show the new value is the one in force; no
 command reads the other keys back, so re-read the file.
 
@@ -363,8 +361,10 @@ plasma sync --apply
 A pull request's merge rule follows from the tags of what it changes. `.github/tags.json` of the base branch (apex's
 `data/tags.default.json` when the repository has none) gives each tag a `floor` severity and the path globs that carry it; a changed
 path takes the highest floor of the tags that match it (`unmatched` when none does, `medium` by default), and a PR's severity is the
-highest of its paths, its planner tags and any `sev:` or tag label (a label only raises). An edit to what the checks run
-(`trusted_edits`: the recipe, a workflow, any `package.json`, a file a check names) or to the gate's own files is `critical`. Globs: `**` crosses `/`, `*` and `?` do not, no braces, every match
+highest of its paths, its planner tags and any `sev:` or tag label (a label only raises). A repository's own catalogue replaces the
+default one, except that the default's paths of `area:gate`, `area:hooks` and `area:secrets` stay `critical` in every repository: CI,
+the recipe and the shared settings, agent hooks and settings, keys. An edit to what the checks run
+(`trusted_edits`: the recipe or the shared settings, a workflow, any `package.json`, a file a check names) or to the gate's own files is `critical`. Globs: `**` crosses `/`, `*` and `?` do not, no braces, every match
 ignores case. `apex tags check` prints the parcel, `<severity> [<tags>]: <why>`.
 
 | Severity | Review | Passes when (at the head) | Merges |
@@ -387,7 +387,9 @@ file (one GitHub shows no patch for is included), no blocker is open and every f
 makes the gate pending until the reviewers re-check. A reviewer may instead say `read_at` (the head it read): that seat must have a
 non-empty `looked_at` and counts beside one or more `recheck: true` reviewers, at least one at the head, each with a valid `read_at`
 and non-empty `looked_at`, whose `looked_at` across rounds cover every file the seat's lacks (a fresh session, not Haiku, not the
-author's model; it counts toward neither the two families nor the security lens). A record is self-attested: the gate catches a
+author's model; it counts toward neither the two families nor the security lens). The record that
+`wave close` writes gives each finding's id, severity and disposition and whether it is fixed, never its text, which stays in the run's
+files. A record is self-attested: the gate catches a
 missing review, a stale head, one family where two are owed and an unread file, not a false record. The author's model may be
 `dependabot`, with the same review owed, only when GitHub's API shows that Dependabot opened every PR at that head and is the author of
 every commit, each verified; `--check` cannot ask and says so.
