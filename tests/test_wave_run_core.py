@@ -362,6 +362,8 @@ def case_retry(root, S):
     m = line_of(r)
     S.ok("retry: a failed report is retried in a new worktree and the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
     S.eq("retry: the same task is started twice, no review", units(w), ["T1", "T1"])
+    # Seen red: FAIL: retry: the line of the failed worker gives its reason: got ['worker T1 failed: failed <worktree>/report.json commits=0'], want ['worker T1 failed: could not do it']
+    S.eq("retry: the line of the failed worker gives its reason", [x for x in r.stdout.splitlines() if x.startswith("worker T1 failed")], ["worker T1 failed: could not do it"])
     starts = w.starts()
     S.ok("retry: the second spec quotes the last report as data, the first does not", len(starts) > 1 and "new attempt in a new worktree" in starts[1]["spec"]
          and "could not do it" in starts[1]["spec"] and "new attempt" not in starts[0]["spec"])
@@ -374,9 +376,23 @@ def case_retry(root, S):
     S.ok("owner: a question ends the run needs-owner with the question, exit 3", bool(m) and m.group(2) == "needs-owner" and "which one do you mean?" in m.group(3) and r.returncode == 3,
          "exit %d, got %r" % (r.returncode, r.stdout[-300:]))
     S.eq("owner: no reviewer started", units(w), ["T1"])
+    S.eq("owner: the line of the worker gives its question", [x for x in r.stdout.splitlines() if x.startswith("worker T1 failed")], ["worker T1 failed: question: which one do you mean?"])
     rows = end_rows(w, m.group(1)) if m else []
     S.ok("owner: the part's audit.tsv keeps a stage row with the run, needs-owner and the question (DTC-150)",
          len(rows) == 1 and "needs-owner" in rows[0]["detail"] and "which one do you mean?" in rows[0]["detail"], "got %r" % rows)
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": "garbled"}})
+    said = [x for x in w.run(root=root).stdout.splitlines() if x.startswith("worker T1 failed")]
+    S.ok("retry, control: a reply that names no report is given as it is -> %r" % said, bool(said) and "could not do it" not in said[0] and len(said[0]) > len("worker T1 failed: "))
+
+
+def case_scope_said(root, S):
+    """A task sent back because it changed a file of the task beside it: the run says why it starts again, naming the file.
+    Seen red on the code before: FAIL: scope: the line says why the task starts again -> []"""
+    w = world(cap=2, tasks=[task("T1", 1, ["src/a.py"]), task("T2", 1, ["src/b.py"])], behave={"files": {"T1": {"src/b.py": "b9\n"}, "T2": {"src/b.py": "b2\n"}}})
+    r = w.run(root=root)
+    said = [x for x in r.stdout.splitlines() if x.startswith("worker T1 starts again")]
+    S.ok("scope: the line says why the task starts again -> %r" % said, bool(said) and "scope breach: src/b.py is a file of task T2" in said[0], r.stdout[-900:])
+    S.ok("scope, control: the task beside it, in its scope, is not sent back", "worker T2 done" in r.stdout and "worker T2 starts again" not in r.stdout, r.stdout[-900:])
 
 
 def case_conflict(root, S):
@@ -677,7 +693,7 @@ def case_orca_missing(root, S):
     S.eq("orca missing: a resumed run is refused", (r.returncode, "install Orca" in r.stderr, w.calls()), (2, True, []))
 
 
-CASES = [case_loop, case_failure, case_end_row_shape, case_end_row_paths, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_commit, case_fix_open, case_no_cure, case_spec_caps, case_beside_rule, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
+CASES = [case_loop, case_failure, case_end_row_shape, case_end_row_paths, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_commit, case_fix_open, case_no_cure, case_spec_caps, case_beside_rule, case_scope_said, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
 
 if __name__ == "__main__":
     try:

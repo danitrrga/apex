@@ -1170,9 +1170,15 @@ class Run:
     def read(line):
         return str(line).split(" ", 1)[0] in ("done", "reviewed", "verdicts")
 
-    def finished(self, job, line):
-        ok = self.read(line)
-        self.note("worker %s done" % job.unit if ok else "worker %s failed: %s" % (job.unit, str(line or "no reply")[:200]))
+    def finished(self, job, rec, line):
+        if self.read(line):
+            return self.note("worker %s done" % job.unit)
+        said = report.EXEC_LINE.match(str(line))
+        rep = report.read_report_json(rec["report"]) if said and rec.get("report") else None
+        if isinstance(rep, dict) and rep.get("status") == said.group(1):  # the reason in its report, not the path of it
+            why = report._said({"reason": rep.get("question")} if said.group(1) == "question" else rep, 200)
+            line = why if said.group(1) == "failed" else "%s: %s" % (said.group(1), why)
+        self.note("worker %s failed: %s" % (job.unit, str(line or "no reply")[:200]))
 
     def run_jobs(self, jobs, width=None, tick=None):
         """Start and judge `jobs`, at most `cap` open at once (`width` fewer where the wave is serial); a worker is released as it settles. `tick(active)`, each
@@ -1194,7 +1200,7 @@ class Run:
                     if not self.vet(job, rec, snap, batch):
                         queue.insert(0, job)
                         continue
-                    self.finished(job, rec["line"])
+                    self.finished(job, rec, rec["line"])
                     self.judge(job, rec, rec["line"], queue, active)
                 else:
                     active.append((job, rec))
@@ -1223,7 +1229,7 @@ class Run:
                 if not self.vet(job, rec, snap, batch):
                     queue.insert(0, job)
                     continue
-                self.finished(job, line)
+                self.finished(job, rec, line)
                 self.judge(job, rec, line, queue, active)
             if active and not moved:
                 time.sleep(self.poll_s)
@@ -1318,6 +1324,8 @@ class Run:
                 return False
             if nxt == "retry":
                 self.spend(r.get("why"), ids)
+                if self.read(line):  # `finished` said it was done: `wave report` refused what it changed
+                    self.note("worker %s starts again: %s" % (unit, (r.get("last") or {}).get("reason") or r.get("why")))
                 job.prev, job.prev_kept, job.note = r.get("last"), (job.rec or {}).get("report"), ""
                 return False
             if nxt == "owner":
