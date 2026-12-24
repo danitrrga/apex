@@ -328,11 +328,6 @@ def peek_questions(term, run):
     return _messages(retrying(lambda: result("orchestration", "check", "--terminal", term, "--run", run, "--peek", "--types", "question,escalation")))
 
 
-def take_mail(term, run):
-    """The run's oldest unread mail, whatever its type, which Orca marks read as it answers. Asked once: a repeat after a lost answer would skip that batch."""
-    return _messages(result("orchestration", "check", "--terminal", term, "--run", run))
-
-
 def peek_answers(term, run):
     """The unread `status` mail of the run's inbox, whole (`--full`: the concise view cuts a body and drops `thread_id`): the orchestrator's replies are among them."""
     return _messages(retrying(lambda: result("orchestration", "check", "--terminal", term, "--run", run, "--peek", "--types", "status", "--full")))
