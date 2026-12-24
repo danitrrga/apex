@@ -48,7 +48,7 @@ const models: readonly [role: string, model: string, agent: Agent, note: string]
 <div class="waves" id="waves">
   <div class="wrap"><Lead title={['Side by side,', 'then one branch']} text="Each agent works in its own worktree. When the checks pass, the work becomes one branch and the next wave starts." /></div>
   <div class="lanes" role="img" aria-label="Five tasks run side by side and come out as one branch.">
-    <Drawing name="waves" unit="0.5w" at={[-0.06, 0]} />
+    <Drawing name="waves" unit="1.316h" at={[-0.06, 0]} />
     <div class="wrap"><ul>{lanes.map(([task, model]) => <li>{task}<small>{model}</small></li>)}</ul><p>One branch<small>18 checks passed</small></p></div>
   </div>
   <div class="wrap"><ol class="crew">{models.map(([role, model, agent, note]) => <li><span>{role}</span><b><AgentLogo agent={agent} />{model}</b><small>{note}</small></li>)}</ol>

@@ -223,7 +223,7 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
       gl.viewport(0, 0, nx * SUB[0], ny * SUB[1]);
       one.use();
       gl.uniform2f(one.at('R'), nx * SUB[0], ny * SUB[1]);
-      gl.uniform1f(one.at('U'), unit.endsWith('w') ? parseFloat(unit) * W : Number(unit) || H);
+      gl.uniform1f(one.at('U'), unit.endsWith('w') ? parseFloat(unit) * W : unit.endsWith('h') ? parseFloat(unit) * H : Number(unit) || H);
       gl.uniform1f(one.at('T'), seconds);
       gl.uniform2f(one.at('O'), ox, oy);
       gl.uniform1i(one.at('STEPS'), 92);
@@ -259,15 +259,16 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
 
     let seen = false;
     let last = 0;
+    let next = 0;
     const loop = (now: number) => { // about 30 pictures a second, and none out of view
       if (!seen) return;
       if (now - last > 32) {
         last = now;
         if (frame(still ? moment : now / 1000 * PACE + 20) && still) return;
       }
-      requestAnimationFrame(loop);
+      next = requestAnimationFrame(loop);
     };
-    const start = () => { last = 0; requestAnimationFrame(loop); };
+    const start = () => { last = 0; cancelAnimationFrame(next); next = requestAnimationFrame(loop); };
     new IntersectionObserver((entries) => {
       const was = seen;
       seen = entries.at(-1)?.isIntersecting ?? false;
