@@ -244,6 +244,7 @@ def _destination(root, dir):
     if dir is not None:
         if not os.path.isdir(dir):
             raise state.StateError("--dir %s is not a folder" % dir)
+        state._refuse_old_copy(dir)  # append_audit asks too, but only once the checks have run
         return dir
     return state.resolve(root)["phase_dir"]
 

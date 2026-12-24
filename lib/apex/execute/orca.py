@@ -365,8 +365,14 @@ def last_text(dispatch):
     When a later assistant turn adds closing prose after `worker_done`, the last line matching a worker reply grammar wins."""
     messages, cursor = [], None
     for _ in range(50):
-        got = retrying(lambda: result("orchestration", "worker-read", "--dispatch", dispatch, "--source", "transcript", "--limit", "200",
-                                      *(["--cursor", cursor] if cursor else [])))
+        try:
+            got = retrying(lambda: result("orchestration", "worker-read", "--dispatch", dispatch, "--source", "transcript", "--limit", "200",
+                                          *(["--cursor", cursor] if cursor else [])))
+        except OrcaError as e:
+            if not cursor or "source_changed" not in str(e):
+                raise
+            messages, cursor = [], None  # the cursor and the pages read belong to the old source
+            continue
         tr = got.get("transcript") or {}
         batch = tr.get("messages") or []
         messages += batch
