@@ -8,7 +8,9 @@ owner's `model: <name>` for a critique); the model is checked against the agent'
 `{dispatch, run}`. When no terminal of the caller's own can be the sender it makes one, a tab titled `apex agent <role>`. Exit 0, 2 for a usage error, an unknown role or a configuration that cannot be used, 1 when Orca refused.
 
 `wait <dispatch> [--timeout S]` returns once the worker settled and prints `{state, line}`, `line` being the last reply line
-of the worker: exit 0 for `succeeded`, 1 for `failed` or `stopped` or an Orca that stopped answering, 124 past `--timeout`. Once the
+of the worker: exit 0 for `succeeded`, 1 for `failed` or `stopped` or an Orca that stopped answering, 124 past `--timeout`. It also returns,
+with exit 3, when the worker asks: one line `{state, question, answer}` per message, `state` being `question` or `escalation` and `answer` the
+command that takes your answer on stdin (null for a notice of Orca's own, which no answer cures); then run `wait` again. Once the
 worker settled it closes the tab `start` made for it, found from what Orca says (`_close_sender`). The poll pauses APEX_AGENT_POLL_S seconds (default 5).
 """
 import json
@@ -118,11 +120,45 @@ def _close(terminal):
         pass
 
 
+def _sender(task):
+    """The terminal Orca names as the creator of `task`: the mailbox a worker's question goes to."""
+    return (orca.result("orchestration", "dispatch-show", "--task", task or "").get("dispatch") or {}).get("creator_handle")
+
+
+def _tell(dispatch, m):
+    payload = m.get("payload") if isinstance(m.get("payload"), dict) else {}
+    text = [x for x in (m.get("subject"), m.get("body")) if isinstance(x, str) and x.strip()]
+    if payload.get("options"):
+        text.append("Options: " + ", ".join(map(str, payload["options"])))
+    orcas = m["type"] == "escalation" and set(payload) - {"taskId", "dispatchId"}  # a worker's own names these two and nothing else (`Run.steer`)
+    print(json.dumps({"state": m["type"], "question": "\n\n".join(dict.fromkeys(text)),
+                      "answer": None if orcas else "orca orchestration send --to dispatch:%s --subject answer --body-file -" % dispatch}), flush=True)
+
+
+def _asked(dispatch, sender, run):
+    """Print each unread question of the worker, then take the mail so that the next `wait` does not return on it: in this order a cut
+    between the two repeats a question and never loses one. False when there is none."""
+    asked = orca.peek_questions(sender, run)
+    if not asked:
+        return False
+    for m in asked:
+        _tell(dispatch, m)
+    try:
+        taken = orca.take_mail(sender, run)
+    except orca.OrcaError:
+        return True
+    told = {m["id"] for m in asked}
+    for m in taken:
+        if m["type"] in ("question", "escalation") and m["id"] not in told:  # it came after the peek, and is marked read now
+            _tell(dispatch, m)
+    return True
+
+
 def _close_sender(task):
     """Close the tab `start` made for the worker of `task`: the terminal Orca names as its creator, when it has the title `start` gives and is not
     the caller's own. In any doubt it stays open."""
     try:
-        sender = (orca.result("orchestration", "dispatch-show", "--task", task or "").get("dispatch") or {}).get("creator_handle")
+        sender = _sender(task)
         if not sender or sender == os.environ.get("ORCA_TERMINAL_HANDLE"):
             return
         tab = orca.result("terminal", "show", "--terminal", sender).get("terminal") or {}
@@ -144,12 +180,21 @@ def wait(argv):
         sys.stderr.write(WAIT_USAGE)
         return 2
     pause, deadline = env_seconds("APEX_AGENT_POLL_S", 5.0), None if limit is None else time.monotonic() + limit
+    sender = None
     try:
         while True:
             shown = orca.show(dispatch)
             state = shown.get("state")
             if state in orca.SETTLED:
                 break
+            try:
+                sender = sender or _sender(shown.get("taskId"))
+                if sender and _asked(dispatch, sender, shown.get("runId") or ""):
+                    return 3
+            except orca.OrcaDown:
+                raise
+            except orca.OrcaError:
+                pass  # the mailbox is out of reach (the sender's tab was closed): the worker may be fine, so wait on
             if deadline is not None and time.monotonic() >= deadline:
                 sys.stderr.write("apex agent: the worker %s is still running after %s s\n" % (dispatch, got["--timeout"]))
                 return 124
