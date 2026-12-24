@@ -139,8 +139,7 @@ class World:
 
     def dispatches(self):
         try:
-            with open(os.path.join(self.dir, "state.json"), encoding="utf-8") as f:
-                return json.load(f)["dispatches"]
+            return sysutil.read_json(os.path.join(self.dir, "state.json"))["dispatches"]  # Windows refuses a read while a live run's call replaces the file
         except (OSError, ValueError):
             return {}
 

@@ -41,7 +41,7 @@ Orca faults: the poll loop's calls (`show`, `last_text`, `peek_questions`, `send
 (`runtime_unavailable`, a refused or reset connection, a CLI time-out), for APEX_ORCA_RETRY_S in all (300 s). Past it `orca.OrcaDown` ends the run as `Fenced` does: needs-owner, state
 `active`, workers kept, `--resume` re-polls the recorded workers by dispatch (`worker-show` by dispatch); a recorded dispatch that Orca no longer knows ends the resumed run needs-owner naming it; the fence is never `failed`. A run that is ending (`finish`) asks once.
 Starting calls (`worker-start`, `run-create`) are never repeated: a `worker-start` with no clear answer (a time-out, `outcome_unknown`) may have taken effect, so it pauses the run the same way and
-the resume asks Orca (`Run.cut_start`). Any other OrcaError still ends the run failed.
+the resume asks Orca (`Run.cut_start`). One that failed and left something open is taken from Orca's list at once as a failed worker; not listed, it pauses the run too. Any other OrcaError still ends the run failed.
 
 A rejected executor report (`wave report` says `relaunch` with a note naming what is broken: no JSON, no branch on `done`, a status that is not its line's; a done report whose
 only problem is its `outside` list is kept, each bad item recorded as unreadable) is sent back to the same worker (`repair`):
@@ -614,6 +614,10 @@ class Run:
                 self._check_sender()
                 raise self.unreachable(e, "the %s of %s is unanswered: %s" % (m["type"], who, subject[len(who) + 3:][:100]))
             done[m["id"]] = dispatch
+            if rec:  # before `note` saves: a run cut there must not resume with the question forwarded and its worker taken as idle
+                now = time.time()
+                rec["asking"] = rec["ask_since"] = now
+                rec["asked_idle"] = False
             if sid:
                 relay[sid] = {"question": m["id"], "dispatch": dispatch, "unit": rec["unit"] if rec else None, "subject": subject, "text": question, "answer": None}
                 self.note("%s of %s sent to the orchestrator; its answer: orca orchestration reply --id %s --body-file -" % (m["type"], who, sid))
@@ -622,10 +626,6 @@ class Run:
                 self.announce("norelay:%s" % m["id"], "[%s] answer cannot be relayed" % who,
                               "Orca named no id for the message that forwarded this %s, so the run cannot match a reply to it and the worker of %s will not get one through "
                               "the run. It waits until its question limit." % (m["type"], who), best_effort=True)
-            if rec:
-                now = time.time()
-                rec["asking"] = rec["ask_since"] = now
-                rec["asked_idle"] = False
             self.save()
         self.relay()
 
@@ -871,6 +871,16 @@ class Run:
             except orca.OrcaError as e:
                 if orca.answered_no(e):
                     raise
+                if orca.left_open(e):  # the failed worker is recorded as any other: `poll` sees it failed and releases it, and the job goes on in a new worktree
+                    try:
+                        dispatch = orca.worker_in(self.orca_run, worktree)
+                    except orca.OrcaError:
+                        dispatch = None
+                    if dispatch:
+                        rec["start_failed"] = "failed to start: " + " ".join(str(e).partition(": ")[2].split())  # Orca's words: this worker never says a line
+                        self.note("worker %s %s" % (job.unit, rec["start_failed"]))
+                        return dispatch
+                    raise orca.OrcaDown("the start of %s failed and left something open that Orca's list does not name (%s)" % (job.unit, " ".join(str(e).split())))
                 raise orca.OrcaDown("Orca gave no clear answer to the start of %s, which may be running (%s)" % (job.unit, " ".join(str(e).split())[:200]))
         try:
             rec["dispatch"] = start()
@@ -1039,7 +1049,7 @@ class Run:
         waiting = _waiting(info)
         if state in orca.SETTLED:
             rec["asking"] = rec["asked_idle"] = rec["ask_since"] = None
-            line = self.reply(rec)
+            line = rec.get("start_failed") or self.reply(rec)
             if state == "succeeded" and not orca.REPLY_LINE.match(line):
                 now = time.time()
                 if not rec.get("settled_since"):
@@ -1298,6 +1308,8 @@ class Run:
         def on_line(line):
             rc, r = self.step("wave", "report", "--part-dir", self.part, "--run", self.run, "--unit", unit, "--line", line, "--plane", self.plane)
             nxt = r.get("next")
+            if nxt == "stop" and (job.rec or {}).get("start_failed"):
+                r = dict(r, why="%s (%s)" % (r.get("why"), job.rec["start_failed"]))
             if nxt == "merge":
                 job.result = r["branch"]
                 return True

@@ -127,10 +127,10 @@ def case_answer_unknown_dispatch(root, S):
     """A question that names no dispatch while two workers run (`dispatch:unknown`): the answer still goes to the question, which Orca routes to its asker, and is not kept under
     the unit `?` (S6, O11). Seen red on the code before: FAIL: unknown: the answer reached the asker through its question -> (None, [])"""
     w = ask_world({"T1": {"mode": "ask", "question": "which colour?", "no_payload": True}, "T2": "later"})
-    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T), APEX_RUN_IDLE_S=str(60 * T))  # no dispatch, so no pause of the idle stop: the 0.4 s window would race the answer
     wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
     orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "blue")
-    wait_for(lambda: run_replies(w) or p.poll() is not None, secs=10 * T)
+    wait_for(lambda: run_replies(w) or p.poll() is not None)
     t1 = next((d for d in w.dispatches().values() if d["unit"] == "T1"), {})
     S.eq("unknown: the answer reached the asker through its question -> %s" % ((t1.get("answered"), run_replies(w)),), (t1.get("answered"), len(run_replies(w))), ("blue\n", 1))
     helpers.write(w.dir, "go-T2", "")
@@ -211,6 +211,25 @@ def case_relay_direct(root, S):
     finally:
         for k, v in saved.items():
             setattr(orca_m, k, v)
+
+
+def case_cut_after_forward(root, S):
+    """A run cut just after it recorded a forwarded question knows on resume that the worker waits on it: no saved state holds the question as forwarded without `asking`, or the
+    resume stops the worker as idle before its answer comes.
+    Seen red while the progress line saved the one before the other: FAIL: cut after forward: every state that holds the relay says T1 asks: got [None, True], want [True, True]"""
+    saved = {k: getattr(orca_mod, k) for k in ("peek_questions", "peek_answers", "send_status")}
+    try:
+        orca_mod.peek_questions = lambda *a: [{"id": "q_1", "type": "question", "subject": "Question", "body": "which colour?", "payload": {"dispatchId": "ctx_1"}}]
+        orca_mod.peek_answers, orca_mod.send_status = lambda *a: [], lambda *a, **k: "s_1"
+        r = bare_run(helpers.mkdtemp("apex-relay-"), workers={"T1/1": {"unit": "T1", "dispatch": "ctx_1", "released": False}})
+        r.part, states = "01-alpha", []
+        r.save = lambda: states.append(json.loads(json.dumps(r.st)))
+        r.steer()
+        asking = [bool(x["workers"]["T1/1"].get("asking")) or None for x in states if x.get("relay")]
+        S.eq("cut after forward: every state that holds the relay says T1 asks", asking, [True] * max(1, len(asking)))
+    finally:
+        for k, v in saved.items():
+            setattr(orca_mod, k, v)
 
 
 def case_second_answer(root, S):
@@ -671,7 +690,7 @@ def case_steer_other_terminal(root, S):
     kill_group(q)
 
 
-CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:
