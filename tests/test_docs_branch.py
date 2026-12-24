@@ -1000,6 +1000,9 @@ for label, args in (("evidence", ("verify", "--dir", old)), ("a round of `wave f
                     ("a round", ("rounds", old, "--use", "red")), ("a part", ("subphase", "new", old, "piece"))):
     r = apex(wm, *args, env=SESSION)
     s.ok("open phase: %s for the old copy is refused" % label, r.returncode != 0 and "is an old copy" in r.stderr + r.stdout and "Traceback" not in r.stderr, r.stdout + r.stderr)
+    if label == "evidence":
+        # before any check runs. Seen red with the writer's refusal alone: FAIL: open phase: evidence for the old copy: nothing ran first
+        s.ok("open phase: evidence for the old copy: nothing ran first", "git --version" not in r.stdout + r.stderr and "verified" not in r.stdout + r.stderr, r.stdout + r.stderr)
 s.eq("open phase: the old copy is as it was", (read(os.path.join(old, "audit.tsv")), sorted(os.listdir(old))), (HEADER, ["audit.tsv", "context.md"]))
 s.eq("open phase: docs commit from its worktree", apex(wm, "docs", "commit", "-m", "stage", env=SESSION).returncode, 0)
 s.ok("open phase: the stage is on origin's apex-docs", b"planning" in tree_files(bare_m, "apex-docs").get(OPEN + "/audit.tsv", b""))

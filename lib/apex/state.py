@@ -259,12 +259,16 @@ def _refusal(phase_dir, me):
 
 
 def _refuse_old_copy(phase):
-    """With `project.docs_branch`, a branch made before the documents moved still tracks an old `.apex/`: what is written there is lost."""
+    """With `project.docs_branch`, a branch made before the documents moved still tracks an old `.apex/`: what is written there is lost.
+    A configuration that cannot be read refuses nothing: the row is worth more, and who needs the configuration says what is wrong."""
     path = Path(os.path.realpath(str(phase)))
     if PLAN_DIR not in path.parts or not path.is_dir():
         return
-    root = os.path.join(config.main_checkout(str(path)), PLAN_DIR)
-    if config.docs_branch(str(path)) and Path(os.path.realpath(root)) not in path.parents:
+    try:
+        root, on = os.path.join(config.main_checkout(str(path)), PLAN_DIR), config.docs_branch(str(path))
+    except config.ConfigError:
+        return
+    if on and Path(os.path.realpath(root)) not in path.parents:
         raise StateError("%s is an old copy: the documents are on apex-docs, in %s: name the folder there" % (phase, root))
 
 
