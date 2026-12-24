@@ -16,7 +16,7 @@ Good documents are short, true of this project only, open about what is not deci
 ## 1. Look first, quietly
 Run `apex phase list --json`: its `plan_root` is the `.apex/` to use. Exit 2 (no git here): relay its line and stop.
 
-Read what exists of `project.md` (`PROJECT.md` in an older project) and `durable/`'s `identity.md`, `value.md` and `philosophy.md`. Then the README, `adr/`, the manifests, the top folders and the last commit subjects: enough to talk, not an audit. A section is unwritten only while it holds the template's own `<...>` text; keep and show everything else. Chat transcripts only when the person asks.
+Read what exists of `project.md` (`PROJECT.md` in an older project) and `durable/`'s `identity.md`, `value.md` and `philosophy.md`. Then the README, `adr/`, the manifests, the top folders and the last commit subjects: enough to talk, not an audit. A section is unwritten only while it holds the template's own `<...>` text or `Not decided yet.`; keep and show everything else. Chat transcripts only when the person asks.
 
 Then say in two or three lines what there is, how this goes, and that "I don't know" or stopping is fine. Ask the first question.
 
@@ -46,13 +46,13 @@ One document per message, show its lines under its headings, `project.md`'s Purp
 Never put in a person's name, an email address or a secret on your own: write the role ("a neighbour"), and tell them when their words held one.
 
 ## 4. Say where it is kept, and get their yes
-Before writing, say in plain words where the documents will be and who can read them. Look in the `main_checkout` of `apex session --json`, not the current folder: `.claude/apex.json` (missing: nothing is true), `git check-ignore .apex/project.md`, `git remote -v`. The first that fits:
+Before writing, say in plain words where the documents will be and who can read them. Look in the `main_checkout` of `apex session --json` (printed on exit 1 too), not the current folder: `.claude/apex.json` (missing: nothing is true), `git check-ignore .apex/project.md`, `git remote -v` and, on GitHub, `gh repo view --json visibility`. The first that fits:
 - `plan_root` is not `<main_checkout>/.apex` (a linked worktree): on its branch, sent out with its push.
 - `.apex/` is ignored and `project.docs_branch` is not true: only files on this computer, unless the project's instructions say where they are kept.
 - `project.team` or `project.docs_branch` is true: sent out at once, to the default branch or (`docs_branch`) `apex-docs`.
 - Otherwise: in this computer's git until the branch is pushed.
 
-No remote: only on this computer. On GitHub: `gh repo view --json visibility`; public means anyone on the internet.
+No remote: only on this computer. Public: anyone on the internet.
 
 Say what you could not find out. Without their yes, write nothing.
 
