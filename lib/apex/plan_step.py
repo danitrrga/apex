@@ -14,7 +14,7 @@ waits for the owner), each step's word (`done`, `objections`, `failed: ...`, `no
 of the phase (`_common`) are kept apart from the ones of the step (`_step_files`).
 
 Missing what a step needs raises Missing (the command's exit 1); what cannot be read at all (not a folder, no usable
-configuration) raises CannotRun (exit 2). Imports the standard library, config, state, plan and core.tags.
+configuration) raises CannotRun (exit 2). Imports the standard library, config, state, plan, core.tags and core.trusted.
 """
 import json
 import os
@@ -22,7 +22,7 @@ import re
 import subprocess
 
 from apex import config, plan, state
-from apex.core import tags as parcel_tags
+from apex.core import tags as parcel_tags, trusted
 
 STEPS = ("premortem", "plan", "postmortem")
 AGENT = {"premortem": "apex:pre-mortem", "plan": "apex:planner", "postmortem": "apex:post-mortem"}
@@ -372,8 +372,9 @@ def _part_plans(d):
 
 
 def _parcel_line(d, parts):
-    """The parcel of what the plans say will change, for `apex plan status <dir>` (12.4): the highest floor of the tasks' planned files, their planner tags and `ui`
-    (core.tags), in the catalogue the project's default branch holds, or apex's default when no default branch is configured. A planned folder counts as a file in it.
+    """The parcel of what the plans say will change, for `apex plan status <dir>` (12.4): the highest floor of the tasks' planned files, their planner tags, `ui`
+    and what the project's checks run (core.tags and core.trusted, the gate's own rule), in the catalogue the project's default branch holds, or apex's
+    default when no default branch is configured. A planned folder counts as a file in it.
     `none (no planned file)` before any task; `not computed (<why>)` when the catalogue or a tag cannot be read."""
     tasks = [t for _, p in parts if p for t in p.get("tasks") or [] if isinstance(t, dict)]
     paths = list(dict.fromkeys(f + "x" if f.endswith("/") else f for t in tasks for f in t.get("files") or [] if isinstance(f, str)))
@@ -391,6 +392,7 @@ def _parcel_line(d, parts):
             catalogue = parcel_tags.default()[0]
         planned = list(dict.fromkeys(x for t in tasks for x in t.get("tags") or [] if isinstance(x, str)))
         return parcel_tags.line(parcel_tags.classify(paths, catalogue, tags=planned, protected=cfg["project"]["protected_paths"] or [],
+                                                      trusted=trusted.trusted_edits(paths, cfg["project"]["checks"]),
                                                       ui=any(t.get("ui") is True for t in tasks)))
     except (parcel_tags.TagsError, config.ConfigError) as e:
         return "not computed (%s)" % " ".join(str(e).split())[:160]

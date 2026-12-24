@@ -353,6 +353,8 @@ def cmd_commit_docs(a):
         raise state.StateError("%s/ is ignored in %s (its history lives on the data side): commit it the way the project's "
                                "instructions say" % (state.PLAN_DIR, main))
     if shared and not on_docs:
+        if default in ((config.load(main, quiet=True)["project"].get("production") or {}).get("branches") or []):
+            raise state.StateError("%s is a production branch (project.production.branches), so no documents are pushed to it: %s" % (default, docs_branch.WAY_OUT))
         here = state._git(main, "branch", "--show-current").stdout.strip()
         if here != default:
             raise state.StateError("the main checkout is on %s, not %s: documents are committed on %s only; run `git switch %s` "
@@ -390,8 +392,8 @@ def _pull_default(makes=False):
     is checked or a missing `.apex/` is made. Never changes a working file except by the fast-forward; whatever stops it (another
     branch, a local commit, a change git will not fast-forward over, origin unreachable, the setting and origin disagreeing) leaves the
     checkout as it is and prints one line on stderr with the command to run, and the command goes on with what is on disk. A command that
-    `makes` a missing `.apex/` stops with that line instead when there is none and origin may hold one: a second one would stand in the
-    way of the command the line names."""
+    `makes` something stops with that line instead when the setting, the clone and origin disagree, or when there is no `.apex/` and
+    origin may hold one: what it made would stand in the way of the command the line names."""
     main = config.main_checkout()
     if not config.docs_shared(main):
         return
@@ -405,7 +407,7 @@ def _pull_default(makes=False):
             raise state.StateError("not pulled: %s" % e)
         _pull(main, default)
     except state.StateError as e:
-        if makes and not state.plan_root().exists() and docs_branch.may_hold_documents(main, default):
+        if makes and (isinstance(e, docs_branch.Disagreement) or not state.plan_root().exists() and docs_branch.may_hold_documents(main, default)):
             raise
         sys.stderr.write("%s: %s\n" % (PROG, e))
 
@@ -413,15 +415,15 @@ def _pull_default(makes=False):
 def _pull(main, default):
     """The fetch and the fast-forward of `_pull_default`; what stops them is a StateError holding the line."""
     on_docs = config.docs_branch(main) and docs_branch.set_up(main)
-    here = state._git(main, "branch", "--show-current").stdout.strip()
-    if here != default and not on_docs:
-        raise state.StateError("not pulled: the main checkout is on %s, not %s: run `git switch %s`" % (here or "a detached HEAD", default, default))
     try:
         line = docs_branch.disagreement(main, default)
     except docs_branch.FetchError as e:
         raise state.StateError("not pulled: fetch from origin failed (%s): run `git pull` when it is reachable" % e)
     if line:
-        raise state.StateError(line)
+        raise docs_branch.Disagreement(line)
+    here = state._git(main, "branch", "--show-current").stdout.strip()
+    if here != default and not on_docs:
+        raise state.StateError("not pulled: the main checkout is on %s, not %s: run `git switch %s`" % (here or "a detached HEAD", default, default))
     repo, branch = (os.path.join(main, state.PLAN_DIR), docs_branch.BRANCH) if on_docs else (main, default)
     up = "refs/remotes/origin/" + branch
     if state._git(repo, "rev-list", "--count", "%s..HEAD" % up).stdout.strip() != "0":

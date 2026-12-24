@@ -133,8 +133,9 @@ Every top-level key of `DEFAULTS`, with what it changes:
   `sonnet` with the exceptions that function lists); `apex model <role> <size>` prints one and exits 2 on an unknown role or size.
 - `agents`: the agent a role's worker runs (above); default `{"council": "antigravity"}`.
 - `limits`: the most agents at once, a fixed number that nothing measures: `default_cap` is `{"supervised": 3, "unattended": 4}` and
-  `per_project` maps a role to its own number (`executor`). `apex wave run` and `wave new` read the executor's as `cap` of the part's
-  `args`. A value that is not a positive whole number is an error that names the key, never "no limit". The agents of other sessions
+  `per_project` maps a role to its own number. Two roles are read: `executor`, by `apex wave run` and `wave new` as `cap` of the part's
+  `args`, and `reviewer`, by `apex walk start` as `capacity`, the most walkers at once; a number for any other role
+  does nothing. A value that is not a positive whole number is an error that names the key, never "no limit". The agents of other sessions
   are not counted; the older keys `on`, `ram_min_free_gb` and `ram_per_agent_mb` are ignored.
 - `rounds` (default `3`): the cap of rounds a job may use; `apex rounds <dir>` counts against it.
 - `critique_rounds_unattended` (default `2`): the cap of critique rounds of a plan when nobody is present.
@@ -179,8 +180,10 @@ The `project` table:
 - `project.verdict_command` (default none): the command the demo agent runs to show a UI change in the app.
 - `project.ui` (`false`): whether the project has a screen; `apex discuss` reports it.
 - `project.app_run` (default none): how the UI walk starts and stops the app, an object of `up`, `run`, `down` and `url` (strings),
-  and optionally `login` (the command that signs a demo session in), `ready` (a text only the logged-in app shows) and
-  `ready_timeout_s` (the seconds to wait for it, a positive number).
+  and optionally `login`, `ready` (a text only the logged-in app shows) and `ready_timeout_s` (the seconds to wait for it, a positive
+  number). An app that needs a login has `up` sign a demo session in and leave its cookies in the file `$APEX_WALK_STATE` names, as
+  `{"cookies": [{"name": ..., "value": ...}]}`; apex reads it once the app answers. `login`, any text, says that `up` does so: apex never
+  runs it, and with it set a start where `up` left no cookie fails.
 - `project.worktree_setup` (`[]`): the shell commands `apex wave setup` runs in each new worktree, before any check.
 - `project.team` (`false`) and `project.docs_branch` (`false`): section 4.
 - `project.repos` (`{}`): the git repositories nested in the workspace's folder, each its own repository and no submodule: a table
@@ -232,7 +235,8 @@ A project runs on five team rules when `team: true` is set, in the project file 
    hands it over on purpose.
 3. The `.apex/` documents are pushed straight to origin, by design and not by pull request: to the default branch, or to `apex-docs`
    when the project keeps them there. A default branch that takes pull requests only (`default_branch_protected`) refuses that push:
-   keep them on `apex-docs`, or let them reach the default branch in the phase's pull request.
+   keep them on `apex-docs`, or let them reach the default branch in the phase's pull request. Nor do they go to a default branch
+   listed in `project.production.branches`: `apex docs commit` refuses before it commits, and the same two ways are left.
 4. `apex phase list` fetches the place where the documents are kept and brings the others' phases; when it cannot, it says in one line
    what to run. `apex phase new`, `apex heal new` and `apex milestone new` fetch it too (when they cannot: step 3 of the next section).
 5. The phase's author signs off its stop and gates; the review between people is the merge of its pull request by the people the team
@@ -259,9 +263,11 @@ neither, `apex docs commit` commits locally and pushes nothing. In order:
    clone's own `.git/info/exclude`. No tracked file changes. It says first that every save is pushed to `apex-docs`: in a public
    repository everyone can read the documents.
 3. From then on `apex docs commit` commits and pushes the documents to `apex-docs`, from a main checkout on any branch, and `apex phase
-   list`, `apex phase new`, `apex heal new` and `apex milestone new` fetch it first. When they cannot (the clone is not set up, origin is
-   out of reach), they say in one line what to run and go on with what is on disk; with no `.apex/` on disk the last three stop there and
-   make nothing, unless origin holds no documents yet. The same holds for a team whose documents are on the default branch.
+   list`, `apex phase new`, `apex heal new` and `apex milestone new` fetch it first. When they cannot (origin is out of reach, a commit
+   is not pushed), they say in one line what to run and go on with what is on disk; with no `.apex/` on disk the last three stop there and
+   make nothing, unless origin holds no documents yet. The last three also stop, with or without `.apex/`, when the setting, the clone and
+   origin disagree about where the documents live (the clone is not set up, for one). The same holds for a team whose documents are on the
+   default branch.
 
 apex checks no text itself: a pre-push hook of the clone (plasma's personal-data check is one) runs at each of these pushes, from `.apex/`
 for a save. A relative `core.hooksPath` is read from the main checkout. A push the hook refuses is not tried again, nothing reaches origin,
@@ -287,7 +293,7 @@ apex never moves the documents between the default branch and `apex-docs`. A liv
 
 A phase that is open goes on from its worktree after the move, its session still bound: every command uses the main checkout's `.apex/`. Its branch may still track an old copy; a stage, a round or evidence for a folder of that copy is refused, naming the live `.apex/`.
 
-When the default branch takes pull requests only, five things change:
+When the default branch takes pull requests only, or is a production branch, five things change:
 
 1. Turning it on, everyone's first step: `apex docs commit` cannot publish there, so their documents, those of open phases included, are merged into the default branch by pull request. No other pull request that touches `.apex/` is merged between the mover's `git pull` and the merge of `move-documents`.
 2. The mover commits on a branch of its own (`git switch -c move-documents`) and names it instead of `<default>` in the push. To start again there, use `git pull origin <default>`.

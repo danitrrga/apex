@@ -1246,6 +1246,22 @@ clean("no origin/master here", r, 1)
 s.ok("no origin/master here: the line says nothing was pushed and names the ref", "nothing was pushed" in r.stderr and "origin/master" in r.stderr, r.stderr)
 s.eq("no origin/master here: origin's master is as it was", (helpers.git(bare1, "rev-parse", "master"), helpers.git(bare1, "ls-tree", "--name-only", "master").split()), (before, [".claude", "README"]))
 
+# ---- a default branch that is a production branch takes no documents: docs commit refuses before it commits ---------------
+# Seen red before the check:
+#   FAIL: production default, docs commit: exit code: got 0, want 1
+#   FAIL: production default: HEAD and origin unchanged
+for label, team, production, code in (("production default", True, ["master"], 1), ("another production branch", True, ["release"], 0),
+                                      ("production default, not shared", False, ["master"], 0)):
+    bare, ca, _ = team_world(team)
+    helpers.write(ca, ".claude/apex.json", json.dumps({"schema": 1, "project": {"team": team, "production": {"branches": production}}}) + "\n")
+    helpers.write(ca, ".apex/notes.md", "n\n")
+    before = (rev(ca), rev(bare, "master"))
+    r = commit_docs(ca, "s-a")
+    clean("%s, docs commit" % label, r, code)
+    if code:
+        s.ok("%s: the line names docs_branch and the setting" % label, "project.docs_branch" in r.stderr and "project.production.branches" in r.stderr, r.stderr)
+        s.eq("%s: HEAD and origin unchanged" % label, (rev(ca), rev(bare, "master")), before)
+
 # ---- phase list / phase new --issue in a team project: fetch and fast-forward the default branch first -------------------
 # Seen red before the code (neither command fetched):
 #   FAIL: C sees A's and B's phases: got [], want ['42-auth', '43-pay']
@@ -1336,6 +1352,8 @@ c4 = clone_of(bare)
 helpers.git(c4, "remote", "set-url", "origin", os.path.join(helpers.mkdtemp("apex-none-"), "no-such-repo"))
 head = refused("C with origin unreachable", c4, "origin", "git pull")
 s.eq("C unreachable: nothing moved", rev(c4), head)
+for label, repo in (("on feat/x", c1), ("unreachable", c4)):
+    clean("C %s: heal new goes on with the .apex on disk" % label, st(repo, "heal", "new", "go-on", session="s-c"), 0)
 
 # a bad value of another key stops the pull and nothing else (seen red: FAIL: C with a bad unrelated config value: exit code: got 2, want 0)
 c5 = clone_of(bare)
@@ -1606,6 +1624,20 @@ for label, change in (("as cloned", lambda d: None), ("on a branch", lambda d: h
         clean("no documents on origin, %s, %s" % (label, " ".join(args[:2])), st(d, *args, session="s-n"), 0)
         s.ok("no documents on origin, %s, %s: project.md is there" % (label, " ".join(args[:2])), os.path.isfile(os.path.join(d, ".apex", "project.md")))
 
+# the setting, the clone and origin disagree about where the documents live: with `.apex/` on disk too, the three commands stop before they
+# make anything. Seen red while only a missing `.apex/` stopped them, all three alike:
+#   FAIL: F, heal new: exit code: got 0, want 1
+#   FAIL: F, heal new: nothing made
+def makes_nothing(label, repo, hint):
+    on_disk = lambda: sorted(os.path.join(d, n) for d, dirs, names in os.walk(os.path.join(repo, ".apex")) for n in dirs + names)  # noqa: E731
+    for args in FIRST:
+        name, before = "%s, %s" % (label, " ".join(args[:2])), on_disk()
+        r = st(repo, *args, session="s-stop")
+        clean(name, r, 1)
+        s.ok(name + ": the line names the way out", hint in r.stderr, r.stderr)
+        s.eq(name + ": nothing made", on_disk(), before)
+
+
 # F: the setting on, `.apex/` a plain folder (not set up): refused before a commit, the pull prints the line and lists from disk
 helpers.write(cf, ".apex/notes.md", "f\n")
 head, ofd, om = rev(cf), rev(bare, "apex-docs"), rev(bare, "master")
@@ -1618,6 +1650,9 @@ clean("F: phase list", r, 0)
 s.ok("F: phase list prints the line", "apex docs branch" in r.stderr, r.stderr)
 s.ok("F: phase list lists from disk", isinstance(js(r.stdout), dict), r.stdout)
 s.eq("F: the pull moved nothing", rev(cf), head)
+makes_nothing("F", cf, "apex docs branch")
+helpers.git(cf, "switch", "-q", "-c", "feat/x")
+makes_nothing("F on a code branch", cf, "apex docs branch")
 # the same with `.apex/` a worktree of apex-docs that is not locked
 helpers.write(cf2, ".apex/notes.md", "f\n")
 head = rev(cf2)
@@ -1640,6 +1675,7 @@ r = st(cg, "phase", "list", "--json", session="s-g")
 clean("G: phase list", r, 0)
 s.ok("G: phase list prints the line", "Moving the documents" in r.stderr, r.stderr)
 s.eq("G: its default branch did not move", rev(cg), head)
+makes_nothing("G", cg, "Moving the documents")
 
 # the on race: G (setting off, origin without apex-docs) publishes while the README's move lands on origin
 bare = dw_world(on=False, docs_branch_on_origin=False)

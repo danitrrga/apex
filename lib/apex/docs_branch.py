@@ -27,6 +27,10 @@ class FetchError(state.StateError):
     """origin could not be read; the message is the line git gave as its reason."""
 
 
+class Disagreement(state.StateError):
+    """The setting, the clone and origin do not fit; the message is `disagreement()`'s line."""
+
+
 class HookRefused(state.StateError):
     """The clone's own pre-push hook said no; the message holds all it printed. Another try would only run it again."""
 

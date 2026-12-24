@@ -401,6 +401,18 @@ for label, files, tag_list, want in (("a hooks file", ["hooks/a.py"], None, "par
     rows(repo, ph, "premortem", "planning")
     r = run(repo, "status", ph)
     s.ok("chain, parcel of %s: %s" % (label, want), want in r.stdout.splitlines(), r.stdout)
+# what the project's checks run is critical here as it is at the gate (one rule, core.trusted). Seen red with `trusted=` left out:
+#   FAIL: chain, parcel of a package.json: parcel: critical [area:gate]: edits what its checks run: ... parcel: medium []: package.json matches no tag
+for label, files, want in (("a package.json", ["package.json"], "parcel: critical [area:gate]: edits what its checks run"),
+                           ("a lock file", ["web/pnpm-lock.yaml"], "parcel: critical [area:gate]: edits what its checks run"),
+                           ("a script a check runs", ["scripts/check.sh"], "parcel: critical [area:gate]: edits what its checks run"),
+                           ("a plain source file", ["src/a.py"], "parcel: medium []: src/a.py matches no tag"),
+                           ("a plain folder", ["src/"], "parcel: medium []: src/x matches no tag")):
+    repo, ph = world({"premortem.md": premortem("ok", size="small"), "plan.md": one_task_plan(files)},
+                     config=dict(CONFIG, project={"checks": ["sh scripts/check.sh src/"]}))
+    rows(repo, ph, "premortem", "planning")
+    r = run(repo, "status", ph)
+    s.ok("chain, parcel of %s: %s" % (label, want), want in r.stdout.splitlines(), r.stdout)
 cat = json.dumps({"schema": 1, "unmatched": "medium", "tags": {"area:core": {"floor": "high", "paths": ["lib/core/**"], "description": "the core"}}})
 repo, ph = world({"premortem.md": premortem("ok", size="small"), "plan.md": one_task_plan(["lib/core/x.py"])},
                  config=dict(CONFIG, project={"default_branch": "master"}), tracked=True)
