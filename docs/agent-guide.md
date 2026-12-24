@@ -460,8 +460,9 @@ review-verifier); none writes and runs a script of its own.
 
 **Launching.** In Claude Code the orchestrator uses the `Agent` tool with `subagent_type` `apex:<role>` and the model `apex model <role>
 <size>` prints. A session that is not Claude Code starts the role as an Orca worker: write the brief to a file, `apex agent start <role>
---brief FILE` (it prints `{dispatch, run}`), `apex agent wait <dispatch>`, then release the worker with `orca orchestration
-worker-release`. `apex plan brief <dir> <step> --head` prints a `launch` line that says which applies.
+--brief FILE` (it prints `{dispatch, run}`), `apex agent wait <dispatch>` (exit 3: the worker asks, answer it and
+wait again), then release the worker with `orca orchestration worker-release`. `apex plan brief <dir> <step> --head` prints a `launch`
+line that says which applies.
 
 **A part's run.** `apex wave run --part-dir <dir> --plane session --branch <phase branch>` validates the part, checks its base, then
 runs every wave and the gate, each agent an Orca worker; it prints `run <R> <done|failed|needs-owner>: <why>` and exits 0, 1 or 3
@@ -575,8 +576,10 @@ worker, with the agent and model `.claude/apex.json` names for it, the body of `
 `{dispatch, run}`. Exit 0, 2 for a usage error, an unknown role or an unusable configuration, 1 when Orca refused. `apex
 agent wait <dispatch> [--timeout S]` returns once the worker settled and prints `{state, line}`: exit 0 for
 `succeeded`, 1 for `failed` or `stopped` or an Orca that stopped answering, 124 past the timeout. It then closes
-the tab `start` made as the sender, known by its title. The poll pauses `APEX_AGENT_POLL_S`
-seconds (default 5).
+the tab `start` made as the sender, known by its title. While the worker has an open question, `wait` returns with exit 3 and prints
+`{state, question, answer}`: run the command in `answer` with your answer on stdin, then `wait` again. The poll pauses
+`APEX_AGENT_POLL_S` seconds (default 5). `apex agent answer <dispatch> --body-file FILE|-` replies to the worker's oldest open
+question: exit 0 when given, 1 when none is open, the answer is empty or Orca refused, 2 for a usage error.
 
 ### apex session
 

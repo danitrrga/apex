@@ -31,6 +31,9 @@ delivers the first N and answers `timed out`. A `send` to `run:<id>` lands in th
 [unit]` refuses that unit's `worker-start` (`state` `failed`, the same shape). Mode `ask` (`{mode: ask, question}`) posts a
 `question` (or Orca's own `escalation`: `{type, subject, payload}`) and parks the worker (ready, idle, not waiting on a person), and a `send` to its `dispatch:<id>` (or a reply to its question) wakes it: it works (running, activity
 working, for one `worker-show`), commits, posts its `worker_done` and settles; its `after_answer` may be `hang`, `later` or `failed-report` instead (`wake`). `merge: <unit>` makes a resolver merge that unit's branch. `reply_delay: S` keeps a `succeeded` worker's reply line out of `worker-read` for `S` seconds after its first `succeeded` `worker-show` (and drops it if `worker-release` runs early). A unit's spec may carry `tamper: [act, ...]` (see `tamper`): the worker changes the shared git setup, or leaves a file in its worktree, as it starts. The worker reads its role, run and unit from the marker `apex-worker.json` in its git dir, as the real one does.
+`source_changed: [unit]` refuses the first `worker-read` of that unit that carries a cursor, once (`source_changed`). `dispatch-show --task T` names the sender of the task's
+`worker-start` as `creator_handle`. A consuming `check` that takes an open question wakes its worker, told to decide alone (live, Orca 1.4.311), and a question
+the run replied to is no longer unread.
 """
 import json
 import os
@@ -517,6 +520,7 @@ def _dispatch(argv):
         if question is not None:  # the run answers its worker's question (probe C): the worker wakes
             did = (question.get("payload") or {}).get("dispatchId") or question.get("owner")
             d = state["dispatches"].get(did)
+            question["handled"] = True
             if d and d["mode"] == "ask":
                 wake(behave, state, d, did, body)
         elif status is not None:  # the chat answers the run's status (probe D): a `status` in the run's inbox, `Re: <subject>`, threaded on it
@@ -549,6 +553,10 @@ def _dispatch(argv):
         if "--peek" not in argv and "--all" not in argv:
             for m in rows:
                 m["handled"] = True
+                did = (m.get("payload") or {}).get("dispatchId")
+                d = state["dispatches"].get(did)
+                if m["type"] == "question" and d and d["mode"] == "ask":
+                    wake(behave, state, d, did, "Your coordinator stopped without answering: decide it yourself")
         done_log(check={"peek": "--peek" in argv, "types": types, "ids": [m["id"] for m in rows]})
         say({"messages": [shown(m, "--full" in argv) for m in rows]})
     if argv[:2] == ["orchestration", "run-create"]:
@@ -627,7 +635,7 @@ def _dispatch(argv):
         reply, mode, pspec = play(behave, wt, marker, launch) if marker else ("", "hang", {})
         state["dispatches"][did] = {"unit": unit, "mode": mode, "state": "running", "reply": reply, "worktree": wt, "released": False,
                                     "pages": pspec.get("pages", 1), "trailing": pspec.get("trailing"), "reply_delay": pspec.get("reply_delay", 0),
-                                    "settled_at": None, "launch": launch, "orca_run": flag(argv, "--run"),
+                                    "settled_at": None, "launch": launch, "orca_run": flag(argv, "--run"), "task": "task_%d" % state["n"], "creator": sender,
                                     "before_park": pspec.get("before_park"), "after_answer": pspec.get("after_answer"),
                                     "last_activity": pspec.get("last_activity"), "activity": pspec.get("activity")}
         if mode == "ask":  # `no_payload`: a question that names no dispatch (Orca keeps the asker as `owner`, which no row shows)
@@ -686,10 +694,18 @@ def _dispatch(argv):
         if sh.get("state") == "succeeded" and d.get("settled_at") is None:
             d["settled_at"] = time.time()
         done_log(dispatch=flag(argv, "--dispatch"))
-        say(dict(sh, dispatchId=flag(argv, "--dispatch"), liveness="alive"))
+        say(dict(sh, dispatchId=flag(argv, "--dispatch"), taskId=d["task"], runId=d["orca_run"], liveness="alive"))
+    if argv[:2] == ["orchestration", "dispatch-show"]:
+        did, d = next(((k, x) for k, x in reversed(list(state["dispatches"].items())) if x["task"] == flag(argv, "--task")), (None, None))
+        done_log(dispatch=did)
+        say({"dispatch": d and {"id": did, "task_id": d["task"], "creator_handle": d["creator"]}})
     if argv[:2] == ["orchestration", "worker-read"]:
         d = state["dispatches"].get(flag(argv, "--dispatch"))
         cur = flag(argv, "--cursor")
+        if cur and d and d["unit"] in behave.get("source_changed", []) and not d.get("source_changed"):
+            d["source_changed"] = True
+            done_log(dispatch=flag(argv, "--dispatch"), cursor=cur, refused="source_changed")
+            say(rc=1, error={"code": "source_changed", "message": "The worker output source changed. Start a fresh worker-read without the old cursor."})
         delay = (d or {}).get("reply_delay") or 0
         settled_at = (d or {}).get("settled_at")
         ready = (not delay) or (settled_at is not None and not (d or {}).get("released") and time.time() - settled_at >= delay)
