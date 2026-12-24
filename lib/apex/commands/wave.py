@@ -57,7 +57,7 @@ something that must stop it before it starts, exit 2 with a reason on stderr):
       exit 0 the failure may be fixed (a round spent), 1 the
       rounds are spent and nothing was spent now, 2 usage
   wave revert --part-dir D --run R --findings IDS     exit 0, 1 a revert conflicted (aborted), 2 an id with no single commit
-  wave remove --run R     exit 0. It reads the branches `wave merge` named and the worktrees `wave run` made from the run's files,
+  wave remove --run R     exit 0. It takes the worktrees the run's files record, by path and branch (`wave run` made them or `wave merge` left them),
       and works in the checkout the run's `state.json` names (`args.checkout`: a nested repo's phase worktree), else the current folder
   wave report --part-dir D --run R --unit U --line "<last line of the reply>" --plane session|factory
       exit 0 with `next` merge|relaunch|retry|owner|stop (execute/report.py says what each means and what it reads); a miss is

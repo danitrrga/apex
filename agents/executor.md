@@ -50,7 +50,7 @@ Commit the test alone, before the code, and run it. For a bug or a feature it mu
 
 After each green milestone make a provisional commit (`WIP`): an outage or a quota cut ends you without warning and only commits survive. A resumed executor starts from `git status` and `git log`, not from memory.
 
-Commit everything and end with `git status` clean: what is not committed does not count. Every commit carries the trailers `Apex-Task: <task trailer>` and `Apex-Run: <run>`, given with `git commit --trailer`: `apex wave` finds your branch and worktree by them.
+Commit everything and end with `git status` clean: what is not committed does not count. Every commit carries the trailers `Apex-Task: <task trailer>` and `Apex-Run: <run>`, given with `git commit --trailer`: `apex wave` finds your commits by them.
 
 ## A UI task
 

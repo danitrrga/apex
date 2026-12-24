@@ -678,7 +678,7 @@ Claude token could be read. `wave list` shows one line per run (`--json`: also t
 The steps `wave run` makes are commands too, each recorded in the run's files: `wave merge --part-dir D --run R (--branches B... |
 --final)` joins the branches and runs the gate; `wave report` judges an executor's report (a task whose branch changed a file outside its own list whose floor in `.github/tags.json` is above the task's own severity has failed its attempt (a scope breach, a round spent; section 6): Principle 12; the catalogue is read at the run's base and at HEAD, the higher floor, trusted edits counted as the gate counts them, and one that cannot be read stops the run as unproven); `wave review` writes a review pass's briefs
 and `wave findings` reads it; `wave fix` decides whether a failure may be fixed, spending a round; `wave revert --findings IDS` undoes
-the commits of findings; `wave remove --run R` removes what a run's waves left; `wave setup [--force]` runs the project's
+the commits of findings; `wave remove --run R` removes what a run's waves left (the worktrees its `state.json` or its `wave merge` calls recorded, each only at that path and on that branch: a worktree of a run driven by hand that no `wave merge` named is yours to remove); `wave setup [--force]` runs the project's
 `worktree_setup` in the current linked worktree (exit 1: it failed). `wave merge --update` brings `origin/<default branch>` into the
 phase branch before the work: a branch with no commit of its own is fast-forwarded to it (the run's base is then a commit CI
 already checked), one with commits is merged, and a close always merges.

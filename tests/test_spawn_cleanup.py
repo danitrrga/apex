@@ -45,7 +45,7 @@ for name, lock in (("free", None), ("live", "claude agent a (pid %d start 1)" % 
 real_proc = cleanup.PROC
 cleanup.PROC = os.path.join(tmp, "no-proc")
 try:
-    res = cleanup.cleanup(repo, run, owned=list(wts.values()))
+    res = cleanup.cleanup(repo, run, {(p, "w-" + n) for n, p in wts.items()}, wts.values())
 except cleanup.WaveError as e:
     res = None
     s.ok("cleanup without /proc: raised %s: %s" % (type(e).__name__, e), False)
