@@ -1,9 +1,11 @@
 ---
+import Icon from 'plasma-webpage/src/components/Icon.astro';
 import Logo from './Logo.astro';
 import { links } from '../links';
 ---
 <header class="bar"><div class="wrap in">
   <Logo />
-  <nav aria-label="Main"><a href="#why">Why Apex</a><a href="#steps">Workflow</a><a href="#proof">Checks</a><a href={links.docs}>Docs</a><a href={links.repo}>GitHub</a></nav>
+  <nav id="site-menu" aria-label="Main" popover><a href="#why">Why Apex</a><a href="#steps">Workflow</a><a href="#proof">Checks</a><a href={links.docs}>Docs</a><a href={links.repo}>GitHub</a></nav>
   <a class="btn sm solid" href="#start">Install</a>
+  <button class="menu-button" type="button" popovertarget="site-menu" aria-label="Menu"><span class="open"><Icon name="menu" /></span><span class="shut"><Icon name="x" /></span></button>
 </div></header>

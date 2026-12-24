@@ -6,6 +6,8 @@ interface Props {
   name: DrawingName;
   /** How many pixels count as 1 in the formula. "0.5w" is half the width and "0.5h" half the height, so words stay on their place in the drawing. Without it: the height. */
   unit?: number | `${number}${'w' | 'h'}`;
+  /** The part of the formula, in its own numbers, that is always seen from side to side: on a narrow screen the drawing gets narrower and keeps its height. */
+  span?: number;
   /** Moves the middle. */
   at?: readonly [number, number];
   /** Smaller characters, for a small drawing. */
@@ -14,6 +16,6 @@ interface Props {
   full?: boolean;
 }
 
-const { name, unit, at, fine = false, full = false } = Astro.props;
+const { name, unit, span, at, fine = false, full = false } = Astro.props;
 ---
-<canvas data-art={name} data-unit={unit} data-at={at?.join(',')} data-fine={fine ? '' : undefined} data-full={full ? '' : undefined} aria-hidden="true"></canvas>
+<canvas data-art={name} data-unit={unit} data-span={span} data-at={at?.join(',')} data-fine={fine ? '' : undefined} data-full={full ? '' : undefined} aria-hidden="true"></canvas>

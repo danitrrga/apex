@@ -174,6 +174,7 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     const full = 'full' in canvas.dataset;
     const [ox = 0, oy = 0] = (canvas.dataset['at'] ?? '0,0').split(',').map(Number);
     const unit = canvas.dataset['unit'] ?? '';
+    const span = Number(canvas.dataset['span']) || 0;
     const style = getComputedStyle(canvas);
     const number = (property: string) => parseFloat(style.getPropertyValue(property));
     const ground = (() => { // the browser turns any colour into three numbers
@@ -223,7 +224,8 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
       gl.viewport(0, 0, nx * SUB[0], ny * SUB[1]);
       one.use();
       gl.uniform2f(one.at('R'), nx * SUB[0], ny * SUB[1]);
-      gl.uniform1f(one.at('U'), unit.endsWith('w') ? parseFloat(unit) * W : unit.endsWith('h') ? parseFloat(unit) * H : Number(unit) || H);
+      const pixels = unit.endsWith('w') ? parseFloat(unit) * W : unit.endsWith('h') ? parseFloat(unit) * H : Number(unit) || H;
+      gl.uniform2f(one.at('U'), span ? Math.min(pixels, W / span) : pixels, pixels);
       gl.uniform1f(one.at('T'), seconds);
       gl.uniform2f(one.at('O'), ox, oy);
       gl.uniform1i(one.at('STEPS'), 92);

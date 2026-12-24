@@ -26,3 +26,17 @@
 .ready ol{position:relative;list-style:none;margin:0;padding:0 0 15px} .ready ol::before{content:"";position:absolute;left:4px;top:13px;bottom:-1px;width:1px;background:linear-gradient(var(--m4),var(--h3) 45%,var(--h4) 75%,var(--h5))} .ready li{position:relative;display:flex;align-items:baseline;gap:10px;padding-left:22px;font-size:13.5px;line-height:27px;white-space:nowrap} .ready li::before{content:"";position:absolute;left:0;top:9px;width:9px;height:9px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 4px oklch(0.185 calc(0.02*var(--tc)) var(--th))} .ready li:nth-child(1){--dot:var(--m4)} .ready li:nth-child(2){--dot:color-mix(in oklab,var(--m4),var(--h3) 65%)} .ready li:nth-child(3){--dot:color-mix(in oklab,var(--h3),var(--h4) 45%)} .ready li:nth-child(4){--dot:var(--h4)} .ready li span{margin-left:auto;font-size:13px;color:oklch(0.74 calc(0.02*var(--tc)) var(--th))}
 .go-now{display:flex;align-items:center;justify-content:space-between;height:44px;padding:0 9px 0 15px;border-radius:9px;background:linear-gradient(100deg,var(--h5),color-mix(in oklab,var(--h5),var(--h6) 45%));box-shadow:inset 0 1px 0 rgb(255 255 255/.55),0 0 38px -4px color-mix(in srgb,var(--h4) 75%,transparent)} .desk-wrap .go-now code{font-weight:600;font-size:14px;color:#1d0b08} .go-now kbd{padding:2px 9px;border-radius:6px;background:rgb(40 12 8/.13);font:500 12px/20px var(--sans);color:#3b1711}
 @media(max-width:1339px){.desk{grid-template-columns:214px minmax(0,1fr) 300px} .chat-col{padding-inline:24px} .write{margin-inline:24px} .stages{padding:0 14px;font-size:10px;letter-spacing:-.035em} .ready{left:-26px;bottom:-40px;width:252px;padding:14px 15px 15px} .ready p{font-size:18px;line-height:22px;margin:7px 0 10px} .ready li{line-height:24px;font-size:12.5px;padding-left:19px} .ready li::before{top:7.5px} .ready li span{font-size:12px;letter-spacing:-.015em} .ready ol{padding-bottom:12px} .go-now{height:40px}}
+/* below 1074 pixels the window shows less of itself: on a tablet the phases and the conversation, on a phone the conversation, with the next phase under it */
+@media(max-width:1073px){
+  .desk{grid-template-columns:250px minmax(0,1fr)} .desk-right{display:none} .desk h4,.ph span,.ready-top span,.ready li,.ready li span,.go-now kbd{font-size:14px}
+  .stages{font-size:14px;letter-spacing:-.02em} .ready{left:-36px;width:300px}
+}
+@media(max-width:959px){
+  .stages{grid-template-columns:repeat(7,minmax(0,1fr))} .stages li:not(.at){font-size:0}
+  .fact{display:grid;grid-template-columns:16px minmax(0,1fr);gap:0 10px;height:auto;padding:10px 14px;white-space:normal} .fact span{grid-column:2;overflow:visible}
+}
+@media(max-width:759px){
+  .desk-wrap{width:min(560px,100% - 2*var(--side))} .desk{grid-template-columns:minmax(0,1fr);height:auto} .desk-left,.write{display:none}
+  .chat-col{padding:20px 16px 60px}
+  .desk-top{padding:0 16px} .stages{padding:0 16px} .ready{position:relative;left:0;bottom:0;width:calc(100% - 24px);margin:-32px auto 0}
+}

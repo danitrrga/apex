@@ -17,3 +17,23 @@ html{scroll-behavior:smooth;scroll-padding-top:40px} html,body{overflow-x:clip}
 @media(max-width:1339px){.begin .cmd{font-size:12.5px;letter-spacing:-.02em;padding-left:14px;gap:9px} .begin .cmd [data-command]{padding-right:8px}}
 
 @media(max-width:1339px){.last h2{font-size:56px;line-height:57px;white-space:nowrap} .last>.wrap>div{padding:0 0 25% 72px}}
+/* below 1074 pixels. The two sizes are the same in every file: up to 1073 a tablet, up to 759 a phone */
+html{-webkit-text-size-adjust:100%}
+.bar nav{position:static;width:auto;height:auto;margin-block:0;padding:0;border:0;overflow:visible;background:none} .bar .menu-button{width:44px;height:44px;margin-right:-12px}
+@media(max-width:1073px){
+  main{overflow-x:clip}
+  .bar .btn.sm{height:44px;padding-inline:16px;font-size:14px} .logo{padding-block:8px} .title{padding-inline:16px}
+  .begin em{font-size:14px} .begin .cmd{height:auto;min-height:48px;font-size:14px} .begin .cmd:not(.conf) [data-command]{padding-block:12px;white-space:normal} .cmd.conf code{white-space:pre-wrap;letter-spacing:-.02em} .cmd button{align-self:stretch;height:auto}
+  .last>.wrap>div{padding:0 0 20% 32px} .foot .wrap{gap:0 28px} .foot a{padding-block:10px}
+}
+@media(max-width:900px){
+  .bar .btn{margin-right:8px} .bar nav:popover-open{display:grid;position:fixed;inset:var(--bar) 0 auto;margin:0;gap:0;padding:8px var(--side) 16px;border-bottom:1px solid var(--line);background:var(--ground);color:var(--ink);font-size:17px} .bar nav a{padding:12px 0}
+  :root:has(#site-menu:popover-open) .menu-button .open{display:none} :root:has(#site-menu:popover-open) .menu-button .shut{display:block}
+}
+@media(max-width:1073px) and (max-height:500px){.hero{--first:600px}}
+@media(max-width:759px){
+  :root{--side:16px} .hero{--first:850px;padding-top:calc(var(--first)*.72)} .title{top:calc(var(--first)*.428)} .title h1{font-size:min(46px,11.2vw);line-height:1.07} .title .t-lead{margin:16px 0 26px} .works{flex-wrap:wrap;justify-content:center;gap:4px 16px;margin-bottom:16px} .works i{flex-basis:100%}
+  #why{padding-top:128px} .begin{grid-template-columns:minmax(0,1fr)} .begin>li,.begin .small-bug{padding:24px 20px 26px}
+  /* the light passes over the words, not behind them */
+  .last{height:auto;margin-top:96px;padding:380px 0 72px} .last>canvas{inset:0 0 auto;height:440px} .last>.wrap{display:block} .last>.wrap>div{padding:0 4px} .last h2{font-size:min(56px,14vw);line-height:1.02} .foot span{margin-left:0}
+}

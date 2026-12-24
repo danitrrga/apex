@@ -3,7 +3,7 @@
 
 /** What every formula may use. */
 export const common = `
-uniform vec2 R;uniform float U,T;uniform vec2 O;uniform int STEPS;out vec4 o;
+uniform vec2 R;uniform float T;uniform vec2 U,O;uniform int STEPS;out vec4 o;
 #define S(a,b,v) smoothstep(a,b,v)
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float hs(vec2 p){return h(p*.731+3.17);}
