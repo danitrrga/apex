@@ -234,7 +234,7 @@ A project runs on five team rules when `team: true` is set, in the project file 
    when the project keeps them there. A default branch that takes pull requests only (`default_branch_protected`) refuses that push:
    keep them on `apex-docs`, or let them reach the default branch in the phase's pull request.
 4. `apex phase list` fetches the place where the documents are kept and brings the others' phases; when it cannot, it says in one line
-   what to run.
+   what to run. `apex phase new`, `apex heal new` and `apex milestone new` fetch it too (when they cannot: step 3 of the next section).
 5. The phase's author signs off its stop and gates; the review between people is the merge of its pull request by the people the team
    document names as mergers.
 
@@ -259,7 +259,9 @@ neither, `apex docs commit` commits locally and pushes nothing. In order:
    clone's own `.git/info/exclude`. No tracked file changes. It says first that every save is pushed to `apex-docs`: in a public
    repository everyone can read the documents.
 3. From then on `apex docs commit` commits and pushes the documents to `apex-docs`, from a main checkout on any branch, and `apex phase
-   list`, `apex phase new`, `apex heal new` and `apex milestone new` fetch it first.
+   list`, `apex phase new`, `apex heal new` and `apex milestone new` fetch it first. When they cannot (the clone is not set up, origin is
+   out of reach), they say in one line what to run and go on with what is on disk; with no `.apex/` on disk the last three stop there and
+   make nothing, unless origin holds no documents yet. The same holds for a team whose documents are on the default branch.
 
 apex checks no text itself: a pre-push hook of the clone (plasma's personal-data check is one) runs at each of these pushes, from `.apex/`
 for a save. A relative `core.hooksPath` is read from the main checkout. A push the hook refuses is not tried again, nothing reaches origin,

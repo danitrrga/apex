@@ -1537,11 +1537,74 @@ r = st(cb, "phase", "find", "v1", "--phase", "42", session="s-b2")
 clean("B: find A's phase", r, 1)
 s.ok("B: find A's phase names A", A in r.stderr or "Ann Ay" in r.stderr, r.stderr)
 
-# the setting on, the clone not set up: a heal says what a phase says. Seen red without the pull: FAIL: not set up: heal new names apex docs branch: ''
-said = [st(dw_clone(bare, B, "Bea Bee", set_up=False), *args, session="s-n").stderr.split(": ", 1)[-1]
-        for args in (("phase", "new", "x", "--issue", "VIT-9"), ("heal", "new", "x"))]
-s.ok("not set up: heal new names apex docs branch", "apex docs branch" in said[1], repr(said[1]))
-s.eq("not set up: heal new says what phase new says", said[1], said[0])
+# Shared documents, no `.apex/` on disk and a pull that cannot be done: the three commands that make one stop with the pull's line and make
+# nothing, so the command the line names still works, and after it theirs does. Seen red while they went on:
+#   FAIL: not set up, heal new: exit code: got 0, want 1
+#   FAIL: not set up, heal new: no .apex afterwards
+#   FAIL: not set up, heal new: the command the line names works: exit code: got 1, want 0
+# and the last two for offline and another branch, and for `phase new` and `milestone new`, alike.
+FIRST = (("phase", "new", "x", "--issue", "VIT-9"), ("heal", "new", "x"), ("milestone", "new"))
+tw, ta, _ = team_world()  # a team's documents on the default branch
+code_only = rev(ta)
+clean("shared, no .apex: A's phase", st(ta, "phase", "new", "auth", "--issue", "VIT-42", session="s-a"), 0)
+clean("shared, no .apex: A's docs commit", commit_docs(ta, "s-a"), 0)
+helpers.write(ca, ".apex/project.md", "# The team's own\n")
+clean("shared, no .apex: A's project.md on the docs branch", commit_docs(ca, "s-a"), 0)
+
+
+def not_set_up():
+    d = dw_clone(bare, B, "Bea Bee", set_up=False)
+    return d, "run `apex docs branch`", lambda: st(d, "docs", "branch", session="s-n").returncode
+
+
+def git_rc(repo, *args):
+    return subprocess.run(["git", "-C", repo] + list(args), capture_output=True).returncode
+
+
+def offline():
+    d = clone_of(tw)
+    helpers.git(d, "reset", "-q", "--hard", code_only)
+    helpers.git(d, "remote", "set-url", "origin", os.path.join(helpers.mkdtemp("apex-none-"), "no-such-repo"))
+    return d, "run `git pull` when it is reachable", lambda: git_rc(d, "remote", "set-url", "origin", tw) or git_rc(d, "pull", "-q")
+
+
+def another_branch():
+    d = clone_of(tw)
+    helpers.git(d, "switch", "-q", "-c", "old", code_only)
+    return d, "run `git switch master`", lambda: git_rc(d, "switch", "-q", "master")
+
+
+for label, world in (("not set up", not_set_up), ("offline", offline), ("another branch", another_branch)):
+    said = []
+    for args in FIRST:
+        d, hint, follow = world()
+        name = "%s, %s" % (label, " ".join(args[:2]))
+        r = st(d, *args, session="s-n")
+        clean(name, r, 1)
+        s.ok(name + ": the line names the command to run", hint in r.stderr, r.stderr)
+        s.ok(name + ": no .apex afterwards", not os.path.exists(os.path.join(d, ".apex")))
+        s.eq(name + ": the command the line names works: exit code", follow(), 0)
+        clean(name + ": then it is made", st(d, *args, session="s-n"), 0)
+        said.append(re.sub("'[^']*no-such-repo'", "<origin>", r.stderr.split(": ", 1)[-1]))
+    s.eq("%s: the three commands say the same" % label, len(set(said)), 1)
+
+
+# the controls: where origin holds no documents nothing can clash, and a first phase or heal is made, whatever stopped the pull. Seen red with
+# every failed pull stopping them: FAIL: no documents on origin, on a branch, phase new: exit code: got 1, want 0
+def empty_origin(d):
+    never = helpers.mkdtemp("apex-bare-")
+    helpers.git(never, "init", "-q", "--bare", "-b", "master")
+    helpers.git(d, "remote", "set-url", "origin", never)
+
+
+for label, change in (("as cloned", lambda d: None), ("on a branch", lambda d: helpers.git(d, "switch", "-q", "-c", "feat/x")),
+                      ("a commit not pushed", lambda d: helpers.git(d, "commit", "-q", "--allow-empty", "-m", "mine")),
+                      ("no origin/HEAD", lambda d: helpers.git(d, "remote", "set-head", "origin", "-d")),
+                      ("an origin never pushed to", empty_origin), ("no origin", lambda d: helpers.git(d, "remote", "remove", "origin"))):
+    for d, args in zip(team_world()[1:], FIRST):
+        change(d)
+        clean("no documents on origin, %s, %s" % (label, " ".join(args[:2])), st(d, *args, session="s-n"), 0)
+        s.ok("no documents on origin, %s, %s: project.md is there" % (label, " ".join(args[:2])), os.path.isfile(os.path.join(d, ".apex", "project.md")))
 
 # F: the setting on, `.apex/` a plain folder (not set up): refused before a commit, the pull prints the line and lists from disk
 helpers.write(cf, ".apex/notes.md", "f\n")

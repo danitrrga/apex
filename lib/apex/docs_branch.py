@@ -107,6 +107,16 @@ def place(main, default):
     return "both" if held else "apex-docs"
 
 
+def may_hold_documents(main, default):
+    """Whether origin has `apex-docs`, or `.apex/` on its default branch (`default`, or where its HEAD points when that is not known);
+    True as well when origin cannot be read."""
+    ref = "refs/heads/" + default if default else "HEAD"
+    docs, code = (remote(main, "ls-remote", "--exit-code", "origin", r)[0] for r in ("refs/heads/" + BRANCH, ref))
+    if docs != 2 or code != 2 and remote(main, "fetch", "-q", "origin", ref)[0]:  # 2: no such ref
+        return True
+    return code != 2 and bool(state._git(main, "ls-tree", "--name-only", "FETCH_HEAD", "--", state.PLAN_DIR).stdout.strip())
+
+
 def disagreement(main, default):
     """The one line saying the setting, the clone and origin do not fit, or None. Reads origin (a fetch) only when the clone is not
     already known to be wrong; raises FetchError when origin cannot be read."""

@@ -1,8 +1,8 @@
-"""Make, find, bind, record in and check the project's `.apex/` state: apex session|phase|subphase|milestone <verb> [args] (`apex --help` lists them).
+"""Make, find, bind, record in and check the project's `.apex/` state: apex session|phase|heal|subphase|milestone <verb> [args] (`apex --help` lists them).
 
 A thin layer over lib/apex/state.py, which holds every rule: this file parses the arguments, calls it, and prints. The
-commands are `session` and `session attach`, `phase list|new|remove`, `subphase new`, `milestone new`, `audit` (a folder's audit rows)
-and `docs commit` (the documents of `.apex/`, committed with git alone, so a skill needs no POSIX pipeline). Exit 0 when it is done, 1 when the state layer refuses or the phase cannot be resolved (one line on stderr, `resolve` also lists the open
+commands are `session` and `session attach`, `phase list|new|find|remove`, `heal new`, `subphase new`, `milestone new`, `audit` (a
+folder's audit rows) and `docs commit` (the documents of `.apex/`, committed with git alone, so a skill needs no POSIX pipeline). Exit 0 when it is done, 1 when the state layer refuses or the phase cannot be resolved (one line on stderr, `resolve` also lists the open
 phases), 2 when it cannot run: outside a git repository, a usage error, an unusable configuration. Never a traceback.
 """
 import argparse
@@ -200,14 +200,14 @@ def _issue_key(text):
 
 
 def cmd_new_phase(a):
-    _pull_default()
+    _pull_default(makes=True)
     folder = state.new_phase(a.slug, subproject=a.subproject, milestone=a.milestone, session=a.session, issue=a.issue)
     print(folder)
     return 0
 
 
 def cmd_new_heal(a):
-    _pull_default()
+    _pull_default(makes=True)
     print(state.new_heal(a.slug, subproject=a.subproject, milestone=a.milestone, session=a.session))
     return 0
 
@@ -218,7 +218,7 @@ def cmd_new_subphase(a):
 
 
 def cmd_new_milestone(a):
-    _pull_default()
+    _pull_default(makes=True)
     print(state.new_milestone(state.scope_root(state.plan_root(), a.subproject), a.name))
     return 0
 
@@ -384,44 +384,56 @@ def _default_branch(main):
     return name
 
 
-def _pull_default():
+def _pull_default(makes=False):
     """Shared documents (`config.docs_shared`): fetch origin and fast-forward where they are kept (the default branch of the main
-    checkout, or `.apex/` when it is a worktree of `apex-docs`), so what others pushed is on disk before a phase is
-    listed, a number is checked or a missing `.apex/` is made. Never changes a working file except by the fast-forward; whatever stops it (another branch, a local commit, a change git will not
-    fast-forward over, origin unreachable, the setting and origin disagreeing) leaves the checkout as it is and prints one line on
-    stderr with the command to run, and the command goes on with what is on disk."""
+    checkout, or `.apex/` when it is a worktree of `apex-docs`), so what others pushed is on disk before a phase is listed, a number
+    is checked or a missing `.apex/` is made. Never changes a working file except by the fast-forward; whatever stops it (another
+    branch, a local commit, a change git will not fast-forward over, origin unreachable, the setting and origin disagreeing) leaves the
+    checkout as it is and prints one line on stderr with the command to run, and the command goes on with what is on disk. A command that
+    `makes` a missing `.apex/` stops with that line instead when there is none and origin may hold one: a second one would stand in the
+    way of the command the line names."""
     main = config.main_checkout()
     if not config.docs_shared(main):
         return
     if state._git(main, "remote", "get-url", "origin").returncode:
         return  # no origin: nothing to pull from
+    default = None
     try:
-        default = _default_branch(main)
-    except (state.StateError, config.ConfigError) as e:
-        return sys.stderr.write("%s: not pulled: %s\n" % (PROG, e))
+        try:
+            default = _default_branch(main)
+        except (state.StateError, config.ConfigError) as e:
+            raise state.StateError("not pulled: %s" % e)
+        _pull(main, default)
+    except state.StateError as e:
+        if makes and not state.plan_root().exists() and docs_branch.may_hold_documents(main, default):
+            raise
+        sys.stderr.write("%s: %s\n" % (PROG, e))
+
+
+def _pull(main, default):
+    """The fetch and the fast-forward of `_pull_default`; what stops them is a StateError holding the line."""
     on_docs = config.docs_branch(main) and docs_branch.set_up(main)
     here = state._git(main, "branch", "--show-current").stdout.strip()
     if here != default and not on_docs:
-        return sys.stderr.write("%s: not pulled: the main checkout is on %s, not %s: run `git switch %s`\n"
-                                % (PROG, here or "a detached HEAD", default, default))
+        raise state.StateError("not pulled: the main checkout is on %s, not %s: run `git switch %s`" % (here or "a detached HEAD", default, default))
     try:
         line = docs_branch.disagreement(main, default)
     except docs_branch.FetchError as e:
-        return sys.stderr.write("%s: not pulled: fetch from origin failed (%s): run `git pull` when it is reachable\n" % (PROG, e))
+        raise state.StateError("not pulled: fetch from origin failed (%s): run `git pull` when it is reachable" % e)
     if line:
-        return sys.stderr.write("%s: %s\n" % (PROG, line))
+        raise state.StateError(line)
     repo, branch = (os.path.join(main, state.PLAN_DIR), docs_branch.BRANCH) if on_docs else (main, default)
     up = "refs/remotes/origin/" + branch
     if state._git(repo, "rev-list", "--count", "%s..HEAD" % up).stdout.strip() != "0":
-        return sys.stderr.write("%s: not pulled: %s has a commit that is not on origin/%s: run `%s`\n"
-                                % (PROG, branch, branch, "apex docs commit" if on_docs else "git pull"))
+        raise state.StateError("not pulled: %s has a commit that is not on origin/%s: run `%s`"
+                               % (branch, branch, "apex docs commit" if on_docs else "git pull"))
     n = state._git(repo, "rev-list", "--count", "HEAD..%s" % up).stdout.strip()
     if n == "0":
         return
     rc, line = docs_branch.remote(repo, "merge", "--ff-only", "-q", up)
     if rc:
-        return sys.stderr.write("%s: not pulled: git will not fast-forward over the local changes (%s): run `git pull`%s\n"
-                                % (PROG, line, " in .apex/" if on_docs else ""))
+        raise state.StateError("not pulled: git will not fast-forward over the local changes (%s): run `git pull`%s"
+                               % (line, " in .apex/" if on_docs else ""))
     sys.stderr.write("%s: pulled %s commit(s) from origin/%s\n" % (PROG, n, branch))
 
 
