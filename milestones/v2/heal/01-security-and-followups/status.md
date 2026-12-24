@@ -1,13 +1,11 @@
 # Status: 01-security-and-followups
 
 ## Now
-- The gate's pin at e6be50ec, critical, one pull request in each repository that calls the gate (579 in plasma). Sonnet found nothing; one Gemini session reads all of them. Then the records, the message, the owner's yes.
-- Last piece: small follow-ups of the checks before a push, in plasma and apex.
+- The last two pull requests wait for the owner, critical, reviewed, with a valid record: 68 (the lists of a project are lists, or null for none) and plasma 580 (the text checks read UTF-16, and `ci-local` scans as `pre-push` does).
 
 ## Resume here
-1. Gemini's reports on the pins, the three records at the heads, the message to the coordinator.
-2. The follow-ups: an executor, reviews, the records.
-3. `worker_done`.
+1. After the two merges: their worktrees and branches go.
+2. The line `Closed:` here, then `worker_done`.
 
 No Gemini without the coordinator's word. Each merged worktree goes with `orca worktree rm`, one by one, after a look at `git status` and at commits that are not on origin, then its local and remote branch.
 
@@ -23,6 +21,7 @@ Merged on 2026-12-24:
 - 62, work 5: what apex says about a cut, a failed or an ended run is true.
 - 64: a lock file or a package manager's settings file always counts as an edit of what the checks trust.
 - plasma 567: plasma's documents left the default branch; those of plasma and apex are public on `apex-docs`.
+- plasma 579: the gate's pin at e6be50ec, in each repository that calls the gate.
 
 ## Answered without a change
 - `project.factory_branch` stays: a skill reads it. The roles `orchestrator` and `runner` stay in `models`: taking them out would stop files that name them from loading.
