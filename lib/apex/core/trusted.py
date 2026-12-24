@@ -37,7 +37,7 @@ DEFAULT_CHECKS = ("test", "lint", "typecheck", "build")
 # repository holds, what it loads before every script, and pnpm's other names of a package.json.
 PACKAGE_FILES = ["**/" + name for name in (
     "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "binding.gyp", "uv.lock",
-    "poetry.lock", "Pipfile.lock", "Gemfile.lock", "composer.lock", "requirements*.txt",
+    "poetry.lock", "pdm.lock", "Pipfile.lock", "Gemfile.lock", "composer.lock", "Cargo.lock", "go.sum", "deno.lock", "requirements*.txt",
     ".npmrc", ".yarnrc", ".yarnrc.yml", "bunfig.toml", "pnpm-workspace.yaml", ".corepack.env", ".pnpmfile.*", ".yarn/releases/**",
     ".yarn/plugins/**", ".pnp.*", "package.yaml", "package.json5")]
 

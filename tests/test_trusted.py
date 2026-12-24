@@ -139,7 +139,8 @@ s.eq("a file named after a `&&`",
 OTHER = ["make test"]
 for name in (".npmrc", ".yarnrc", ".yarnrc.yml", "bunfig.toml", "pnpm-workspace.yaml", ".pnpmfile.cjs", ".pnpmfile.mjs", "package.yaml",
              "package.json5", ".pnp.cjs", ".yarn/releases/yarn-4.0.0.cjs", ".yarn/plugins/x.cjs", ".corepack.env", "binding.gyp", "Yarn.lock",
-             "package-lock.json", "sub/yarn.lock", "pnpm-lock.yaml", "requirements-dev.txt", "Gemfile.lock", "uv.lock"):
+             "package-lock.json", "sub/yarn.lock", "pnpm-lock.yaml", "requirements-dev.txt", "Gemfile.lock", "uv.lock",
+             "Cargo.lock", "go.sum", "deno.lock", "pdm.lock"):
     for checks in (["npm test"], ["node --test"], ["python3 -m pytest"], []):
         s.eq("%s, checks %r" % (name, checks), edits([name], checks), ["The pull request edits %s, which a package manager reads." % name])
 s.eq("control: files named like them", edits(["uv.lock.md", "xpackage-lock.json", "npmrc"]), [])
