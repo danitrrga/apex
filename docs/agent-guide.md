@@ -262,9 +262,11 @@ neither, `apex docs commit` commits locally and pushes nothing. In order:
    clone's own `.git/info/exclude`. No tracked file changes. It says first that every save is pushed to `apex-docs`: in a public
    repository everyone can read the documents.
 3. From then on `apex docs commit` commits and pushes the documents to `apex-docs`, from a main checkout on any branch, and `apex phase
-   list`, `apex phase new`, `apex heal new` and `apex milestone new` fetch it first. When they cannot (the clone is not set up, origin is
-   out of reach), they say in one line what to run and go on with what is on disk; with no `.apex/` on disk the last three stop there and
-   make nothing, unless origin holds no documents yet. The same holds for a team whose documents are on the default branch.
+   list`, `apex phase new`, `apex heal new` and `apex milestone new` fetch it first. When they cannot (origin is out of reach, a commit
+   is not pushed), they say in one line what to run and go on with what is on disk; with no `.apex/` on disk the last three stop there and
+   make nothing, unless origin holds no documents yet. The last three also stop, with or without `.apex/`, when the setting, the clone and
+   origin disagree about where the documents live (the clone is not set up, for one). The same holds for a team whose documents are on the
+   default branch.
 
 apex checks no text itself: a pre-push hook of the clone (plasma's personal-data check is one) runs at each of these pushes, from `.apex/`
 for a save. A relative `core.hooksPath` is read from the main checkout. A push the hook refuses is not tried again, nothing reaches origin,
