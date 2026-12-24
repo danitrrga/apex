@@ -591,8 +591,9 @@ def case_list_json(root, S):
         return
     run, part = m.group(1), os.path.basename(w.part)
     plain = apex("wave", "list")
-    S.ok("list: plain output is one line per run, unchanged", plain.returncode == 0 and re.fullmatch(
-        r"%s part=%s branch=phase done pid=\d+ dead workers=0/3 step=\S+( \S+)?\n" % (re.escape(run), re.escape(part)), plain.stdout) is not None, "got %r" % plain.stdout)
+    # `alive` or `dead` is said only of an active run. Seen red: FAIL: list: plain output is one line per run, no `dead` of a run that ended: got '... done pid=N dead workers=0/3 ...'
+    S.ok("list: plain output is one line per run, no `dead` of a run that ended", plain.returncode == 0 and re.fullmatch(
+        r"%s part=%s branch=phase done pid=\d+ workers=0/3 step=\S+( \S+)?\n" % (re.escape(run), re.escape(part)), plain.stdout) is not None, "got %r" % plain.stdout)
     j = apex("wave", "list", "--json")
     try:
         doc = json.loads(j.stdout)

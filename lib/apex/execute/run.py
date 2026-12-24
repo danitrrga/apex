@@ -281,14 +281,16 @@ def holder(top, branch):
 
 
 def listing(top):
-    """One line per run: id, part, branch, state, pid and whether it lives, open workers of the total, last step."""
+    """One line per run: id, part, branch, state, pid, for an `active` one whether it lives, open workers of the total, last step."""
     rows = []
     for st in all_states(top):
         workers = list((st.get("workers") or {}).values())
         opened = [w for w in workers if not w.get("released")]
-        rows.append("%s part=%s branch=%s %s pid=%s %s workers=%d/%d step=%s" % (
+        active = st.get("state") == "active"
+        lives = active and running(top, st)
+        rows.append("%s part=%s branch=%s %s pid=%s%s workers=%d/%d step=%s" % (
             st.get("run"), os.path.basename(st.get("part_dir") or "?"), st.get("branch"), st.get("state"), st.get("pid"),
-            "alive" if running(top, st) else "dead", len(opened), len(workers), st.get("step") or "-"))
+            (" alive" if lives else " dead") if active else "", len(opened), len(workers), st.get("step") or "-"))
     return rows
 
 
