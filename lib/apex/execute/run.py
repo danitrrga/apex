@@ -880,6 +880,7 @@ class Run:
                         rec["start_failed"] = "failed to start: " + " ".join(str(e).partition(": ")[2].split())  # Orca's words: this worker never says a line
                         self.note("worker %s %s" % (job.unit, rec["start_failed"]))
                         return dispatch
+                    raise orca.OrcaDown("the start of %s failed and left something open that Orca's list does not name (%s)" % (job.unit, " ".join(str(e).split())))
                 raise orca.OrcaDown("Orca gave no clear answer to the start of %s, which may be running (%s)" % (job.unit, " ".join(str(e).split())[:200]))
         try:
             rec["dispatch"] = start()

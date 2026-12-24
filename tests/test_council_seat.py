@@ -203,12 +203,14 @@ def case_start_left_open(S):
         w = wr.world(tasks=[wp.task("T1", 1, ["hooks/a.py"])],
                      behave={"files": {"T1": {"hooks/a.py": "x\n"}}, "units": {"r1-review": ["fail", "ok"]}, "start_unsure": {"r1-review": left}})
         try:
-            m = close_all(w)[1]
+            r, m = close_all(w)
             st = w.state(m.group(1)) if m else {}
             seat = [x for x in w.starts() if x["unit"] == "r1-review"]
             S.eq("start failed, %s: the run's state, the seat's launches, a fallback" % left, (st.get("state"), [x["agent"] for x in seat], bool(st.get("fallback"))),
                  (state, agents, len(agents) == 2))
             S.eq("start failed, %s: worktrees of the seat" % left, len({x["worktree"] for x in seat}), trees)
+            if left == "left unlisted":
+                S.ok("start failed, left unlisted: the pause says the start failed, and what it left", "r1-review failed" in r.stdout and "terminal term_9" in r.stdout, r.stdout[-700:])
             if left == "left open":
                 S.eq("start failed, left open: the failed worker is released", w.dispatches()[seat[0]["dispatch"]]["released"], True)
                 S.ok("start failed, left open: the fallback says why in Orca's words", "the agent never got ready" in st["fallback"]["why"], st["fallback"]["why"])
