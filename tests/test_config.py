@@ -551,7 +551,7 @@ with open(os.path.join(tdir, ".claude", "apex.json"), "w") as f:
     f.write("{not json")
 s.eq("team(): a file that is no JSON is False, as before the key existed", team_of(tdir), False)
 
-# --- project.docs_branch: false unless the file says true; a boolean, needs team true, refused beside default_branch_protected true
+# --- project.docs_branch: false unless the file says true; a boolean, needs team true, fine beside default_branch_protected true
 # Seen red before the code: FAIL: project.docs_branch default: got 'missing', want False
 tdir = helpers.toy_repo()
 cfg, _ = load(tdir)
@@ -567,8 +567,12 @@ refuses("project.docs_branch true without team", tdir, "project.team")
 put(tdir, {"schema": 1, "project": {"team": False, "docs_branch": True}})
 refuses("project.docs_branch true with team false", tdir, "project.team")
 put(tdir, {"schema": 1, "project": {"team": True, "docs_branch": True, "default_branch_protected": True}})
-refuses("project.docs_branch beside default_branch_protected", tdir, "default_branch_protected")
-refuses("project.docs_branch beside default_branch_protected names both", tdir, "project.docs_branch")
+# Seen red while the pair was refused: FAIL: docs_branch true beside default_branch_protected is read: got (None, None), want (True, True)
+cfg, _ = load(tdir)
+s.eq("docs_branch true beside default_branch_protected is read",
+     tuple(cfg["project"].get(k) if isinstance(cfg, dict) else None for k in ("docs_branch", "default_branch_protected")), (True, True))
+put(tdir, {"schema": 1, "project": {"docs_branch": True, "default_branch_protected": True}})
+refuses("project.docs_branch beside default_branch_protected still needs team", tdir, "project.team")
 put(tdir, {"schema": 1, "project": {"team": True, "docs_branch": False, "default_branch_protected": True}})
 cfg, _ = load(tdir)
 s.eq("docs_branch false beside default_branch_protected is fine", cfg["project"].get("docs_branch", "missing") if isinstance(cfg, dict) else cfg, False)
@@ -594,7 +598,7 @@ s.ok("docs_branch(): a non-boolean is a ConfigError naming project.docs_branch",
 put(tdir, {"schema": 1, "project": {"docs_branch": True}})
 s.ok("docs_branch(): true without team is a ConfigError naming project.team", "project.team" in str(docs_branch_of(tdir)) and "ConfigError" in str(docs_branch_of(tdir)), docs_branch_of(tdir))
 put(tdir, {"schema": 1, "project": {"team": True, "docs_branch": True, "default_branch_protected": True}})
-s.ok("docs_branch(): beside default_branch_protected is a ConfigError naming both", all(x in str(docs_branch_of(tdir)) for x in ("default_branch_protected", "project.docs_branch", "ConfigError")), docs_branch_of(tdir))
+s.eq("docs_branch(): true beside default_branch_protected is read", docs_branch_of(tdir), True)
 with open(os.path.join(tdir, ".claude", "apex.json"), "w") as f:
     f.write("{not json")
 s.eq("docs_branch(): a file that is no JSON is False", docs_branch_of(tdir), False)

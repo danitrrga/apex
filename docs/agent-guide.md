@@ -224,7 +224,8 @@ A project runs on five team rules when `team: true` is set, in the project file 
 2. A session binds only to its own phases: another person's phase is offered and attached to no one but its author, unless `--take`
    hands it over on purpose.
 3. The `.apex/` documents are pushed straight to origin, by design and not by pull request: to the default branch, or to `apex-docs`
-   when the project keeps them there.
+   when the project keeps them there. A default branch that takes pull requests only (`default_branch_protected`) refuses that push:
+   keep them on `apex-docs`, or let them reach the default branch in the phase's pull request.
 4. `apex phase list` fetches the place where the documents are kept and brings the others' phases; when it cannot, it says in one line
    what to run.
 5. The phase's author signs off its stop and gates; the review between people is the merge of its pull request by the people the team
@@ -242,14 +243,20 @@ form, is refused.
 A team can keep the `.apex/` documents off its default branch, on one shared branch of their own, `apex-docs`: the default branch then
 holds only code, a code commit on it is never touched by `apex docs commit`, and no pull request is added for the documents. The team
 chooses this with one setting, `docs_branch: true`, in the shared file (or in each member's project file), written by `plasma sync
---apply` to `project.docs_branch` (it needs `project.team` and is refused beside `default_branch_protected`). In order:
+--apply` to `project.docs_branch` (it needs `project.team`, and works beside `default_branch_protected`). In order:
 
 1. Set `docs_branch`, then run `plasma sync --apply`.
 2. Each person runs `apex docs branch` once in their clone. The first one creates `apex-docs` on origin (one empty commit); every clone
    then makes `.apex/` a worktree of that branch, where it is, and hides it from the main checkout with the line `/.apex/` in the
-   clone's own `.git/info/exclude`. No tracked file changes.
+   clone's own `.git/info/exclude`. No tracked file changes. It says first that every save is pushed to `apex-docs`: in a public
+   repository everyone can read the documents.
 3. From then on `apex docs commit` commits and pushes the documents to `apex-docs`, from a main checkout on any branch, and `apex phase
    list` and `apex phase new` fetch it first.
+
+When origin refused a save before the setting was on, its commit is still on the local default branch. Take it back there, on `<default>`:
+`git reset $(git merge-base HEAD origin/<default>)`, then `git pull --no-rebase`. Every local commit comes back as a change, and the
+documents wait for step 2 and the next `apex docs commit`. When the pull names a document, move it out of `.apex/`, restore the file with
+`git restore`, run the same pull again, and merge your change back by hand after the setup.
 
 Documents already in `.apex/` that origin's `apex-docs` lacks stay, and `apex docs commit` publishes them. One whose path `apex-docs`
 also holds with other contents is listed and refused: move it out of `.apex/`, run the command again, then merge by hand. The command
@@ -261,6 +268,14 @@ clone it says so and changes nothing; a run that stopped half way is finished by
 ### Moving the documents
 
 apex never moves the documents between the default branch and `apex-docs`. A live team moves them by hand, once, with one person (the mover) and the others pausing. In the commands, `<default>` is the name of the default branch. Until the move is done, apex refuses to set up or to publish where origin's documents are not.
+
+When the default branch takes pull requests only, five things change:
+
+1. Turning it on, everyone's first step: `apex docs commit` cannot publish there, so their documents, those of open phases included, are merged into the default branch by pull request. No other pull request that touches `.apex/` is merged between the mover's `git pull` and the merge of `move-documents`.
+2. The mover commits on a branch of its own (`git switch -c move-documents`) and names it instead of `<default>` in the push. To start again there, use `git pull origin <default>`.
+3. Once its pull request is merged, `git fetch origin` and `git switch -C <default> origin/<default>` come before the steps that are left.
+4. Turning it on, after that merge, an open pull request or phase branch that still changes `.apex/` takes that out before it is merged. Do it in a linked worktree of that branch (its own, or `git worktree add <folder> <branch>`), never by switching the main checkout, where `.apex/` is the documents': merge the default branch into it (a conflict in `.apex/` may stay), then `git rm -r --cached .apex` and commit.
+5. Turning it off, the mover pushes only its branch, `git push origin HEAD:refs/heads/move-documents`. After the merge and step 3, `git push origin :apex-docs` and then the commands that follow the push.
 
 #### Turning it on
 
@@ -593,7 +608,8 @@ problem); anything that would grow the system leaves as a phase or a milestone.
 nothing else. Several sessions share that checkout: name your phase's or heal's folder, and only the documents under the PATHs are
 committed, deleted ones included. A commit that git refuses (a hook) leaves the index as it was.
 
-`apex docs branch` sets a clone up to keep `.apex/` on origin's `apex-docs` branch, once per clone (section 4).
+`apex docs branch` sets a clone up to keep `.apex/` on origin's `apex-docs` branch, once per clone (section 4), after saying that every
+save is pushed there, where everyone can read it if the repository is public.
 
 ### apex plan
 

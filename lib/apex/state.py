@@ -7,9 +7,10 @@ newline and CR become a space; a quote in front of a cell that starts with `= + 
 
 Every path resolves against the main checkout (config.main_checkout), never against the folder the caller stands in:
 a linked worktree has none of the ignored files. The one exception is `plan_root` in a repository whose default
-branch is protected and whose `.apex/` is tracked: there the session's own worktree holds the live copy and reaches
+branch is protected and whose `.apex/` is tracked there: the session's own worktree holds the live copy and reaches
 the default branch through the phase's pull request. The signal is `project.default_branch_protected: true` in
-`.claude/apex.json`; without it `plan_root` never leaves the main checkout.
+`.claude/apex.json`; without it, or with `project.docs_branch` (the documents are on `apex-docs`, checked out in the main
+checkout's `.apex/`), `plan_root` never leaves the main checkout.
 
 Reading creates nothing. Rejections raise StateError before anything is written. A path outside a git repository is
 config.ConfigError, whose message names the fix.
@@ -83,7 +84,8 @@ def _dirs(parent, pattern):
 
 def _protected_worktree(main, cwd):
     """The worktree holding the live `.apex/` when the default branch is protected and `.apex/` is tracked there, else
-    None. The cheap tests come first: the common case (no worktree, or nothing tracked) reads no configuration."""
+    None: with the documents on `apex-docs`, a branch older than their move still tracks a stale copy. The cheap tests come first:
+    the common case (no worktree, or nothing tracked) reads no configuration."""
     r = _git(os.getcwd() if cwd is None else cwd, "rev-parse", "--show-toplevel")
     top = os.path.normpath(r.stdout.strip()) if r.stdout.strip() else ""
     if r.returncode or not top or os.path.realpath(top) == os.path.realpath(main):
@@ -91,8 +93,8 @@ def _protected_worktree(main, cwd):
     if not _git(top, "ls-files", "--", PLAN_DIR, OLD_PLAN_DIR).stdout.strip():
         return None
     with contextlib.redirect_stderr(io.StringIO()):  # the missing-file line is for the commands that need the file
-        cfg = config.load(cwd)
-    return top if cfg["project"].get("default_branch_protected") is True else None
+        project = config.load(cwd)["project"]
+    return top if project.get("default_branch_protected") is True and not project["docs_branch"] else None
 
 
 def check_moved(cwd=None):
