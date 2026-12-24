@@ -127,10 +127,10 @@ def case_answer_unknown_dispatch(root, S):
     """A question that names no dispatch while two workers run (`dispatch:unknown`): the answer still goes to the question, which Orca routes to its asker, and is not kept under
     the unit `?` (S6, O11). Seen red on the code before: FAIL: unknown: the answer reached the asker through its question -> (None, [])"""
     w = ask_world({"T1": {"mode": "ask", "question": "which colour?", "no_payload": True}, "T2": "later"})
-    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
+    p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T), APEX_RUN_IDLE_S=str(60 * T))  # no dispatch, so no pause of the idle stop: the 0.4 s window would race the answer
     wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
     orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "blue")
-    wait_for(lambda: run_replies(w) or p.poll() is not None, secs=10 * T)
+    wait_for(lambda: run_replies(w) or p.poll() is not None)
     t1 = next((d for d in w.dispatches().values() if d["unit"] == "T1"), {})
     S.eq("unknown: the answer reached the asker through its question -> %s" % ((t1.get("answered"), run_replies(w)),), (t1.get("answered"), len(run_replies(w))), ("blue\n", 1))
     helpers.write(w.dir, "go-T2", "")
