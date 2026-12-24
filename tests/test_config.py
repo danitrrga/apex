@@ -335,6 +335,16 @@ for label, value in (("a string", "true"), ("1", 1), ("null", None), ("a list", 
     put(tdir, {"schema": 1, "project": {"wave_ci": value}})
     refuses("project.wave_ci %s" % label, tdir, "project.wave_ci")
 
+# --- project.checks and project.checks_quick: a list, or null for none; any other type is refused, naming the field
+for key in ("checks", "checks_quick"):
+    for value in (False, 0, "", {}, 5, "make test", {"command": "make test"}):
+        put(tdir, {"schema": 1, "project": {key: value}})
+        refuses("project.%s %r" % (key, value), tdir, "project.%s is" % key)
+    for value in (None, [], ["make test"], [{"command": "make test"}]):  # control: read as written
+        put(tdir, {"schema": 1, "project": {key: value}})
+        cfg, _ = load(tdir)
+        s.eq("project.%s %r is read" % (key, value), cfg["project"][key] if isinstance(cfg, dict) else cfg, value)
+
 # --- the time limit of one check: project.check_timeout_s, a positive whole number of seconds, default 1200 (DTC-113)
 # Seen red on master (no such key: the default table had none, and a bad value was never looked at):
 #   FAIL: no file value: project.check_timeout_s is the default 1200: got 'missing', want 1200

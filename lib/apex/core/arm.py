@@ -48,7 +48,7 @@ def disarm(repo, node_id):
 def _parcel(pr, repo, catalogue, labels, checks):
     listed = gh.pages("repos/{owner}/{repo}/pulls/%d/files" % pr, cwd=repo)
     paths = list(dict.fromkeys([f["filename"] for f in listed] + [f["previous_filename"] for f in listed if f.get("previous_filename")]))
-    return tags.classify(paths, catalogue, labels=labels, trusted=trusted.trusted_edits(paths, checks or []))
+    return tags.classify(paths, catalogue, labels=labels, trusted=trusted.trusted_edits(paths, checks))
 
 
 def _catalogue(repo, default):

@@ -208,6 +208,8 @@ CASES.update({
     "an edit of a lock file, whatever the checks are": ([pr(["uv.lock"])], [GATE_EDIT], {"recipe": MAKE}),
     "an edit of a lock file, no recipe": ([pr(["package-lock.json"])], [GATE_EDIT], {"recipe": None}),
     "an edit of a lock file, a recipe with no checks": ([pr(["package-lock.json"])], [GATE_EDIT], {"recipe": '{"project": {}}'}),
+    "a recipe whose checks are null": ([pr(MEDIUM)], [MED_NONE], {"recipe": '{"project": {"checks": null}}'}),
+    "a recipe whose project is null": ([pr(MEDIUM)], [MED_NONE], {"recipe": '{"project": null}'}),
     "a rename out of what the checks run": ([pr([{"filename": "docs/a.md", "previous_filename": "Makefile"}])],
                                             [("pending", "critical [area:docs, area:gate]: no review record" + OWNER)], {}),
     # a type change (a symlink made a file) is listed twice and counted once
@@ -291,6 +293,14 @@ CASES.update({
                                             [("pending", "medium []: reviewer 1 (dependabot): no known model family")], {}),
 })
 
+# A recipe of a wrong type: the gate cannot decide, and says so on the head.
+for bad in (False, 0, "", {}, 5, "make test", {"command": "make test"}):
+    CASES["a recipe whose checks are %r" % (bad,)] = (
+        [pr(["Makefile"])], [("error", CANNOT + "project.checks is %r, not a list of commands" % (bad,))], {"recipe": json.dumps({"project": {"checks": bad}})})
+for bad in (False, 0, "", [], "make test"):
+    CASES["a recipe whose project is %r" % (bad,)] = (
+        [pr(["Makefile"])], [("error", CANNOT + "project is %r, not a table" % (bad,))], {"recipe": json.dumps({"project": bad})})
+
 # The protections of the merge, each broken on purpose: (the text of the gate, what replaces it, the row that must then fail).
 BREAKS = [
     ("owner = reaches or OWNER_LABEL in", "owner = OWNER_LABEL in", "critical, a valid record"),
@@ -300,6 +310,8 @@ BREAKS = [
     ("tags.rank(tags.owner_merges(catalogue))", 'tags.rank("critical")', "owner_merges medium, a valid record"),
     (' + [f["previous_filename"] for f in listed if f.get("previous_filename")]', "", "a rename out of hooks/"),
     ("checks = recipe(catalogue_root, tags)", "checks = []", "an edit of what the recipe's checks run"),
+    ('.get("checks")', '.get("checks") or []', "a recipe whose checks are False"),
+    ("if project is not None and not isinstance(project, dict):", "if False:", "a recipe whose project is []"),
     ("trusted=trusted.trusted_edits(paths, checks)", "trusted=()", "an edit of a package.json, whatever the checks are"),
     ('group = [m for m in open_prs if m["head"]["sha"] == head and str(m["number"]) != str(pr)]', "group = []",
      "a reviewed PR, its twin labelled review"),

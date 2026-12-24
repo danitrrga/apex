@@ -322,6 +322,14 @@ def _check_timeout(cfg, path):
                    % (v if len(repr(v)) < 40 else "a number of %d digits" % len(str(v)), MAX_CHECK_TIMEOUT_S))
 
 
+def _check_checks(cfg, path):
+    """project.checks and project.checks_quick: a list of commands, or null for none."""
+    for key in ("checks", "checks_quick"):
+        v = cfg["project"].get(key)
+        if v is not None and not isinstance(v, list):
+            raise _bad(path, "project.%s is %r, not a list of commands" % (key, v))
+
+
 def _check_team(cfg, path):
     """project.team: whether several people work in the project, so a new phase must name its issue. A boolean or nothing."""
     v = cfg["project"].get("team")
@@ -406,6 +414,7 @@ def load(cwd=None, quiet=False):
         for key in REPO_KEYS:
             cfg["project"][key] = copy.deepcopy(entry.get(key, DEFAULTS["project"][key]))
     _check_timeout(cfg, source)
+    _check_checks(cfg, source)
     _check_team(cfg, source)
     _check_wave_ci(cfg, source)
     _check_docs_branch(cfg, source)
