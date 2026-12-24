@@ -295,11 +295,11 @@ def _under(paths, files, root, strip):
     return sorted(kept)
 
 
-def _commit(repo, files, message):
+def _commit(repo, files, message, options=()):
     """Commit `files` as they are on disk; False when they are as in HEAD. `--only` keeps what other sessions staged out of the commit. Only
-    a new file is staged first, and taken out again when git refuses the commit (a hook), so the index is then as it was."""
+    a new file is staged first, and taken out again when git refuses the commit (a hook), so the index is then as it was. `options` are git's own."""
     def git(*args, stdin=None, env=None):
-        r = subprocess.run(["git", "-C", repo, *args], input=stdin, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        r = subprocess.run(["git", "-C", repo, *options, *args], input=stdin, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode:
             raise state.StateError("git %s failed: %s" % (args[0], r.stderr.strip() or r.stdout.strip()))
         return r.stdout
@@ -363,7 +363,7 @@ def cmd_commit_docs(a):
     files = sorted(set(files) | {f for f in gone if f and not os.path.basename(f).startswith(".") and DOCS.match(f[len(state.PLAN_DIR) + 1:] if not on_docs else f)})
     if a.paths:
         files = _under(a.paths, files, root, strip)
-    if files and _commit(repo, files, a.message):
+    if files and _commit(repo, files, a.message, docs_branch.main_hooks(main, repo)):
         print("committed %s" % state._git(repo, "rev-parse", "--short", "HEAD").stdout.strip())
     else:
         print("nothing to commit in %s" % root)
@@ -474,11 +474,12 @@ def _publish(main, default):
                 raise state.StateError("the rebase onto origin/%s stopped, nothing was pushed (the checkout is as it was): %s" % (branch, line))
         lease = ["--force-with-lease=refs/heads/%s:%s" % (branch, tip)] if on_docs else []
         try:
-            rc, line = docs_branch.remote(repo, "push", "-q", *lease, "origin", "HEAD:refs/heads/" + branch)
+            rc, line = docs_branch.remote(repo, "push", "-q", *lease, "origin", "HEAD:refs/heads/" + branch, options=docs_branch.main_hooks(main, repo))
         except docs_branch.HookRefused as e:
+            here = 'git -C "%s"' % repo.replace(os.sep, "/")
             raise state.StateError("%s. The documents are committed here: correct them and run this again. When the hook reads every commit, the "
-                                   "earlier ones keep the refused text: take them back first with `git -C \"%s\" reset -q %s` (the files stay as they are)"
-                                   % (e, repo.replace(os.sep, "/"), tip[:12]))
+                                   "earlier ones keep the refused text: take them back first with `%s reset -q $(%s merge-base HEAD origin/%s)` "
+                                   "(the files stay as they are)" % (e, here, here, branch))
         if rc == 0:
             return
         if attempt == PUSH_TRIES - 1:

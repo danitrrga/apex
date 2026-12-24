@@ -257,11 +257,10 @@ neither, `apex docs commit` commits locally and pushes nothing. In order:
    list` and `apex phase new` fetch it first.
 
 apex checks no text itself: a pre-push hook of the clone (plasma's personal-data check is one) runs at each of these pushes, from `.apex/`
-for a save. `core.hooksPath` has to be absolute: git looks for a relative one inside `.apex/` and, finding no hook there, runs none. A push
-the hook refuses is not tried again, nothing reaches origin, the line carries what the hook said, and the documents stay committed here:
-correct them and run `apex docs commit` again. A hook that reads every commit refuses the earlier one still; the line names the command
-that takes the commits origin lacks back, `git -C <.apex> reset -q <commit>`, which leaves the files as they are. Then save again, without a
-PATH when another session's documents were among them.
+for a save. A relative `core.hooksPath` is read from the main checkout. A push the hook refuses is not tried again, nothing reaches origin,
+the line carries what the hook said, and the documents stay committed here: correct them and run `apex docs commit` again. A hook that reads
+every commit refuses the earlier one still; the line names the command that takes the commits origin lacks back, a `git reset` to where it
+left origin, which leaves the files as they are. Then save again, without a PATH when another session's documents were among them.
 
 When origin refused a save before the setting was on, its commit is still on the local default branch. Take it back there, on `<default>`:
 `git reset $(git merge-base HEAD origin/<default>)`, then `git pull --no-rebase`. Every local commit comes back as a change, and the

@@ -258,10 +258,13 @@ def _refusal(phase_dir, me):
     return "%s was made by %s: `apex session attach --take %s` takes it over" % (phase_dir, a, phase_dir)
 
 
-def _refuse_old_copy(cwd, phase):
-    """With `project.docs_branch`, a branch made before the documents moved still tracks an old `.apex/`: a row written there is lost."""
-    root, path = os.path.join(config.main_checkout(cwd), PLAN_DIR), Path(os.path.realpath(str(phase)))
-    if config.docs_branch(cwd) and PLAN_DIR in path.parts and Path(os.path.realpath(root)) not in path.parents:
+def _refuse_old_copy(phase):
+    """With `project.docs_branch`, a branch made before the documents moved still tracks an old `.apex/`: what is written there is lost."""
+    path = Path(os.path.realpath(str(phase)))
+    if PLAN_DIR not in path.parts or not path.is_dir():
+        return
+    root = os.path.join(config.main_checkout(str(path)), PLAN_DIR)
+    if config.docs_branch(str(path)) and Path(os.path.realpath(root)) not in path.parents:
         raise StateError("%s is an old copy: the documents are on apex-docs, in %s: name the folder there" % (phase, root))
 
 
@@ -270,8 +273,8 @@ def team_gate(cwd, action, phase=None, *, issue=None, take=False):
     `team`, which it answers before reading git config). `new` needs an issue key and a git identity. `find` refuses a phase
     that is not `mine`, naming its author and `--take`. `bind` is `find` with `take` allowed when there is an identity, and the
     taker's `author` row appended. With no `phase`, `find` and `bind` only give `me`, for the lists."""
-    if phase is not None:
-        _refuse_old_copy(cwd, phase)
+    if phase is not None:  # append_audit asks too; a new part and a removed phase write no row
+        _refuse_old_copy(phase)
     if not config.team(cwd):
         return False
     me = identity(cwd)
@@ -600,6 +603,7 @@ def append_audit(dir, kind, detail="", rc="", sha=None, cwd=None):
     with the target stage (`^[a-z][a-z-]*$`; whether the transition is legal is for the caller to check) and, with no `sha`,
     gets the HEAD of `cwd` (default: the current folder) now. `evidence` needs a `sha`. Everything is checked before the
     file is touched."""
+    _refuse_old_copy(dir)
     if kind not in AUDIT_KINDS:
         raise StateError("kind %r is not one of %s" % (kind, ", ".join(AUDIT_KINDS)))
     detail = "" if detail is None else str(detail)

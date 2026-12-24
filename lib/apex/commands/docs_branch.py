@@ -205,7 +205,9 @@ def run():
     if where == "default":
         create_branch(main)
     make_worktree(main)
-    lacking = [f[len(state.PLAN_DIR) + 1:] for f in state_cmd.docs_files(main) if f[len(state.PLAN_DIR) + 1:] not in origin]
+    own = state.PLAN_DIR + "/"
+    lacking = [f for f in state_cmd._publishable(main, os.path.join(main, state.PLAN_DIR), own, [f[len(own):] for f in state_cmd.docs_files(main)])
+               if f not in origin]
     print("set up: .apex/ is a worktree of %s" % db.BRANCH)
     if lacking:
         print("documents origin lacks (%d): %s: run `apex docs commit` to publish them" % (len(lacking), ", ".join(lacking)))

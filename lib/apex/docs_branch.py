@@ -9,8 +9,10 @@ Three facts, each read in one place:
     setup's last step, so a half-done clone is not set up).
 `disagreement()` is the one line that says they do not fit, or nothing.
 """
+import json
 import os
 import subprocess
+import tempfile
 
 from apex import config, state
 
@@ -29,20 +31,39 @@ class HookRefused(state.StateError):
     """The clone's own pre-push hook said no; the message holds all it printed. Another try would only run it again."""
 
 
-def remote(main, *args):
+def main_hooks(main, repo):
+    """The options that make git in `repo` run the hooks of the main checkout: none where it does already; a relative `core.hooksPath` is read
+    from the folder git runs in, and `.apex/` has no such folder."""
+    a, b = (state._git(d, "rev-parse", "--path-format=absolute", "--git-path", "hooks").stdout.strip() for d in (main, repo))
+    return [] if a == b else ["-c", "core.hooksPath=" + a]
+
+
+def _hook_refused(trace):
+    """Whether the pre-push hook of the git that wrote `trace` (GIT_TRACE2_EVENT) said no. The first line is that git's own; a git the hook
+    ran writes there too, under another `sid`."""
+    with open(trace, encoding="utf-8", errors="replace") as f:
+        events = [json.loads(l) for l in f if l.strip()]
+    own = [e for e in events if e["sid"] == events[0]["sid"]]
+    hooks = {e["child_id"] for e in own if e["event"] == "child_start" and e.get("hook_name") == "pre-push"}
+    return any(e["event"] == "child_exit" and e["child_id"] in hooks and e["code"] for e in own)
+
+
+def remote(main, *args, options=()):
     """git against origin, bounded and never asking for a password; (returncode, the line that says why).
     That is the refused ref's (`! [remote rejected] ...`), else the first `fatal:` or `error:`: git ends with advice or a summary.
-    A push its pre-push hook refused raises HookRefused."""
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
-    try:
-        r = subprocess.run(["git", "-C", main] + list(args), capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           env=env, timeout=NET_TIMEOUT_S)
-    except subprocess.TimeoutExpired:
-        return 1, "git %s took longer than %d s" % (args[0], NET_TIMEOUT_S)
+    A push its pre-push hook refused raises HookRefused: known by the hook's own exit, since a push that fails over HTTP looks the same."""
+    with tempfile.TemporaryDirectory(prefix="apex-push-", ignore_cleanup_errors=True) as scratch:
+        env, trace = dict(os.environ, GIT_TERMINAL_PROMPT="0"), os.path.join(scratch, "trace")
+        if args[0] == "push":
+            env["GIT_TRACE2_EVENT"] = trace
+        try:
+            r = subprocess.run(["git", "-C", main, *options, *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               env=env, timeout=NET_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            return 1, "git %s took longer than %d s" % (args[0], NET_TIMEOUT_S)
+        refused = r.returncode and os.path.exists(trace) and _hook_refused(trace)
     lines = [l.strip() for l in (r.stderr.strip() or r.stdout.strip()).splitlines()]
-    if args[0] == "push" and r.returncode == 1 and not any(l.startswith("! [") for l in lines):
-        # exit 1 with no line for a ref: git asked origin nothing (origin's own no has that line, a lost connection exits 128). Its
-        # last line only says that the push failed; a hook's stdout is as much its answer as its stderr
+    if refused:  # git's last line only says that the push failed; a hook's stdout is as much its answer as its stderr
         said = [l.strip() for l in r.stdout.splitlines()] + lines[:-1]
         raise HookRefused("the pre-push hook refused the push, so nothing reached origin: %s" % (" / ".join(l for l in said if l) or "it printed nothing"))
     why = [l for l in lines if l.startswith("! [")] + [l for l in lines if l.startswith(("fatal: ", "error: "))] + lines[-1:]
