@@ -97,7 +97,8 @@ def case_down_fenced(root, S):
 
 def case_repair(root, S):
     """T1's first report is broken (a `done` with no `branch`: rejected, not a miss): the rejection note goes to the same worker as a follow-up (the fake reopens it with a new dispatch id),
-    which rewrites the report: no second worker, no worktree of attempt 2, the new dispatch is released at the end."""
+    which rewrites the report: no second worker, no worktree of attempt 2, the new dispatch is released at the end.
+    The line that sends it back gives the reason. Seen red: FAIL: repair: the line that sends it back gives the reason -> []"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "ok"]}})
     r = w.run(root=root)
     m = line_of(r)
@@ -113,6 +114,8 @@ def case_repair(root, S):
     S.ok("repair: the record holds the new dispatch, released", len(sends) == 1 and rec["dispatch"] == sends[0]["reopened"] and rec["released"] is True, "rec %r" % rec)
     S.ok("repair: every dispatch is released", all(d["released"] for d in w.dispatches().values()))
     S.eq("repair: the repaired report was judged and merged", helpers.git(w.cwd, "log", "--format=%s", "--grep", "work T1").strip(), "work T1")
+    said = [x for x in r.stdout.splitlines() if "`branch`" in x]
+    S.ok("repair: the line that sends it back gives the reason -> %r" % said, len(said) == 1 and said[0].startswith("worker T1: its report was rejected, sent back to the same worker: "), r.stdout[-600:])
 
 
 def case_outside_kept(root, S):
@@ -164,7 +167,8 @@ def case_repair_follow_up_delivery(root, S):
 
 
 def case_repair_send_fails(root, S):
-    """The follow-up is refused (the worker is gone): the run falls back to today's relaunch, a new worker in a new worktree."""
+    """The follow-up is refused (the worker is gone): the run falls back to today's relaunch, a new worker in a new worktree, whose start gives the reason.
+    Seen red: FAIL: send fails: the start of the second worker gives the reason -> []"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "ok"]}, "send_fail": ["T1"]})
     r = w.run(root=root)
     m = line_of(r)
@@ -172,6 +176,8 @@ def case_repair_send_fails(root, S):
     S.eq("send fails: the relaunch started a second T1", units(w), ["T1", "T1"])
     starts = w.starts()
     S.ok("send fails: the relaunch carries the rejection note", len(starts) == 2 and "`branch`" in starts[1]["spec"])
+    said = [x for x in r.stdout.splitlines() if "`branch`" in x]
+    S.ok("send fails: the start of the second worker gives the reason -> %r" % said, len(said) == 1 and said[0].startswith("worker T1 started (") and "attempt 2" in said[0], r.stdout[-600:])
 
 
 def case_repair_no_answer(root, S):
@@ -290,12 +296,16 @@ def case_close_closed(root, S):
 
 
 def case_repair_rejected_again(root, S):
-    """The repair's report is rejected again: one repair per unit, then today's relaunch (a new worker), whose good report is merged."""
+    """The repair's report is rejected again: one repair per unit, then today's relaunch (a new worker), whose good report is merged.
+    Seen red: FAIL: rejected twice: the repair and the start of the second worker each give the reason -> []"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "bad-report", "ok"]}})
     r = w.run(root=root)
     m = line_of(r)
     S.ok("rejected twice: the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
     S.eq("rejected twice: one repair, then one relaunch", (len([c for c in w.calls() if c.get("reopened")]), units(w)), (1, ["T1", "T1"]))
+    said = [x.split("(")[0].strip() for x in r.stdout.splitlines() if "`branch`" in x]
+    S.ok("rejected twice: the repair and the start of the second worker each give the reason -> %r" % said,
+         len(said) == 2 and said[0].startswith("worker T1: its report was rejected") and said[1].startswith("worker T1 started"), r.stdout[-600:])
 
 
 def _resume_after_repair(root, S, label, behave_t1, want_units):
@@ -404,7 +414,20 @@ def case_resume_unknown_dispatch(root, S):
     S.ok("unknown dispatch: needs-owner, naming the dispatch: got %r" % (m2.group(2) if m2 else r2.stdout[-200:]), bool(m2) and m2.group(2) == "needs-owner" and "dispatch" in m2.group(3), "got %r" % r2.stdout[-300:])
 
 
-CASES = [case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+def case_start_left_open(root, S):
+    """An executor whose start fails and leaves something open is tried once more in a new worktree; when that fails too, the run ends failed with Orca's own words.
+    Control, seen red with `orca.left_open` answering False: FAIL: left open once: ... got ('needs-owner', ['T1'], 1), want ('done', ['T1', 'T1'], 2)
+    Seen red while they were dropped: FAIL: left open twice: the end of the run says why: 'executor did not return: T1'"""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["fail", "ok"]}, "start_unsure": {"T1": "left open"}})
+    m = line_of(w.run(root=root))
+    S.eq("left open once: the run ends done, one worktree for each try", (m and m.group(2), units(w), len({x["worktree"] for x in w.starts()})), ("done", ["T1", "T1"], 2))
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": "fail"}, "start_unsure": {"T1": "left open"}})
+    r = w.run(root=root)
+    m = line_of(r)
+    S.ok("left open twice: the end of the run says why: %r" % (m and m.group(3)), bool(m) and m.group(2) == "failed" and "the agent never got ready" in m.group(3), r.stdout[-300:])
+
+
+CASES = [case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:

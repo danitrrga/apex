@@ -362,6 +362,8 @@ def case_retry(root, S):
     m = line_of(r)
     S.ok("retry: a failed report is retried in a new worktree and the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
     S.eq("retry: the same task is started twice, no review", units(w), ["T1", "T1"])
+    # Seen red: FAIL: retry: the line of the failed worker gives its reason: got ['worker T1 failed: failed <worktree>/report.json commits=0'], want ['worker T1 failed: could not do it']
+    S.eq("retry: the line of the failed worker gives its reason", [x for x in r.stdout.splitlines() if x.startswith("worker T1 failed")], ["worker T1 failed: could not do it"])
     starts = w.starts()
     S.ok("retry: the second spec quotes the last report as data, the first does not", len(starts) > 1 and "new attempt in a new worktree" in starts[1]["spec"]
          and "could not do it" in starts[1]["spec"] and "new attempt" not in starts[0]["spec"])
@@ -374,9 +376,28 @@ def case_retry(root, S):
     S.ok("owner: a question ends the run needs-owner with the question, exit 3", bool(m) and m.group(2) == "needs-owner" and "which one do you mean?" in m.group(3) and r.returncode == 3,
          "exit %d, got %r" % (r.returncode, r.stdout[-300:]))
     S.eq("owner: no reviewer started", units(w), ["T1"])
+    S.eq("owner: the line of the worker gives its question", [x for x in r.stdout.splitlines() if x.startswith("worker T1 failed")], ["worker T1 failed: question: which one do you mean?"])
     rows = end_rows(w, m.group(1)) if m else []
     S.ok("owner: the part's audit.tsv keeps a stage row with the run, needs-owner and the question (DTC-150)",
          len(rows) == 1 and "needs-owner" in rows[0]["detail"] and "which one do you mean?" in rows[0]["detail"], "got %r" % rows)
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": "garbled"}})
+    said = [x for x in w.run(root=root).stdout.splitlines() if x.startswith("worker T1 failed")]
+    S.ok("retry, control: a reply that names no report is given as it is -> %r" % said, bool(said) and "could not do it" not in said[0] and len(said[0]) > len("worker T1 failed: "))
+
+
+def case_scope_said(root, S):
+    """A task sent back because it changed a file of the task beside it: the run says why it starts again, naming the file.
+    Seen red on the code before: FAIL: scope: the line says why the task starts again -> []"""
+    w = world(cap=2, tasks=[task("T1", 1, ["src/a.py"]), task("T2", 1, ["src/b.py"])], behave={"files": {"T1": {"src/b.py": "b9\n"}, "T2": {"src/b.py": "b2\n"}}})
+    r = w.run(root=root)
+    said = [x for x in r.stdout.splitlines() if x.startswith("worker T1 starts again")]
+    S.ok("scope: the line says why the task starts again -> %r" % said, bool(said) and "scope breach: src/b.py is a file of task T2" in said[0], r.stdout[-900:])
+    S.ok("scope, control: the task beside it, in its scope, is not sent back", "worker T2 done" in r.stdout and "worker T2 starts again" not in r.stdout, r.stdout[-900:])
+    # Seen red: FAIL: scope: the reason is cut at 200 characters, its first file kept -> ['scope breach: src/b.py is a file of task T2, ...; src/c.py is ...; src/d.py is ... unfixed', ...]
+    theirs = ["src/b.py", "src/c.py", "src/d.py"]
+    w = world(cap=2, tasks=[task("T1", 1, ["src/a.py"]), task("T2", 1, theirs)], behave={"files": {"T1": {f: "b9\n" for f in theirs}, "T2": {"src/b.py": "b2\n"}}})
+    said = [x.split(": ", 1)[1] for x in w.run(root=root).stdout.splitlines() if x.startswith("worker T1 starts again")]
+    S.ok("scope: the reason is cut at 200 characters, its first file kept -> %r" % said, bool(said) and len(said[0]) <= 200 and "src/b.py is a file of task T2" in said[0])
 
 
 def case_conflict(root, S):
@@ -546,7 +567,9 @@ def case_one_run(root, S):
     w = world(tasks=[task("T1", 1, ["src/a.py"])])
     folder = os.path.join(w.common, "apex", "runs", "01-alpha-0000000-9")
     helpers.write(folder, "state.json", json.dumps({"run": "01-alpha-0000000-9", "branch": "phase", "part_dir": w.part, "pid": os.getpid(), "state": "active",
-                                                   "step": "executing", "workers": {}, "worktrees": [], "steps": []}))
+                                                   "step": "executing", "workers": {}, "worktrees": [], "steps": [], "started": 2000.0}))
+    helpers.write(os.path.join(w.common, "apex", "runs", "01-alpha-0000000-8"), "state.json", json.dumps({"run": "01-alpha-0000000-8", "branch": "phase", "part_dir": w.part,
+                  "pid": 2 ** 22 + 1, "state": "active", "step": "wave 1", "workers": {}, "worktrees": [], "steps": [], "started": 1000.0}))
     lock = run_mod.lock_branch(w.repo, "phase")
     try:
         r = w.run(root=root)
@@ -556,7 +579,31 @@ def case_one_run(root, S):
     S.ok("one run per branch: a second run exits 2 naming the run and --resume", r.returncode == 2 and "01-alpha-0000000-9" in r.stderr and "--resume" in r.stderr,
          "exit %d, stderr %r" % (r.returncode, r.stderr[-300:]))
     S.eq("one run per branch: it started nobody", w.starts(), [])
+    # Seen red: FAIL: one run per branch: an older cut run of the part is not offered while a later one is live: got 'run 01-alpha-0000000-8 of this part was cut: ... this command starts a new one'
+    S.ok("one run per branch: an older cut run of the part is not offered while a later one is live", "0000000-8" not in r.stdout + r.stderr, "got %r" % r.stdout[-300:])
     S.ok("`wave list` shows the live run", len(rows) == 1 and "alive" in rows[0], "got %r" % rows)
+
+
+def case_cut_run(root, S):
+    """A new run of a part whose earlier run was cut names that run and the command that resumes it, once, and still starts; `wave list` says it on the cut run's row. A cut run
+    of another part is not named, nor one that a later run of the part made old by ending done.
+    Seen red on the code before:
+      FAIL: cut run: one line names it, its branch and the command that resumes it: got [], and with no branch in the line: got ['run <id> of this part was cut: ... this command starts a new one']
+      FAIL: cut run: `wave list` gives the command on the rows of the cut runs only: got [], want ['01-alpha-0000000-7', '02-beta-0000000-7']"""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])])
+    cut, other = "01-alpha-0000000-7", "02-beta-0000000-7"
+    for name, part in ((cut, w.part), (other, os.path.join(os.path.dirname(w.part), "02-beta"))):
+        helpers.write(os.path.join(w.common, "apex", "runs", name), "state.json", json.dumps({"run": name, "branch": "phase", "part_dir": part, "pid": 2 ** 22 + 1, "state": "active",
+                      "step": "wave 1", "workers": {}, "worktrees": [], "steps": [], "started": 1000.0}))
+    r = w.run(root=root)
+    said = [x for x in r.stdout.splitlines() if "--resume" in x]
+    S.eq("cut run: one line names it, its branch and the command that resumes it", said, ["run %s of this part was cut on branch phase: `apex wave run --resume %s` resumes it there" % (cut, cut)])
+    m = line_of(r)
+    S.ok("cut run: the new run still starts and is done", bool(m) and m.group(2) == "done" and m.group(1) != cut, "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
+    rows = w.apex("wave", "list").stdout.splitlines()
+    S.eq("cut run: `wave list` gives the command on the rows of the cut runs only", [x.split()[0] for x in rows if "`apex wave run --resume %s`" % x.split()[0] in x], [cut, other])
+    r = w.run(root=root)
+    S.ok("cut run: a later run of the part that ended done makes it old: not named", "--resume" not in r.stdout + r.stderr, "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
 
 
 def case_list_order(root, S):
@@ -591,8 +638,9 @@ def case_list_json(root, S):
         return
     run, part = m.group(1), os.path.basename(w.part)
     plain = apex("wave", "list")
-    S.ok("list: plain output is one line per run, unchanged", plain.returncode == 0 and re.fullmatch(
-        r"%s part=%s branch=phase done pid=\d+ dead workers=0/3 step=\S+( \S+)?\n" % (re.escape(run), re.escape(part)), plain.stdout) is not None, "got %r" % plain.stdout)
+    # `alive` or `dead` is said only of an active run. Seen red: FAIL: list: plain output is one line per run, no `dead` of a run that ended: got '... done pid=N dead workers=0/3 ...'
+    S.ok("list: plain output is one line per run, no `dead` of a run that ended", plain.returncode == 0 and re.fullmatch(
+        r"%s part=%s branch=phase done pid=\d+ workers=0/3 step=\S+( \S+)?\n" % (re.escape(run), re.escape(part)), plain.stdout) is not None, "got %r" % plain.stdout)
     j = apex("wave", "list", "--json")
     try:
         doc = json.loads(j.stdout)
@@ -676,7 +724,7 @@ def case_orca_missing(root, S):
     S.eq("orca missing: a resumed run is refused", (r.returncode, "install Orca" in r.stderr, w.calls()), (2, True, []))
 
 
-CASES = [case_loop, case_failure, case_end_row_shape, case_end_row_paths, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_commit, case_fix_open, case_no_cure, case_spec_caps, case_beside_rule, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
+CASES = [case_loop, case_failure, case_end_row_shape, case_end_row_paths, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_commit, case_fix_open, case_no_cure, case_spec_caps, case_beside_rule, case_scope_said, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_cut_run, case_list_order, case_list_json, case_orca_missing]
 
 if __name__ == "__main__":
     try:

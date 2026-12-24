@@ -191,6 +191,33 @@ def case_run(S):
             wr._cleanup_world(w)
 
 
+def case_start_left_open(S):
+    """The council's start fails and Orca's answer names a terminal it left open: no Claude starts beside it. The run takes the failed worker from Orca's list, releases it and falls
+    back in a worktree of its own, with no resume; when the list does not name it, the run pauses. With nothing left (the control) the fallback starts at once, in the same worktree.
+    Seen red while nothing read `residualResources`: FAIL: start failed, left open: worktrees of the seat: got 1, want 2
+    and while the run paused for a resume:
+      FAIL: start failed, left open: the run's state, the seat's launches, a fallback: got ('active', ['antigravity'], False), want ('done', ['antigravity', 'claude'], True)"""
+    import wave_run_world as wr
+    for left, state, agents, trees in (("left open", "done", ["antigravity", "claude"], 2), ("left unlisted", "active", ["antigravity"], 1),
+                                       ("left nothing", "done", ["antigravity", "claude"], 1)):
+        w = wr.world(tasks=[wp.task("T1", 1, ["hooks/a.py"])],
+                     behave={"files": {"T1": {"hooks/a.py": "x\n"}}, "units": {"r1-review": ["fail", "ok"]}, "start_unsure": {"r1-review": left}})
+        try:
+            r, m = close_all(w)
+            st = w.state(m.group(1)) if m else {}
+            seat = [x for x in w.starts() if x["unit"] == "r1-review"]
+            S.eq("start failed, %s: the run's state, the seat's launches, a fallback" % left, (st.get("state"), [x["agent"] for x in seat], bool(st.get("fallback"))),
+                 (state, agents, len(agents) == 2))
+            S.eq("start failed, %s: worktrees of the seat" % left, len({x["worktree"] for x in seat}), trees)
+            if left == "left unlisted":
+                S.ok("start failed, left unlisted: the pause says the start failed, and what it left", "r1-review failed" in r.stdout and "terminal term_9" in r.stdout, r.stdout[-700:])
+            if left == "left open":
+                S.eq("start failed, left open: the failed worker is released", w.dispatches()[seat[0]["dispatch"]]["released"], True)
+                S.ok("start failed, left open: the fallback says why in Orca's words", "the agent never got ready" in st["fallback"]["why"], st["fallback"]["why"])
+        finally:
+            wr._cleanup_world(w)
+
+
 def set_models(w, models=None, agents=None):
     p = os.path.join(w.scene.repo, ".claude", "apex.json")
     cfg = json.load(open(p))
@@ -250,4 +277,5 @@ if __name__ == "__main__":
     case_config(s)
     case_prepare(helpers.inproc_runner(ROOT), s)
     case_run(s)
+    case_start_left_open(s)
     s.done()

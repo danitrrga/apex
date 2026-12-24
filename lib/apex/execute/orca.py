@@ -51,6 +51,7 @@ REVIEW_PLUGINS = ("apex@apex", "ponytail@ponytail")
 UNUSED_TOOLS = ("Agent", "AskUserQuestion", "ListAgents", "ReportFindings", "ScheduleWakeup", "ShareOnboardingGuide", "Workflow")  # built-in tools no worker called in 175 transcripts
 TRANSIENT = ("runtime_unavailable", "connection refused", "connection reset", "econnrefused", "econnreset", "timed out")  # what an OrcaError says of a fault that passes
 UNKNOWN = "outcome_unknown"  # Orca's word, in the JSON of a `worker-start` that exits 1, for a start that may have taken effect
+LEFT = "residualResources"  # in the same JSON, what a failed start left open (a terminal, a session); absent or empty when nothing (Orca 1.4.311)
 REPLY_LINE = re.compile(
     r"(?:(?:done|wrong-base|question|failed) (?:\S+[/\\])?\.apex-agent[/\\]\S+[/\\]report\.json commits=\d+"
     r"|reviewed (?:\S+[/\\])?\.apex-agent[/\\]\S+[/\\]report\.json looked_at=\d+ findings=\d+ criteria_no=\d+ criteria_unproven=\d+"
@@ -102,8 +103,13 @@ def retrying(attempt, retry=True):
 
 def answered_no(e):
     """Whether the OrcaError `e` is an answer that refused the call (JSON whose `ok` is false, and not a transient fault), as against a transport failure, a time-out, a
-    CLI that died with no readable answer or an `outcome_unknown`, after which the call may have been done."""
-    return isinstance(e, OrcaRefused) and not transient(e) and UNKNOWN not in str(e)
+    CLI that died with no readable answer or an `outcome_unknown`, after which the call may have been done, or a failed start that left something open in the worktree."""
+    return isinstance(e, OrcaRefused) and not transient(e) and UNKNOWN not in str(e) and LEFT not in str(e)
+
+
+def left_open(e):
+    """Whether the OrcaError `e` is the answer of a start that failed for sure and left something open in the worktree."""
+    return isinstance(e, OrcaRefused) and LEFT in str(e) and UNKNOWN not in str(e)
 
 
 def unknown_dispatch(e):
@@ -138,6 +144,9 @@ def _json(r, args):
             why = (r.stderr.strip() or r.stdout.strip())[:200]
         if UNKNOWN in r.stdout and UNKNOWN not in why:
             why += " (%s)" % UNKNOWN
+        got = body.get("result") if isinstance(body, dict) else None
+        if args[1] == "worker-start" and isinstance(got, dict) and got.get(LEFT):  # not a follow-up: its refusal starts the worker again in a new worktree
+            why += " (%s: %s)" % (LEFT, json.dumps(got[LEFT])[:200])
         raise (OrcaRefused if isinstance(body, dict) and body.get("ok") is False else OrcaError)("orca %s failed (exit %d): %s" % (" ".join(args[:2]), r.returncode, why))
     return body.get("result") or {}
 
