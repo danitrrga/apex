@@ -8,17 +8,14 @@ only as honest as the files it runs. A PR that edits any of them hands the merge
 
 - the recipe itself, `.claude/apex.json` or the project's shared settings `.claude/plasma-project.json`, the CI workflows,
   `.github/workflows/**`, and every `package.json`, always: what it holds is not read, so a dependency bump counts too;
-- the package manager's settings and the lockfiles (PACKAGE_FILES), at any depth, when a check names a package manager or a
-  worktree setup (`setup`, the commands of `project.worktree_setup`) is configured: an install runs what the worktree holds before
-  any person reads the diff;
+- the package manager's settings and the lockfiles (PACKAGE_FILES), at any depth, always: an install runs what they name;
 - the files of an executor named in a check (EXECUTORS: `make` and the Makefile, `pytest` or `tox` and their config and
   every `conftest.py`, `nox`, `ruff`, `mypy`, `eslint`, `tsc`, `vitest`, `jest`);
 - a file whose path a check names (`bin/apex` of `python3 bin/apex test`, `./scripts/x.sh`), from the root or from any folder above the
   file, since a check may `cd` first.
 
 Changed files are paths, both names of a rename (the callers give both), in any case of letters, as some systems open them. Checks are
-commands, or dicts with a `command` (`project.checks`); None means the repo has no recipe and its checks are the package.json scripts
-`test`, `lint`, `typecheck` and `build`.
+commands, or dicts with a `command` (`project.checks`).
 
 Declared limits. What a script runs inside is not followed: a shell script or a Makefile target that calls another file is trusted as
 far as the name goes. Not looked at: a name the shell builds (`./$X`), what an install script of a dependency runs, and the manifests of
@@ -40,7 +37,7 @@ DEFAULT_CHECKS = ("test", "lint", "typecheck", "build")
 # repository holds, what it loads before every script, and pnpm's other names of a package.json.
 PACKAGE_FILES = ["**/" + name for name in (
     "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "binding.gyp", "uv.lock",
-    "poetry.lock", "Pipfile.lock", "Gemfile.lock", "composer.lock", "requirements*.txt",
+    "poetry.lock", "pdm.lock", "Pipfile.lock", "Gemfile.lock", "composer.lock", "Cargo.lock", "go.sum", "deno.lock", "requirements*.txt",
     ".npmrc", ".yarnrc", ".yarnrc.yml", "bunfig.toml", "pnpm-workspace.yaml", ".corepack.env", ".pnpmfile.*", ".yarn/releases/**",
     ".yarn/plugins/**", ".pnp.*", "package.yaml", "package.json5")]
 
@@ -58,7 +55,6 @@ EXECUTORS = [
     ("jest", ("jest",), ["jest.config.*", "jest.setup.*"]),
 ]
 
-_MANAGER = re.compile(r"\b(?:npm|npx|pnpm|pnpx|yarn|bun|bunx)\b")
 _SCRIPT_EXT = re.compile(r"\.(?:sh|bash|py|js|mjs|cjs|ts|rb|pl)\Z", re.I)
 
 
@@ -99,12 +95,6 @@ def commands(checks):
     return [c.strip() for c in raw_commands(checks or [])]
 
 
-def _commands(checks):
-    if checks is None:
-        return ["npm run %s" % name for name in DEFAULT_CHECKS]
-    return raw_commands(checks)
-
-
 def _plain(word):
     """A path of a command without its `//`, `/./` and `a/..`; one left with no folder keeps a `./`, which says it is a path."""
     path = posixpath.normpath(word.group())
@@ -132,10 +122,10 @@ def _list(files):
     return "%s%s" % (", ".join(files[:3]), " and %d more" % (len(files) - 3) if len(files) > 3 else "")
 
 
-def trusted_edits(changed_files, checks, setup=()):
-    """Why this PR edits what its checks trust, one reason each; empty when it doesn't. `setup` is in the module's docstring."""
+def trusted_edits(changed_files, checks):
+    """Why this PR edits what its checks trust, one reason each; empty when it doesn't."""
     touched = list(dict.fromkeys(_norm(path) for path in changed_files))
-    recipe = _commands(checks)
+    recipe = raw_commands(checks)
     reasons = []
 
     def edited(patterns):
@@ -147,9 +137,8 @@ def trusted_edits(changed_files, checks, setup=()):
         reasons.append("The pull request edits CI workflows (%s)." % _list(edited(WORKFLOWS)))
     if edited(["**/" + PACKAGE_JSON]):
         reasons.append("The pull request edits %s, whose scripts a check or an install may run." % _list(edited(["**/" + PACKAGE_JSON])))
-    manager = "worktree setup `%s`" % setup[0] if setup else next(("check `%s`" % c for c in recipe if _MANAGER.search(c)), None)
-    if manager and edited(PACKAGE_FILES):
-        reasons.append("The pull request edits %s, which the package manager of the %s reads." % (_list(edited(PACKAGE_FILES)), manager))
+    if edited(PACKAGE_FILES):
+        reasons.append("The pull request edits %s, which a package manager reads." % _list(edited(PACKAGE_FILES)))
 
     for name, words, files in EXECUTORS:
         command = next((c for c in recipe if any(_runs(c, w) for w in words)), None)

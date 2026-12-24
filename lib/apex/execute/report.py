@@ -355,9 +355,8 @@ def _catalogues(top, base):
 
 def _severity(catalogues, paths, project, edited=True, **kw):
     """The highest severity of `paths` in any of `catalogues`, as `review.parcel` classifies a change: the project's protected paths count, and with `edited` the files
-    the project's checks or worktree setup run (what the gate trusts: area:gate, critical)."""
-    recipe = trusted.raw_commands(project.get("checks") or []) or None
-    edits = trusted.trusted_edits(paths, recipe, setup=project.get("worktree_setup") or ()) if edited else []
+    the project's checks trust (as the gate counts them: area:gate, critical)."""
+    edits = trusted.trusted_edits(paths, project.get("checks") or []) if edited else []
     found = [tags.classify(paths, c, protected=project.get("protected_paths") or [], trusted=edits, **kw)["severity"] for c in catalogues]
     return max(found, key=tags.rank)
 

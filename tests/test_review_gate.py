@@ -41,7 +41,7 @@ CATALOGUE = {"schema": 1, "unmatched": "medium", "tags": {
     "area:core": {"floor": "high", "paths": ["core/**"]},
     "area:hooks": {"floor": "critical", "paths": ["hooks/**"]}}}
 RECIPE = {"project": {"checks": ["make test", "npm run test"]}}
-SETUP = json.dumps({"project": {"checks": ["make test"], "worktree_setup": ["npm ci"]}})
+MAKE = json.dumps({"project": {"checks": ["make test"]}})
 
 
 def load(source, path=SCRIPT):
@@ -204,10 +204,10 @@ CASES.update({
     "a rename out of hooks/": ([pr([{"filename": "docs/a.md", "previous_filename": "hooks/a.py"}])], [RENAME], {}),
     "a rename into hooks/": ([pr([{"filename": "hooks/a.py", "previous_filename": "docs/a.md"}])], [RENAME], {}),
     "an edit of what the recipe's checks run": ([pr(["Makefile"])], [GATE_EDIT], {}),
-    "an edit of what the worktree setup installs": ([pr(["package-lock.json"])], [GATE_EDIT], {"recipe": SETUP}),
-    "an edit of a package.json, whatever the checks are": ([pr(["web/package.json"])], [GATE_EDIT], {"recipe": SETUP.replace("npm ci", "make deps")}),
-    "no recipe, an edit of what a default check reads": ([pr([".npmrc"])], [GATE_EDIT], {"recipe": None}),
-    "a recipe with no checks, an edit of what a default check reads": ([pr([".npmrc"])], [GATE_EDIT], {"recipe": '{"project": {"checks": []}}'}),
+    "an edit of a package.json, whatever the checks are": ([pr(["web/package.json"])], [GATE_EDIT], {"recipe": MAKE}),
+    "an edit of a lock file, whatever the checks are": ([pr(["uv.lock"])], [GATE_EDIT], {"recipe": MAKE}),
+    "an edit of a lock file, no recipe": ([pr(["package-lock.json"])], [GATE_EDIT], {"recipe": None}),
+    "an edit of a lock file, a recipe with no checks": ([pr(["package-lock.json"])], [GATE_EDIT], {"recipe": '{"project": {}}'}),
     "a rename out of what the checks run": ([pr([{"filename": "docs/a.md", "previous_filename": "Makefile"}])],
                                             [("pending", "critical [area:docs, area:gate]: no review record" + OWNER)], {}),
     # a type change (a symlink made a file) is listed twice and counted once
@@ -299,11 +299,8 @@ BREAKS = [
     ("[x.lower() for x in labels]", "labels", "a reviewed PR labelled Review"),
     ("tags.rank(tags.owner_merges(catalogue))", 'tags.rank("critical")', "owner_merges medium, a valid record"),
     (' + [f["previous_filename"] for f in listed if f.get("previous_filename")]', "", "a rename out of hooks/"),
-    ("checks, setup = recipe(catalogue_root, tags)", "checks, setup = [], ()", "an edit of what the recipe's checks run"),
-    ("setup=setup", "setup=()", "an edit of what the worktree setup installs"),
-    ('project.get("checks") or None', 'project.get("checks")', "a recipe with no checks, an edit of what a default check reads"),
-    ("return None, ()", "return [], ()", "no recipe, an edit of what a default check reads"),
-    ("trusted=trusted.trusted_edits(paths, checks, setup=setup)", "trusted=()", "an edit of a package.json, whatever the checks are"),
+    ("checks = recipe(catalogue_root, tags)", "checks = []", "an edit of what the recipe's checks run"),
+    ("trusted=trusted.trusted_edits(paths, checks)", "trusted=()", "an edit of a package.json, whatever the checks are"),
     ('group = [m for m in open_prs if m["head"]["sha"] == head and str(m["number"]) != str(pr)]', "group = []",
      "a reviewed PR, its twin labelled review"),
     ("return decide(parcel, labels, head, files, ", "return decide(parcel, labels, head, prs[0][1], ",
