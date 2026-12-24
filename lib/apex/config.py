@@ -37,7 +37,8 @@ AGENTS = {"claude": ("an alias (%s)" % ", ".join(ALIASES), lambda n: n in ALIASE
                           lambda n: bool(re.match(r"(gemini|claude)-[a-z0-9][a-z0-9.-]*\Z", n))),
           "codex": ("a Codex model id (gpt-..., o<N>... or codex-...)",
                     lambda n: bool(re.match(r"(?:(?:gpt-|codex-)[a-z0-9]|o[0-9])[a-z0-9.-]*\Z", n)))}
-REPO_KEYS = ("checks", "checks_quick", "worktree_setup", "protected_paths", "default_branch")  # what a `repos` entry replaces
+LIST_KEYS = ("checks", "checks_quick", "worktree_setup", "protected_paths")
+REPO_KEYS = LIST_KEYS + ("default_branch",)  # what a `repos` entry replaces
 MAX_CHECK_TIMEOUT_S = 7 * 24 * 3600  # the most project.check_timeout_s may be; a bigger number overflows the wait on the child
 
 
@@ -171,7 +172,7 @@ def _declared(ws, project, path):
             raise _bad(path, "%s.path is %r, which is not a folder inside the workspace %s" % (where, rel, ws))
         if not os.path.isdir(real):
             raise _bad(path, "%s.path is %r, and %s is not a folder" % (where, rel, real))
-        for key in ("checks", "checks_quick", "worktree_setup", "protected_paths"):
+        for key in LIST_KEYS:
             _strings(entry, key, where, path)
         branch = entry.get("default_branch")
         if branch is not None and (not isinstance(branch, str) or not branch.strip()):
@@ -322,12 +323,12 @@ def _check_timeout(cfg, path):
                    % (v if len(repr(v)) < 40 else "a number of %d digits" % len(str(v)), MAX_CHECK_TIMEOUT_S))
 
 
-def _check_checks(cfg, path):
-    """project.checks and project.checks_quick: a list of commands, or null for none."""
-    for key in ("checks", "checks_quick"):
-        v = cfg["project"].get(key)
-        if v is not None and not isinstance(v, list):
-            raise _bad(path, "project.%s is %r, not a list of commands" % (key, v))
+def _check_lists(cfg, path):
+    """The LIST_KEYS of the project: a list of strings, or null for none; a check may also be a dict with a `command`."""
+    for key in LIST_KEYS:
+        v, check = cfg["project"].get(key), key.startswith("checks")
+        if v is not None and not (isinstance(v, list) and all(isinstance(c.get("command") if check and isinstance(c, dict) else c, str) for c in v)):
+            raise _bad(path, "project.%s is %r, not a list of %s" % (key, v, "globs" if key == "protected_paths" else "commands"))
 
 
 def _check_team(cfg, path):
@@ -414,7 +415,7 @@ def load(cwd=None, quiet=False):
         for key in REPO_KEYS:
             cfg["project"][key] = copy.deepcopy(entry.get(key, DEFAULTS["project"][key]))
     _check_timeout(cfg, source)
-    _check_checks(cfg, source)
+    _check_lists(cfg, source)
     _check_team(cfg, source)
     _check_wave_ci(cfg, source)
     _check_docs_branch(cfg, source)

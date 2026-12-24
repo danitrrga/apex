@@ -335,15 +335,17 @@ for label, value in (("a string", "true"), ("1", 1), ("null", None), ("a list", 
     put(tdir, {"schema": 1, "project": {"wave_ci": value}})
     refuses("project.wave_ci %s" % label, tdir, "project.wave_ci")
 
-# --- project.checks and project.checks_quick: a list, or null for none; any other type is refused, naming the field
-for key in ("checks", "checks_quick"):
-    for value in (False, 0, "", {}, 5, "make test", {"command": "make test"}):
+# --- the lists of the project: any other type, or an item of another type, is refused, naming the field; null is none (worktree_setup: refused)
+for key in ("checks", "checks_quick", "worktree_setup", "protected_paths"):
+    for value in (False, 0, "", {}, 5, "make test", {"command": "make test"}, [5], ["make test", None], [{"name": "test"}]):
         put(tdir, {"schema": 1, "project": {key: value}})
         refuses("project.%s %r" % (key, value), tdir, "project.%s is" % key)
-    for value in (None, [], ["make test"], [{"command": "make test"}]):  # control: read as written
+    for value in [[], ["make test"]] + [None] * (key != "worktree_setup") + [[{"command": "make test"}, " "]] * key.startswith("checks"):  # control: read as written
         put(tdir, {"schema": 1, "project": {key: value}})
         cfg, _ = load(tdir)
         s.eq("project.%s %r is read" % (key, value), cfg["project"][key] if isinstance(cfg, dict) else cfg, value)
+put(tdir, {"schema": 1, "project": {"protected_paths": [{"command": "make test"}]}})
+refuses("project.protected_paths with a command in it", tdir, "project.protected_paths is")
 
 # --- the time limit of one check: project.check_timeout_s, a positive whole number of seconds, default 1200 (DTC-113)
 # Seen red on master (no such key: the default table had none, and a bad value was never looked at):

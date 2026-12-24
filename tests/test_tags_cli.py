@@ -241,11 +241,11 @@ s.ok("whatever the checks are, an .npmrc edit is critical area:gate", r.stdout.s
 
 # a recipe of a wrong type is a broken configuration: one line, exit 2
 for args in (("check", "--base", "master"), ("arm", "--pr", "7")):
-    for bad in ({"checks": "make test"}, {"checks": {}}, {"checks": False}, []):
+    for bad in ({"checks": "make test"}, {"checks": {}}, {"checks": False}, {"checks": [5]}, {"protected_paths": "lib/**"}, []):
         helpers.write(npm_repo, ".claude/apex.json", json.dumps({"schema": 1, "project": bad}))
         r = helpers.apex(npm_repo, "tags", *args)
         s.eq("tags %s, project %r: exit 2 and one line naming it" % (args[0], bad),
-             (r.returncode, r.stdout, len(r.stderr.splitlines()), "project.checks is" in r.stderr or "project is" in r.stderr), (2, "", 1, True))
+             (r.returncode, r.stdout, len(r.stderr.splitlines()), "project is" in r.stderr or any("project.%s is" % k in r.stderr for k in bad)), (2, "", 1, True))
 helpers.write(npm_repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"checks": None}}))
 s.eq("control: null checks are no checks", helpers.apex(npm_repo, "tags", "check", "--base", "master").returncode, 0)
 
