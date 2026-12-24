@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>B. Terminal</title><link rel="stylesheet" href="base.css"><script src="base.js"></script>
+<style>
+.panel{font:11px/16px "Departure Mono",monospace;--pink:#e08bc4;--lit:#dedede;--litink:#141414}.light .panel{--lit:#1c1c1c;--litink:#f2f2f2;--pink:#dc6fb8}
+.bar{display:flex;height:28px;align-items:stretch;border-bottom:1px solid var(--strong)}.bar>*{display:flex;align-items:center;padding:0 10px}.bar .tag{background:var(--pink);color:#141414}.bar .need{background:var(--lit);color:var(--litink)}
+.in{position:relative;flex:1;padding:14px 14px 0 34px;display:flex;flex-direction:column}
+.edge{position:absolute;left:9px;top:16px;writing-mode:vertical-rl;transform:rotate(180deg);color:var(--strong);white-space:nowrap}
+h1{font:600 50px/.86 "Inter Tight",sans-serif;letter-spacing:-.05em;margin:0 0 14px -3px}
+.ld{display:flex;white-space:nowrap}.ld::before{content:none}.ld i{flex:1;overflow:hidden;color:var(--strong);font-style:normal;margin:0 6px;direction:rtl}.ld i::after{content:"................................................................"}.ld .q{color:var(--dim)}
+.blk{display:flex;gap:2px;margin:8px 0 14px}.blk i{flex:1;height:11px;border:1px solid var(--strong)}.blk .d{background:var(--fg);border-color:var(--fg)}.blk .n{background:repeating-linear-gradient(90deg,var(--fg) 0 2px,transparent 2px 4px);border-color:var(--fg)}
+.tabs{display:flex;margin:0 0 12px;border-bottom:1px solid var(--strong)}.tabs button{font:inherit;color:var(--dim);background:none;border:0;padding:4px 9px;cursor:pointer}.tabs [aria-selected=true]{background:var(--fg);color:var(--bg)}
+.win{margin-bottom:9px;border:1px solid var(--strong)}.win header{display:flex;padding:2px 6px;background:var(--muted);white-space:nowrap}.win .b{padding:5px 6px;color:var(--dim);white-space:nowrap;overflow:hidden}
+.win.lit{background:var(--lit);color:var(--litink);border:1px solid var(--lit)}.win.lit header{background:var(--bg);color:var(--fg);border-bottom:1px solid var(--lit)}.win.lit .b{margin:2px;border:1px solid var(--litink);color:var(--litink);text-align:center;padding:9px 8px 10px}
+.win.lit button{font:inherit;background:var(--litink);color:var(--lit);border:0;padding:6px 14px;margin-top:8px;cursor:pointer}
+.cur{display:inline-block;width:6px;height:11px;background:currentColor;vertical-align:-1px;margin-left:4px;animation:k 1.1s steps(1) infinite}@keyframes k{50%{opacity:0}}
+.h{color:var(--dim);margin:6px 0 4px}.bad{color:var(--bad)}.foot{display:flex;gap:12px;border-top:1px solid var(--strong);padding:6px 14px;color:var(--dim)}.foot b{color:var(--fg);font-weight:400}
+.st{letter-spacing:0;color:var(--strong)}.st b{color:var(--fg);font-weight:400}
+</style>
+<div class="cap">Main checkout: the milestone</div><div class="cap">A phase's workspace: its live wave<button>light / dark</button></div>
+<div class="panel"><div class="bar"><span class="tag">fwx</span><span>sample-app ▪ v2</span><span class="g"></span><span class="need">2 need you</span></div>
+<div class="in"><span class="edge">milestone v2 ▪ 2 closed ▪ 6 open ▪ $31.40 at list price</span>
+<h1>sample-<br>app</h1>
+<div class="ld"><span>running</span><i></i><span>1 wave, 3 agents</span></div><div class="ld"><span>pull requests</span><i></i><span>3 open</span></div><div class="ld" style="margin-bottom:14px"><span>v2 so far</span><i></i><span>$31.40</span></div>
+<div class="win lit"><header><span>03 checkout-retry</span><span class="g"></span><span>part 2/3</span></header><div class="b">T4 is waiting for your answer, 2m<br>PR 29 is waiting for you to merge<br><button>Open its workspace</button></div></div>
+<div class="win"><header><span>also in 03</span><span class="g"></span><span>$14.83</span></header><div class="b"><div class="ld"><span>T3 pytest test_webhooks.py</span><i></i><span>14m</span></div><div class="ld"><span>r1 read signature.py</span><i></i><span>2m</span></div></div></div>
+<div class="h">open</div>
+<div class="ld"><span>06 billing-export</span><i></i><span>planning &nbsp;<span class="st"><b>■■</b><b>▪</b>□□□□□</span></span></div>
+<div class="ld"><span>04 invoices</span><i></i><span>discuss &nbsp;<span class="st"><b>▪</b>□□□□□□□</span></span></div>
+<div class="ld"><span>07 search</span><i></i><span>discuss &nbsp;<span class="st"><b>▪</b>□□□□□□□</span></span></div>
+<div class="ld"><span class="q">05 onboarding</span><i></i><span class="q">not started</span></div>
+<div class="ld"><span class="q">08 refunds</span><i></i><span class="q">not started</span></div>
+<div class="h" style="margin-top:14px">closed</div>
+<div class="ld"><span class="q">02 cart-api</span><i></i><span class="q">$6.12</span></div><div class="ld"><span class="q">01 accounts</span><i></i><span class="q">$9.20</span></div>
+</div><div class="foot"><span><b>j k</b> move</span><span><b>enter</b> open</span><span class="g"></span><span>read 5s ago</span></div></div>
+<div class="panel"><div class="bar"><span class="tag">fwx</span><span>sample-app ▪ v2 ▪ 03</span><span class="g"></span><span class="need">2 need you</span></div>
+<div class="in"><span class="edge">run 03.2-webhooks-4f2a91c-1 ▪ branch fwx/v2-03-checkout-retry</span>
+<h1>Checkout retry</h1>
+<div class="ld"><span>executing</span><i></i><span>part 2 of 3</span></div><div class="ld"><span>spent</span><i></i><span>$14.83</span></div>
+<div class="blk"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="n"></i><i></i><i></i><i></i></div>
+<div class="tabs" role="tablist"><button role="tab" aria-selected="true">1 wave</button><button role="tab">2 plan</button><button role="tab">3 prs</button><button role="tab">4 activity</button></div>
+<div class="win lit"><header><span>T4 ▪ executor ▪ opus</span><span class="g"></span><span>$1.12</span></header><div class="b">Waiting for your answer, 2m<br><button>Answer in its terminal</button></div></div>
+<div class="win"><header><span>T3 ▪ executor ▪ sonnet</span><span class="g"></span><span>14m &nbsp;$0.37</span></header><div class="b">$ pytest tests/test_webhooks.py -q<span class="cur"></span></div></div>
+<div class="win"><header><span>r1 ▪ reviewer ▪ gemini-4-neon</span><span class="g"></span><span>2m</span></header><div class="b">read app/webhooks/signature.py<span class="cur"></span></div></div>
+<div class="h">wave 1, merged 19m ago</div>
+<div class="ld"><span>T1 sonnet</span><i></i><span>done &nbsp;$0.84</span></div><div class="ld"><span>T2 opus</span><i></i><span>done &nbsp;$2.41</span></div>
+<div class="ld"><span>fix-1 sonnet</span><i></i><span><span class="bad">failed</span> &nbsp;$0.29</span></div><div style="color:var(--dim);padding-left:14px">the signature test needs a secret the sandbox does not have</div>
+</div><div class="foot"><span><b>1-4</b> view</span><span><b>j k</b> move</span><span><b>enter</b> terminal</span><span class="g"></span><span>read 5s ago</span></div></div></html>

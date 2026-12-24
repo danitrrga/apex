@@ -1,0 +1,69 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>A. Rail</title><link rel="stylesheet" href="base.css"><script src="base.js"></script>
+<style>
+.panel{font:13px/1.4 Geist,sans-serif;--ok:#35b58a;--go:#4c8dff;--you:#f2b13c}.light .panel{--ok:#0b8560;--go:#1f62d8;--you:#9a6200}
+.mono{font-family:"Geist Mono",monospace;font-size:11.5px;letter-spacing:-.01em}
+.top{padding:16px 16px 0}.where{display:flex;color:var(--dim)}.where b{font-weight:500;color:var(--fg)}
+h1{font-size:23px;line-height:1.15;font-weight:600;letter-spacing:-.028em;margin-top:6px}h1 span{color:var(--dim);font-weight:400;margin-right:7px}
+.stages{display:grid;grid-template-columns:repeat(4,1fr) 3.4fr repeat(3,1fr);gap:3px;margin:14px 0 7px}.stages i{height:4px;background:var(--muted);border-radius:1px}.stages .d{background:var(--fg)}
+.stages .x{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;background:none}.stages .now{background:linear-gradient(90deg,var(--go) 55%,var(--muted) 55%)}
+.cap2{display:flex;color:var(--dim)}.cap2 b{color:var(--fg);font-weight:500}
+.tabs{display:flex;gap:18px;padding:14px 16px 0;border-bottom:1px solid var(--line)}.tabs button{font:inherit;color:var(--dim);background:none;border:0;border-bottom:2px solid transparent;padding:0 0 8px;margin-bottom:-1px;cursor:pointer}.tabs button[aria-selected=true]{color:var(--fg);border-color:var(--fg);font-weight:500}.tabs sup{font-size:10.5px;margin-left:3px;color:var(--dim);vertical-align:1px;line-height:0}
+.graph{position:relative;flex:1}.graph svg{position:absolute;left:0;top:0}
+.r{position:absolute;left:0;right:0;padding:0 16px 0 84px}.r .l{display:flex;align-items:baseline;gap:6px;white-space:nowrap}.r b{font-weight:600}.r .s{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.r time{margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums}
+.r.you{background:color-mix(in oklab,var(--you) 9%,var(--bg))}.r.you .w{color:var(--you);font-weight:500}.r.node{color:var(--dim)}.r.node b{color:var(--fg);font-weight:500}.r.fail .s{white-space:normal;line-height:1.35}
+.r button{font:inherit;font-weight:500;color:var(--bg);background:var(--you);border:0;border-radius:4px;padding:3px 10px;margin-top:7px;cursor:pointer}
+.foot{display:flex;gap:12px;align-items:center;border-top:1px solid var(--line);padding:9px 16px;color:var(--dim);font-size:12px}.foot kbd{font:11px "Geist Mono";color:var(--fg);margin-right:4px}
+.flow{stroke-dasharray:3 5;animation:f 1s linear infinite}@keyframes f{to{stroke-dashoffset:-8}}
+.mini{display:inline-grid;grid-template-columns:repeat(8,7px);gap:2px;margin-left:auto;align-self:center}.mini i{height:4px;background:var(--muted);border-radius:1px}.mini .d{background:var(--fg)}.mini .n{background:var(--go)}
+</style>
+<div class="cap">Main checkout: the milestone</div><div class="cap">A phase's workspace: its live wave<button>light / dark</button></div>
+<div class="panel"><div class="top"><div class="where"><b>sample-app</b><span class="g"></span><span>$31.40</span></div><h1><span>v2</span>Six phases open</h1>
+<div class="cap2" style="margin-top:8px"><b>3 agents running</b><span>&nbsp;· 2 things need you</span></div></div><div class="graph" id="ga" style="margin-top:16px;border-top:1px solid var(--line)"></div>
+<div class="foot"><span><kbd>J K</kbd>move</span><span><kbd>↵</kbd>open its workspace</span><span class="g"></span><span>5s ago</span></div></div>
+<div class="panel"><div class="top"><div class="where"><b>sample-app</b>&nbsp;/ v2<span class="g"></span><span>$14.83</span></div><h1><span>03</span>Checkout retry</h1>
+<div class="stages"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="x"><i class="d"></i><i class="now"></i><i></i></i><i></i><i></i><i></i></div>
+<div class="cap2"><b>Executing</b><span>&nbsp;part 2 of 3</span><span class="g"></span><span>then reviewing</span></div></div>
+<div class="tabs" role="tablist"><button role="tab" aria-selected="true">Wave<sup>3</sup></button><button role="tab">Plan</button><button role="tab">PRs<sup>3</sup></button><button role="tab">Activity</button></div>
+<div class="graph" id="gb"></div><div class="foot"><span><kbd>1–4</kbd>view</span><span><kbd>J K</kbd>move</span><span><kbd>↵</kbd>terminal</span><span class="g"></span><span>5s ago</span></div></div>
+<script>
+// Rows newest first; a lane leaves the trunk at a `node` row and, when its worker succeeded, joins it again at the next one up.
+const X=l=>22+l*16,C={you:'var(--you)',go:'var(--go)',ok:'var(--ok)',fail:'var(--bad)',off:'var(--strong)'}
+function draw(id,rows){const el=document.getElementById(id);let y=0,svg='',html='';rows.forEach(r=>{r.y=y;r.c=y+(r.dy??15);y+=r.h})
+ const nodes=rows.filter(r=>r.lane===0),last=nodes.at(-1),first=nodes[0]
+ for(let i=0;i<nodes.length-1;i++)svg+=`<path d="M${X(0)} ${nodes[i].c}V${nodes[i+1].c}" stroke="${nodes[i].plan?'var(--strong)':'var(--fg)'}" ${nodes[i].plan?'stroke-dasharray="2 4"':''} stroke-width="1.5"/>`
+ rows.filter(r=>r.lane>0).forEach(r=>{const from=nodes.find(n=>n.y>r.y),to=[...nodes].reverse().find(n=>n.y<r.y),x=X(r.lane),c=C[r.st],k=8
+  svg+=`<path d="M${X(0)} ${from.c}H${x-k}Q${x} ${from.c} ${x} ${from.c-k}V${r.c}" stroke="${c}" stroke-width="1.5" ${r.st==='go'?'class="flow"':''}/>`
+  if(r.st==='ok')svg+=`<path d="M${x} ${r.c}V${to.c+k}Q${x} ${to.c} ${x-k} ${to.c}H${X(0)}" stroke="${c}" stroke-width="1.5"/>`})
+ rows.forEach(r=>{const x=X(r.lane),c=r.lane?C[r.st]:'var(--fg)'
+  if(r.st==='fail')svg+=`<path d="M${x-4} ${r.c-4}l8 8m0-8l-8 8" stroke="${c}" stroke-width="1.75"/>`
+  else if(r.lane===0)svg+=`<circle cx="${x}" cy="${r.c}" r="${r.big?6:4}" fill="${r.plan||r.big?'var(--bg)':c}" stroke="${r.plan?'var(--strong)':c}" stroke-width="1.5"/>`
+  else svg+=`<circle cx="${x}" cy="${r.c}" r="4.5" fill="${r.st==='go'?'var(--bg)':c}" stroke="${c}" stroke-width="1.5"/>`
+  html+=`<div class="r ${r.cls??''}" style="top:${r.y}px;height:${r.h}px;padding-top:${(r.dy??15)-9}px;${r.pl?`padding-left:${r.pl}px`:''}">${r.t}</div>`})
+ el.innerHTML=html+`<svg width="84" height="${y}" fill="none">${svg}</svg>`}
+const w=(n,role,right,s)=>`<div class="l"><b>${n}</b><span class="s">${role}</span><time>${right}</time></div>${s?`<div class="s">${s}</div>`:''}`
+const node=(t,r='')=>`<div class="l">${t}<time>${r}</time></div>`
+draw('gb',[
+ {lane:0,plan:1,h:36,dy:20,pl:44,cls:'node',t:node('Next: review, then close part 2')},
+ {lane:1,st:'you',h:88,dy:20,cls:'you',t:`<div class="l"><b>T4</b><span class="s">executor, Opus</span><time>$1.12</time></div><div class="w">Waiting for your answer, 2m</div><button>Answer in its terminal</button>`},
+ {lane:2,st:'go',h:54,dy:20,t:w('T3','executor, Sonnet','14m &nbsp;$0.37','<span class="mono">pytest tests/test_webhooks.py -q</span>')},
+ {lane:3,st:'go',h:54,dy:18,t:w('r1','reviewer, Gemini 4 Neon','2m','<span class="mono">Read app/webhooks/signature.py</span>')},
+ {lane:0,h:40,dy:18,pl:84,cls:'node',t:node('<b>Wave 1 merged</b>','19m ago')},
+ {lane:1,st:'ok',h:30,dy:15,t:w('T2','executor, Opus','$2.41')},
+ {lane:2,st:'ok',h:30,dy:15,t:w('T1','executor, Sonnet','$0.84')},
+ {lane:3,st:'fail',h:62,dy:15,cls:'fail',t:w('fix-1','fixer, Sonnet','$0.29','Blocked: the signature test needs a secret the sandbox does not have')},
+ {lane:0,h:34,dy:15,pl:84,cls:'node',t:node('<b>Run 03.2 started</b>','38m ago')}])
+const mini=n=>`<span class="mini">${[...Array(8)].map((_,i)=>`<i class="${i<n?'d':i===n?'n':''}"></i>`).join('')}</span>`
+const ph=(n,name,st,k)=>`<div class="l"><span class="s" style="width:20px">${n}</span><b>${name}</b>${k==null?`<time>${st}</time>`:mini(k)}</div>${k==null?'':`<div class="s" style="padding-left:26px">${st}</div>`}`
+draw('ga',[
+ {lane:0,plan:1,h:40,dy:22,pl:44,cls:'node',t:ph('08','Refunds','Not started')},
+ {lane:0,plan:1,h:36,dy:17,pl:44,cls:'node',t:ph('05','Onboarding','Not started')},
+ {lane:0,plan:1,h:50,dy:17,pl:44,t:ph('07','Search','Discuss',0)},
+ {lane:0,plan:1,h:50,dy:17,pl:44,t:ph('04','Invoices','Discuss',0)},
+ {lane:0,plan:1,h:54,dy:17,pl:44,t:ph('06','Billing export','Planning',2)},
+ {lane:1,st:'you',h:34,dy:18,cls:'you',t:w('T4','is waiting for your answer','2m')},
+ {lane:2,st:'go',h:32,dy:17,t:w('T3','pytest test_webhooks.py','14m')},
+ {lane:3,st:'go',h:32,dy:15,t:w('r1','reading signature.py','2m')},
+ {lane:0,big:1,h:88,dy:20,pl:84,t:`<div class="l"><b style="font-size:15px;letter-spacing:-.01em">03 Checkout retry</b>${mini(4)}</div><div class="s">Executing part 2 of 3, $14.83</div><div style="margin-top:2px"><span style="color:var(--you);font-weight:500">PR 29 waits for you to merge</span></div>`},
+ {lane:0,h:34,dy:15,pl:44,cls:'node',t:`<div class="l"><span class="s" style="width:20px">02</span>Cart API<time>closed &nbsp;$6.12</time></div>`},
+ {lane:0,h:34,dy:15,pl:44,cls:'node',t:`<div class="l"><span class="s" style="width:20px">01</span>Accounts<time>closed &nbsp;$9.20</time></div>`}])
+</script></html>

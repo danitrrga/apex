@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>C. Instrument</title><link rel="stylesheet" href="base.css"><script src="base.js"></script>
+<style>
+.panel{font:500 10.5px/1.45 "JetBrains Mono",monospace;--red:#ff4b4b;--ln:color-mix(in oklab,var(--fg) 58%,var(--bg))}.light .panel{--red:#d92f2f}
+.top{padding:16px 16px 0;display:flex;align-items:flex-start}h1{font:600 27px/1 Barlow,sans-serif;letter-spacing:-.01em}.sub{color:var(--dim);margin-top:5px}.num{margin-left:auto;text-align:right}.num b{font:500 27px/1 Barlow;font-variant-numeric:tabular-nums;display:block}
+.tabs{display:flex;gap:20px;padding:14px 16px 0}.tabs button{font:inherit;color:var(--dim);background:none;border:0;border-bottom:1px solid transparent;padding:0 0 5px;cursor:pointer}.tabs [aria-selected=true]{color:var(--fg);border-color:var(--fg)}
+svg{display:block}svg text{font:500 10.5px "JetBrains Mono",monospace;fill:var(--fg)}svg .q{fill:var(--dim)}svg .r{fill:var(--red)}
+.plate{fill:var(--bg);stroke:var(--ln);stroke-width:1}.dark{stroke:var(--strong)}.lead{stroke:var(--strong);stroke-width:1;fill:none}.lead.r{stroke:var(--red);fill:none}
+.foot{display:flex;gap:12px;border-top:1px solid var(--line);padding:9px 16px;color:var(--dim)}.foot b{color:var(--fg);font-weight:500}.open{display:block;margin-left:auto;font:inherit;background:none;color:var(--fg);border:1px solid var(--red);padding:3px 8px;cursor:pointer}
+</style>
+<div class="cap">Main checkout: the milestone</div><div class="cap">A phase's workspace: its live wave<button>light / dark</button></div>
+<div class="panel"><div class="top"><div><h1>sample-app</h1><div class="sub">v2, 6 open, 2 closed</div></div><div class="num"><b>$31.40</b><div class="sub">3 agents</div></div></div>
+<svg id="m" width="378" height="650"></svg><span class="g"></span><div class="foot"><span><b>j k</b> move</span><span><b>enter</b> open its workspace</span><span class="g"></span><span>5s</span></div></div>
+<div class="panel"><div class="top"><div><h1>Checkout retry</h1><div class="sub">v2 / 03, executing part 2 of 3</div></div><div class="num"><b>38:12</b><div class="sub">$14.83</div></div></div>
+<div class="tabs" role="tablist"><button role="tab" aria-selected="true">wave</button><button role="tab">plan</button><button role="tab">prs 3</button><button role="tab">activity</button></div>
+<svg id="w" width="378" height="500" style="margin-top:12px"></svg><span class="g"></span><div class="foot"><span><b>1-4</b> view</span><span><b>j k</b> move</span><span><b>enter</b> terminal</span><span class="g"></span><span>5s</span></div></div>
+<script>
+// The milestone as an exploded drawing: one plate a phase, as thick as the stages it has behind it; the running one opens into its parts and agents.
+{let s='';const cx=100,A=66,B=33
+ const plate=(y,h,k=1,c='')=>{const a=A*k,b=B*k;return `<path class="plate ${c}" d="M${cx-a} ${y}L${cx} ${y-b}L${cx+a} ${y}V${y+h}L${cx} ${y+b+h}L${cx-a} ${y+h}Z"/><path class="plate ${c}" style="fill:none" d="M${cx-a} ${y}L${cx} ${y+b}L${cx+a} ${y}M${cx} ${y+b}v${h}"/>`}
+ const rings=(y,h,n,k=1)=>{let o='';for(let i=1;i<n;i++){const d=h*i/n;o+=`<path class="lead" d="M${cx-A*k} ${y+d}L${cx} ${y+B*k+d}L${cx+A*k} ${y+d}"/>`}return o}
+ const label=(x,y,ly,a,b,c='')=>`<path class="lead ${c}" d="M${x} ${y}L${x+Math.abs(ly-y)} ${ly}H208"/><text x="214" y="${ly+3.5}" class="${c}">${a}</text>${b?`<text x="214" y="${ly+17}" class="q">${b}</text>`:''}`
+ s+=`<path class="lead" stroke-dasharray="1 4" d="M${cx} 20V600"/>`
+ const P=[]
+ P.push(()=>plate(590,20)+rings(590,20,8)+label(cx+A,600,600,'01 accounts','closed, $9.20'))
+ P.push(()=>plate(556,20)+rings(556,20,8)+label(cx+A,566,560,'02 cart-api','closed, $6.12'))
+ P.push(()=>plate(478,14)+rings(478,14,4)+label(cx+A,485,485,'03.1 retry-queue','merged'))
+ P.push(()=>plate(428,14)+label(cx+A,435,435,'03.2 webhooks','executing'))
+ const cyl=(x,y,h,c)=>`<path class="plate" style="stroke:${c}" d="M${x-11} ${y}v${h}a11 5.5 0 0 0 22 0v${-h}"/><ellipse class="plate" style="stroke:${c}" cx="${x}" cy="${y}" rx="11" ry="5.5"/>`
+ P.push(()=>cyl(cx,398,10,'var(--ln)')+cyl(cx-32,410,14,'var(--ln)')+cyl(cx+30,396,30,'var(--red)')+label(cx+41,396,372,'t4 waits for you, 2m','','r')+`<text x="214" y="389.5" class="q">t3 pytest, 14m</text><text x="214" y="403.5" class="q">r1 reads, 2m</text>`)
+ P.push(()=>plate(332,14,1,'dark')+label(cx+A,339,339,'03.3 dashboard','not started'))
+ P.push(()=>plate(262,8)+rings(262,8,2)+label(cx+A,266,266,'06 billing-export','planning'))
+ P.push(()=>plate(212,3)+label(cx+A,213,213,'04 invoices','discuss'))
+ P.push(()=>plate(162,3)+label(cx+A,163,163,'07 search','discuss'))
+ P.push(()=>plate(112,0,1,'dark')+label(cx+A,112,112,'05 onboarding','not started'))
+ P.push(()=>plate(62,0,1,'dark')+label(cx+A,62,62,'08 refunds','not started'))
+ s+=P.map(f=>f()).join('')
+ s+=`<path class="lead" d="M22 325h-6V506h6"/><text class="q" transform="translate(12 452) rotate(-90)">03 checkout-retry</text>`
+ s+=`<path class="lead r" d="M${cx+A} 447L${cx+A+15} 462H208"/><text x="214" y="465.5" class="r">pr 29: you merge</text>`
+ document.getElementById('m').innerHTML=s}
+// The wave as traces on one clock: 38 minutes across, a tick a tool call, red from the moment a worker waits for the owner.
+{let s='';const L=16,R=362,t=m=>L+(R-L)*m/38.2,seed=n=>{let x=n*7919%233280;return()=>(x=(x*9301+49297)%233280)/233280}
+ for(let i=0;i<=152;i++){const m=i/4;s+=`<path d="M${t(m)} 22v${i%40===0?-11:i%4===0?-7:-4}" stroke="${i%40===0?'var(--fg)':'var(--strong)'}"/>`}
+ ;[0,10,20,30].forEach(m=>{s+=`<text class="q" x="${t(m)+4}" y="9">${m}m</text><path d="M${t(m)} 26V478" stroke="var(--line)"/>`})
+ const rows=[['t4','executor, opus','$1.12','waiting for you, 2m',26,38.2,36.2,92],['t3','executor, sonnet','$0.37','pytest tests/test_webhooks.py -q',24,38.2,0,72],['r1','reviewer, gemini 4 neon','','read app/webhooks/signature.py',36.2,38.2,0,72],
+  ['t2','executor, opus','$2.41','merged in wave 1',2,18.6,0,72],['t1','executor, sonnet','$0.84','merged in wave 1',1,15.4,0,72],['fix-1','fixer, sonnet','$0.29','failed: the test needs a secret the sandbox lacks',13,17.8,0,72]]
+ let y=48;rows.forEach(([n,role,usd,doing,a,b,wait,h],i)=>{const live=b>38,yy=y+26,c=live?'var(--fg)':'var(--ln)',rnd=seed(i+3)
+  s+=`<rect x="${L}" y="${y-10}" width="342" height="14" fill="var(--bg)"/><text x="${L}" y="${y}">${n}<tspan class="q" dx="7">${role}</tspan></text><text class="q" x="355" y="${y}" text-anchor="end">${usd}</text>`
+  const end=wait||b;for(let m=a+.3;m<end;m+=.25+rnd()*.9)s+=`<path d="M${t(m)} ${yy}v-${3+rnd()*7}" stroke="${c}"/>`
+  s+=`<path d="M${t(a)} ${yy+4}V${yy}H${t(end)}" stroke="${c}" fill="none"/>`
+  if(wait)s+=`<rect x="${t(wait)}" y="${yy-10}" width="${t(b)-t(wait)}" height="10" fill="var(--red)"/>`
+  if(!live)s+=n==='fix-1'?`<path d="M${t(b)-3} ${yy-3}l6 6m0-6l-6 6" stroke="var(--fg)"/>`:`<path d="M${t(b)} ${yy-4}v8" stroke="var(--ln)"/>`
+  s+=`<rect x="${L}" y="${yy+7}" width="${doing.length*6.4}" height="13" fill="var(--bg)"/><text x="${L}" y="${yy+17}" class="${wait?'r':'q'}">${doing}</text>`+(wait?`<foreignObject x="280" y="${yy+9}" width="75" height="30"><button class="open">answer</button></foreignObject>`:'');y+=h})
+ s+=`<path d="M${t(38.2)} 6V478" stroke="var(--fg)"/><path d="M${t(38.2)-4} 4h8l-4 6z" fill="var(--fg)"/><text x="355" y="9" text-anchor="end">now</text>`
+ s+=`<text class="q" x="${t(18.8)+4}" y="494">wave 1 merged</text><path d="M${t(18.8)} 274V496" stroke="var(--ln)" stroke-dasharray="2 3"/>`
+ document.getElementById('w').innerHTML=s}
+</script></html>
