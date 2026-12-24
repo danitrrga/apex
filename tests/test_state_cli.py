@@ -31,8 +31,6 @@ Controls, each seen red on lib/apex/commands/state.py changed in one place (the 
       FAIL: outside a repository: resolve: no traceback: ... config.py", line 82, in main_checkout
   - a usage error exits 1 (9 failed):
       FAIL: usage: no subcommand: exit code: got 1, want 2
-  - new-milestone without the missing-`.apex` guard (3 failed):
-      FAIL: new-milestone with no .apex: refused, nothing made: exit code: got 0, want 1
   - list marks every phase open (1 failed):
       FAIL: list --json: a closed phase and its stage: got ('01-login', 'closed', True), want ('01-login', 'closed', False)
 """
@@ -304,8 +302,12 @@ clean("new-milestone with a bad name", st(sub, "milestone", "new", "x1"), 1)
 clean("new-phase now lands in the highest milestone", st(sub, "phase", "new", "m2", session="s-w2"), 0,
       os.path.join(sub, ".apex", "milestones", "v2", "phases", "01-m2"))
 bare = helpers.toy_repo()
-clean("new-milestone with no .apex: refused, nothing made", st(bare, "milestone", "new"), 1)
-s.eq("new-milestone with no .apex writes nothing", tree(bare), ["README"])
+# with no `.apex/` it makes that too, as the first phase and the first heal do. Seen red while it was refused:
+#   FAIL: new-milestone with no .apex: exit code: got 1, want 0
+clean("new-milestone with no .apex: a bad name", st(bare, "milestone", "new", "x1"), 1)
+s.eq("new-milestone with no .apex: a bad name writes nothing", tree(bare), ["README"])
+clean("new-milestone with no .apex", st(bare, "milestone", "new", "v3"), 0, os.path.join(bare, ".apex", "milestones", "v3"))
+s.ok("new-milestone with no .apex makes project.md", os.path.isfile(os.path.join(bare, ".apex", "project.md")), repr(tree(bare)))
 
 # ---- cancel ---------------------------------------------------------------------------------------------------------
 c = helpers.toy_repo({"README": "toy\n", ".gitignore": ".apex/\n"})
@@ -397,6 +399,8 @@ clean("new-phase numbers past the phases, not the heal folders (07-dep-sweep is 
 #   FAIL: phase list: the heals: got [], want ['v1/heal/01-closed  closed', ...
 # and, while the title had to be the first line, `v1/heal/09-note-above  open` in:
 #   FAIL: phase list: the heals: got ['v1/heal/01-closed  closed', ...
+# and, while a comment could stretch past its own `-->`, `v1/heal/11-comment-lower-down  closed` there; 12-many-comments did not end
+# (each comment doubled the time).
 hl = helpers.toy_repo({"README": "toy\n", ".gitignore": ".apex/\n"})
 st(hl, "phase", "new", "alpha", session="s-l")
 DAY = "-".join(("2001", "01", "02"))  # in pieces: the personal-data check reads a date as private
@@ -409,7 +413,9 @@ HEALS = (("01-closed", "# Status: 01-closed\nClosed: %s\nTwo faults fixed.\n\n##
          ("07-no-status", None, True),
          ("08-not-utf8", b"# Status: caf\xe9\nClosed: %s\n" % DAY.encode(), False),
          ("09-note-above", "<!-- a note\nof two lines -->\n\n# Status: 09-note-above\nClosed: %s\n" % DAY, False),
-         ("10-bom", "\ufeff# Status: 10-bom\nClosed: %s\n" % DAY, False))
+         ("10-bom", "\ufeff# Status: 10-bom\nClosed: %s\n" % DAY, False),
+         ("11-comment-lower-down", "<!-- n -->\n# Status: 11\n\n## Now\nwork\n<!-- m -->\n# Old\nClosed: %s\n" % DAY, True),
+         ("12-many-comments", "<!-- n -->\n" * 30 + "# Status: 12\n\n## Now\n", True))
 hlroot = os.path.join(hl, ".apex", "milestones", "v1", "heal")
 for name, text, _ in HEALS:
     os.makedirs(os.path.join(hlroot, name))
@@ -426,7 +432,7 @@ clean("phase list with heals", r, 0)
 s.eq("phase list: the heals", [l for l in r.stdout.splitlines() if "/heal/" in l], ["v1/heal/%s  %s" % (n, "open" if o else "closed") for n, _, o in HEALS])
 st(hl, "heal", "new", "fresh", session="s-l")
 s.eq("phase list: a heal just made from the template is open", [h["open"] for m in js(st(hl, "phase", "list", "--json").stdout).get("milestones", []) for h in m.get("heals", [])
-                                                               if h["name"] == "11-fresh"], [True])
+                                                               if h["name"] == "13-fresh"], [True])
 
 # a milestone that holds only heal work has no phase, and the first phase made in it is 01
 mo = helpers.toy_repo({"README": "toy\n", ".gitignore": ".apex/\n"})
@@ -582,6 +588,16 @@ made = sorted(os.listdir(os.path.join(fresh, ".apex", "milestones", "v1", "phase
 s.eq("6 parallel first phase new: six folders in v1", len(made), 6)
 s.ok("6 parallel first phase new: project.md and milestone.md are there", os.path.exists(os.path.join(fresh, ".apex", "project.md"))
      and os.path.exists(os.path.join(fresh, ".apex", "milestones", "v1", "milestone.md")))
+
+# The first heals, and heals beside phases, in a clone with no `.apex/`. Seen red while a heal made no `.apex/`:
+#   FAIL: 6 parallel first heal/phase new: exit codes: got [1, 0, 1, 0, 1, 0], want [0, 0, 0, 0, 0, 0]
+fresh = os.path.realpath(helpers.toy_repo({"README": "toy\n", ".gitignore": ".apex/\n"}))
+got = parallel(fresh, [[("heal", "phase")[i % 2], "new", "first%d" % i] for i in range(6)], env_for=lambda i: {"CLAUDE_CODE_SESSION_ID": "h-%d" % i})
+s.eq("6 parallel first heal/phase new: exit codes", [g[0] for g in got], [0] * 6)
+s.ok("6 parallel first heal/phase new: no traceback", not any("Traceback" in g[2] for g in got), "".join(g[2] for g in got)[-300:])
+made = [state.current_milestone(os.path.join(fresh, ".apex"))] + [len(w(os.path.join(fresh, ".apex"), "v1")) for w in (state.heals, state.phases)]
+s.eq("6 parallel first heal/phase new: one milestone v1 with three heals and three phases", made, ["v1", 3, 3])
+s.ok("6 parallel first heal/phase new: project.md is there", os.path.exists(os.path.join(fresh, ".apex", "project.md")))
 
 # ---- phase find: a phase by its number, as GSD names it -------------------------------------------------------------------
 # Seen red before the command existed (`apex phase find` is no verb of `phase`; the first FAIL lines):
@@ -779,10 +795,30 @@ st(hh, "milestone", "new", session="s-h")
 clean("heal new: the default milestone is the highest", st(hh, "heal", "new", "second", session="s-h"), 0,
       os.path.join(hh, ".apex", "milestones", "v2", "heal", "01-second"))
 clean("heal new: --milestone", st(hh, "heal", "new", "old", "--milestone", "v1", session="s-h"), 0, os.path.join(hroot, "heal", "10-old"))
-# no .apex at all: refused, nothing made
-hn = helpers.toy_repo({"README": "toy\n", ".gitignore": ".apex/\n"})
-clean("heal new: no .apex", st(hn, "heal", "new", "tidy-up"), 1)
-s.ok("heal new: no .apex: nothing made", not os.path.exists(os.path.join(hn, ".apex")))
+# no .apex at all: the heal makes what the first phase makes. Seen red while it was refused:
+#   FAIL: heal new: no .apex: exit code: got 1, want 0
+#   FAIL: heal new --milestone v9, no .apex: names the command that makes it: ... has no milestone v9: `apex milestone new` makes one
+hn, pn = (helpers.toy_repo({"README": "toy\n", ".gitignore": ".apex/\n"}) for _ in range(2))
+before = tree(hn)
+for args, command in (([], "`apex milestone new v9`"), (["--subproject", "web"], "`apex milestone new v9 --subproject web`")):
+    r = st(hn, "heal", "new", "tidy-up", "--milestone", "v9", *args)
+    clean("heal new --milestone v9, no .apex", r, 1)
+    s.ok("heal new --milestone v9, no .apex: names the command that makes it", command in r.stderr, r.stderr)
+s.eq("heal new --milestone v9, no .apex: nothing made", tree(hn), before)
+
+
+def base(repo):
+    """Every file under `.apex/` that is no phase's, no heal's and no session's, with its bytes."""
+    root = os.path.join(repo, ".apex")
+    files = [os.path.relpath(os.path.join(d, n), root).replace(os.sep, "/") for d, _, names in os.walk(root) for n in names]
+    return {f: read(os.path.join(root, f)) for f in files if not re.search("(^|/)(phases|heal|sessions)/", f)}
+
+
+for args, folder in (([], "milestones"), (["--subproject", "web"], "subprojects/web/milestones")):
+    clean("heal new: no .apex %s" % args, st(hn, "heal", "new", "tidy-up", *args), 0, os.path.join(hn, ".apex", *(folder + "/v1/heal/01-tidy-up").split("/")))
+    st(pn, "phase", "new", "alpha", *args)
+    s.ok("heal new: no .apex %s: project.md and milestone.md" % args, {"project.md", folder + "/v1/milestone.md"} <= set(base(hn)), repr(sorted(base(hn))))
+    s.eq("heal new: no .apex %s: the same files as the first phase makes" % args, base(hn), base(pn))
 # the session's subproject picks the scope
 st(hh, "phase", "new", "login", "--subproject", "web", session="s-w")
 clean("heal new: the session's subproject picks the scope", st(hh, "heal", "new", "tidy-up", session="s-w"), 0,
@@ -1221,13 +1257,22 @@ def fetched(repo):
 
 
 bare, ca, cb = team_world()
-cc = os.path.join(helpers.mkdtemp("apex-clone-"), "c")
-helpers.git(os.path.dirname(cc), "clone", "-q", bare, cc)
-who(cc, "cee@example.test", "Cy Cee")
+cc, cg, ci = (os.path.join(helpers.mkdtemp("apex-clone-"), "c") for _ in range(3))
+for d in (cc, cg, ci):
+    helpers.git(os.path.dirname(d), "clone", "-q", bare, d)
+    who(d, "cee@example.test", "Cy Cee")
 clean("A: phase new", st(ca, "phase", "new", "auth", "--issue", "VIT-42", session="s-a"), 0)
 clean("A: docs commit", commit_docs(ca, "s-a"), 0)
 clean("B: phase new", st(cb, "phase", "new", "pay", "--issue", "VIT-43", session="s-b"), 0)
 clean("B: docs commit", commit_docs(cb, "s-b"), 0)
+# a heal or a milestone in a clone that has no `.apex/` yet pulls the team's first and never makes a second one. Seen red without the pull:
+#   FAIL: heal new in a stale clone: pulled first: ''
+#   FAIL: milestone new in a stale clone: stdout: got '<clone>/.apex/milestones/v1', want '<clone>/.apex/milestones/v2'
+for label, repo, args, want in (("heal new", cg, ("heal", "new", "tidy"), "v1/heal/01-tidy"), ("milestone new", ci, ("milestone", "new"), "v2")):
+    r = st(repo, *args, session="s-g")
+    clean("%s in a stale clone" % label, r, 0, os.path.join(repo, ".apex", "milestones", *want.split("/")))
+    s.ok("%s in a stale clone: pulled first" % label, "pulled 2 commit(s) from origin/master" in r.stderr, repr(r.stderr))
+    s.eq("%s in a stale clone: the team's own files are untouched" % label, helpers.git(repo, "status", "--porcelain", "--untracked-files=no").strip(), "")
 r = st(cc, "phase", "list", "--json", session="s-c")
 clean("C: phase list", r, 0)
 rows = [(p["name"], p["author"]) for m in js(r.stdout).get("milestones", []) for p in m["phases"]]
@@ -1491,6 +1536,75 @@ helpers.git(ca, "switch", "-q", "master")
 r = st(cb, "phase", "find", "v1", "--phase", "42", session="s-b2")
 clean("B: find A's phase", r, 1)
 s.ok("B: find A's phase names A", A in r.stderr or "Ann Ay" in r.stderr, r.stderr)
+
+# Shared documents, no `.apex/` on disk and a pull that cannot be done: the three commands that make one stop with the pull's line and make
+# nothing, so the command the line names still works, and after it theirs does. Seen red while they went on:
+#   FAIL: not set up, heal new: exit code: got 0, want 1
+#   FAIL: not set up, heal new: no .apex afterwards
+#   FAIL: not set up, heal new: the command the line names works: exit code: got 1, want 0
+# and the last two for offline and another branch, and for `phase new` and `milestone new`, alike.
+FIRST = (("phase", "new", "x", "--issue", "VIT-9"), ("heal", "new", "x"), ("milestone", "new"))
+tw, ta, _ = team_world()  # a team's documents on the default branch
+code_only = rev(ta)
+clean("shared, no .apex: A's phase", st(ta, "phase", "new", "auth", "--issue", "VIT-42", session="s-a"), 0)
+clean("shared, no .apex: A's docs commit", commit_docs(ta, "s-a"), 0)
+helpers.write(ca, ".apex/project.md", "# The team's own\n")
+clean("shared, no .apex: A's project.md on the docs branch", commit_docs(ca, "s-a"), 0)
+
+
+def not_set_up():
+    d = dw_clone(bare, B, "Bea Bee", set_up=False)
+    return d, "run `apex docs branch`", lambda: st(d, "docs", "branch", session="s-n").returncode
+
+
+def git_rc(repo, *args):
+    return subprocess.run(["git", "-C", repo] + list(args), capture_output=True).returncode
+
+
+def offline():
+    d = clone_of(tw)
+    helpers.git(d, "reset", "-q", "--hard", code_only)
+    helpers.git(d, "remote", "set-url", "origin", os.path.join(helpers.mkdtemp("apex-none-"), "no-such-repo"))
+    return d, "run `git pull` when it is reachable", lambda: git_rc(d, "remote", "set-url", "origin", tw) or git_rc(d, "pull", "-q")
+
+
+def another_branch():
+    d = clone_of(tw)
+    helpers.git(d, "switch", "-q", "-c", "old", code_only)
+    return d, "run `git switch master`", lambda: git_rc(d, "switch", "-q", "master")
+
+
+for label, world in (("not set up", not_set_up), ("offline", offline), ("another branch", another_branch)):
+    said = []
+    for args in FIRST:
+        d, hint, follow = world()
+        name = "%s, %s" % (label, " ".join(args[:2]))
+        r = st(d, *args, session="s-n")
+        clean(name, r, 1)
+        s.ok(name + ": the line names the command to run", hint in r.stderr, r.stderr)
+        s.ok(name + ": no .apex afterwards", not os.path.exists(os.path.join(d, ".apex")))
+        s.eq(name + ": the command the line names works: exit code", follow(), 0)
+        clean(name + ": then it is made", st(d, *args, session="s-n"), 0)
+        said.append(re.sub("'[^']*no-such-repo'", "<origin>", r.stderr.split(": ", 1)[-1]))
+    s.eq("%s: the three commands say the same" % label, len(set(said)), 1)
+
+
+# the controls: where origin holds no documents nothing can clash, and a first phase or heal is made, whatever stopped the pull. Seen red with
+# every failed pull stopping them: FAIL: no documents on origin, on a branch, phase new: exit code: got 1, want 0
+def empty_origin(d):
+    never = helpers.mkdtemp("apex-bare-")
+    helpers.git(never, "init", "-q", "--bare", "-b", "master")
+    helpers.git(d, "remote", "set-url", "origin", never)
+
+
+for label, change in (("as cloned", lambda d: None), ("on a branch", lambda d: helpers.git(d, "switch", "-q", "-c", "feat/x")),
+                      ("a commit not pushed", lambda d: helpers.git(d, "commit", "-q", "--allow-empty", "-m", "mine")),
+                      ("no origin/HEAD", lambda d: helpers.git(d, "remote", "set-head", "origin", "-d")),
+                      ("an origin never pushed to", empty_origin), ("no origin", lambda d: helpers.git(d, "remote", "remove", "origin"))):
+    for d, args in zip(team_world()[1:], FIRST):
+        change(d)
+        clean("no documents on origin, %s, %s" % (label, " ".join(args[:2])), st(d, *args, session="s-n"), 0)
+        s.ok("no documents on origin, %s, %s: project.md is there" % (label, " ".join(args[:2])), os.path.isfile(os.path.join(d, ".apex", "project.md")))
 
 # F: the setting on, `.apex/` a plain folder (not set up): refused before a commit, the pull prints the line and lists from disk
 helpers.write(cf, ".apex/notes.md", "f\n")
