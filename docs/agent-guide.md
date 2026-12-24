@@ -179,8 +179,10 @@ The `project` table:
 - `project.verdict_command` (default none): the command the demo agent runs to show a UI change in the app.
 - `project.ui` (`false`): whether the project has a screen; `apex discuss` reports it.
 - `project.app_run` (default none): how the UI walk starts and stops the app, an object of `up`, `run`, `down` and `url` (strings),
-  and optionally `login` (the command that signs a demo session in), `ready` (a text only the logged-in app shows) and
-  `ready_timeout_s` (the seconds to wait for it, a positive number).
+  and optionally `login`, `ready` (a text only the logged-in app shows) and `ready_timeout_s` (the seconds to wait for it, a positive
+  number). An app that needs a login has `up` sign a demo session in and leave its cookies in the file `$APEX_WALK_STATE` names, as
+  `{"cookies": [{"name": ..., "value": ...}]}`; apex reads it once the app answers. `login`, any text, says that `up` does so: apex never
+  runs it, and with it set a start where `up` left no cookie fails.
 - `project.worktree_setup` (`[]`): the shell commands `apex wave setup` runs in each new worktree, before any check.
 - `project.team` (`false`) and `project.docs_branch` (`false`): section 4.
 - `project.repos` (`{}`): the git repositories nested in the workspace's folder, each its own repository and no submodule: a table
