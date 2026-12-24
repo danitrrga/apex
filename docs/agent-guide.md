@@ -133,8 +133,9 @@ Every top-level key of `DEFAULTS`, with what it changes:
   `sonnet` with the exceptions that function lists); `apex model <role> <size>` prints one and exits 2 on an unknown role or size.
 - `agents`: the agent a role's worker runs (above); default `{"council": "antigravity"}`.
 - `limits`: the most agents at once, a fixed number that nothing measures: `default_cap` is `{"supervised": 3, "unattended": 4}` and
-  `per_project` maps a role to its own number (`executor`). `apex wave run` and `wave new` read the executor's as `cap` of the part's
-  `args`. A value that is not a positive whole number is an error that names the key, never "no limit". The agents of other sessions
+  `per_project` maps a role to its own number. Two roles are read: `executor`, by `apex wave run` and `wave new` as `cap` of the part's
+  `args`, and `reviewer`, by `apex walk start` as `capacity`, the most walkers at once; a number for any other role
+  does nothing. A value that is not a positive whole number is an error that names the key, never "no limit". The agents of other sessions
   are not counted; the older keys `on`, `ram_min_free_gb` and `ram_per_agent_mb` are ignored.
 - `rounds` (default `3`): the cap of rounds a job may use; `apex rounds <dir>` counts against it.
 - `critique_rounds_unattended` (default `2`): the cap of critique rounds of a plan when nobody is present.
