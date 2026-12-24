@@ -395,7 +395,7 @@ path takes the highest floor of the tags that match it (`unmatched` when none do
 highest of its paths, its planner tags and any `sev:` or tag label (a label only raises). A repository's own catalogue replaces the
 default one, except that the default's paths of `area:gate`, `area:hooks` and `area:secrets` stay `critical` in every repository: CI,
 the recipe and the shared settings, agent hooks and settings, keys. An edit to what the checks run
-(`trusted_edits`: the recipe or the shared settings, a workflow, any `package.json`, a file a check names) or to the gate's own files is `critical`. Globs: `**` crosses `/`, `*` and `?` do not, no braces, every match
+(`trusted_edits`: the recipe or the shared settings, a workflow, any `package.json`, lock file or package manager's settings, a file a check names) or to the gate's own files is `critical`. Globs: `**` crosses `/`, `*` and `?` do not, no braces, every match
 ignores case. `apex tags check` prints the parcel, `<severity> [<tags>]: <why>`.
 
 | Severity | Review | Passes when (at the head) | Merges |

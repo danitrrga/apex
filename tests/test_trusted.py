@@ -54,8 +54,8 @@ RECIPE = ".claude/apex.json"
 PACKAGE = "The pull request edits %s, whose scripts a check or an install may run."
 
 
-def edits(files, checks=("bun run test",), **setup):
-    return trusted.trusted_edits(files, checks, **setup)
+def edits(files, checks=("bun run test",)):
+    return trusted.trusted_edits(files, checks)
 
 
 s.eq("an ordinary change", edits(["src/a.ts"]), [])
@@ -69,7 +69,7 @@ r = edits([".github/workflows/ci.yml"])
 s.ok("a workflow", len(r) == 1 and "edits CI workflows (.github/workflows/ci.yml)" in r[0], "got %r" % r)
 # Red before (a package.json with no check that runs a package manager was an ordinary change): got [], want [...]
 for path in ("package.json", "web/package.json", "Package.json"):
-    for checks in (["npm test"], ["make test"], [], None):
+    for checks in (["npm test"], ["make test"], []):
         s.eq("%s, checks %r" % (path, checks), edits([path], checks), [PACKAGE % path])
 s.eq("control: a file named like one", edits(["package.json.md", "xpackage.json"]), [])
 
@@ -116,7 +116,7 @@ for files, command in (
 ):
     s.eq("%s edited, check `%s`: nothing" % (files[0], command), one(files, command), [])
 s.eq("an absolute path is not the repo's", one(["x/y"], "/usr/bin/x/y test"), [])
-s.eq("no checks: only the recipe and CI count", trusted.trusted_edits(["Makefile", "bin/apex"], []), [])
+s.eq("no checks: a file only a check would name is an ordinary change", trusted.trusted_edits(["Makefile", "bin/apex"], []), [])
 r = trusted.trusted_edits(["Makefile", ".github/workflows/a.yml", "bin/apex"], ["make test", "python3 bin/apex test"])
 s.ok("one reason per thing touched, checks given as plain commands", len(r) == 3, "got %r" % r)
 r = trusted.trusted_edits(["./Makefile"], ["make test"])
@@ -129,26 +129,21 @@ for bad in (False, 0, "", 0.0):
         got = "refused"
     s.eq("a falsy non-list is refused: %r" % (bad,), got if bad != "" else "refused", "refused")
 s.eq("trusted reads the commands as written, minus the blank ones",
-     trusted._commands(["  a  ", "", {"command": " b"}, "  "]), ["  a  ", " b"])
+     trusted.raw_commands(["  a  ", "", {"command": " b"}, "  "]), ["  a  ", " b"])
 s.eq("the gate's commands are the same ones, stripped", trusted.commands(["  a  ", "", {"command": " b"}, "  "]), ["a", "b"])
-s.eq("no recipe: the default scripts", trusted._commands(None), ["npm run %s" % n for n in trusted.DEFAULT_CHECKS])
 s.eq("a file named after a `&&`",
      len(trusted.trusted_edits(["scripts/b.sh"], ["echo hi && ./scripts/b.sh; true"])), 1)
 
 # ---- what a package manager reads --------------------------------------------------------------------------------------
-# A check that names one, or a worktree setup, installs from the lockfiles and runs what the settings say before any person sees the diff.
+# It counts whatever the checks are, as a package.json does.
 OTHER = ["make test"]
 for name in (".npmrc", ".yarnrc", ".yarnrc.yml", "bunfig.toml", "pnpm-workspace.yaml", ".pnpmfile.cjs", ".pnpmfile.mjs", "package.yaml",
              "package.json5", ".pnp.cjs", ".yarn/releases/yarn-4.0.0.cjs", ".yarn/plugins/x.cjs", ".corepack.env", "binding.gyp", "Yarn.lock",
              "package-lock.json", "sub/yarn.lock", "pnpm-lock.yaml", "requirements-dev.txt", "Gemfile.lock", "uv.lock"):
-    reads = "The pull request edits %s, which the package manager of the %s reads."
-    s.eq("%s, a check runs a package manager" % name, edits([name], ["make lint", "npm test"]), [reads % (name, "check `npm test`")])
-    s.eq("%s, a worktree setup" % name, edits([name], OTHER, setup=["npm ci"]), [reads % (name, "worktree setup `npm ci`")])
-    s.eq("%s, no package manager" % name, edits([name], OTHER), [])
-s.eq("no recipe: the default scripts run one", len(edits([".npmrc"], None)), 1)
-for command in ("npx eslint .", "pnpx x", "bunx x", "corepack pnpm@10 test", "npm.cmd test", 'bash -c "cd web && yarn"', "make a\nbun test"):
-    s.eq("%r runs a package manager" % command, len(edits([".npmrc"], [command])), 1)
-s.eq("a package in yarn's cache", edits([".yarn/cache/x.zip"], ["yarn test"]), [])
+    for checks in (["npm test"], ["node --test"], ["python3 -m pytest"], []):
+        s.eq("%s, checks %r" % (name, checks), edits([name], checks), ["The pull request edits %s, which a package manager reads." % name])
+s.eq("control: files named like them", edits(["uv.lock.md", "xpackage-lock.json", "npmrc"]), [])
+s.eq("control: a package in yarn's cache", edits([".yarn/cache/x.zip"], ["yarn test"]), [])
 
 # ---- a file that a check names ------------------------------------------------------------------------------------------
 # Wherever the name stands, and from any folder, since a check may `cd` first: a file too many only hands over the merge.

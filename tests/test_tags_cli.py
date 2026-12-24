@@ -200,12 +200,11 @@ s.eq("record --check --head <short sha>: record valid", first(r)[:2], (0, ["reco
 r = helpers.apex(repo, "tags", "record", "--check", good, "--base", "master", "--head", "nosuch-ref")
 s.eq("record --check --head <no commit>: exit 2 naming it", (r.returncode, "nosuch-ref" in r.stderr), (2, True))
 
-# round 2 (Gemini 4 Neon's security pass on 8764441): the commands look at the worktree they run in, not the main checkout, and the
-# trusted edits see the project's worktree_setup. Red there:
+# round 2 (Gemini 4 Neon's security pass on 8764441): the commands look at the worktree they run in, not the main checkout.
+# Red there:
 #   FAIL: tags check in a linked worktree that edits hooks/: critical: got (1, []), want (0, ['critical [area:hooks]: hooks/evil.py is area:hooks'])
 #     (the main checkout, on master, has nothing in master...HEAD)
 #   FAIL: tags audit in a linked worktree audits it: apex tags audit: NOT RUN, NOT ARMED (no Python file to measure)
-#   FAIL: with worktree_setup npm ci, an .npmrc edit is critical area:gate: (0, ['medium []: .npmrc matches no tag'], [])
 main = helpers.toy_repo({"README.md": "toy\n"})
 helpers.git(main, "checkout", "-q", "-b", "docs")
 helpers.write(main, "README.md", "more\n")
@@ -230,14 +229,15 @@ helpers.git(wt, "add", "-A")
 helpers.git(wt, "commit", "-qm", "fan-in")
 r = helpers.apex(wt, "tags", "audit", "--base", "HEAD")
 s.ok("tags audit in a linked worktree audits it", "WARN pkg/core.py" in r.stdout, r.stdout + r.stderr)
-setup_repo = helpers.toy_repo({"README.md": "toy\n", ".claude/apex.json": json.dumps(
-    {"schema": 1, "project": {"worktree_setup": ["npm ci"], "checks": ["npm test"]}})})
-helpers.git(setup_repo, "checkout", "-q", "-b", "npmrc")
-helpers.write(setup_repo, ".npmrc", "registry=https://example.test/\n")
-helpers.git(setup_repo, "add", "-A")
-helpers.git(setup_repo, "commit", "-qm", "npmrc")
-r = helpers.apex(setup_repo, "tags", "check", "--base", "master")
-s.ok("with worktree_setup npm ci, an .npmrc edit is critical area:gate", r.stdout.startswith("critical [area:gate"), repr(first(r)))
+# an edit of a package manager's settings is a trusted edit
+npm_repo = helpers.toy_repo({"README.md": "toy\n", ".claude/apex.json": json.dumps(
+    {"schema": 1, "project": {"checks": ["make test"]}})})
+helpers.git(npm_repo, "checkout", "-q", "-b", "npmrc")
+helpers.write(npm_repo, ".npmrc", "registry=https://example.test/\n")
+helpers.git(npm_repo, "add", "-A")
+helpers.git(npm_repo, "commit", "-qm", "npmrc")
+r = helpers.apex(npm_repo, "tags", "check", "--base", "master")
+s.ok("whatever the checks are, an .npmrc edit is critical area:gate", r.stdout.startswith("critical [area:gate"), repr(first(r)))
 
 # round 3: --post reads marked comments as judge does, collaborators only: a newest marked comment by anyone else, even with this
 # very body, is no record, so the record is posted. Red on e85eef3:

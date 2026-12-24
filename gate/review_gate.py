@@ -47,13 +47,11 @@ def rules():
 
 
 def recipe(root, tags):
-    """(checks, worktree_setup) of the recipe committed at HEAD of `root`, or (None, ()) when there is none, no checks being None too; `tags`
-    reads it."""
+    """The checks of the recipe committed at HEAD of `root`, [] when it has none or there is no recipe; `tags` reads it."""
     text = tags.read(root, "HEAD", RECIPE)
     if text is None:
-        return None, ()
-    project = json.loads(text).get("project") or {}
-    return project.get("checks") or None, project.get("worktree_setup") or ()
+        return []
+    return (json.loads(text).get("project") or {}).get("checks") or []
 
 
 def describe(head_part, what, tail=""):
@@ -108,10 +106,10 @@ def evaluate_head(prs, catalogue_root=None, commits=lambda meta: []):
     comments = sorted((c for _, _, cs in prs for c in cs), key=lambda c: c.get("created_at") or "")
     paths = list(dict.fromkeys(files + [f["previous_filename"] for f in listed if f.get("previous_filename")]))
     catalogue, source = tags.load(catalogue_root, "HEAD")
-    checks, setup = recipe(catalogue_root, tags)
-    if checks is None:
-        print("checks: NOT RUN, NOT ARMED (no checks in a committed %s; package.json's test, lint, typecheck and build stand for them)" % RECIPE)
-    parcel = tags.classify(paths, catalogue, labels=labels, trusted=trusted.trusted_edits(paths, checks, setup=setup))
+    checks = recipe(catalogue_root, tags)
+    if not checks:
+        print("checks: NOT RUN, NOT ARMED (no checks in a committed %s)" % RECIPE)
+    parcel = tags.classify(paths, catalogue, labels=labels, trusted=trusted.trusted_edits(paths, checks))
     print("catalogue %s: %s" % (source, tags.line(parcel)))
     reaches = tags.rank(parcel["severity"]) >= tags.rank(tags.owner_merges(catalogue))
     return decide(parcel, labels, head, files, comments, record, reaches, [m for m, _, _ in prs], commits)

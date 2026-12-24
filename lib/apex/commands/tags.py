@@ -11,7 +11,7 @@
 
 The catalogue is the one `REF` holds (core.tags.load), `REF` being `--base` or the project's default branch. `check` prints the
 parcel of REF...HEAD as `<severity> [<tags>]: <why>`, with the `tags` and `ui` of the phase's tasks (its plan.md and its
-subphases'), the labels given, `protected_paths` and the trusted edits of the project's checks and `worktree_setup`. `record` judges a record file by
+subphases'), the labels given, `protected_paths` and the trusted edits of the project's checks. `record` judges a record file by
 core.record against the parcel of REF...<head>: it prints `record valid` or the first problem; `--post` then puts it on the PR
 as its newest marked comment (core.gh; an older one is never edited, so the posted record is the one the gate reads), and posts
 nothing for an invalid record, nor when GitHub lists a file for the PR that git does not (`_unlisted`), nor for an author `dependabot` when
@@ -170,9 +170,8 @@ def _parcel(opts, cfg, repo, head):
     paths = tags.changed(repo, base, head)
     planner, ui = _phase_inputs(opts["--phase"]) if opts.get("--phase") else ([], False)
     labels = [x for x in (opts.get("--labels") or "").split(",") if x]
-    recipe = trusted.raw_commands(cfg["project"]["checks"] or []) or None
     p = tags.classify(paths, catalogue, tags=planner, labels=labels, protected=cfg["project"]["protected_paths"] or [],
-                      trusted=trusted.trusted_edits(paths, recipe, setup=cfg["project"]["worktree_setup"] or ()), ui=ui)
+                      trusted=trusted.trusted_edits(paths, cfg["project"]["checks"] or []), ui=ui)
     p.update(source=source, base=base, paths=paths)
     return p
 
@@ -423,8 +422,7 @@ def _arm(opts):
         raise Usage("arm takes --pr N alone, not %s" % ", ".join(sorted(set(opts) - {"--pr"})))
     cfg, repo = _cfg(), _here()
     try:
-        return arm.run(int(opts["--pr"]), repo, cfg["project"]["checks"], cfg["project"]["worktree_setup"],
-                       lambda line: print(line))
+        return arm.run(int(opts["--pr"]), repo, cfg["project"]["checks"], lambda line: print(line))
     except gh.GhNotArmed as e:
         print("arm: NOT RUN, NOT ARMED (%s)" % e)
         return 77
