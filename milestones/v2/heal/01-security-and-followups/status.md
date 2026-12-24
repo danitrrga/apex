@@ -1,16 +1,16 @@
 # Status: 01-security-and-followups
 
 ## Now
-- 64 in apex, critical: what the gate counts as an edit of what the checks trust. Head 0aac288, checks green, Sonnet (security) and a fresh re-check are clean. Missing: Gemini after 09:48, the record, the owner's yes. After its merge the gate's pin moves.
-- 567 in plasma, a draft, critical: the default branch as it looks after the move, head aa08417d, no conflict, the Claude re-check is clean. Missing: Gemini after 64, the record, the owner's yes. Merged only after plasma's documents are published.
+- 64 in apex, critical: what the gate counts as an edit of what the checks trust. Head 0aac288: reviewed by Gemini and Sonnet, record valid, green. Waits for the owner's yes.
+- 567 in plasma, critical: the default branch as it looks after the move. Head aa08417d: reviewed by Gemini and Sonnet, record valid. Waits for the owner's yes and for the publication of plasma's documents, which goes first.
 - The documents of apex are published on `apex-docs`; those of plasma follow by the same steps. The installed apex and plasma are up to date.
 
 ## Resume here
-1. After 09:48: Gemini on 64, then on 567, one session each. Then each record at the head and the message to the coordinator.
-2. The pin after 64, in each repository that calls the gate.
+1. After the merge of 64: the gate's pin in each repository that calls the gate, prepared together. A Sonnet review with the security lens, and one Gemini session for all of them when the coordinator says so.
+2. After the merge of 567: its worktree and branch go.
 3. When all is merged or answered: `worker_done`.
 
-Gemini only while its week is under 70 %. Each merged worktree goes with `orca worktree rm`, one by one, after a look at `git status` and at commits that are not on origin, then its local and remote branch.
+No Gemini without the coordinator's word. Each merged worktree goes with `orca worktree rm`, one by one, after a look at `git status` and at commits that are not on origin, then its local and remote branch.
 
 ## Done
 Merged on 2026-12-24:
