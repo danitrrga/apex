@@ -685,15 +685,18 @@ def revert(cwd, part_dir, ids, say=lambda line: None):
     return (0 if result["ok"] else 1), result
 
 
-def _own_gate(run, steps):
+def _own_gate(run, steps, ended=""):
     """None when the run's own calls allow a pass, else why not. A run that merged branches passes only through its own gate: its
     last `integrate --final` is green. The evidence row of the part is shared by every run, so without this an earlier run that
     stopped short (a wave failed, the rounds ran out) reported `pass` as soon as a later run, or a hand fix, made the head green.
+    One that merged no worker's branch (a closing run cut short in its review) does not pass either, and the reason is how it `ended`.
     A run with no `integrate` (a `--revert` run, whose gate is `apex verify` on the head) is left to the evidence row."""
     merges = [r for r in steps if r.get("step") == "integrate"]
     if not merges:
         return None
     finals = [r for r in merges if r.get("args", {}).get("final")]
+    if not finals and not any(r.get("result", {}).get("merged") for r in merges):
+        return "run %s has not run its gate and merged no worker's branch%s" % (run, ": " + ended if ended else "")
     if not finals:
         return "run %s merged branches and never ran the gate: no `integrate --final` among its calls" % run
     last = finals[-1]
@@ -763,7 +766,7 @@ def _kept(top, steps, head="HEAD", run=None):
     return {"findings": found, "criteria": list(criteria.values()), "outside": outside, "tried": tried, "gaps": gaps, "protected": protected}
 
 
-def summary(cwd, part_dir, run=None, steps=(), branch=None, gone=None):
+def summary(cwd, part_dir, run=None, steps=(), branch=None, gone=None, ended=""):
     """(exit code, result): {gate, head, evidence_line, rounds, why} and what `_kept` reads from the run's calls. `pass` when the last evidence row of the part is green and is
     the head of `branch` (the run's own, so every checkout of the repo gives the same answer; the cwd's HEAD when the run records none; a recorded branch or checkout (`gone`) that is gone leaves no head and the gate fails), and the run `run` (whose calls are `steps`) passed its own gate (`_own_gate`); `fail` when it is red or another
     commit's, or the run did not pass its gate (exit 1, `why` says it); `none` with no evidence row or no part (exit 2)."""
@@ -780,7 +783,7 @@ def summary(cwd, part_dir, run=None, steps=(), branch=None, gone=None):
         return 2, dict({"gate": "none", "head": head, "evidence_line": "", "rounds": used, "why": ""}, **kept)
     last = seen[-1]
     rc, sha = last.get("rc", "").strip(), last.get("sha", "")
-    why = "checkout %s not found" % gone if gone else "branch %s not found" % branch if branch and not head else (_own_gate(run, steps) if run else None)
+    why = "checkout %s not found" % gone if gone else "branch %s not found" % branch if branch and not head else (_own_gate(run, steps, ended) if run else None)
     gate = "pass" if rc == "0" and sha == head and not why else "fail"
     try:
         commands = json.loads(last.get("detail", ""))["commands"]
@@ -796,4 +799,4 @@ def run_summary(part_dir, run, steps, saved):
     saved = saved or {}
     where = (saved.get("args") or {}).get("checkout")
     gone = where if where and not os.path.isdir(where) else None
-    return summary(where if where and not gone else ".", part_dir, run, steps, saved.get("branch"), gone)
+    return summary(where if where and not gone else ".", part_dir, run, steps, saved.get("branch"), gone, (saved.get("result") or {}).get("why") or "")
