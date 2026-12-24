@@ -1,4 +1,4 @@
-"""Run a role's agent as an Orca worker from any harness: apex agent start|wait.
+"""Run a role's agent as an Orca worker from any harness: apex agent start|wait|answer.
 
 `start <role> --brief FILE [--size S] [--agent A --model M] [--worktree PATH] [--title T]` starts the agent `.claude/apex.json` names for the
 role (`agents`, default claude) with the model of the role at the size (`--size`, default normal), in `--worktree` (default: the checkout the
@@ -8,16 +8,22 @@ owner's `model: <name>` for a critique); the model is checked against the agent'
 `{dispatch, run}`. When no terminal of the caller's own can be the sender it makes one, a tab titled `apex agent <role>`. Exit 0, 2 for a usage error, an unknown role or a configuration that cannot be used, 1 when Orca refused.
 
 `wait <dispatch> [--timeout S]` returns once the worker settled and prints `{state, line}`, `line` being the last reply line
-of the worker: exit 0 for `succeeded`, 1 for `failed` or `stopped` or an Orca that stopped answering, 124 past `--timeout`. Once the
+of the worker: exit 0 for `succeeded`, 1 for `failed` or `stopped` or an Orca that stopped answering, 124 past `--timeout`. It also returns,
+with exit 3, while a question of the worker is open: `{state, question, answer}`, `state` being `question` or `escalation` and `answer` the
+command that answers it; then run `wait` again. It only peeks: Orca tells a worker whose question was taken to decide alone. Once the
 worker settled it closes the tab `start` made for it, found from what Orca says (`_close_sender`). The poll pauses APEX_AGENT_POLL_S seconds (default 5).
+
+`answer <dispatch> --body-file FILE|-` gives the text (`-`: stdin) to the worker as the reply to that same question. Exit 0 when given, 1 when no
+question is open, the text is empty or Orca refused, 2 for a usage error.
 """
 import json
 import os
 import sys
 import tempfile
 import time
+import uuid
 
-from apex import config
+from apex import config, textopts
 from apex.execute import orca
 from apex.execute.base import WaveError, git
 from apex.util import env_seconds
@@ -25,6 +31,7 @@ from apex.util import env_seconds
 START_USAGE = ("usage: apex agent start <role> --brief FILE [--size small|normal|big] [--agent A --model M] [--worktree PATH] [--title TEXT]\n"
                "  roles: %s\n" % ", ".join(config.ROLES))
 WAIT_USAGE = "usage: apex agent wait <dispatch> [--timeout SECONDS]\n"
+ANSWER_USAGE = "usage: apex agent answer <dispatch> --body-file FILE|-\n"
 TITLE = "apex agent "  # of the tab `start` makes, with the role after it
 END = ("When your work is done, send `worker_done` as the Orca preamble above asks (`orca orchestration send --type worker_done`) first, "
        "then end your turn with ONLY the reply line your standing orders give and nothing after it.")
@@ -118,11 +125,35 @@ def _close(terminal):
         pass
 
 
+def _sender(task):
+    """The terminal Orca names as the creator of `task`: the mailbox a worker's question goes to."""
+    return (orca.result("orchestration", "dispatch-show", "--task", task or "").get("dispatch") or {}).get("creator_handle")
+
+
+def _question(dispatch, shown):
+    """(sender, message) of the oldest open question, or escalation of its own, of the worker `shown`; the message is None when it has none."""
+    sender = _sender(shown.get("taskId"))
+    for m in orca.peek_questions(sender, shown.get("runId") or "") if sender else ():
+        payload = m.get("payload")
+        if not isinstance(payload, dict) or payload.get("dispatchId") != dispatch:
+            continue
+        if m["type"] == "question" or not set(payload) - {"taskId", "dispatchId"}:  # an escalation of Orca's own adds a fact (`Run.steer`), and no answer clears it
+            return sender, m
+    return sender, None
+
+
+def _text(m):
+    text = [x for x in (m.get("subject"), m.get("body")) if isinstance(x, str) and x.strip()]
+    if m["payload"].get("options"):
+        text.append("Options: " + ", ".join(map(str, m["payload"]["options"])))
+    return "\n\n".join(dict.fromkeys(text))
+
+
 def _close_sender(task):
     """Close the tab `start` made for the worker of `task`: the terminal Orca names as its creator, when it has the title `start` gives and is not
     the caller's own. In any doubt it stays open."""
     try:
-        sender = (orca.result("orchestration", "dispatch-show", "--task", task or "").get("dispatch") or {}).get("creator_handle")
+        sender = _sender(task)
         if not sender or sender == os.environ.get("ORCA_TERMINAL_HANDLE"):
             return
         tab = orca.result("terminal", "show", "--terminal", sender).get("terminal") or {}
@@ -150,6 +181,15 @@ def wait(argv):
             state = shown.get("state")
             if state in orca.SETTLED:
                 break
+            try:
+                asked = _question(dispatch, shown)[1]
+                if asked:
+                    print(json.dumps({"state": asked["type"], "question": _text(asked), "answer": "apex agent answer %s --body-file -" % dispatch}))
+                    return 3
+            except orca.OrcaDown:
+                raise
+            except orca.OrcaError:
+                pass  # the mailbox is out of reach (the sender's tab was closed): the worker may be fine, so wait on
             if deadline is not None and time.monotonic() >= deadline:
                 sys.stderr.write("apex agent: the worker %s is still running after %s s\n" % (dispatch, got["--timeout"]))
                 return 124
@@ -163,10 +203,45 @@ def wait(argv):
     return 0 if state == "succeeded" else 1
 
 
+def answer(argv):
+    if "--body-file" not in argv:
+        sys.stderr.write(ANSWER_USAGE)
+        return 2
+    argv = textopts.expand(argv, ("body",), "apex agent")
+    if argv is None:
+        return 2
+    parsed = _parse(argv, ("--body",))
+    if parsed is None or len(parsed[0]) != 1:
+        sys.stderr.write(ANSWER_USAGE)
+        return 2
+    (dispatch,), got = parsed
+    if not got["--body"].strip():
+        sys.stderr.write("apex agent: the answer is empty\n")
+        return 1
+    fd, body_file = tempfile.mkstemp(prefix="apex-agent-", suffix=".md")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(got["--body"])
+        shown = orca.show(dispatch)
+        sender, asked = (None, None) if shown.get("state") in orca.SETTLED else _question(dispatch, shown)  # a reply must not reopen a worker that ended
+        if not asked:
+            sys.stderr.write("apex agent: the worker %s has no open question\n" % dispatch)
+            return 1
+        orca.reply(sender, asked["id"], body_file, str(uuid.uuid5(uuid.NAMESPACE_URL, asked["id"])))  # the same id each time: a repeat delivers once
+    except orca.OrcaError as e:
+        sys.stderr.write("apex agent: %s\n" % e)
+        return 1
+    finally:
+        os.remove(body_file)
+    return 0
+
+
 def main(argv):
     if argv[:1] == ["start"]:
         return start(argv[1:])
     if argv[:1] == ["wait"]:
         return wait(argv[1:])
-    sys.stderr.write("usage: apex agent <start|wait> ...\n")
+    if argv[:1] == ["answer"]:
+        return answer(argv[1:])
+    sys.stderr.write("usage: apex agent <start|wait|answer> ...\n")
     return 2

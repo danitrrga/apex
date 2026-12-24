@@ -21,6 +21,9 @@ with the table rows and before the rename:
   FAIL: catch-up: started on the owner's words: description does not say 'only when the owner says'
   FAIL: recap: started on the owner's words: no skills/recap/SKILL.md
   FAIL: recap: in the invocation table, has a skill folder: no skills/recap/SKILL.md
+setup-documents, typed only and named by discuss, seen red with the table row and before the skill and the line of discuss:
+  FAIL: discuss: names setup-documents, a skill that exists: no `setup-documents` in skills/discuss/SKILL.md, or no skills/setup-documents/SKILL.md
+  FAIL: setup-documents: in the invocation table, has a skill folder: no skills/setup-documents/SKILL.md
 Negative controls, in this file: a 201-character description in a fixture fails, a 200-character one passes, an empty
 skills folder fails with `0 skills read`, a missing description fails.
 """
@@ -45,6 +48,7 @@ OWNER_ONLY = {
     "premortem": False,
     "gather-context": False,
     "wayfinder": False,
+    "setup-documents": True,
 }
 # the owner's commands: the model starts one when his own message asks for it in words, as well as when he types it, never
 # on its own judgement (premortem is his sign-off, execute starts the code), so each description says so
@@ -278,6 +282,16 @@ for name in ON_HIS_WORDS:
         continue
     s.ok("%s: started on the owner's words" % name, on_his_words(description(skill(name)), only),
          "description does not say '%swhen the owner says'" % ("only " if only else ""))
+
+# discuss starts from the project's documents, so it names the skill that writes them, and that skill is there
+def names_setup(text):
+    return "setup-documents" in text
+
+
+s.ok("negative control: a discuss that does not name the skill is caught", not names_setup("Read `project.md` and `durable/`."))
+s.ok("discuss: names setup-documents, a skill that exists",
+     names_setup(skill("discuss")) and os.path.isfile(os.path.join(helpers.ROOT, "skills", "setup-documents", "SKILL.md")),
+     "no `setup-documents` in skills/discuss/SKILL.md, or no skills/setup-documents/SKILL.md")
 
 # the real skills
 probs, n = check(os.path.join(helpers.ROOT, "skills"))

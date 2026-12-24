@@ -33,10 +33,12 @@ tests/             plain scripts, one file each, run one by one or all with the 
 
 The pieces and who uses them:
 
-- **Skills** (`catch-up`, `discuss`, `execute`, `factory-issue`, `gather-context`, `heal`, `premortem`, `recap`, `wayfinder`) are the
+- **Skills** (`catch-up`, `discuss`, `execute`, `factory-issue`, `gather-context`, `heal`, `premortem`, `recap`, `setup-documents`,
+  `wayfinder`) are the
   owner's commands. A skill is a runbook for the orchestrating session; it calls `apex` commands and launches agents. In Claude
   Code the owner types `/apex:<skill>`; Codex and Antigravity have no plugin commands, so the owner asks for the skill by name.
-  `factory-issue` stays typed-only, because the factory it feeds is paused. `premortem` and `execute` start only on the owner's
+  `factory-issue` stays typed-only, because the factory it feeds is paused. `setup-documents` is typed-only too: it writes down
+  what the person thinks of their project, so no agent and no skill may start it. `premortem` and `execute` start only on the owner's
   words (premortem is his sign-off, execute starts the code).
 - **Playbooks** are read by path from the skills and agents, never injected into every agent: `orchestrating` (what a session does
   after the discuss, whichever command started it), `principles` (where a fix goes and the rules of the system, each with what
@@ -68,7 +70,12 @@ factory/<KEY>/                  a working folder of the factory
 
 `lib/apex/layout.py` is the naming rule: every path under `.apex/` is lower-case with hyphens. No command runs it: `python3 -m apex.layout
 [ROOT]` with `lib/` on `PYTHONPATH` checks a whole tree by hand and says where a bad path belongs. Never write a `.apex/` file by hand: its files come from commands, except the `## Decisions` and
-`## Assumptions` of `context.md`. A one-use document (a brief, a report) lives in its run's folder, never in a general one.
+`## Assumptions` of `context.md`, and the four documents that `setup-documents` writes (below). A one-use document (a brief, a report) lives in its run's folder, never in a general one.
+
+**The project's documents.** `project.md` and `identity.md`, `value.md` and `philosophy.md` in `durable/` say what the project is for, and
+`discuss` starts from them. The skill `setup-documents` writes them from one conversation, only with lines the person confirmed, and
+commits them with `apex docs commit`. `apex phase new` makes a blank `project.md` only when there is no `.apex/` yet; `discuss` says in one
+line when one of the four is missing or `project.md` is still blank. `brand.md` and `design-contract.md` are not made by this skill.
 
 **Stages.** `data/stages.json` is the machine. A phase (the `session` table) starts at `discuss` and moves
 `discuss` → `premortem` → `planning` → `postmortem` → `executing` ⇄ `reviewing` → `phase-review` → `closed`; `cancelled` ends a
@@ -462,8 +469,9 @@ review-verifier); none writes and runs a script of its own.
 
 **Launching.** In Claude Code the orchestrator uses the `Agent` tool with `subagent_type` `apex:<role>` and the model `apex model <role>
 <size>` prints. A session that is not Claude Code starts the role as an Orca worker: write the brief to a file, `apex agent start <role>
---brief FILE` (it prints `{dispatch, run}`), `apex agent wait <dispatch>`, then release the worker with `orca orchestration
-worker-release`. `apex plan brief <dir> <step> --head` prints a `launch` line that says which applies.
+--brief FILE` (it prints `{dispatch, run}`), `apex agent wait <dispatch>` (exit 3: the worker asks, answer it and
+wait again), then release the worker with `orca orchestration worker-release`. `apex plan brief <dir> <step> --head` prints a `launch`
+line that says which applies.
 
 **A part's run.** `apex wave run --part-dir <dir> --plane session --branch <phase branch>` validates the part, checks its base, then
 runs every wave and the gate, each agent an Orca worker; it prints `run <R> <done|failed|needs-owner>: <why>` and exits 0, 1 or 3
@@ -577,8 +585,10 @@ worker, with the agent and model `.claude/apex.json` names for it, the body of `
 `{dispatch, run}`. Exit 0, 2 for a usage error, an unknown role or an unusable configuration, 1 when Orca refused. `apex
 agent wait <dispatch> [--timeout S]` returns once the worker settled and prints `{state, line}`: exit 0 for
 `succeeded`, 1 for `failed` or `stopped` or an Orca that stopped answering, 124 past the timeout. It then closes
-the tab `start` made as the sender, known by its title. The poll pauses `APEX_AGENT_POLL_S`
-seconds (default 5).
+the tab `start` made as the sender, known by its title. While the worker has an open question, `wait` returns with exit 3 and prints
+`{state, question, answer}`: run the command in `answer` with your answer on stdin, then `wait` again. The poll pauses
+`APEX_AGENT_POLL_S` seconds (default 5). `apex agent answer <dispatch> --body-file FILE|-` replies to the worker's oldest open
+question: exit 0 when given, 1 when none is open, the answer is empty or Orca refused, 2 for a usage error.
 
 ### apex session
 

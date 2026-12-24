@@ -340,19 +340,25 @@ s.ok("agent is a row of routes", any(r[0] in ("agent start", "agent wait") for r
 class FakeOrca:
     """`orca.call` as the real `orca ... --json` answers it: the argv is recorded, the spec file read before the command returns (the
     caller deletes it), and worker-show answers `running` until `settle` calls have been made. `sender` is the terminal the worker was
-    started from (`dispatch-show` names it `creator_handle`, by task: Orca 1.4.310), `title` what `terminal show` says of a terminal."""
+    started from (`dispatch-show` names it `creator_handle`, by task: Orca 1.4.310), `title` what `terminal show` says of a terminal.
+    `mail` is what a peek lists; `refuse` maps "check" or "worker-read" to Orca's error."""
 
     def __init__(self, final="succeeded", reply="done /w/.apex-agent/r/T1/report.json commits=1", settle=2, sender="term-made",
-                 title="apex agent executor"):
+                 title="apex agent executor", mail=(), refuse=()):
         self.calls, self.specs, self.shows, self.final, self.reply, self.settle = [], [], 0, final, reply, settle
         self.sender, self.title = sender, title
+        self.mail, self.refuse = list(mail), dict(refuse)
 
     def __call__(self, *args, timeout=120):
         args = list(args)
         self.calls.append(args)
         a = args[:2]
         result = {}
-        if a == ["terminal", "show"]:
+        if args[1] in self.refuse:
+            return subprocess.CompletedProcess(["orca"] + args, 1, json.dumps({"ok": False, "error": {"code": self.refuse[args[1]], "message": "no"}}), "")
+        if a == ["orchestration", "check"]:
+            result = {"messages": self.mail}
+        elif a == ["terminal", "show"]:
             result = {"terminal": {"connected": True, "title": self.title}}
         elif a == ["terminal", "create"]:
             result = {"terminal": {"handle": "term-made"}}
@@ -364,7 +370,7 @@ class FakeOrca:
             result = {"dispatchId": "d-1"}
         elif a == ["orchestration", "worker-show"]:
             self.shows += 1
-            result = {"taskId": "task_1", "state": "running" if self.shows < self.settle else self.final}
+            result = {"taskId": "task_1", "runId": "run_1", "state": "running" if self.shows < self.settle else self.final}
         elif a == ["orchestration", "dispatch-show"]:
             result = {"dispatch": {"id": "d-1", "task_id": args[args.index("--task") + 1], "creator_handle": self.sender}}
         elif a == ["orchestration", "worker-read"]:
@@ -451,6 +457,75 @@ if agent_cmd:
         fake = FakeOrca(**kw)
         agent_run(fake, {"schema": 1}, "wait", "d-1", *argv, term=term)
         s.eq("control: agent wait leaves %s open" % label, fake.of("terminal", "close"), [])
+    # A worker's question ends the wait. Red before: FAIL: agent wait: a question exits 3: got 124, want 3
+    def mail(n, type="question", **payload):
+        return {"id": "msg_%d" % n, "type": type, "subject": "Subject %d" % n, "body": "Body %d" % n, "payload": dict({"taskId": "task_1", "dispatchId": "d-1"}, **payload)}
+
+    def told(out):
+        return [json.loads(line) for line in out.splitlines()]
+
+    # one object, the oldest question of this dispatch. Red before: FAIL: agent wait: another worker's question and Orca's own escalation do not end it: got (3, ...), want (124, '')
+    foreign = [mail(1, dispatchId="d-2"), mail(2, "escalation", failureKind="usageLimitReached")]  # another worker's, and a notice of Orca's own, which nothing would clear
+    code, out = agent_run(FakeOrca(settle=99, mail=foreign + [mail(3, "escalation"), mail(4)]), {"schema": 1}, "wait", "d-1", "--timeout", "0")
+    s.eq("agent wait: exits 3 with the oldest question of this dispatch", (code, told(out)),
+         (3, [{"state": "escalation", "question": "Subject 3\n\nBody 3", "answer": "apex agent answer d-1 --body-file -"}]))
+    code, out = agent_run(FakeOrca(settle=99, mail=foreign), {"schema": 1}, "wait", "d-1", "--timeout", "0")
+    s.eq("agent wait: another worker's question and Orca's own escalation do not end it", (code, out), (124, ""))
+    code, out = agent_run(FakeOrca(settle=1, mail=[mail(1)]), {"schema": 1}, "wait", "d-1")
+    s.eq("control: agent wait: settled wins over a question", (code, told(out)[0]["state"]), (0, "succeeded"))
+    # a worker that ended is not reopened by a late answer. Red with the settled condition out of `answer`: got (0, [['orchestration', 'reply', ...]]), want (1, [])
+    fake = FakeOrca(settle=1, mail=[mail(1)])
+    code, _ = agent_run(fake, {"schema": 1}, "answer", "d-1", "--body-file", "<brief>")
+    s.eq("agent answer: a settled worker's unread question gets no reply", (code, fake.of("orchestration", "reply")), (1, []))
+    fake = FakeOrca(refuse={"check": "consumer_fenced"})
+    code, out = agent_run(fake, {"schema": 1}, "wait", "d-1")
+    s.eq("agent wait: a refused peek does not end the wait", (code, told(out)[0]["state"], len(fake.of("orchestration", "check"))), (0, "succeeded", 1))
+    # with no cursor there is nothing to start again from: the error stands
+    fake = FakeOrca(refuse={"worker-read": "source_changed"})
+    code, out = agent_run(fake, {"schema": 1}, "wait", "d-1")
+    s.eq("control: agent wait: source_changed without a cursor is an error", (code, len(fake.of("orchestration", "worker-read"))), (1, 1))
+
+    # The whole path on the toy Orca of the wave runs: ask, be told, answer with the printed command, settle
+    import shlex  # noqa: E402
+    import wave_run_world as toy  # noqa: E402
+
+    def toy_worker(unit, **behave):
+        """(world, its environment, dispatch) of a worker `apex agent start` started in a toy world as `unit`."""
+        w = toy.world(behave=behave)
+        git_dir = helpers.git(w.cwd, "rev-parse", "--absolute-git-dir").strip()
+        helpers.write(git_dir, "apex-worker.json", json.dumps({"role": "executor", "run": "01-alpha-abc-1", "unit": unit}))
+        env = w.env(APEX_AGENT_POLL_S="0.05")
+        r = helpers.apex(w.cwd, "agent", "start", "executor", "--brief", os.path.join(w.part, "plan.md"), env=env)
+        s.eq("toy: agent start %s: exit code (%s)" % (unit, r.stderr[-200:]), r.returncode, 0)
+        return w, env, json.loads(r.stdout)["dispatch"]
+
+    def toy_wait(w, env, dispatch, *argv):
+        r = helpers.apex(w.cwd, "agent", "wait", dispatch, *argv, env=env)
+        return r.returncode, json.loads(r.stdout) if r.stdout.strip() else {}
+
+    w, env, dispatch = toy_worker("A1", units={"A1": {"mode": "ask", "question": "red or blue?\nI need one.", "payload": {"options": ["red", "blue"]}}})
+    code, got = toy_wait(w, env, dispatch, "--timeout", "0")
+    s.eq("toy: a question ends the wait with exit 3 and its whole text", (code, got.get("question")), (3, "Question\n\nred or blue?\nI need one.\n\nOptions: red, blue"))
+    s.eq("toy: an unanswered question returns again", toy_wait(w, env, dispatch, "--timeout", "0"), (3, got))
+
+    def answer(text, *argv):
+        r = helpers.apex(w.cwd, *(argv or shlex.split(got["answer"])[1:]), input=text, env=env)
+        return r.returncode, len(r.stderr.splitlines()), w.dispatches()[dispatch].get("answered")
+
+    # Red before: FAIL: toy: the printed command takes the answer to the worker: got (2, 72, 'Your coordinator stopped without answering: decide it yourself'), want (0, 0, ...)
+    s.eq("toy: an empty answer is refused and not given", answer(" \n"), (1, 1, None))
+    s.eq("toy: agent answer with no --body-file is a usage error", answer("", "agent", "answer", dispatch)[::2], (2, None))
+    s.eq("toy: the printed command takes the answer to the worker", answer("blue, s\u00ed\n"), (0, 0, "blue, s\u00ed"))
+    s.eq("toy: with no open question agent answer exits 1", answer("red\n"), (1, 1, "blue, s\u00ed"))
+    code, end = toy_wait(w, env, dispatch, "--timeout", str(60 * toy.T))
+    s.eq("toy: the wait after the answer ends when the worker settles", (code, end.get("state"), "commits=1" in (end.get("line") or "")), (0, "succeeded", True))
+
+    # Red before: FAIL: toy: source_changed under a cursor: the reply line is still read: got (1, False), want (0, True)
+    w, env, dispatch = toy_worker("A2", units={"A2": {"mode": "ok", "pages": 2}}, source_changed=["A2"])
+    code, got = toy_wait(w, env, dispatch, "--timeout", str(60 * toy.T))
+    s.eq("toy: source_changed under a cursor: the reply line is still read", (code, "commits=1" in (got.get("line") or "")), (0, True))
+    s.eq("toy: source_changed under a cursor: read again from the beginning", [c["cursor"] for c in w.calls() if c["argv"][:2] == ["orchestration", "worker-read"]],
+         [None, "cur-1", None, "cur-1", "cur-end"])
     # controls: what the command refuses
     for label, argv in (("an unknown role", ["start", "boss", "--brief", "<brief>"]), ("no brief", ["start", "executor"]), ("a brief that is no file", ["start", "executor", "--brief", "/no/such/brief.md"]),
                         ("an unknown size", ["start", "executor", "--size", "huge", "--brief", "<brief>"]), ("no verb", []), ("wait with no dispatch", ["wait"]), ("wait --close, which is gone", ["wait", "d-1", "--close", "term-made"])):
