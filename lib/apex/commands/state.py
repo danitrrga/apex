@@ -353,6 +353,8 @@ def cmd_commit_docs(a):
         raise state.StateError("%s/ is ignored in %s (its history lives on the data side): commit it the way the project's "
                                "instructions say" % (state.PLAN_DIR, main))
     if shared and not on_docs:
+        if default in ((config.load(main, quiet=True)["project"].get("production") or {}).get("branches") or []):
+            raise state.StateError("%s is a production branch (project.production.branches), so no documents are pushed to it: %s" % (default, docs_branch.WAY_OUT))
         here = state._git(main, "branch", "--show-current").stdout.strip()
         if here != default:
             raise state.StateError("the main checkout is on %s, not %s: documents are committed on %s only; run `git switch %s` "

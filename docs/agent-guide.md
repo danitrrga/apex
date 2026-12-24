@@ -235,7 +235,8 @@ A project runs on five team rules when `team: true` is set, in the project file 
    hands it over on purpose.
 3. The `.apex/` documents are pushed straight to origin, by design and not by pull request: to the default branch, or to `apex-docs`
    when the project keeps them there. A default branch that takes pull requests only (`default_branch_protected`) refuses that push:
-   keep them on `apex-docs`, or let them reach the default branch in the phase's pull request.
+   keep them on `apex-docs`, or let them reach the default branch in the phase's pull request. Nor do they go to a default branch
+   listed in `project.production.branches`: `apex docs commit` refuses before it commits, and the same two ways are left.
 4. `apex phase list` fetches the place where the documents are kept and brings the others' phases; when it cannot, it says in one line
    what to run. `apex phase new`, `apex heal new` and `apex milestone new` fetch it too (when they cannot: step 3 of the next section).
 5. The phase's author signs off its stop and gates; the review between people is the merge of its pull request by the people the team
@@ -292,7 +293,7 @@ apex never moves the documents between the default branch and `apex-docs`. A liv
 
 A phase that is open goes on from its worktree after the move, its session still bound: every command uses the main checkout's `.apex/`. Its branch may still track an old copy; a stage, a round or evidence for a folder of that copy is refused, naming the live `.apex/`.
 
-When the default branch takes pull requests only, five things change:
+When the default branch takes pull requests only, or is a production branch, five things change:
 
 1. Turning it on, everyone's first step: `apex docs commit` cannot publish there, so their documents, those of open phases included, are merged into the default branch by pull request. No other pull request that touches `.apex/` is merged between the mover's `git pull` and the merge of `move-documents`.
 2. The mover commits on a branch of its own (`git switch -c move-documents`) and names it instead of `<default>` in the push. To start again there, use `git pull origin <default>`.

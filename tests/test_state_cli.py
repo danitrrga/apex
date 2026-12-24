@@ -1246,6 +1246,22 @@ clean("no origin/master here", r, 1)
 s.ok("no origin/master here: the line says nothing was pushed and names the ref", "nothing was pushed" in r.stderr and "origin/master" in r.stderr, r.stderr)
 s.eq("no origin/master here: origin's master is as it was", (helpers.git(bare1, "rev-parse", "master"), helpers.git(bare1, "ls-tree", "--name-only", "master").split()), (before, [".claude", "README"]))
 
+# ---- a default branch that is a production branch takes no documents: docs commit refuses before it commits ---------------
+# Seen red before the check:
+#   FAIL: production default, docs commit: exit code: got 0, want 1
+#   FAIL: production default: HEAD and origin unchanged
+for label, team, production, code in (("production default", True, ["master"], 1), ("another production branch", True, ["release"], 0),
+                                      ("production default, not shared", False, ["master"], 0)):
+    bare, ca, _ = team_world(team)
+    helpers.write(ca, ".claude/apex.json", json.dumps({"schema": 1, "project": {"team": team, "production": {"branches": production}}}) + "\n")
+    helpers.write(ca, ".apex/notes.md", "n\n")
+    before = (rev(ca), rev(bare, "master"))
+    r = commit_docs(ca, "s-a")
+    clean("%s, docs commit" % label, r, code)
+    if code:
+        s.ok("%s: the line names docs_branch and the setting" % label, "project.docs_branch" in r.stderr and "project.production.branches" in r.stderr, r.stderr)
+        s.eq("%s: HEAD and origin unchanged" % label, (rev(ca), rev(bare, "master")), before)
+
 # ---- phase list / phase new --issue in a team project: fetch and fast-forward the default branch first -------------------
 # Seen red before the code (neither command fetched):
 #   FAIL: C sees A's and B's phases: got [], want ['42-auth', '43-pay']
