@@ -211,6 +211,7 @@ def case_start_left_open(S):
             S.eq("start failed, %s: worktrees of the seat" % left, len({x["worktree"] for x in seat}), trees)
             if left == "left open":
                 S.eq("start failed, left open: the failed worker is released", w.dispatches()[seat[0]["dispatch"]]["released"], True)
+                S.ok("start failed, left open: the fallback says why in Orca's words", "the agent never got ready" in st["fallback"]["why"], st["fallback"]["why"])
         finally:
             wr._cleanup_world(w)
 

@@ -877,7 +877,8 @@ class Run:
                     except orca.OrcaError:
                         dispatch = None
                     if dispatch:
-                        self.note("worker %s failed to start and left something open: it is released first" % job.unit)
+                        rec["start_failed"] = "failed to start: " + " ".join(str(e).partition(": ")[2].split())  # Orca's words: this worker never says a line
+                        self.note("worker %s %s" % (job.unit, rec["start_failed"]))
                         return dispatch
                 raise orca.OrcaDown("Orca gave no clear answer to the start of %s, which may be running (%s)" % (job.unit, " ".join(str(e).split())[:200]))
         try:
@@ -1047,7 +1048,7 @@ class Run:
         waiting = _waiting(info)
         if state in orca.SETTLED:
             rec["asking"] = rec["asked_idle"] = rec["ask_since"] = None
-            line = self.reply(rec)
+            line = rec.get("start_failed") or self.reply(rec)
             if state == "succeeded" and not orca.REPLY_LINE.match(line):
                 now = time.time()
                 if not rec.get("settled_since"):
@@ -1306,6 +1307,8 @@ class Run:
         def on_line(line):
             rc, r = self.step("wave", "report", "--part-dir", self.part, "--run", self.run, "--unit", unit, "--line", line, "--plane", self.plane)
             nxt = r.get("next")
+            if nxt == "stop" and (job.rec or {}).get("start_failed"):
+                r = dict(r, why="%s (%s)" % (r.get("why"), job.rec["start_failed"]))
             if nxt == "merge":
                 job.result = r["branch"]
                 return True

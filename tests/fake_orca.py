@@ -186,6 +186,8 @@ def play(behave, wt, marker, launch, force=None):
         return "I could not finish this one", mode, spec
     if mode in ("hang", "wait", "wait-unknown", "wait-absent", "showfail", "ask"):
         return "", mode, spec
+    if mode == "fail":  # a worker Orca ends failed (quota) wrote no report and said no reply line
+        return "", mode, spec
     if role == "executor" and mode in ("failed-report", "question", "bad-report", "wrong-base"):  # no commit: the report is all there is
         rep = {"failed-report": {"status": "failed", "reason": spec.get("reason") or "could not do it"}, "question": {"status": "question", "question": "which one do you mean?"},
                "bad-report": {"status": "done", "outside": []}, "wrong-base": {"status": "wrong-base", "reason": "HEAD is not the base"}}[mode]
@@ -210,8 +212,6 @@ def play(behave, wt, marker, launch, force=None):
         with open(report, "w", encoding="utf-8") as f:
             json.dump(rep, f)
         return "done %s commits=%d" % (report, spec.get("commits", 1)), mode, spec  # `commits`: what the reply line says, so a repair's line can differ from the rejected one
-    if mode == "fail":  # a seat Orca ends failed (quota) wrote no report and said no reply line
-        return "", mode, spec
     if role == "review-verifier":
         with open(report, "w", encoding="utf-8") as f:
             json.dump({"verdicts": spec.get("verdicts") or []}, f)
@@ -651,7 +651,7 @@ def _dispatch(argv):
                         "title": flag(argv, "--task-title"), "files_at_start": sorted(os.listdir(wt))})
         if unit in behave.get("start_lost", []) and not os.path.exists(hung):
             hang()
-        if launch == 1 and unit in behave.get("start_unsure", {}):
+        if (launch == 1 or mode == "fail") and unit in behave.get("start_unsure", {}):
             if behave["start_unsure"][unit] == "timed out":
                 say(rc=1, error={"code": "internal", "message": "timed out"})
             if behave["start_unsure"][unit] == "died":
@@ -659,7 +659,7 @@ def _dispatch(argv):
             if behave["start_unsure"][unit].startswith("left "):
                 if behave["start_unsure"][unit] == "left unlisted":
                     state["dispatches"][did]["orca_run"] = None
-                not_started("failed", "start_failed", "the agent never got ready", did, residualResources=["terminal term_9"] if behave["start_unsure"][unit] != "left nothing" else [])
+                not_started("failed", "start_failed", "the agent never got ready within 120 seconds, so its brief was never typed into the terminal that was made for it", did, residualResources=["terminal term_9"] if behave["start_unsure"][unit] != "left nothing" else [])
             not_started("outcome_unknown", "start_outcome_unknown", "no answer", did)
         say({"dispatchId": did, "taskId": "task_%d" % state["n"], "runId": flag(argv, "--run"), "state": "running"})
     if argv[:2] == ["orchestration", "worker-list"]:

@@ -404,7 +404,16 @@ def case_resume_unknown_dispatch(root, S):
     S.ok("unknown dispatch: needs-owner, naming the dispatch: got %r" % (m2.group(2) if m2 else r2.stdout[-200:]), bool(m2) and m2.group(2) == "needs-owner" and "dispatch" in m2.group(3), "got %r" % r2.stdout[-300:])
 
 
-CASES = [case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+def case_start_left_open(root, S):
+    """An executor whose start fails each time and leaves something open: the run ends failed with Orca's own words.
+    Seen red while they were dropped: FAIL: left open twice: the end of the run says why: 'executor did not return: T1'"""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": "fail"}, "start_unsure": {"T1": "left open"}})
+    r = w.run(root=root)
+    m = line_of(r)
+    S.ok("left open twice: the end of the run says why: %r" % (m and m.group(3)), bool(m) and m.group(2) == "failed" and "the agent never got ready" in m.group(3), r.stdout[-300:])
+
+
+CASES = [case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:
