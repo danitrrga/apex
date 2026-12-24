@@ -242,10 +242,11 @@ form, is refused.
 
 ### Keeping the documents on their own branch
 
-A team can keep the `.apex/` documents off its default branch, on one shared branch of their own, `apex-docs`: the default branch then
-holds only code, a code commit on it is never touched by `apex docs commit`, and no pull request is added for the documents. The team
-chooses this with one setting, `docs_branch: true`, in the shared file (or in each member's project file), written by `plasma sync
---apply` to `project.docs_branch` (it needs `project.team`, and works beside `default_branch_protected`). In order:
+A project, a team's or one person's, can keep the `.apex/` documents off its default branch, on one branch of their own, `apex-docs`: the
+default branch then holds only code, a code commit on it is never touched by `apex docs commit`, and no pull request is added for the
+documents. One setting chooses this, `docs_branch: true`, in the shared file (or in each person's project file), written by `plasma sync
+--apply` to `project.docs_branch` (it needs no `team`, whose other rules stay a team's, and works beside `default_branch_protected`). With
+neither, `apex docs commit` commits locally and pushes nothing. In order:
 
 1. Set `docs_branch`, then run `plasma sync --apply`.
 2. Each person runs `apex docs branch` once in their clone. The first one creates `apex-docs` on origin (one empty commit); every clone
@@ -254,6 +255,13 @@ chooses this with one setting, `docs_branch: true`, in the shared file (or in ea
    repository everyone can read the documents.
 3. From then on `apex docs commit` commits and pushes the documents to `apex-docs`, from a main checkout on any branch, and `apex phase
    list` and `apex phase new` fetch it first.
+
+apex checks no text itself: a pre-push hook of the clone (plasma's personal-data check is one) runs at each of these pushes, from `.apex/`
+for a save. `core.hooksPath` has to be absolute: git looks for a relative one inside `.apex/` and, finding no hook there, runs none. A push
+the hook refuses is not tried again, nothing reaches origin, the line carries what the hook said, and the documents stay committed here:
+correct them and run `apex docs commit` again. A hook that reads every commit refuses the earlier one still; the line names the command
+that takes the commits origin lacks back, `git -C <.apex> reset -q <commit>`, which leaves the files as they are. Then save again, without a
+PATH when another session's documents were among them.
 
 When origin refused a save before the setting was on, its commit is still on the local default branch. Take it back there, on `<default>`:
 `git reset $(git merge-base HEAD origin/<default>)`, then `git pull --no-rebase`. Every local commit comes back as a change, and the
@@ -269,7 +277,9 @@ clone it says so and changes nothing; a run that stopped half way is finished by
 
 ### Moving the documents
 
-apex never moves the documents between the default branch and `apex-docs`. A live team moves them by hand, once, with one person (the mover) and the others pausing. In the commands, `<default>` is the name of the default branch. Until the move is done, apex refuses to set up or to publish where origin's documents are not.
+apex never moves the documents between the default branch and `apex-docs`. A live team moves them by hand, once, with one person (the mover) and the others pausing; a person alone is the mover. In the commands, `<default>` is the name of the default branch. Until the move is done, apex refuses to set up or to publish where origin's documents are not.
+
+A phase that is open goes on from its worktree after the move, its session still bound: every command uses the main checkout's `.apex/`. Its branch may still track an old copy; a stage, a round or evidence for a folder of that copy is refused, naming the live `.apex/`.
 
 When the default branch takes pull requests only, five things change:
 
@@ -604,7 +614,8 @@ problem); anything that would grow the system leaves as a phase or a milestone.
 
 `apex docs commit -m MESSAGE [PATH...]` commits the `.md` and `.tsv` files and the `demo/` pages of `.apex/` in the main checkout, and
 nothing else. Several sessions share that checkout: name your phase's or heal's folder, and only the documents under the PATHs are
-committed, deleted ones included. A commit that git refuses (a hook) leaves the index as it was.
+committed, deleted ones included. A commit that git refuses (a hook) leaves the index as it was. In a team project, or with
+`project.docs_branch`, it then pushes them (section 4, which also says what to do when a pre-push hook refuses); in any other they stay local.
 
 `apex docs branch` sets a clone up to keep `.apex/` on origin's `apex-docs` branch, once per clone (section 4), after saying that every
 save is pushed there, where everyone can read it if the repository is public.

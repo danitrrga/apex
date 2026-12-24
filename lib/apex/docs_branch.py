@@ -1,7 +1,8 @@
-"""Where a team project keeps its `.apex/` documents: on the default branch (part 2) or on origin's `apex-docs` (`project.docs_branch`).
+"""Where a project keeps the `.apex/` documents it shares through origin: on the default branch (part 2) or on origin's `apex-docs`
+(`project.docs_branch`).
 
 Three facts, each read in one place:
-  - what the team chose: `config.docs_branch()`;
+  - what the project chose: `config.docs_branch()`;
   - where origin keeps the documents: `place()`, origin's refs after a fetch (`apex-docs` when origin has that branch and the default
     branch holds no `.apex/`, `default` when it has no `apex-docs`, `both` when it has the branch and the default branch still holds `.apex/`);
   - whether this clone is set up: `set_up()`, `.apex/` a worktree on `apex-docs` locked with the reason `apex documents` (the lock is the
@@ -24,9 +25,14 @@ class FetchError(state.StateError):
     """origin could not be read; the message is the line git gave as its reason."""
 
 
+class HookRefused(state.StateError):
+    """The clone's own pre-push hook said no; the message holds all it printed. Another try would only run it again."""
+
+
 def remote(main, *args):
     """git against origin, bounded and never asking for a password; (returncode, the line that says why).
-    That is the refused ref's (`! [remote rejected] ...`), else the first `fatal:` or `error:`: git ends with advice or a summary."""
+    That is the refused ref's (`! [remote rejected] ...`), else the first `fatal:` or `error:`: git ends with advice or a summary.
+    A push its pre-push hook refused raises HookRefused."""
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
     try:
         r = subprocess.run(["git", "-C", main] + list(args), capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -34,6 +40,11 @@ def remote(main, *args):
     except subprocess.TimeoutExpired:
         return 1, "git %s took longer than %d s" % (args[0], NET_TIMEOUT_S)
     lines = [l.strip() for l in (r.stderr.strip() or r.stdout.strip()).splitlines()]
+    if args[0] == "push" and r.returncode == 1 and not any(l.startswith("! [") for l in lines):
+        # exit 1 with no line for a ref: git asked origin nothing (origin's own no has that line, a lost connection exits 128). Its
+        # last line only says that the push failed; a hook's stdout is as much its answer as its stderr
+        said = [l.strip() for l in r.stdout.splitlines()] + lines[:-1]
+        raise HookRefused("the pre-push hook refused the push, so nothing reached origin: %s" % (" / ".join(l for l in said if l) or "it printed nothing"))
     why = [l for l in lines if l.startswith("! [")] + [l for l in lines if l.startswith(("fatal: ", "error: "))] + lines[-1:]
     return r.returncode, (why[0] if why else "")
 
