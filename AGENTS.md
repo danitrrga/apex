@@ -16,6 +16,7 @@ orca/              the Orca plugin (status chip and the sidebar: wave, plan, PRs
 orca-ui/           the sidebar's React source, bundled into orca/panel/ (`npm ci && npm run build`); apart, since Orca counts node_modules
 plasma-plugin.json the manifest a setup tool reads; permissions.json the allow rules for apex's commands
 tests/             plain scripts: `python3 tests/test_<name>.py` prints its FAILs and exits 1 on any
+apps/webpage/      the website of Apex, a node package with its own README; no code of apex and no test reads it
 ```
 
 ## Rules for a change
