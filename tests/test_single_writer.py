@@ -10,7 +10,7 @@ What counts as running git: a call to `git`, `_git` or `out` (the helpers of exe
 that starts a list with "git" (`subprocess.run(["git", ...])`), with the forbidden word among its string arguments; and any
 string that is a shell line holding `git [options] merge|revert|rebase|push` or `git reset --hard`. Docstrings and comments
 are not code: they may name the commands to forbid them. `git merge-base` and `git merge --abort` of integrate.py are not
-`merge`: the word must be the argument itself, and `merge --abort` is integrate.py's own.
+`merge`: the word must be the argument itself (in a shell line, with no hyphen after it), and `merge --abort` is integrate.py's own.
 
 Looking at nothing fails: the scan says how many files and git calls it read, and the real run must find integrate.py's own
 `merge` and `revert` (zero would mean the scan sees no calls).
@@ -50,7 +50,7 @@ PUSHER = "lib/apex/core/ci_gate.py"
 ONLY_THERE = ("merge", "revert")  # words only ALLOWED may run
 NEVER = ("rebase",)  # words no module may run
 GIT_CALLERS = ("git", "_git", "out")
-SHELL = re.compile(r"\bgit\s+(?:-\S+\s+(?:\S+\s+)?)*(merge|revert|rebase|push)\b|\bgit\s+(?:-\S+\s+)*reset\s+--hard\b")
+SHELL = re.compile(r"\bgit\s+(?:-\S+\s+(?:\S+\s+)?)*(merge|revert|rebase|push)\b(?!-)|\bgit\s+(?:-\S+\s+)*reset\s+--hard\b")
 SHELL_FORCE = re.compile(r"\bgit\b[^\n]*\bpush\b[^\n]*\s(--force\S*|--mirror|-[a-zA-Z]*f[a-zA-Z]*|\+\S+)")
 FORCE_FLAG = re.compile(r"--force\S*|--mirror|-[a-zA-Z]*f[a-zA-Z]*|\+\S+")  # a push argument that overwrites the remote's branch
 
@@ -163,6 +163,9 @@ PLANTED = [
     ("revert in another module", "from apex.execute.base import git\n\n\ndef f(top, c):\n    git(top, \"revert\", \"--no-edit\", c)\n", "git revert outside the allowed path: lib/apex/zz_planted.py:5"),
     ("push --force", "from apex.execute.base import git\n\n\ndef f(top):\n    git(top, \"push\", \"--force\", \"origin\")\n", "git push --force is never allowed: lib/apex/zz_planted.py:5"),
     ("a shell line", "import os\n\n\ndef f():\n    os.system(\"git -C x rebase main\")\n", "git rebase outside the allowed path: lib/apex/zz_planted.py:5"),
+    ("a shell line that merges", "def f():\n    return \"git merge --no-ff b\"\n", "git merge outside the allowed path: lib/apex/zz_planted.py:2"),
+    ("a shell line that merges elsewhere", "def f():\n    return \"git -C x merge b\"\n", "git merge outside the allowed path: lib/apex/zz_planted.py:2"),
+    ("a shell line that merges after a merge-base", "def f():\n    return \"git merge-base a b; git merge b\"\n", "git merge outside the allowed path: lib/apex/zz_planted.py:2"),
 ]
 PUSH_LINES = [  # appended to the real ci_gate.py, the one module that may push: what it may not do even there
     ("push --force", 'def planted(top):\n    return _git(top, "push", "--force", "origin", "x")\n', "git push --force is never allowed"),
@@ -177,6 +180,9 @@ PUSH_LINES = [  # appended to the real ci_gate.py, the one module that may push:
 INNOCENT = [
     ("docstrings and comments", '"""Never `git rebase`, `git push` or `git reset --hard`, and `git merge` is integrate.py\'s."""\n# git rebase here is a comment\n\n\ndef f():\n    """git push in a docstring"""\n    return 1\n'),
     ("merge-base and other words", "from apex.execute.base import git\n\n\ndef f(top):\n    git(top, \"merge-base\", \"--is-ancestor\", \"a\", \"b\")\n    return {\"outcome\": \"merge\", \"x\": [\"push\"]}\n"),
+    # Seen red before: FAIL: not code, not git: a shell line with merge-base: got ['git merge outside the allowed path: lib/apex/zz_planted.py:2'], want []
+    ("a shell line with merge-base", "def f():\n    return \"git merge-base HEAD origin/x\"\n"),
+    ("a shell line with merge-tree", "def f():\n    return \"git -C x merge-tree a b\"\n"),
 ]
 
 if __name__ == "__main__":

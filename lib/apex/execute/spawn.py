@@ -6,7 +6,7 @@ back to git would leave a worktree Orca does not know under a run that expects O
 `<main>/.claude/worktrees/<run>-<name>`, as it was before Orca made them.
 
 A record `{path, branch, id, role, unit}` goes into the run's state (`st["worktrees"]`, saved through `save`) before Orca is asked, with no path
-yet, so a run cut inside the call leaves a trace and a resume fails closed instead of asking Orca for a second worktree; the path and the id
+yet, so a run cut inside the call leaves a trace and a resume says which stray worktree may be left (`Run.cut_start`); the path and the id
 are written once Orca answered. `id` is Orca's, None for a git worktree, and decides how `remove` removes it.
 
 Imports execute.orca and execute.base.
@@ -66,8 +66,10 @@ def _drop(st, save, rec):
 def remove(rec, repo):
     """Remove the worktree of `rec` and its branch, with no `--force`: an Orca one through `worktree rm --delete-branch`, a git one through `git worktree remove`,
     then `git branch -d` (run in `repo`, the worktree the branch was merged into) of a branch that is still there, since Orca keeps one that is not merged into
-    its default branch. WaveError when the worktree could not be removed; the notes (a list, empty when all is gone) say a branch that stayed."""
-    if rec.get("id"):
+    its default branch. A path that is gone counts as removed, and only its branch is left to delete. WaveError when the worktree could not be removed; the notes (a list, empty when all is gone) say a branch that stayed."""
+    if not os.path.exists(rec["path"]):
+        pass  # removed by a run that was killed before it said so
+    elif rec.get("id"):
         orca.worktree_rm(rec["id"])
     else:
         r = git(repo, "worktree", "remove", rec["path"])

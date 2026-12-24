@@ -356,6 +356,163 @@ os.rmdir(os.path.join(c, ".apex-new"))
 before = {k: v for k, v in folder_files(os.path.join(c, ".apex")).items() if k != ".git"}
 finished("stop between add and repair", bare_h, c, before)
 
+# ---- a protected default branch: origin refuses every push to it, and only to it ------------------------------------------------------
+# Seen red before the change:
+#   FAIL: protected, no docs_branch: the line carries git's reason (`origin refused the push after 3 tries: error: failed to push some refs to ...`)
+#   FAIL: protected, docs_branch: set up: exit code: got 2, want 0 (`project.docs_branch is true beside project.default_branch_protected`)
+#   FAIL: set-up says the documents are pushed, before the push (stdout empty)
+WAY_OUT = ("project.docs_branch", "Keeping the documents on their own branch")
+SAID = "pushed to the branch apex-docs of origin each time they are saved"
+PUBLIC = "in a public repository everyone can read them"
+
+
+def refuse_push(bare_r, ref):
+    """origin's pre-receive hook: every push that touches `ref` is refused."""
+    helpers.write(bare_r, "hooks/pre-receive", "#!/bin/sh\nwhile read old new ref; do [ \"$ref\" = %s ] && exit 1; done\nexit 0\n" % ref, mode=0o755)
+
+
+def save_refused(label, project, ref="refs/heads/master"):
+    """A team without docs_branch whose first save origin refuses: the clone, origin and what the command said."""
+    bare_r = seed_world(None, files={".gitignore": ".claude/apex.json\n"})  # as in a real clone, the generated file is no change of the tree
+    refuse_push(bare_r, ref)
+    c = clone(bare_r)
+    helpers.write(c, ".claude/apex.json", json.dumps({"schema": 1, "project": project}) + "\n")
+    helpers.write(c, ".apex/project.md", "ours\n")
+    r = apex(c, "docs", "commit", "-m", "first save")
+    s.eq("%s: exit code" % label, r.returncode, 1)
+    s.ok("%s: the line carries git's reason" % label, len(lines(r)) == 1 and "[remote rejected]" in r.stderr and "pre-receive hook declined" in r.stderr, r.stderr)
+    return bare_r, c, r
+
+
+bare_p, cp, r = save_refused("protected, no docs_branch", {"team": True, "default_branch_protected": True})
+s.ok("protected, no docs_branch: the line names the way out", all(w in r.stderr for w in WAY_OUT), r.stderr)
+_, _, r = save_refused("not protected, another cause", {"team": True})
+s.ok("not protected, another cause: no way out named", not any(w in r.stderr for w in WAY_OUT), r.stderr)
+
+# the way out, taken after that refusal: the setting, then the setup, which names how to take the refused commit back
+both = {"team": True, "docs_branch": True, "default_branch_protected": True}
+helpers.write(cp, ".claude/apex.json", json.dumps({"schema": 1, "project": both}) + "\n")
+# origin's default branch has moved on since the refused save, as it does by pull request: a file changed, another new
+bz = clone(bare_p, B, "Bea Bee")
+helpers.write(bz, "README", "toy v2\n")
+helpers.write(bz, "new.txt", "new\n")
+helpers.git(bz, "add", "-A")
+helpers.git(bz, "commit", "-q", "-m", "by pull request")
+helpers.git(bz, "push", "-q", "origin", "HEAD:refs/heads/next")
+helpers.git(bare_p, "update-ref", "refs/heads/master", "refs/heads/next")
+# Seen red before: FAIL: protected, docs_branch: the refused save is still on the local default branch: the line names on master: `git reset $(git merge-base HEAD origin/master)`, then `git pull`
+PULL = "git pull --no-rebase"
+BACK = "`git reset $(git merge-base HEAD origin/%s)`, then `" + PULL + "`"
+refused("protected, docs_branch: the refused save is still on the local default branch", cp, bare_p, "on master: " + BACK % "master")
+s.ok("the guide names the same way back", BACK % "<default>" in read(README).replace("\r\n", "\n"))
+
+
+def pull(repo):
+    """The pull of the guide's way back: (exit code, stderr)."""
+    r = subprocess.run(["git", "-C", repo, *PULL.split()[1:], "-q"], env=helpers.clean_env(), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return r.returncode, r.stderr
+
+
+def way_back(repo):
+    """The two commands of the guide; what the pull answers."""
+    helpers.git(repo, "reset", "-q", helpers.git(repo, "merge-base", "HEAD", "origin/master").strip())
+    return pull(repo)
+
+
+bare_reset = os.path.join(helpers.mkdtemp("apex-clone-"), "c")
+shutil.copytree(cp, bare_reset)
+helpers.git(bare_reset, "reset", "-q", "origin/master")
+s.eq("control: the reset alone shows origin's newer work as changed and deleted", helpers.git(bare_reset, "status", "--porcelain").splitlines(),
+     [" M README", " D new.txt", "?? .apex/"])
+s.eq("the way back: the pull", way_back(cp), (0, ""))
+s.eq("the way back: only .apex/ is left, untracked", helpers.git(cp, "status", "--porcelain").splitlines(), ["?? .apex/"])
+s.eq("the way back: origin's newer work and the document are there", [read(os.path.join(cp, f)) for f in ("README", "new.txt", ".apex/project.md")],
+     ["toy v2\n", "new\n", "ours\n"])
+
+# origin deleted a document the refused saves changed (the move by pull request). Control: a rebase stops half way, on the older text.
+bare_d = seed_world(None, files={".gitignore": ".claude/apex.json\n", ".apex/project.md": "old\n"})
+cd = clone(bare_d)
+for text in ("mine\n", "mine, newest\n"):
+    helpers.write(cd, ".apex/project.md", text)
+    helpers.git(cd, "commit", "-q", "-a", "-m", "refused save")
+helpers.write(cd, "README", "toy, mine\n")
+helpers.git(cd, "commit", "-q", "-a", "-m", "no document")
+still = os.path.join(helpers.mkdtemp("apex-clone-"), "c")
+shutil.copytree(cd, still)
+s.eq("the way back, origin not moved: every commit comes back as a change", (way_back(still), helpers.git(still, "status", "--porcelain").splitlines()),
+     ((0, ""), [" M .apex/project.md", " M README"]))
+bz = clone(bare_d, B, "Bea Bee")
+helpers.git(bz, "rm", "-r", "-q", "--cached", ".apex")
+helpers.write(bz, "new.txt", "new\n")
+helpers.git(bz, "add", "new.txt")
+helpers.git(bz, "commit", "-q", "-m", "the move")
+helpers.git(bz, "push", "-q", "origin", "master")
+helpers.git(cd, "fetch", "-q")
+rebased = os.path.join(helpers.mkdtemp("apex-clone-"), "c")
+shutil.copytree(cd, rebased)
+r = subprocess.run(["git", "-C", rebased, "pull", "-q", "--rebase"], env=helpers.clean_env(), capture_output=True)
+s.eq("control: a rebase stops half way, on the older text", (r.returncode != 0, os.path.isdir(os.path.join(rebased, ".git", "rebase-merge")), read(os.path.join(rebased, ".apex/project.md"))),
+     (True, True, "mine\n"))
+# Seen red before, with a plain `git pull`:
+#   FAIL: the way back, a document origin deleted, pull.rebase=true: the pull names it and changes nothing: error: cannot pull with rebase: You have unstaged changes.
+for label in ("a document origin deleted", "a document origin deleted, pull.rebase=true"):
+    c = os.path.join(helpers.mkdtemp("apex-clone-"), "c")
+    shutil.copytree(cd, c)
+    if "pull.rebase" in label:
+        helpers.git(c, "config", "pull.rebase", "true")
+    code, err = way_back(c)
+    s.ok("the way back, %s: the pull names it and changes nothing" % label, code != 0 and ".apex/project.md" in err, err)
+    kept = os.path.join(helpers.mkdtemp("apex-kept-"), "project.md")
+    shutil.move(os.path.join(c, ".apex", "project.md"), kept)
+    helpers.git(c, "restore", ".apex/project.md")
+    code, err = pull(c)
+    s.ok("the way back, %s: the same pull again" % label, code == 0, err)
+    os.makedirs(os.path.join(c, ".apex"), exist_ok=True)
+    shutil.move(kept, os.path.join(c, ".apex", "project.md"))
+    s.eq("the way back, %s: the newest text, origin's file and the other commit's change are there" % label,
+         [read(os.path.join(c, f)) for f in (".apex/project.md", "new.txt", "README")], ["mine, newest\n", "new\n", "toy, mine\n"])
+    s.eq("the way back, %s: at origin's commit, no rebase under way" % label, (rev(c), os.path.exists(os.path.join(c, ".git", "rebase-merge"))),
+         (rev(bare_d, "master"), False))
+
+r = docs_branch(cp)
+s.eq("protected, docs_branch: set up: exit code", r.returncode, 0)
+s.ok("protected, docs_branch: set-up says who can read the documents", SAID in r.stdout and PUBLIC in r.stdout, r.stdout)
+s.ok("a clone already set up is not told again", SAID not in docs_branch(cp).stdout)
+master_p = rev(bare_p, "master")
+r = apex(cp, "phase", "new", "auth", "--issue", "42")
+s.eq("protected, docs_branch: phase new: exit code", r.returncode, 0)
+r = apex(cp, "docs", "commit", "-m", "phase 42")
+s.eq("protected, docs_branch: docs commit: exit code", r.returncode, 0)
+s.ok("protected, docs_branch: the documents are on apex-docs", {"project.md", "milestones/v1/phases/42-auth/context.md"} <= set(tree_files(bare_p, "apex-docs")),
+     sorted(tree_files(bare_p, "apex-docs")))
+s.eq("protected, docs_branch: the default branch did not move", rev(bare_p, "master"), master_p)
+wp = helpers.add_worktree(cp, "phase-branch")
+r = apex(wp, "phase", "list")
+s.ok("protected, docs_branch: a linked worktree lists the phase of the main checkout's .apex/", r.returncode == 0 and "42-auth" in r.stdout, r.stdout + r.stderr)
+s.ok("protected, docs_branch: the linked worktree holds no .apex/", not os.path.exists(os.path.join(wp, ".apex")))
+cq = clone(bare_p, B, "Bea Bee")
+helpers.write(cq, ".claude/apex.json", json.dumps({"schema": 1, "project": both}) + "\n")
+r = docs_branch(cq)
+s.ok("a second clone is told too", r.returncode == 0 and SAID in r.stdout, r.stdout + r.stderr)
+
+# said before the first push: origin refuses apex-docs itself, and the sentence is there all the same
+bare_p = seed_world(both)
+refuse_push(bare_p, "refs/heads/apex-docs")
+r = docs_branch(clone(bare_p))
+s.ok("set-up says the documents are pushed, before the push", r.returncode == 1 and SAID in r.stdout and "[remote rejected]" in r.stderr, r.stdout + r.stderr)
+
+# a team that is protected and has no docs_branch, its documents on the default branch by pull request: as before the pair was allowed
+bare_p = seed_world({"team": True, "default_branch_protected": True}, files={".apex/milestones/v1/phases/07-old/context.md": "by pull request\n"})
+refuse_push(bare_p, "refs/heads/master")
+c = clone(bare_p)
+r = apex(c, "docs", "commit", "-m", "nothing new")
+s.eq("protected, documents by pull request: nothing to save: exit code", r.returncode, 0)
+s.ok("protected, documents by pull request: no line about apex-docs", r.stderr == "" and not has_ref(bare_p, "refs/heads/apex-docs"), r.stderr)
+w = helpers.add_worktree(c, "phase-branch")
+helpers.write(w, ".apex/milestones/v1/phases/08-here/context.md", "in the worktree\n")
+r = apex(w, "phase", "list")
+s.ok("protected, documents by pull request: the worktree's own .apex/ is the live copy", r.returncode == 0 and "07-old" in r.stdout and "08-here" in r.stdout, r.stdout + r.stderr)
+
 # ---- the agent guide's two procedures, run as written -------------------------------------------------------------------------------
 STUBS = helpers.mkdtemp("apex-stubs-")
 helpers.stub(STUBS, "apex", "import subprocess, sys\nsys.exit(subprocess.call([%r, %r] + sys.argv[1:]))\n"
@@ -450,6 +607,28 @@ if (len(PUBLISH), len(ON_MOVER), len(ON_OTHERS)) == (1, 3, 2):
     s.eq("on: B's documents byte-identical to origin's", folder_files(os.path.join(bm, ".apex")).keys() - {".git"}, set(PHASES))
     s.eq("on: B's documents byte-identical", {k: v for k, v in folder_files(os.path.join(bm, ".apex")).items() if k != ".git"}, tree_files(bare_on, "apex-docs"))
 
+# on, when the default branch takes pull requests only: the same blocks, the commit on a branch the owner merges. Control: the block
+# pushed to the default branch itself is refused by origin, and the atomic push leaves apex-docs unmade.
+bare_pr = team_seed(False, docs_on_default=PHASES)
+refuse_push(bare_pr, "refs/heads/master")
+pm = team_clone(bare_pr, A, "Ann Ay", False)
+if len(ON_MOVER) == 3:
+    run_block("on by pull request: mover pulls and takes .apex out of the index", pm, ON_MOVER[0])
+    helpers.git(pm, "switch", "-q", "-c", "move-documents")
+    edit_shared(pm, True)
+    refused_push = procedure(pm, ON_MOVER[1])
+    s.ok("on by pull request: the push to the default branch is refused whole", refused_push.returncode != 0 and not has_ref(bare_pr, "refs/heads/apex-docs"), refused_push.stderr)
+    helpers.git(pm, "reset", "-q", "--soft", "HEAD~1")
+    r = procedure(pm, ON_MOVER[1], default="move-documents")
+    s.eq("on by pull request: mover pushes its branch: exit code", r.returncode, 0)
+    helpers.git(bare_pr, "update-ref", "refs/heads/master", "refs/heads/move-documents")  # the owner merges the pull request
+    helpers.git(pm, "fetch", "-q", "origin")
+    helpers.git(pm, "switch", "-q", "-C", "master", "origin/master")
+    run_block("on by pull request: mover syncs and sets up", pm, ON_MOVER[2])
+    set_up_ok("on by pull request: mover", pm, bare_pr)
+    s.eq("on by pull request: the documents byte-identical to origin's", {k: v for k, v in folder_files(os.path.join(pm, ".apex")).items() if k != ".git"},
+         {k: v.encode("utf-8") for k, v in PHASES.items()})
+
 # off: a team set up on apex-docs
 OFF_MOVER = readme_blocks("Turning it off", "The person who moves")
 OFF_OTHERS = readme_blocks("Turning it off", "Everyone else")
@@ -479,6 +658,38 @@ if (len(OFF_MOVER), len(OFF_OTHERS)) == (2, 1):
     s.eq("off rebuild: .apex/ byte-identical to origin's default branch's", folder_files(os.path.join(bo, ".apex")),
          {k[len(".apex/"):]: v for k, v in tree_files(bare_off, "master").items() if k.startswith(".apex/")})
     s.eq("off rebuild: B's setting is off", json.loads(read(os.path.join(bo, ".claude", "apex.json")))["project"].get("docs_branch"), None)
+
+# off, when the default branch takes pull requests only: the mover pushes only its branch, and apex-docs goes after the merge. Control: the
+# block's own push, to the default branch, is refused whole and leaves apex-docs.
+bare_op = team_seed(True)
+refuse_push(bare_op, "refs/heads/master")
+oa, ob = team_clone(bare_op, A, "Ann Ay", True), team_clone(bare_op, B, "Bea Bee", True)
+s.eq("off by pull request: A set up", docs_branch(oa).returncode, 0)
+for rel, text in PHASES.items():
+    helpers.write(oa, ".apex/" + rel, text)
+s.eq("off by pull request: A publishes the phases", apex(oa, "docs", "commit", "-m", "phases").returncode, 0)
+s.eq("off by pull request: B set up", docs_branch(ob).returncode, 0)
+if (len(OFF_MOVER), len(OFF_OTHERS)) == (2, 1):
+    before_push, _, after_push = OFF_MOVER[1].partition("git push --atomic origin HEAD:refs/heads/<default> :refs/heads/apex-docs\n")
+    s.ok("off by pull request: the block's push was found", bool(after_push))
+    ONLY_BRANCH, DELETE = "git push origin HEAD:refs/heads/move-documents", "git push origin :apex-docs"
+    # Seen red before: FAIL: off by pull request: the guide names both pushes
+    s.ok("off by pull request: the guide names both pushes", all("`%s`" % x in read(README) for x in (ONLY_BRANCH, DELETE)))
+    held = tree_files(bare_op, "apex-docs")
+    run_block("off by pull request: mover unlocks", oa, OFF_MOVER[0])
+    helpers.git(oa, "switch", "-q", "-c", "move-documents")
+    edit_shared(oa, False)
+    run_block("off by pull request: mover commits", oa, before_push)
+    r = procedure(oa, "git push --atomic origin HEAD:refs/heads/<default> :refs/heads/apex-docs\n")
+    s.ok("off by pull request: the block's push is refused whole", r.returncode != 0 and has_ref(bare_op, "refs/heads/apex-docs"), r.stderr)
+    run_block("off by pull request: mover pushes only its branch", oa, ONLY_BRANCH)
+    helpers.git(bare_op, "update-ref", "refs/heads/master", "refs/heads/move-documents")  # the owner merges the pull request
+    run_block("off by pull request: after the merge", oa, "git fetch origin\ngit switch -C <default> origin/<default>\n%s\n%s" % (DELETE, after_push))
+    run_block("off by pull request: B rebuilds", ob, OFF_OTHERS[0])
+    s.ok("off by pull request: origin has no apex-docs", not has_ref(bare_op, "refs/heads/apex-docs"))
+    for who_, c in (("A", oa), ("B", ob)):
+        s.eq("off by pull request: %s holds every document of the former apex-docs" % who_, folder_files(os.path.join(c, ".apex")), held)
+        s.eq("off by pull request: %s's tree is clean" % who_, helpers.git(c, "status", "--porcelain"), "")
 
 # ---- a document the main checkout's rules keep ignored is not published -------------------------------------------------------
 # Seen red on a head that ran `git add` inside .apex/, where those rules no longer apply: FAIL: ignored: origin's apex-docs holds only the unignored documents: got ['project.md', 'subprojects/s/notes.md', 'subprojects/s/private/secret.md'], want ['project.md', 'subprojects/s/notes.md']

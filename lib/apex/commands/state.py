@@ -474,7 +474,8 @@ def _publish(main, default):
         if rc == 0:
             return
         if attempt == PUSH_TRIES - 1:
-            raise state.StateError("origin refused the push after %d tries: %s" % (PUSH_TRIES, line))
+            protected = not on_docs and "[remote rejected]" in line and config.load(main, quiet=True)["project"].get("default_branch_protected") is True
+            raise state.StateError("origin refused the push after %d tries: %s%s" % (PUSH_TRIES, line, "; " + docs_branch.WAY_OUT if protected else ""))
 
 
 def parser():

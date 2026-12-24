@@ -16,6 +16,8 @@ Seen red on the code before it (python3 tests/test_council_seat.py; the role did
   FAIL: prepare, medium seat: executor and reviewer both sonnet -> the reviewer is the other Claude model: got 'sonnet', want 'opus'
   FAIL: run, Orca accepts antigravity: the council seat's agent: got 'claude', want 'antigravity'
   FAIL: run, Orca refuses antigravity: the council falls back to Claude Sonnet beside the Opus reviewer: ...
+and while a failed start (`ok` false and a `result`, no `error`, as Orca's CLI prints it) was no refusal, so the run paused (exit 3):
+  FAIL: run, Orca refuses antigravity: the council falls back to Claude Sonnet beside the Opus reviewer (the pair the record accepts): got (None, None), want ('claude', 'sonnet')
 """
 import contextlib
 import io
@@ -146,7 +148,9 @@ def refusing_orca(w):
     code = ("import json, os, runpy, sys\n"
             "if '--agent' in sys.argv and sys.argv[sys.argv.index('--agent') + 1] == 'antigravity':\n"
             "    open(os.path.join(%r, 'refused.log'), 'a').write(sys.argv[sys.argv.index('--model') + 1] + '\\n')\n"
-            "    print(json.dumps({'ok': False, 'error': {'code': 'agent_unavailable', 'message': 'agent antigravity is not installed'}}))\n"
+            "    why = 'agent antigravity is not installed'\n"
+            "    print('error: start_failed: agent_start: ' + why, file=sys.stderr)\n"
+            "    print(json.dumps({'ok': False, 'result': {'dispatchId': 'ctx_0', 'state': 'failed', 'failedStage': 'agent_start', 'lastError': why}}))\n"
             "    sys.exit(1)\n"
             "sys.argv[0] = %r\nrunpy.run_path(%r, run_name='__main__')\n" % (w.dir, fake, fake))
     helpers.stub(w.bin, "orca", code)

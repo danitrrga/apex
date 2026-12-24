@@ -338,17 +338,13 @@ def _check_wave_ci(cfg, path):
 
 
 def _docs_branch_error(project, path):
-    """The refusal of project.docs_branch, or None: a boolean, true only in a team project and never beside a protected default branch
-    (the documents go to their own branch precisely so the default branch needs no pull request)."""
+    """The refusal of project.docs_branch, or None: a boolean, true only in a team project."""
     v = project.get("docs_branch", False)
     if not isinstance(v, bool):
         return _bad(path, "project.docs_branch is %r, not true or false" % (v,))
     if v and project.get("team") is not True:
         return _bad(path, "project.docs_branch is true but project.team is not: the documents branch is for a team project, "
                           "set project.team to true or remove project.docs_branch")
-    if v and project.get("default_branch_protected") is True:
-        return _bad(path, "project.docs_branch is true beside project.default_branch_protected: true: a protected default branch "
-                          "keeps its documents on the phase's pull request, remove project.docs_branch")
     return None
 
 
@@ -360,8 +356,8 @@ def _check_docs_branch(cfg, path):
 
 def docs_branch(cwd=None):
     """`project.docs_branch` of the workspace's file, read with `team` and nothing else, so a bad value elsewhere never stops `apex docs
-    commit`. A missing or unreadable file is False; a value that is no boolean, true without `team`, or true beside
-    `default_branch_protected` is a ConfigError."""
+    commit`. A missing or unreadable file is False; a value that is no boolean, or true without `team`, is a
+    ConfigError."""
     path = os.path.join(_home(cwd)[0], FILE)
     try:
         data = _read(path)
@@ -370,7 +366,7 @@ def docs_branch(cwd=None):
     project = (data or {}).get("project")
     if not isinstance(project, dict):
         return False
-    e = _docs_branch_error({k: project.get(k) for k in ("docs_branch", "team", "default_branch_protected") if k in project}, path)
+    e = _docs_branch_error(project, path)
     if e:
         raise e
     return project.get("docs_branch", False)
