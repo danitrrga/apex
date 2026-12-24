@@ -597,7 +597,7 @@ binds the session to a phase folder, a subproject or the root.
 
 ### apex phase
 
-`apex phase list` shows the milestones and phases of a scope with each phase's stage. `apex phase new <slug>` makes the next phase folder
+`apex phase list` shows the milestones and phases of a scope with each phase's stage, and its heals, open or closed. `apex phase new <slug>` makes the next phase folder
 and binds the session to it. `apex phase find [vM --phase N[.K]] [--json]` prints the folder of a phase or part by its number, one form,
 as in `v1 --phase 8.1` (a milestone may be a version, `v1.102`; `.1` only for a part): with nothing it is the bound phase, else the
 only open one, else exit 1 listing the open phases; a bare number or part of a slug is refused with the form to type. `apex phase
@@ -607,7 +607,8 @@ remove <dir>` deletes a phase whose discuss was cancelled and nothing else (it r
 
 `apex heal new <slug> [--milestone vN] [--subproject S]` makes the next heal folder of the current milestone: `plan.md` and `status.md`,
 documents only, no stage. A heal fixes problems (fixes, deletions, refactors, tests, docs and the small features that fix the
-problem); anything that would grow the system leaves as a phase or a milestone.
+problem); anything that would grow the system leaves as a phase or a milestone. `Closed: <date>` (YYYY-MM-DD) directly under the title of
+`status.md` closes it; `apex phase list` shows which are open (`heals` in its `--json`).
 
 ### apex subphase
 

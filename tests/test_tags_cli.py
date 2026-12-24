@@ -250,12 +250,12 @@ s.eq("record --post ignores a non-collaborator's copy", (code, [c[0] for c in ca
 
 # the record is a public comment: a path of the machine in it is refused before anything is posted, by its place and never by its text.
 # Red on the code before:
-#   FAIL: record --post, /home/someone at fallback: refused in one line that names the place and not the path, no call to GitHub: (0, 'record valid; comment created on #7\n', ...
-PLACES = [("reviewers[0].looked_at[2]", x) for x in (r"C:\Users\someone\plan.md", "/srv/someone/plan.md", r"\\someone\share\plan.md", r"\someone\plan.md", "C:/w/someone.md")]
+#   FAIL: record --post, /home/user at fallback: refused in one line that names the place and not the path, no call to GitHub: (0, 'record valid; comment created on #7\n', ...
+PLACES = [("reviewers[0].looked_at[2]", x) for x in (r"C:\Users\user\plan.md", "/srv/user/plan.md", r"\\user\share\plan.md", r"\user\plan.md", "C:/w/user.md")]
 PLACES += [("findings[0].why", "fixed: see %s, line 3" % x) for x in (
-    r"D:\someone\x.md", "d:/someone/x.md", "/home/someone/x.md", "(/Users/someone/x.md)", "/c/Users/someone/x.md", "/mnt/c/Users/someone/x.md",
-    "file:///home/someone/x.md", r"C:\\Users\\someone\\x.md", "GET /home/someone")]
-PLACES += [("fallback", "/home/someone"), ("a key of findings[0]", "/home/someone/x.md")]
+    r"D:\user\x.md", "d:/user/x.md", "/home/user/x.md", "(/Users/user/x.md)", "/c/Users/user/x.md", "/mnt/c/Users/user/x.md",
+    "file:///home/user/x.md", r"C:\\Users\\user\\x.md", "GET /home/user")]
+PLACES += [("fallback", "/home/user"), ("a key of findings[0]", "/home/user/x.md")]
 
 
 def holding(place, text):
@@ -275,9 +275,9 @@ for place, text in PLACES:
         calls.clear()
         code, out, err = run_inproc("record", *how, holding(place, text), "--base", "master")
         s.ok("record %s, %s at %s: refused in one line that names the place and not the path, no call to GitHub" % (how[0], text, place),
-             code == 1 and len(out.splitlines()) == 1 and " %s:" % place in out and "reword" in out and "someone" not in out + err and not calls, repr((code, out, err, calls)))
-for place, text in [("reviewers[0].looked_at[2]", x) for x in ("docs/plan.md", "~/x", "https://example.test/home/x")] + [("findings[0].why", x) for x in (
-        "fixed: see https://example.test/home/x and s3://bucket/x", "fixed: ~/x and src/home/index.py", "fixed: GET /users/list in app/Users/list.py", "fixed: a line\nfeed, 10:/20",
+             code == 1 and len(out.splitlines()) == 1 and " %s:" % place in out and "reword" in out and "user" not in out + err and not calls, repr((code, out, err, calls)))
+for place, text in [("reviewers[0].looked_at[2]", x) for x in ("docs/plan.md", "~/x", "https://example.test/home/user")] + [("findings[0].why", x) for x in (
+        "fixed: see https://example.test/home/user and s3://bucket/x", "fixed: ~/x and src/home/user/index.py", "fixed: GET /users/list in app/Users/user/list.py", "fixed: a line\nfeed, 10:/20",
         # code quoted in a claim. Seen red: FAIL: record --post, control, no path of the machine: 'fixed: "%s://%s"' is posted: got (1, [], 'a path of this machine at ...
         'fixed: "%s://%s"', r'fixed: "%s:\n"', r"fixed: \d\d:\d\d", r'fixed: "\\r\\n"', "fixed: sed 's:/old:/new:'", r'fixed: "a:\t"')]:
     calls.clear()
