@@ -67,7 +67,8 @@ class OrcaError(WaveError):
 
 
 class OrcaRefused(OrcaError):
-    """Orca itself answered the call with an error (a JSON error object), or never came to know the worktree a call needs (`_discover`)."""
+    """Orca itself answered that the call failed (JSON whose `ok` is false: an `error` object, or the `result` of a
+    `worker-start` or a follow-up that failed), or never came to know the worktree a call needs (`_discover`)."""
 
 
 class OrcaDown(OrcaError):
@@ -100,7 +101,7 @@ def retrying(attempt, retry=True):
 
 
 def answered_no(e):
-    """Whether the OrcaError `e` is an answer that refused the call (a JSON error of Orca's, and not a transient one), as against a transport failure, a time-out, a
+    """Whether the OrcaError `e` is an answer that refused the call (JSON whose `ok` is false, and not a transient fault), as against a transport failure, a time-out, a
     CLI that died with no readable answer or an `outcome_unknown`, after which the call may have been done."""
     return isinstance(e, OrcaRefused) and not transient(e) and UNKNOWN not in str(e)
 
@@ -137,7 +138,7 @@ def _json(r, args):
             why = (r.stderr.strip() or r.stdout.strip())[:200]
         if UNKNOWN in r.stdout and UNKNOWN not in why:
             why += " (%s)" % UNKNOWN
-        raise (OrcaRefused if isinstance(err, dict) else OrcaError)("orca %s failed (exit %d): %s" % (" ".join(args[:2]), r.returncode, why))
+        raise (OrcaRefused if isinstance(body, dict) and body.get("ok") is False else OrcaError)("orca %s failed (exit %d): %s" % (" ".join(args[:2]), r.returncode, why))
     return body.get("result") or {}
 
 

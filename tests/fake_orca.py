@@ -15,8 +15,8 @@ found yet), and `terminal_discover_after: N` makes the first N `terminal create`
 answers `consumer_fenced`; `start_not_found: M` makes the first M `worker-start`s on a worktree answer `selector_not_found` even when `show` knows it; with `discover_after` set, `worker-start` on a worktree that is not yet discovered answers `selector_not_found`
 too (neither set: every worktree is known at once, as before). `down_shows: N` makes the first N `worker-show` calls answer `runtime_unavailable: Orca is restarting` (Orca restarting under a run). `send --to dispatch:<id>` of a released worker reopens it as Orca does (live probe): `delivery: reopened`, a NEW dispatch id, the same worktree, and the unit's next mode answers (`units: {T1: [bad-outside, ok]}`: the second launch is the repair); `delivery: "follow_up"` answers as Orca does for a settled worker not yet released (live: `follow_up`, `followUpOf`, a new dispatch id); `send_fail: [unit]` refuses it (`dispatch_not_found`). `status_down: true` answers every status send `runtime_unavailable`; `down_check: N` does so for `orchestration check` and `terminal show` from the N-th `worker-start` on; a `worker-show` of a dispatch the fake does not know answers `dispatch_not_found`; a unit's spec `commits: K` makes its executor reply line say `commits=K`. `start_hang: [unit]` makes the first `worker-start` of each of those units hang before any dispatch
 is made, after it writes the file `hung-<unit>` (holding the worktree's path) in $FAKE_ORCA_DIR: a run cut there has made the worktree and recorded no worker for it. `start_lost: [unit]` hangs
-the same way once the worker is started: only the answer is lost. `start_unsure: {unit: how}` starts the unit's first worker and does not say so: `timed out`, or `outcome_unknown` (exit 1, in the JSON
-somewhere: the help of Orca 1.4.311 names the word, its place was not seen live), or `died` (exit 1 and text that is no JSON). `orchestration worker-list --run R --full` lists the run's dispatches newest first, each with its worktree as `resource.worktreeId`
+the same way once the worker is started: only the answer is lost. `start_unsure: {unit: how}` starts the unit's first worker and does not say so: `timed out`, or `outcome_unknown` (exit 1, the `state`
+of the JSON's `result`, as in the source of Orca's CLI), or `died` (exit 1 and text that is no JSON). `orchestration worker-list --run R --full` lists the run's dispatches newest first, each with its worktree as `resource.worktreeId`
 (`<repo-id>::<path>`; `resource` is null once released, and `projection.workspace.id` has the same form), and no worktree without `--full`; `list_fail` refuses it, `list_next` gives it a `nextCursor`,
 `list_bare` leaves the worktrees out of the rows.
 Orchestrator steering (Orca 1.4.273, live probe): a worker's `worker_done` and a worker's `question` land in the run's inbox (`state.json["inbox"]`); `orchestration check
@@ -28,7 +28,7 @@ them (`from_handle`, `to_handle`, `thread_id`). `orchestration reply --id M` (li
 sent lands in that run's inbox (the run bound to the sender terminal) as a `status` titled `Re: <its subject>` with `thread_id` M; `--retry-request R` is a UUID (any other text is refused, Orca 1.4.311), and one seen before replays
 its first answer and delivers nothing; `reply_fail` refuses the run's reply for good, `reply_down: N` answers the first N `runtime_unavailable` (nothing delivered), `reply_lost: N`
 delivers the first N and answers `timed out`. A `send` to `run:<id>` lands in that Run's inbox, unthreaded; `no_ids` makes a send to a chat name no message id; `start_fail:
-[unit]` refuses that unit's `worker-start`. Mode `ask` (`{mode: ask, question}`) posts a
+[unit]` refuses that unit's `worker-start` (`state` `failed`, the same shape). Mode `ask` (`{mode: ask, question}`) posts a
 `question` (or Orca's own `escalation`: `{type, subject, payload}`) and parks the worker (ready, idle, not waiting on a person), and a `send` to its `dispatch:<id>` (or a reply to its question) wakes it: it works (running, activity
 working, for one `worker-show`), commits, posts its `worker_done` and settles; its `after_answer` may be `hang`, `later` or `failed-report` instead (`wake`). `merge: <unit>` makes a resolver merge that unit's branch. `reply_delay: S` keeps a `succeeded` worker's reply line out of `worker-read` for `S` seconds after its first `succeeded` `worker-show` (and drops it if `worker-release` runs early). A unit's spec may carry `tamper: [act, ...]` (see `tamper`): the worker changes the shared git setup, or leaves a file in its worktree, as it starts. The worker reads its role, run and unit from the marker `apex-worker.json` in its git dir, as the real one does.
 """
@@ -85,6 +85,14 @@ def say(result=None, rc=0, error=None):
     print(json.dumps({"ok": error is None, "result": result} if error is None else {"ok": False, "error": error}))
     sys.stdout.flush()
     sys.exit(rc)
+
+
+def not_started(state, code, why, dispatch="ctx_0"):
+    """A `worker-start` that did not end ready, as Orca's CLI prints it: exit 1, `ok` false with a `result` and no `error`, and the code on stderr."""
+    print("error: %s: agent_start: %s" % (code, why), file=sys.stderr)
+    save_state()
+    print(json.dumps({"ok": False, "result": {"dispatchId": dispatch, "state": state, "failedStage": "agent_start", "lastError": why}}))
+    sys.exit(1)
 
 
 def git(cwd, *args):
@@ -593,7 +601,7 @@ def _dispatch(argv):
             hang()
         if (marker or {}).get("unit") in behave.get("start_fail", []):  # Orca refuses to start this worker
             done_log(refused="start_fail", start_try=wt)
-            say(rc=1, error={"code": "invalid_argument", "message": "cannot start %s" % marker["unit"]})
+            not_started("failed", "start_failed", "cannot start %s" % marker["unit"])
         spec_file = flag(argv, "--spec-file")
         try:
             with open(spec_file, encoding="utf-8") as f:
@@ -640,7 +648,7 @@ def _dispatch(argv):
                 say(rc=1, error={"code": "internal", "message": "timed out"})
             if behave["start_unsure"][unit] == "died":
                 sys.exit("the CLI died")
-            say({"effects": ["x" * 300], "stage": "outcome_unknown"}, rc=1)
+            not_started("outcome_unknown", "start_outcome_unknown", "no answer", did)
         say({"dispatchId": did, "taskId": "task_%d" % state["n"], "runId": flag(argv, "--run"), "state": "running"})
     if argv[:2] == ["orchestration", "worker-list"]:
         if behave.get("list_fail"):
