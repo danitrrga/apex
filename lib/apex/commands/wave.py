@@ -19,7 +19,7 @@ on `--resume` to refresh it, refused with `--plane factory` and `--unattended`; 
 starts anyone, then drives the part to its end with every agent an Orca worker (execute/run.py says how, execute/orca.py is the one module that
 talks to Orca) and prints one line, `run <R> <done|failed|needs-owner>: <why>`, exit 0, 1 and 3 for the three; it exits 2 when a live run already
 holds the branch (naming it and `--resume`). `wave list` prints one line per run (id, part,
-branch, state, pid, whether an active one lives, open workers of the total, last step); `wave list --json` prints `{"runs": [...]}` with the planned waves, the workers
+branch, state, pid, whether an active one lives, open workers of the total, last step, the command that resumes a cut one); `wave list --json` prints `{"runs": [...]}` with the planned waves, the workers
 and the last progress lines of each (the Orca sidebar reads `apex panel` instead).
 
 `apex base <sha> [--worktree P]` is step 0 of every agent that writes: exit 0 when the current folder is a linked worktree
@@ -182,6 +182,19 @@ def do_prepare(argv):
     return 0
 
 
+def _say_cut(top, part_dir):
+    """One line that names the newest run of the part that was cut and can be resumed, unless a later one ended done: the new run starts all the same."""
+    cut = None
+    for st in run_mod.all_states(top):
+        if facts._same(st.get("part_dir"), part_dir):
+            if st.get("state") == "done":
+                cut = None
+            elif st.get("state") == "active" and not run_mod.running(top, st):
+                cut = st["run"]
+    if cut:
+        run_mod.progress("run %s of this part was cut: `apex wave run --resume %s` resumes it, this command starts a new one" % (cut, cut))
+
+
 @relaunch.reporting
 def do_run(argv):
     """`wave run`: the flags of `wave new`, or `--resume R`. Exit 0 a run that ended done, 1 failed, 3 needs-owner (its line on stdout);
@@ -200,6 +213,8 @@ def do_run(argv):
         return 2
     try:
         top = base.require_top(os.getcwd())
+        if "--resume" not in got:
+            _say_cut(top, got["--part-dir"])
         if relaunch.wanted(orch, top, got):  # the run moves into an Orca terminal of its own, where the owner watches it (execute/relaunch.py)
             return relaunch.run_in_terminal(top, argv, got)
         saved = None

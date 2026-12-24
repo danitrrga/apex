@@ -281,16 +281,17 @@ def holder(top, branch):
 
 
 def listing(top):
-    """One line per run: id, part, branch, state, pid, for an `active` one whether it lives, open workers of the total, last step."""
+    """One line per run: id, part, branch, state, pid, for an `active` one whether it lives, open workers of the total, last step, and for a cut one the command that resumes it."""
     rows = []
     for st in all_states(top):
         workers = list((st.get("workers") or {}).values())
         opened = [w for w in workers if not w.get("released")]
         active = st.get("state") == "active"
         lives = active and running(top, st)
-        rows.append("%s part=%s branch=%s %s pid=%s%s workers=%d/%d step=%s" % (
+        rows.append("%s part=%s branch=%s %s pid=%s%s workers=%d/%d step=%s%s" % (
             st.get("run"), os.path.basename(st.get("part_dir") or "?"), st.get("branch"), st.get("state"), st.get("pid"),
-            (" alive" if lives else " dead") if active else "", len(opened), len(workers), st.get("step") or "-"))
+            (" alive" if lives else " dead") if active else "", len(opened), len(workers), st.get("step") or "-",
+            " (cut: `apex wave run --resume %s` resumes it)" % st.get("run") if active and not lives else ""))
     return rows
 
 

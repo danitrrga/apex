@@ -575,6 +575,28 @@ def case_one_run(root, S):
     S.ok("`wave list` shows the live run", len(rows) == 1 and "alive" in rows[0], "got %r" % rows)
 
 
+def case_cut_run(root, S):
+    """A new run of a part whose earlier run was cut names that run and the command that resumes it, once, and still starts; `wave list` says it on the cut run's row. A cut run
+    of another part is not named, nor one that a later run of the part made old by ending done.
+    Seen red on the code before:
+      FAIL: cut run: one line names it and the command that resumes it -> []
+      FAIL: cut run: `wave list` gives the command on the rows of the cut runs only: got [], want ['01-alpha-0000000-7', '02-beta-0000000-7']"""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])])
+    cut, other = "01-alpha-0000000-7", "02-beta-0000000-7"
+    for name, part in ((cut, w.part), (other, os.path.join(os.path.dirname(w.part), "02-beta"))):
+        helpers.write(os.path.join(w.common, "apex", "runs", name), "state.json", json.dumps({"run": name, "branch": "phase", "part_dir": part, "pid": 2 ** 22 + 1, "state": "active",
+                      "step": "wave 1", "workers": {}, "worktrees": [], "steps": [], "started": 1000.0}))
+    r = w.run(root=root)
+    said = [x for x in r.stdout.splitlines() if "--resume" in x]
+    S.ok("cut run: one line names it and the command that resumes it -> %r" % said, len(said) == 1 and "`apex wave run --resume %s`" % cut in said[0])
+    m = line_of(r)
+    S.ok("cut run: the new run still starts and is done", bool(m) and m.group(2) == "done" and m.group(1) != cut, "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
+    rows = w.apex("wave", "list").stdout.splitlines()
+    S.eq("cut run: `wave list` gives the command on the rows of the cut runs only", [x.split()[0] for x in rows if "`apex wave run --resume %s`" % x.split()[0] in x], [cut, other])
+    r = w.run(root=root)
+    S.ok("cut run: a later run of the part that ended done makes it old: not named", "--resume" not in r.stdout + r.stderr, "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
+
+
 def case_list_order(root, S):
     """`wave list` is oldest run first, by the time the run started: the session takes the newest run of a part from the last line. Run ids sort wrong as text
     (`-10` before `-2`, a sha `f123456` after `2a3b4c5` whatever the order of the runs).
@@ -693,7 +715,7 @@ def case_orca_missing(root, S):
     S.eq("orca missing: a resumed run is refused", (r.returncode, "install Orca" in r.stderr, w.calls()), (2, True, []))
 
 
-CASES = [case_loop, case_failure, case_end_row_shape, case_end_row_paths, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_commit, case_fix_open, case_no_cure, case_spec_caps, case_beside_rule, case_scope_said, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_list_order, case_list_json, case_orca_missing]
+CASES = [case_loop, case_failure, case_end_row_shape, case_end_row_paths, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_commit, case_fix_open, case_no_cure, case_spec_caps, case_beside_rule, case_scope_said, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_cut_run, case_list_order, case_list_json, case_orca_missing]
 
 if __name__ == "__main__":
     try:
