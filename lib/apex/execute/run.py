@@ -895,7 +895,7 @@ class Run:
         rec["started"] = time.time()
         rec["agent"], rec["model"] = agent, model  # what was started: the closing record names the model from here, never from the configuration
         self.st["workers"][key] = rec
-        self.note("worker %s started (%s, %s%s)" % (job.unit, job.role, model, ", attempt %d" % k if k > 1 else ""))
+        self.note("worker %s started (%s, %s%s)%s" % (job.unit, job.role, model, ", attempt %d" % k if k > 1 else "", ", told: " + report.one_line(job.note, 200) if job.note else ""))
         return rec
 
     def send_on(self, rec, name, subject, text):
@@ -1252,8 +1252,8 @@ class Run:
         else:
             queue.insert(0, job)
 
-    def repair(self, job, note):
-        """A rejected executor report goes back to the worker that wrote it: `note` (what to rewrite) as a follow-up to its dispatch, which Orca reopens in the same session and
+    def repair(self, job, note, why):
+        """A rejected executor report (`why`) goes back to the worker that wrote it: `note` (what to rewrite) as a follow-up to its dispatch, which Orca reopens in the same session and
         worktree under a new dispatch id, recorded on the worker's record (its worktree, branch and unit stay); polled as before, its next line is judged again. One repair per
         unit (`state["repaired"]`); True when the worker was reopened, False when Orca refused (the worker is gone) and the caller relaunches as it always did, or when Orca did not
         answer for a best-effort job, which gives up."""
@@ -1282,7 +1282,7 @@ class Run:
         rec.setdefault("repaired_lines", []).append(rec["line"])
         rec.update(dispatch=new, released=False, state=None, line=None, started=time.time(), idle_since=None, settled_since=None, asking=None, asked_idle=None, ask_since=None)
         job.reopened = True
-        self.note("worker %s: its report was rejected, sent back to the same worker" % job.unit)
+        self.note("worker %s: its report was rejected, sent back to the same worker: %s" % (job.unit, report.one_line(why, 200)))
         self.save()
         self.unhold()
         return True
@@ -1320,13 +1320,13 @@ class Run:
                 return False
             if nxt == "relaunch":
                 job.note = r.get("note") or ""
-                if job.note and self.repair(job, job.note):
+                if job.note and self.repair(job, job.note, r.get("why")):
                     job.note = ""
                 return False
             if nxt == "retry":
                 self.spend(r.get("why"), ids)
                 if self.read(line):  # `finished` said it was done: `wave report` refused what it changed
-                    self.note("worker %s starts again: %s" % (unit, (r.get("last") or {}).get("reason") or r.get("why")))
+                    self.note("worker %s starts again: %s" % (unit, report.one_line((r.get("last") or {}).get("reason") or r.get("why"), 200)))
                 job.prev, job.prev_kept, job.note = r.get("last"), (job.rec or {}).get("report"), ""
                 return False
             if nxt == "owner":

@@ -183,16 +183,16 @@ def do_prepare(argv):
 
 
 def _say_cut(top, part_dir):
-    """One line that names the newest run of the part that was cut and can be resumed, unless a later one ended done: the new run starts all the same."""
+    """One line that names the newest run of the part that was cut and can be resumed, unless a later one ended done or is live: the new run starts all the same."""
     cut = None
     for st in run_mod.all_states(top):
         if facts._same(st.get("part_dir"), part_dir):
-            if st.get("state") == "done":
+            if st.get("state") == "done" or run_mod.running(top, st):
                 cut = None
-            elif st.get("state") == "active" and not run_mod.running(top, st):
-                cut = st["run"]
+            elif st.get("state") == "active":
+                cut = st
     if cut:
-        run_mod.progress("run %s of this part was cut: `apex wave run --resume %s` resumes it, this command starts a new one" % (cut, cut))
+        run_mod.progress("run %s of this part was cut on branch %s: `apex wave run --resume %s` resumes it there" % (cut["run"], cut.get("branch"), cut["run"]))
 
 
 @relaunch.reporting
