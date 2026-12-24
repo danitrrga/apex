@@ -11,7 +11,7 @@
 /* on a phone the picture stays whole and the stages stand under it, one in each row */
 @media(max-width:1073px){.stream{margin-inline:0} .stream em,.stream span,.stream small{font-size:14px} .stream small{line-height:19px} .stream li{padding:0 4px 0 9px} .stream b{font-size:15px}}
 @media(max-width:759px){
-  .stream-art{padding-top:44px} .stream svg{height:260px} .drop-word{left:4px;width:120px;transform:none;white-space:normal;line-height:19px} .gate-word::after{top:26px;height:80px}
-  .stream .end{translate:0 0} .stream ol{grid-template-columns:minmax(0,1fr);margin:28px 4px 0} .stream li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:baseline;padding:13px 0 13px 18px} .stream li::before{top:0;background:oklch(0.866 calc(0.063*var(--tc)) var(--th)/.34)}
+  .stream{padding-top:44px} .stream svg{height:260px} .drop-word{left:4px;width:120px;transform:none;white-space:normal;line-height:19px} .gate-word::after{top:26px;height:80px}
+  .stream ol{grid-template-columns:minmax(0,1fr);margin:28px 4px 0} .stream li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:baseline;padding:13px 0 13px 18px} .stream li::before{top:0;background:oklch(0.866 calc(0.063*var(--tc)) var(--th)/.34)}
   .stream b{margin:0;font-size:18px} .stream span{font-size:15px} .stream small{grid-column:2/-1;margin-top:2px}
 }

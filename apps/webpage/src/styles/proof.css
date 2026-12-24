@@ -37,7 +37,7 @@
   .evolve .wrap{grid-template-columns:minmax(0,1fr);gap:44px} .evolve p{max-width:640px} .evolve li{grid-template-columns:minmax(0,1fr) auto} .evolve ol{-webkit-mask:linear-gradient(90deg,#000 84%,transparent 130%);mask:linear-gradient(90deg,#000 84%,transparent 130%)}
 }
 @media(max-width:759px){
-  .opening{height:440px;padding:0 20px 28px} .opening canvas{left:auto;right:0;width:150%} .opening h2{font-size:min(42px,10vw);line-height:1.06}
+  .opening{height:440px;padding:0 20px 28px} .opening canvas{left:auto;right:0;width:150%} .opening h2{font-size:min(42px,9.6vw);line-height:1.06}
   /* one reader under the other, the wall lying between them */
   .council{display:flex;flex-direction:column;padding:24px 16px 28px} .read{order:-2;height:auto;-webkit-mask:none;mask:none} .council .wall{position:static;order:-1;display:flex;align-items:center;gap:14px;height:76px;translate:none;font-size:14px} .council .wall br{display:none}
   .council .wall::before,.council .wall::after{position:static;flex:1;width:auto;height:1px;background:linear-gradient(90deg,oklch(0.8 calc(0.12*var(--ac)) var(--ah)/0),oklch(0.82 calc(0.12*var(--ac)) var(--ah)))} .council .wall::after{rotate:180deg} .wall~.read~.read{order:0}

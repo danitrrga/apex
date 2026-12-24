@@ -15,6 +15,6 @@
 }
 @media(max-width:759px){
   .base{--stack:min(350px,100%);grid-template-columns:minmax(0,1fr);gap:12px;padding:24px 20px 8px} .base svg{margin-inline:auto}
-  .versus,.versus :is(thead,tbody){display:block} .versus tr{display:grid;grid-template-columns:1fr 1.15fr;gap:4px 16px;padding:16px 20px;border-top:1px solid oklch(0.95 calc(0.03*var(--tc)) var(--th)/.07)} .versus thead tr{padding-bottom:6px;border:0} .versus thead td{display:none}
-  .versus :is(td,th),.versus thead :is(td,th){width:auto!important;padding:0;border:0} .versus tbody th{grid-column:1/-1} .versus{font-size:16px;line-height:24px;background:linear-gradient(90deg,transparent 40%,oklch(0.95 calc(0.03*var(--tc)) var(--th)/.045)),var(--ground)}
+  .versus,.versus :is(thead,tbody){display:block} .versus tr{display:grid;grid-template-columns:1fr 1.15fr;gap:4px 16px;padding:16px 20px;border-top:1px solid oklch(0.95 calc(0.03*var(--tc)) var(--th)/.07)} .versus thead tr{padding-bottom:6px;border:0}
+  .versus :is(td,th),.versus thead :is(td,th){width:auto!important;padding:0;border:0} .versus thead td{position:absolute;width:1px!important;height:1px;overflow:hidden;clip-path:inset(50%)} .versus tbody th{grid-column:1/-1} .versus{font-size:16px;line-height:24px;background:linear-gradient(90deg,transparent 40%,oklch(0.95 calc(0.03*var(--tc)) var(--th)/.045)),var(--ground)}
 }
