@@ -1,4 +1,4 @@
-"""Set a team clone up to keep its `.apex/` documents on origin's `apex-docs` branch: `apex docs branch` (project.docs_branch).
+"""Set a clone up to keep its `.apex/` documents on origin's `apex-docs` branch: `apex docs branch` (project.docs_branch).
 
 Run once per clone. `.apex/` becomes a linked worktree of `apex-docs` where it is (never renamed), hidden from the main checkout by
 `/.apex/` in the clone's own `.git/info/exclude`, locked with the reason `apex documents`. The lock is the last step, so a run that
@@ -89,9 +89,9 @@ def refuse(text):
 def checks(main):
     """Step 1: everything that can say no, nothing touched. Returns origin's documents and where it keeps them (`db.place`)."""
     if not config.docs_branch(main):
-        refuse("project.docs_branch is off: set it true in the project file or the team's shared file, run `plasma sync --apply`, then run this again")
+        refuse("project.docs_branch is off: set it true in the project file or the project's shared file, run `plasma sync --apply`, then run this again")
     if git(main, "remote", "get-url", "origin")[0]:
-        refuse("this clone has no origin: add the team's remote (`git remote add origin <url>`), then run this again")
+        refuse("this clone has no origin: add the project's remote (`git remote add origin <url>`), then run this again")
     default = state_cmd._default_branch(main)
     try:
         where = db.place(main, default)
@@ -205,7 +205,9 @@ def run():
     if where == "default":
         create_branch(main)
     make_worktree(main)
-    lacking = [f[len(state.PLAN_DIR) + 1:] for f in state_cmd.docs_files(main) if f[len(state.PLAN_DIR) + 1:] not in origin]
+    own = state.PLAN_DIR + "/"
+    lacking = [f for f in state_cmd._publishable(main, os.path.join(main, state.PLAN_DIR), own, [f[len(own):] for f in state_cmd.docs_files(main)])
+               if f not in origin]
     print("set up: .apex/ is a worktree of %s" % db.BRANCH)
     if lacking:
         print("documents origin lacks (%d): %s: run `apex docs commit` to publish them" % (len(lacking), ", ".join(lacking)))

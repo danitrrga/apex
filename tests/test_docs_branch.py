@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`apex docs branch`: setting a team clone up to keep `.apex/` on origin's `apex-docs` branch, and the agent guide's two procedures for a live
+"""`apex docs branch`: setting a clone up to keep `.apex/` on origin's `apex-docs` branch, and the agent guide's two procedures for a live
 team that moves its documents. Toy worlds only: a bare remote in a temp folder, clones of it, each clone running the real `bin/apex`.
 
 Seen red first, before `apex docs branch` existed (the first FAIL lines):
@@ -16,12 +16,14 @@ Controls, each seen against a deliberately wrong version of the command:
     holds /.apex/
   - a probe of files only: FAIL: working directory inside .apex/ refused: exit code: got 0, want 1
 """
+import http.server
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import threading
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
@@ -766,6 +768,244 @@ for label, rule in (("excludesFile", True), ("excludesFile control (no rule)", F
     helpers.write(ce, ".apex/subprojects/s/mine.md", "mine\n")
     s.eq("%s: exit code" % label, apex(ce, "docs", "commit", "-m", "docs").returncode, 0)
     s.eq("%s: published documents" % label, sorted(md_in(bare_e)), ["project.md"] if rule else ["project.md", "subprojects/s/mine.md"])
+
+# ---- a project of one person: docs_branch without team, and a pre-push hook that reads what is pushed ---------------------------
+# The toy hook stands for a personal-data check: it logs each ref with the checkout it ran in, reads every commit origin lacks and
+# speaks on stdout, as a check does.
+# Seen red while docs_branch needed a team:
+#   FAIL: solo: set up: exit code: got 2, want 0 (`project.docs_branch is true but project.team is not`)
+# and, that refusal gone, while a refused push was read as one line of git's stderr and tried again:
+#   FAIL: solo: the first push refused: the line names toy check: not today: ... failed (error: failed to push some refs to '...'): run this again
+#   FAIL: solo: a save refused: one line, with what the hook said: origin refused the push after 3 tries: error: failed to push some refs to '...'
+#   FAIL: solo: a save refused: the hook ran once: got 3, want 1
+def hooked(repo):
+    """An absolute core.hooksPath outside the clone. Returns (the refs pushed, each with its checkout; the file that refuses all)."""
+    d = helpers.mkdtemp("apex-hooks-")
+    log, no = os.path.join(d, "log"), os.path.join(d, "refuse-all")
+    helpers.write(d, "pre-push", """#!/bin/sh
+rc=0
+while read -r _ sha ref _; do
+    echo "$ref $(git rev-parse --show-toplevel)" >> '%s'
+    for c in $(git rev-list "$sha" --not --remotes=origin); do
+        git grep -q FORBIDDEN "$c" && { echo "toy check: commit $c holds a planted text"; rc=1; }
+    done
+done
+[ -e '%s' ] && { echo "toy check: not today"; rc=1; }
+exit $rc
+""" % (fwd(log), fwd(no)), mode=0o755)
+    helpers.git(repo, "config", "core.hooksPath", d)
+
+    def ran():
+        return [(ref, os.path.normcase(os.path.realpath(top))) for ref, _, top in (l.partition(" ") for l in read(log).splitlines())]
+    return ran, no
+
+
+def save(repo):
+    return apex(repo, "docs", "commit", "-m", "documents")
+
+
+bare_1 = seed_world({"docs_branch": True})
+c1 = clone(bare_1)
+ran, no = hooked(c1)
+REF, IN_MAIN, IN_DOCS = "refs/heads/apex-docs", *(os.path.normcase(os.path.realpath(p)) for p in (c1, os.path.join(c1, ".apex")))
+helpers.write(c1, ".apex/project.md", "mine\n")
+helpers.write(os.path.dirname(no), "refuse-all", "")
+refused("solo: the first push refused", c1, bare_1, "toy check: not today")
+s.eq("solo: the first push refused: the hook ran once", ran(), [(REF, IN_MAIN)])
+if os.path.exists(no):
+    os.remove(no)
+r = docs_branch(c1)
+s.eq("solo: set up: exit code", r.returncode, 0)
+set_up_ok("solo", c1, bare_1)
+s.eq("solo: the hook ran for the first push of apex docs branch", ran(), [(REF, IN_MAIN)] * 2)
+s.eq("solo: phase new needs no issue", apex(c1, "phase", "new", "auth").returncode, 0)
+for n, text in enumerate(("mine 2\n", "mine 3\n"), start=1):
+    helpers.write(c1, ".apex/project.md", text)
+    r = save(c1)
+    s.eq("solo: save %d: exit code" % n, (r.returncode, r.stderr), (0, ""))
+    s.eq("solo: save %d is on origin" % n, tree_files(bare_1, "apex-docs").get("project.md"), text.encode())
+    s.eq("solo: save %d: the hook ran, from .apex/" % n, ran()[2:], [(REF, IN_DOCS)] * n)
+c2 = clone(bare_1, B, "Bea Bee")
+s.eq("solo: a second clone sets up", docs_branch(c2).returncode, 0)
+helpers.write(c1, ".apex/later.md", "later\n")
+save(c1)
+r = apex(c2, "phase", "list")
+s.ok("solo: a second clone pulls before it lists, and no author is named",
+     r.returncode == 0 and "01-auth" in r.stdout and "@" not in r.stdout and "pulled 1 commit" in r.stderr, r.stdout + r.stderr)
+s.ok("solo: a document saved since is on its disk", os.path.exists(os.path.join(c2, ".apex", "later.md")))
+
+# the hook refuses a save: said whole, tried once, nothing on origin, the save kept here
+helpers.write(c1, ".apex/project.md", "FORBIDDEN\n")
+helpers.write(c1, ".apex/notes.md", "notes\n")
+origin0, runs = rev(bare_1, "apex-docs"), len(ran())
+r = save(c1)
+bad = rev(c1, "apex-docs")
+s.eq("solo: a save refused: exit code", r.returncode, 1)
+s.ok("solo: a save refused: one line, with what the hook said", len(lines(r)) == 1 and "toy check: commit %s holds a planted text" % bad in r.stderr, r.stderr)
+s.eq("solo: a save refused: the hook ran once", len(ran()) - runs, 1)
+s.eq("solo: a save refused: origin did not move", rev(bare_1, "apex-docs"), origin0)
+s.eq("solo: a save refused: committed here", tree_files(c1, "apex-docs").get("project.md"), b"FORBIDDEN\n")
+# corrected in a commit on top: the first one still holds the text, so the hook refuses again, until it is taken back as the line says
+helpers.write(c1, ".apex/project.md", "corrected\n")
+r = save(c1)
+s.ok("solo: corrected on top: refused for the earlier commit", r.returncode == 1 and bad in r.stderr, r.stderr)
+s.eq("solo: corrected on top: origin did not move", rev(bare_1, "apex-docs"), origin0)
+back = re.search(r"`(git -C [^`]* reset -q [^`]*)`", r.stderr)
+s.ok("solo: the line names the command that takes the commits back", bool(back), r.stderr)
+if back:
+    def take_back():
+        """The command of the line, as typed in a shell."""
+        r = subprocess.run([sysutil.posix_shell(), "-c", back.group(1)], env=helpers.clean_env(), capture_output=True, text=True, encoding="utf-8", errors="replace")
+        s.eq("solo: the command that takes the commits back: exit code", (r.returncode, r.stderr), (0, ""))
+
+    helpers.write(c2, ".apex/theirs.md", "theirs\n")  # origin moves on after the refusal, and this clone hears of it
+    s.eq("solo: the second clone saves meanwhile", save(c2).returncode, 0)
+    apex(c1, "phase", "list")
+    take_back()
+    r = save(c1)
+    s.eq("solo: taken back and saved again: exit code", (r.returncode, r.stderr), (0, ""))
+    now = tree_files(bare_1, "apex-docs")
+    s.eq("solo: every document is on origin, corrected", [now.get(f) for f in ("project.md", "notes.md", "later.md")], [b"corrected\n", b"notes\n", b"later\n"])
+    s.eq("solo: what the other clone saved meanwhile is there still", now.get("theirs.md"), b"theirs\n")
+    # typed again later, when the documents are on origin: nothing to take back. Seen red with the commit written in the line:
+    #   FAIL: solo: the same command later moves nothing: got (False, ' M project.md\n?? notes.md\n'), want (True, '')
+    take_back()
+    s.eq("solo: the same command later moves nothing",
+         (rev(c1, "apex-docs") == rev(bare_1, "apex-docs"), helpers.git(os.path.join(c1, ".apex"), "status", "--porcelain")), (True, ""))
+    s.eq("solo: no commit on origin holds the text", helpers.git(bare_1, "log", "--format=%h", "-SFORBIDDEN", "apex-docs"), "")
+
+# a relative core.hooksPath names a folder of the main checkout, for a save too: its commit and its push
+# Seen red: FAIL: relative hooks: a save runs the commit's hook and the push's: got [], want [('pre-commit', ...), ('pre-push', ...)]
+bare_r = seed_world({"docs_branch": True})
+c3 = clone(bare_r)
+hook_log = os.path.join(helpers.mkdtemp("apex-hooks-"), "log")
+for name in ("pre-commit", "pre-push"):
+    helpers.write(c3, "toy-hooks/" + name, "#!/bin/sh\necho \"%s $(git rev-parse --show-toplevel)\" >> '%s'\n[ ! -e '%s' ]\n" % (name, fwd(hook_log), fwd(hook_log) + "-no-" + name),
+                  mode=0o755)
+helpers.git(c3, "config", "core.hooksPath", "toy-hooks")
+
+
+def hooks_ran():
+    """The hooks that ran since the last call, each with its checkout."""
+    out = [(n, os.path.normcase(os.path.realpath(top))) for n, _, top in (l.partition(" ") for l in read(hook_log).splitlines())]
+    helpers.write(os.path.dirname(hook_log), "log", "")
+    return out
+
+
+TOP, IN_APEX = (os.path.normcase(os.path.realpath(p)) for p in (c3, os.path.join(c3, ".apex")))
+s.eq("relative hooks: set up", docs_branch(c3).returncode, 0)
+s.eq("relative hooks: the first push runs the push's", hooks_ran(), [("pre-push", TOP)])
+helpers.write(c3, ".apex/project.md", "one\n")
+s.eq("relative hooks: a save", save(c3).returncode, 0)
+s.eq("relative hooks: a save runs the commit's hook and the push's", hooks_ran(), [("pre-commit", IN_APEX), ("pre-push", IN_APEX)])
+helpers.write(os.path.dirname(hook_log), "log-no-pre-push", "")
+helpers.write(c3, ".apex/project.md", "two\n")
+r = save(c3)
+s.ok("relative hooks: the push's hook refuses a save", r.returncode == 1 and "the pre-push hook refused the push" in r.stderr, r.stderr)
+s.eq("relative hooks: and nothing reached origin", tree_files(bare_r, "apex-docs").get("project.md"), b"one\n")
+
+# a push that fails over HTTP ends as a hook's refusal does, exit 1 and no line for a ref, with no hook here: tried again, no hook named
+# Seen red: FAIL: http: ... the pre-push hook refused the push, so nothing reached origin: error: Cannot access URL ...
+bare_h = seed_world({"docs_branch": True}, docs={"project.md": "published\n"})
+c5 = clone(bare_h)
+s.eq("http: set up", docs_branch(c5).returncode, 0)
+helpers.git(bare_h, "update-server-info")
+
+
+class Files(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), lambda *a: Files(*a, directory=bare_h))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+try:
+    helpers.git(c5, "remote", "set-url", "origin", "http://127.0.0.1:%d/" % server.server_port)
+    helpers.write(c5, ".apex/project.md", "mine\n")
+    r = apex(c5, "docs", "commit", "-m", "documents", env={"no_proxy": "127.0.0.1"})
+    s.ok("http: a failed push is tried again and names no hook", r.returncode == 1 and "after 3 tries" in r.stderr and "hook" not in r.stderr, r.stderr)
+finally:
+    server.shutdown()
+    server.server_close()
+
+# the list of what origin lacks is what a save takes
+# Seen red: FAIL: ignored: the set-up lists what a save takes: documents origin lacks (3): AGENTS.local.md, private/x.md, project.md: ...
+bare_g = seed_world({"docs_branch": True}, files={".gitignore": "/.apex/private/\n"})
+c6 = clone(bare_g)
+for rel, text in ((".gitignore", "AGENTS.local.md\n"), ("AGENTS.local.md", "mine alone\n"), ("private/x.md", "x\n"), ("project.md", "project\n")):
+    helpers.write(c6, ".apex/" + rel, text)
+r = docs_branch(c6)
+s.ok("ignored: the set-up lists what a save takes", "documents origin lacks (1): project.md:" in r.stdout, r.stdout + r.stderr)
+s.eq("ignored: the save", save(c6).returncode, 0)
+s.eq("ignored: what the save took", sorted(tree_files(bare_g, "apex-docs")), ["project.md"])
+
+# control: neither a team nor a documents branch: the save stays here
+bare_0 = seed_world({})
+c0 = clone(bare_0)
+ran0, _ = hooked(c0)
+helpers.write(c0, ".apex/project.md", "mine\n")
+r = save(c0)
+s.ok("solo, no docs_branch: committed here", r.returncode == 0 and ".apex/project.md" in tree_files(c0, "HEAD"), r.stderr)
+s.eq("solo, no docs_branch: nothing pushed", (ran0(), rev(bare_0, "master") == rev(c0, "HEAD^")), ([], True))
+
+# ---- a phase open while the documents move: its worktree, whose branch still tracks the old `.apex/`, goes on -------------------------
+# The session, the list and the save were right once docs_branch needed no team; a folder of the old copy was not:
+#   FAIL: open phase: a stage on the branch's old copy is refused, absolute path: got 0, want 2 (the row went to the old copy, and was lost)
+OPEN, OTHER = "milestones/v1/phases/07-open", "milestones/v1/phases/08-other"
+HEADER = "date\tkind\tsha\tdetail\trc\n"
+bare_m = seed_world(None, files=dict({".gitignore": ".claude/apex.json\n"}, **{".apex/%s/%s" % (p, f): t for p in (OPEN, OTHER)
+                                                                              for f, t in (("context.md", p + "\n"), ("audit.tsv", HEADER))}))
+cm = clone(bare_m)
+helpers.write(cm, ".claude/apex.json", json.dumps({"schema": 1, "project": {"default_branch_protected": True}}))
+wm = helpers.add_worktree(cm, "phase-7")
+SESSION = {"CLAUDE_CODE_SESSION_ID": "open-7"}
+
+
+def real(path):
+    return os.path.normcase(os.path.realpath(path or ""))
+
+
+def answer(repo, *args):
+    r = apex(repo, *args, "--json", env=SESSION)
+    return json.loads(r.stdout) if r.stdout else {}
+
+
+old, live = (os.path.join(d, ".apex", *OPEN.split("/")) for d in (wm, cm))
+s.eq("open phase: bound before the move", apex(wm, "session", "attach", old, env=SESSION).returncode, 0)
+s.eq("open phase: before the move its worktree's copy is the live one", real(answer(wm, "session").get("phase_dir")), real(old))
+helpers.git(cm, "rm", "-r", "-q", "--cached", ".apex")
+helpers.git(cm, "commit", "-q", "-m", "move the documents to apex-docs")
+helpers.git(cm, "push", "-q", "origin", "%s:refs/heads/apex-docs" % helpers.git(cm, "commit-tree", "HEAD^:.apex", "-m", "apex documents").strip(),
+            "HEAD:refs/heads/master")
+helpers.write(cm, ".claude/apex.json", json.dumps({"schema": 1, "project": {"default_branch_protected": True, "docs_branch": True}}))
+r = docs_branch(cm)
+s.eq("open phase: the clone is set up: exit code", (r.returncode, r.stderr), (0, ""))
+s.ok("open phase: its branch still tracks the old copy", ".apex/%s/context.md" % OPEN in helpers.git(wm, "ls-files"))
+found = answer(wm, "session").get("phase_dir")
+s.eq("open phase: the session bound before the move finds it in the main checkout", real(found), real(live))
+s.eq("open phase: phase list reads the main checkout's .apex/", real(answer(wm, "phase", "list").get("plan_root")), real(os.path.join(cm, ".apex")))
+r = apex(wm, "stage", found or "none", "planning", env=SESSION)
+s.eq("open phase: a stage written from its worktree: exit code", (r.returncode, r.stderr), (0, ""))
+s.ok("open phase: the row is in the main checkout's .apex/", "planning" in read(os.path.join(live, "audit.tsv")))
+s.eq("open phase: and not in the branch's old copy", read(os.path.join(old, "audit.tsv")), HEADER)
+for label, folder in (("absolute", old), ("relative", ".apex/" + OPEN)):  # what a session told before the move still types
+    r = apex(wm, "stage", folder, "planning", env=SESSION)
+    s.eq("open phase: a stage on the branch's old copy is refused, %s path" % label, r.returncode, 2)
+    s.ok("open phase: the line names the main checkout's .apex/, %s path" % label, len(lines(r)) == 1 and fwd(os.path.join(cm, ".apex")) in fwd(r.stderr), r.stderr)
+    s.eq("open phase: the old copy is untouched, %s path" % label, read(os.path.join(old, "audit.tsv")), HEADER)
+# the one writer of audit.tsv refuses it, whoever asks. Seen red, `wave fix` past the gate of the others:
+#   FAIL: open phase: a round of `wave fix` for the old copy is refused: rounds 1/3 (exit 0, the row in the old copy)
+helpers.write(cm, ".claude/apex.json", json.dumps({"schema": 1, "project": {"default_branch_protected": True, "docs_branch": True, "checks": ["git --version"]}}))
+for label, args in (("evidence", ("verify", "--dir", old)), ("a round of `wave fix`", ("wave", "fix", "--part-dir", old, "--why", "a red check")),
+                    ("a round", ("rounds", old, "--use", "red")), ("a part", ("subphase", "new", old, "piece"))):
+    r = apex(wm, *args, env=SESSION)
+    s.ok("open phase: %s for the old copy is refused" % label, r.returncode != 0 and "is an old copy" in r.stderr + r.stdout and "Traceback" not in r.stderr, r.stdout + r.stderr)
+    if label == "evidence":
+        # before any check runs. Seen red with the writer's refusal alone: FAIL: open phase: evidence for the old copy: nothing ran first
+        s.ok("open phase: evidence for the old copy: nothing ran first", "git --version" not in r.stdout + r.stderr and "verified" not in r.stdout + r.stderr, r.stdout + r.stderr)
+s.eq("open phase: the old copy is as it was", (read(os.path.join(old, "audit.tsv")), sorted(os.listdir(old))), (HEADER, ["audit.tsv", "context.md"]))
+s.eq("open phase: docs commit from its worktree", apex(wm, "docs", "commit", "-m", "stage", env=SESSION).returncode, 0)
+s.ok("open phase: the stage is on origin's apex-docs", b"planning" in tree_files(bare_m, "apex-docs").get(OPEN + "/audit.tsv", b""))
 
 # ---- Windows: a file held open, then a working directory inside .apex/ ---------------------------------------------------------
 if not WINDOWS:
