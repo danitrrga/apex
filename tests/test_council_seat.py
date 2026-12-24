@@ -191,6 +191,32 @@ def case_run(S):
             wr._cleanup_world(w)
 
 
+def case_start_left_open(S):
+    """The council's start fails and Orca's answer names a terminal it left open: no Claude starts beside it, the run pauses, and the resume takes the failed worker back,
+    releases it and falls back in a worktree of its own. With nothing left (the control) the fallback starts at once, in the same worktree.
+    Seen red while nothing read `residualResources`:
+      FAIL: start failed, left open: the seat's launches, and the run is paused with no fallback: got (['antigravity', 'claude'], 'done', {...}), want (['antigravity'], 'active', None)
+      FAIL: start failed, left open: worktrees of the seat: got 1, want 2"""
+    import wave_run_world as wr
+    for left in ("left open", "left nothing"):
+        w = wr.world(tasks=[wp.task("T1", 1, ["hooks/a.py"])],
+                     behave={"files": {"T1": {"hooks/a.py": "x\n"}}, "units": {"r1-review": ["fail", "ok"]}, "start_unsure": {"r1-review": left}})
+        try:
+            m = close_all(w)[1]
+            run = m.group(1) if m else ""
+            seat = lambda: [x for x in w.starts() if x["unit"] == "r1-review"]
+            if left == "left open":
+                S.eq("start failed, left open: the seat's launches, and the run is paused with no fallback", ([x["agent"] for x in seat()], m and m.group(2), w.state(run).get("fallback")),
+                     (["antigravity"], "active", None))
+                w.run("--resume", run, root=ROOT)
+            S.eq("start failed, %s: the run ends done, on the fallback" % left, (w.state(run)["state"], [x["agent"] for x in seat()]), ("done", ["antigravity", "claude"]))
+            S.eq("start failed, %s: worktrees of the seat" % left, len({x["worktree"] for x in seat()}), 2 if left == "left open" else 1)
+            if left == "left open":
+                S.eq("start failed, left open: the failed worker is released", w.dispatches()[seat()[0]["dispatch"]]["released"], True)
+        finally:
+            wr._cleanup_world(w)
+
+
 def set_models(w, models=None, agents=None):
     p = os.path.join(w.scene.repo, ".claude", "apex.json")
     cfg = json.load(open(p))
@@ -250,4 +276,5 @@ if __name__ == "__main__":
     case_config(s)
     case_prepare(helpers.inproc_runner(ROOT), s)
     case_run(s)
+    case_start_left_open(s)
     s.done()
