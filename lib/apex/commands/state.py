@@ -298,11 +298,11 @@ def _under(paths, files, root, strip):
     return sorted(kept)
 
 
-def _commit(repo, files, message):
+def _commit(repo, files, message, options=()):
     """Commit `files` as they are on disk; False when they are as in HEAD. `--only` keeps what other sessions staged out of the commit. Only
-    a new file is staged first, and taken out again when git refuses the commit (a hook), so the index is then as it was."""
+    a new file is staged first, and taken out again when git refuses the commit (a hook), so the index is then as it was. `options` are git's own."""
     def git(*args, stdin=None, env=None):
-        r = subprocess.run(["git", "-C", repo, *args], input=stdin, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        r = subprocess.run(["git", "-C", repo, *options, *args], input=stdin, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode:
             raise state.StateError("git %s failed: %s" % (args[0], r.stderr.strip() or r.stdout.strip()))
         return r.stdout
@@ -339,9 +339,9 @@ def cmd_commit_docs(a):
     (several sessions share the checkout). In the main checkout; in a clone set
     up on `apex-docs` (project.docs_branch) in `.apex/` itself, a worktree of that branch, from a main checkout on any branch."""
     main = config.main_checkout()
-    team = config.team(main)
-    default = _default_branch(main) if team else None
-    if team:
+    shared = config.docs_shared(main)
+    default = _default_branch(main) if shared else None
+    if shared:
         try:
             line = docs_branch.disagreement(main, default)
         except docs_branch.FetchError:
@@ -353,7 +353,7 @@ def cmd_commit_docs(a):
     if not on_docs and state._git(main, "check-ignore", "-q", state.PLAN_DIR + "/project.md").returncode == 0:
         raise state.StateError("%s/ is ignored in %s (its history lives on the data side): commit it the way the project's "
                                "instructions say" % (state.PLAN_DIR, main))
-    if team and not on_docs:
+    if shared and not on_docs:
         here = state._git(main, "branch", "--show-current").stdout.strip()
         if here != default:
             raise state.StateError("the main checkout is on %s, not %s: documents are committed on %s only; run `git switch %s` "
@@ -366,11 +366,11 @@ def cmd_commit_docs(a):
     files = sorted(set(files) | {f for f in gone if f and not os.path.basename(f).startswith(".") and DOCS.match(f[len(state.PLAN_DIR) + 1:] if not on_docs else f)})
     if a.paths:
         files = _under(a.paths, files, root, strip)
-    if files and _commit(repo, files, a.message):
+    if files and _commit(repo, files, a.message, docs_branch.main_hooks(main, repo)):
         print("committed %s" % state._git(repo, "rev-parse", "--short", "HEAD").stdout.strip())
     else:
         print("nothing to commit in %s" % root)
-    if team:
+    if shared:
         _publish(main, default)
     return 0
 
@@ -386,13 +386,13 @@ def _default_branch(main):
 
 
 def _pull_default():
-    """Team project: fetch origin and fast-forward where the documents are kept (the default branch of the main checkout, or `.apex/`
-    when it is a worktree of `apex-docs`), so what teammates pushed is on disk before a phase is listed or a number is checked. Never
+    """Shared documents (`config.docs_shared`): fetch origin and fast-forward where they are kept (the default branch of the main
+    checkout, or `.apex/` when it is a worktree of `apex-docs`), so what others pushed is on disk before a phase is listed or a number is checked. Never
     changes a working file except by the fast-forward; whatever stops it (another branch, a local commit, a change git will not
     fast-forward over, origin unreachable, the setting and origin disagreeing) leaves the checkout as it is and prints one line on
     stderr with the command to run, and the command goes on with what is on disk."""
     main = config.main_checkout()
-    if not config.team(main):
+    if not config.docs_shared(main):
         return
     if state._git(main, "remote", "get-url", "origin").returncode:
         return  # no origin: nothing to pull from
@@ -427,7 +427,7 @@ def _pull_default():
 
 
 def _publish(main, default):
-    """Team project: the documents reach origin, by a push that never forces, after a rebase only when origin is ahead or a merge is to be
+    """Shared documents: they reach origin, by a push that never forces, after a rebase only when origin is ahead or a merge is to be
     flattened. On the default branch (part 2): documents
     only, a commit outside `.apex/` is not for this push, so it stops the command with the path. In a clone set up on `apex-docs`: from
     `.apex/`, whatever branch the main checkout is on, with a lease on the tip it rebased on so an `apex-docs` origin no longer has is
@@ -473,7 +473,13 @@ def _publish(main, default):
                 docs_branch.remote(repo, "rebase", "--abort")
                 raise state.StateError("the rebase onto origin/%s stopped, nothing was pushed (the checkout is as it was): %s" % (branch, line))
         lease = ["--force-with-lease=refs/heads/%s:%s" % (branch, tip)] if on_docs else []
-        rc, line = docs_branch.remote(repo, "push", "-q", *lease, "origin", "HEAD:refs/heads/" + branch)
+        try:
+            rc, line = docs_branch.remote(repo, "push", "-q", *lease, "origin", "HEAD:refs/heads/" + branch, options=docs_branch.main_hooks(main, repo))
+        except docs_branch.HookRefused as e:
+            here = 'git -C "%s"' % repo.replace(os.sep, "/")
+            raise state.StateError("%s. The documents are committed here: correct them and run this again. When the hook reads every commit, the "
+                                   "earlier ones keep the refused text: take them back first with `%s reset -q $(%s merge-base HEAD origin/%s)` "
+                                   "(the files stay as they are)" % (e, here, here, branch))
         if rc == 0:
             return
         if attempt == PUSH_TRIES - 1:

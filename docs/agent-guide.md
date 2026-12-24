@@ -247,10 +247,11 @@ form, is refused.
 
 ### Keeping the documents on their own branch
 
-A team can keep the `.apex/` documents off its default branch, on one shared branch of their own, `apex-docs`: the default branch then
-holds only code, a code commit on it is never touched by `apex docs commit`, and no pull request is added for the documents. The team
-chooses this with one setting, `docs_branch: true`, in the shared file (or in each member's project file), written by `plasma sync
---apply` to `project.docs_branch` (it needs `project.team`, and works beside `default_branch_protected`). In order:
+A project, a team's or one person's, can keep the `.apex/` documents off its default branch, on one branch of their own, `apex-docs`: the
+default branch then holds only code, a code commit on it is never touched by `apex docs commit`, and no pull request is added for the
+documents. One setting chooses this, `docs_branch: true`, in the shared file (or in each person's project file), written by `plasma sync
+--apply` to `project.docs_branch` (it needs no `team`, whose other rules stay a team's, and works beside `default_branch_protected`). With
+neither, `apex docs commit` commits locally and pushes nothing. In order:
 
 1. Set `docs_branch`, then run `plasma sync --apply`.
 2. Each person runs `apex docs branch` once in their clone. The first one creates `apex-docs` on origin (one empty commit); every clone
@@ -259,6 +260,12 @@ chooses this with one setting, `docs_branch: true`, in the shared file (or in ea
    repository everyone can read the documents.
 3. From then on `apex docs commit` commits and pushes the documents to `apex-docs`, from a main checkout on any branch, and `apex phase
    list` and `apex phase new` fetch it first.
+
+apex checks no text itself: a pre-push hook of the clone (plasma's personal-data check is one) runs at each of these pushes, from `.apex/`
+for a save. A relative `core.hooksPath` is read from the main checkout. A push the hook refuses is not tried again, nothing reaches origin,
+the line carries what the hook said, and the documents stay committed here: correct them and run `apex docs commit` again. A hook that reads
+every commit refuses the earlier one still; the line names the command that takes the commits origin lacks back, a `git reset` to where it
+left origin, which leaves the files as they are. Then save again, without a PATH when another session's documents were among them.
 
 When origin refused a save before the setting was on, its commit is still on the local default branch. Take it back there, on `<default>`:
 `git reset $(git merge-base HEAD origin/<default>)`, then `git pull --no-rebase`. Every local commit comes back as a change, and the
@@ -274,7 +281,9 @@ clone it says so and changes nothing; a run that stopped half way is finished by
 
 ### Moving the documents
 
-apex never moves the documents between the default branch and `apex-docs`. A live team moves them by hand, once, with one person (the mover) and the others pausing. In the commands, `<default>` is the name of the default branch. Until the move is done, apex refuses to set up or to publish where origin's documents are not.
+apex never moves the documents between the default branch and `apex-docs`. A live team moves them by hand, once, with one person (the mover) and the others pausing; a person alone is the mover. In the commands, `<default>` is the name of the default branch. Until the move is done, apex refuses to set up or to publish where origin's documents are not.
+
+A phase that is open goes on from its worktree after the move, its session still bound: every command uses the main checkout's `.apex/`. Its branch may still track an old copy; a stage, a round or evidence for a folder of that copy is refused, naming the live `.apex/`.
 
 When the default branch takes pull requests only, five things change:
 
@@ -460,8 +469,9 @@ review-verifier); none writes and runs a script of its own.
 
 **Launching.** In Claude Code the orchestrator uses the `Agent` tool with `subagent_type` `apex:<role>` and the model `apex model <role>
 <size>` prints. A session that is not Claude Code starts the role as an Orca worker: write the brief to a file, `apex agent start <role>
---brief FILE` (it prints `{dispatch, run}`), `apex agent wait <dispatch>`, then release the worker with `orca orchestration
-worker-release`. `apex plan brief <dir> <step> --head` prints a `launch` line that says which applies.
+--brief FILE` (it prints `{dispatch, run}`), `apex agent wait <dispatch>` (exit 3: the worker asks, answer it and
+wait again), then release the worker with `orca orchestration worker-release`. `apex plan brief <dir> <step> --head` prints a `launch`
+line that says which applies.
 
 **A part's run.** `apex wave run --part-dir <dir> --plane session --branch <phase branch>` validates the part, checks its base, then
 runs every wave and the gate, each agent an Orca worker; it prints `run <R> <done|failed|needs-owner>: <why>` and exits 0, 1 or 3
@@ -575,8 +585,10 @@ worker, with the agent and model `.claude/apex.json` names for it, the body of `
 `{dispatch, run}`. Exit 0, 2 for a usage error, an unknown role or an unusable configuration, 1 when Orca refused. `apex
 agent wait <dispatch> [--timeout S]` returns once the worker settled and prints `{state, line}`: exit 0 for
 `succeeded`, 1 for `failed` or `stopped` or an Orca that stopped answering, 124 past the timeout. It then closes
-the tab `start` made as the sender, known by its title. The poll pauses `APEX_AGENT_POLL_S`
-seconds (default 5).
+the tab `start` made as the sender, known by its title. While the worker has an open question, `wait` returns with exit 3 and prints
+`{state, question, answer}`: run the command in `answer` with your answer on stdin, then `wait` again. The poll pauses
+`APEX_AGENT_POLL_S` seconds (default 5). `apex agent answer <dispatch> --body-file FILE|-` replies to the worker's oldest open
+question: exit 0 when given, 1 when none is open, the answer is empty or Orca refused, 2 for a usage error.
 
 ### apex session
 
@@ -614,7 +626,8 @@ problem); anything that would grow the system leaves as a phase or a milestone. 
 
 `apex docs commit -m MESSAGE [PATH...]` commits the `.md` and `.tsv` files and the `demo/` pages of `.apex/` in the main checkout, and
 nothing else. Several sessions share that checkout: name your phase's or heal's folder, and only the documents under the PATHs are
-committed, deleted ones included. A commit that git refuses (a hook) leaves the index as it was.
+committed, deleted ones included. A commit that git refuses (a hook) leaves the index as it was. In a team project, or with
+`project.docs_branch`, it then pushes them (section 4, which also says what to do when a pre-push hook refuses); in any other they stay local.
 
 `apex docs branch` sets a clone up to keep `.apex/` on origin's `apex-docs` branch, once per clone (section 4), after saying that every
 save is pushed there, where everyone can read it if the repository is public.

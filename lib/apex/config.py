@@ -337,39 +337,32 @@ def _check_wave_ci(cfg, path):
         raise _bad(path, "project.wave_ci is %r, not true or false" % (v,))
 
 
-def _docs_branch_error(project, path):
-    """The refusal of project.docs_branch, or None: a boolean, true only in a team project."""
-    v = project.get("docs_branch", False)
-    if not isinstance(v, bool):
-        return _bad(path, "project.docs_branch is %r, not true or false" % (v,))
-    if v and project.get("team") is not True:
-        return _bad(path, "project.docs_branch is true but project.team is not: the documents branch is for a team project, "
-                          "set project.team to true or remove project.docs_branch")
-    return None
-
-
 def _check_docs_branch(cfg, path):
-    e = _docs_branch_error(cfg["project"], path)
-    if e:
-        raise e
+    """project.docs_branch: whether the documents are kept on origin's `apex-docs`, in a team project or not. A boolean or nothing."""
+    v = cfg["project"].get("docs_branch")
+    if not isinstance(v, bool):
+        raise _bad(path, "project.docs_branch is %r, not true or false" % (v,))
 
 
 def docs_branch(cwd=None):
-    """`project.docs_branch` of the workspace's file, read with `team` and nothing else, so a bad value elsewhere never stops `apex docs
-    commit`. A missing or unreadable file is False; a value that is no boolean, or true without `team`, is a
-    ConfigError."""
+    """`project.docs_branch` of the workspace's file and nothing else of it, so a bad value elsewhere never stops `apex docs commit`. A
+    missing or unreadable file is False; a value that is no boolean is a ConfigError."""
     path = os.path.join(_home(cwd)[0], FILE)
     try:
         data = _read(path)
     except UnreadableFile:
         return False
     project = (data or {}).get("project")
-    if not isinstance(project, dict):
-        return False
-    e = _docs_branch_error(project, path)
-    if e:
-        raise e
-    return project.get("docs_branch", False)
+    v = project.get("docs_branch", False) if isinstance(project, dict) else False
+    if not isinstance(v, bool):
+        raise _bad(path, "project.docs_branch is %r, not true or false" % (v,))
+    return v
+
+
+def docs_shared(cwd=None):
+    """Whether origin holds the live documents, so that apex pulls before it lists and pushes after it saves: a team's project, or one
+    with a documents branch."""
+    return team(cwd) or docs_branch(cwd)
 
 
 def team(cwd=None):

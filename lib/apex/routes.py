@@ -22,7 +22,8 @@ ROWS = [
     ("panel", None, "panel", [], "what the Orca sidebar shows for this workspace's phase, as one JSON: [--cost] [--prs]"),
     # an agent as an Orca worker, for a session that has no `Agent` tool (Codex, agy)
     ("agent start", None, "agent", ["start"], "start a role's agent as an Orca worker with the brief in a file: <role> --brief FILE [--size S] [--agent A --model M] [--worktree P] [--title T]"),
-    ("agent wait", None, "agent", ["wait"], "return once that worker settled, exit 0 when it succeeded, 124 past the timeout: <dispatch> [--timeout S]"),
+    ("agent wait", None, "agent", ["wait"], "return once that worker settled, exit 0 when it succeeded, 3 when it asks, 124 past the timeout: <dispatch> [--timeout S]"),
+    ("agent answer", None, "agent", ["answer"], "answer the open question `agent wait` returned: <dispatch> --body-file FILE (- for stdin)"),
     # the session, the phases, the milestones and the files of the state
     ("session", "state resolve", "state", ["resolve"], "which phase the session is in, binding it when exactly one is open: [--json] [--session ID]"),
     ("session attach", "state use", "state", ["use"], "bind the session to a phase folder, a subproject or the root"),
