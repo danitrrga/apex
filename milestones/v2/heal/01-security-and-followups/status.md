@@ -1,13 +1,9 @@
 # Status: 01-security-and-followups
+Closed: 2026-12-24
+The security fixes and the follow-ups of this heal are merged, in apex and in plasma; the list is under Done.
 
 ## Now
-- The last two pull requests wait for the owner, critical, reviewed, with a valid record: 68 (the lists of a project are lists, or null for none) and plasma 580 (the text checks read UTF-16, and `ci-local` scans as `pre-push` does).
-
-## Resume here
-1. After the two merges: their worktrees and branches go.
-2. The line `Closed:` here, then `worker_done`.
-
-No Gemini without the coordinator's word. Each merged worktree goes with `orca worktree rm`, one by one, after a look at `git status` and at commits that are not on origin, then its local and remote branch.
+Nothing: the heal is closed.
 
 ## Done
 Merged on 2026-12-24:
@@ -22,6 +18,8 @@ Merged on 2026-12-24:
 - 64: a lock file or a package manager's settings file always counts as an edit of what the checks trust.
 - plasma 567: plasma's documents left the default branch; those of plasma and apex are public on `apex-docs`.
 - plasma 579: the gate's pin at e6be50ec, in each repository that calls the gate.
+- 68: the lists of a project are lists, or null for none; any other value is refused with one line.
+- plasma 580: the text checks read UTF-16, and `ci-local` runs the same secrets scan as `pre-push`.
 
 ## Answered without a change
 - `project.factory_branch` stays: a skill reads it. The roles `orchestrator` and `runner` stay in `models`: taking them out would stop files that name them from loading.
