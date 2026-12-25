@@ -129,7 +129,7 @@ See [Pick up stopped work](/docs/pick-up-stopped-work/).
 
 Sends up to four agents to read about a theme from separate sides, and gives you one brief. `discuss` does this by itself at the start, so you need it only when you want to know an area without starting work, or to dig deeper during a talk.
 
-- **After it:** only a phase, such as `v1 --phase 1`, or nothing. Say the theme in the chat, not after the skill, because it would be read as a phase.
+- **After it:** a phase, such as `v1 --phase 1`, the theme in your own words, or nothing. Text that names no phase is taken as the theme.
 - **What you get:** a brief of about 25 lines. It says where the area sits in the project, what was checked and where it stands in the code, what was not checked, where documents and code disagree, and which questions the code cannot answer.
 - **What it writes:** one file for each side in the `research/` folder of the phase. If you name no phase, it takes the one your session already works on. When there is none, it writes nothing.
 - **Next:** whatever you decide. It decides nothing and builds nothing.

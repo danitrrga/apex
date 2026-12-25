@@ -63,7 +63,7 @@ File patterns added on top of Apex's built-in list, such as `["db/migrations/**"
 
 Default: `[]`.
 
-Branches that ship code to users; agents never push code to them. In a team, `.apex/` documents still go to the default branch unless your `docs_branch` setting is on.
+Branches that ship code to users; agents never push code to them. In a team, `.apex/` documents go to the default branch unless your `docs_branch` setting is on. When the default branch is in this list, `apex docs commit` therefore refuses before it commits, and names `docs_branch` as the way out.
 
 ## `project.production.commands`
 
@@ -159,7 +159,7 @@ Apex does not run what stands in `login`. A text there only makes sure that a mi
 
 Default: `false`.
 
-Enable team mode so new phases require `--issue`, teammates do not overwrite each other's phases, and Apex pushes `.apex/` documents without a pull request (which needs `docs_branch` when the default branch is protected). It also writes the name and email address of whoever makes a phase into the phase's log, which is pushed with the documents; see [Use it in a team](/docs/use-it-in-a-team/).
+Enable team mode so new phases require `--issue`, teammates do not overwrite each other's phases, and Apex pushes `.apex/` documents without a pull request (which needs `docs_branch` when the default branch is protected or a production branch). It also writes the name and email address of whoever makes a phase into the phase's log, which is pushed with the documents; see [Use it in a team](/docs/use-it-in-a-team/).
 
 ## `project.docs_branch`
 

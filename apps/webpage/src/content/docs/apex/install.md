@@ -188,6 +188,6 @@ For other messages, see [When something breaks](/docs/when-something-breaks/).
 
 ## Update and next steps
 
-To update Apex later, run `plasma plugin update apex --apply` with Plasma, or `claude plugin update apex@apex` without it.
+To update Apex later, run `plasma plugin update apex --apply` with Plasma, or `claude plugin update apex@apex` without it. The first command stops while a run of Apex is open and names the run. Finish or drop it, then run the command again.
 
 Continue to [Your first piece of work](/docs/your-first-piece-of-work/).

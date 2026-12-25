@@ -116,7 +116,9 @@ parcel: medium []: src/address.mjs matches no tag
 
 The line `parcel:` holds a forecast of the severity. If it says `critical`, you will merge the result yourself; see [What the gate lets through](/docs/what-the-gate-lets-through/).
 
-If it says less, that is not a promise. The forecast leaves out one rule: files that your checks run or read are critical, such as `package.json`, a lock file, or the script behind a check. When the plan lists one of them, count on `critical`, whatever this line says. The builders may also touch other files in the end. What the gate says about the finished change counts.
+Files that your checks run or read are critical, such as `package.json`, a lock file, or a script that a check names. When the plan lists one of them, the line says `critical [area:gate]: edits what its checks run`.
+
+If it says less than critical, that is not a promise. The builders may touch other files in the end. What the gate says about the finished change counts.
 
 `finished` in the first line means that the checks are done and Apex waits for you.
 

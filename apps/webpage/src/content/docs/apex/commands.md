@@ -128,7 +128,7 @@ apex audit .apex/milestones/v1/phases/01-checkout-page --last 5
 
 Commit the documents in `.apex/` without touching code. Only `.md` and `.tsv` files and the pages in `demo/` are saved; the review record, the cost, and the results of a walk through screens stay on this computer. Pass paths after the message to limit which files are committed when several sessions are active.
 
-In a team project or with your `docs_branch` setting on, it also pushes them without a pull request. In a public repository everyone can then read them, together with the name and email address that git has for you. If your clone's `pre-push` hook refuses, nothing is pushed and the output tells you how to undo the commit.
+In a team project or with your `docs_branch` setting on, it also pushes them without a pull request. It refuses before it commits when the documents would go to a branch in your [`production.branches`](/docs/settings/#projectproductionbranches) setting; turn on `docs_branch` then. In a public repository everyone can read what is pushed, together with the name and email address that git has for you. If your clone's `pre-push` hook refuses, nothing is pushed and the output tells you how to undo the commit.
 
 ```sh
 apex docs commit -m "notes of the checkout page"
@@ -288,6 +288,7 @@ apex wave list
 | Flag | What it does |
 |---|---|
 | `--json` | Print the run list with agents and recent events as JSON. |
+| `--open` | Print one line for each run that an update must wait for, with the commands that carry it on or drop it, and nothing when there is none. A run that was paused or cut off counts as open. `plasma update` asks this by itself. A run in its first checks and the last seconds of `apex wave close` do not show here. |
 
 ## `apex wave remove`
 
@@ -469,7 +470,7 @@ apex plan brief .apex/milestones/v1/phases/01-checkout-page premortem
 
 ### `apex plan status`
 
-Report which planning steps are finished and their outcomes, or check one step by naming it after the folder. The line `parcel:` holds a forecast of the severity. If it says `critical`, you will merge the result yourself. If it says less, that is not a promise, because the forecast leaves out the files that your checks run or read, such as `package.json` or a lock file. These make a change critical, whatever the line says.
+Report which planning steps are finished and their outcomes, or check one step by naming it after the folder. The line `parcel:` holds a forecast of the severity. If it says `critical`, you will merge the result yourself. Files that your checks run or read, such as `package.json` or a lock file, make a change critical, and the line then says `critical [area:gate]: edits what its checks run`. If it says less than critical, that is not a promise, because the builders may touch files that the plan does not list.
 
 ```sh
 apex plan status .apex/milestones/v1/phases/01-checkout-page

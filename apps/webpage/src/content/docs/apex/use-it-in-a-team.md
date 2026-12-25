@@ -88,17 +88,14 @@ If you see `[...] already has a phase numbered 42: 42 is taken`, run `apex phase
 
 ### Clone is not set up for `apex-docs`
 
-If a clone was never set up, a new phase or heal prints this line:
+If a clone was never set up, a new phase, heal, or milestone stops with this line:
 
 ```text
 the documents are on the apex-docs branch (project.docs_branch) but this clone is not set up: run `apex docs branch`
 ```
 
-What happens next depends on the clone, so look before you start again:
-
-- **There is no `.apex/` folder, and the others have saved documents.** Nothing was made.
-- **There is an `.apex/` folder, or nobody has saved anything yet.** The phase or heal was made anyway, on your computer only.
+Nothing was made.
 
 Ask the agent to run `apex docs branch`. If it lists a file that `apex-docs` holds with other words, move that file out of `.apex/` and run the command again; you can bring your changes back by hand afterwards.
 
-Then ask for `apex phase list`. If your phase or heal is in the list, go on with it: the next save publishes it. If you started it again, you would have it twice. Only if it is missing, start again.
+Then start the phase, heal, or milestone again.
