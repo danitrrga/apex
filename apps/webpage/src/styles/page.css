@@ -28,7 +28,7 @@ html{-webkit-text-size-adjust:100%}
   main{overflow-x:clip}
   .bar .btn.sm{height:44px;padding-inline:16px;font-size:14px} .logo{padding-block:8px} .title{padding-inline:16px}
   .begin em{font-size:14px} .begin .cmd{height:auto;min-height:48px;font-size:14px} .begin .cmd:not(.conf) [data-command]{padding-block:12px;white-space:normal} .cmd.conf code{white-space:pre-wrap;letter-spacing:-.02em} .cmd button{align-self:stretch;height:auto}
-  .closing h2{font-size:42px;line-height:46px} .foot .wrap{gap:0 28px} .foot a{padding-block:10px}
+  .closing h2{font-size:42px;line-height:46px} .foot{background:linear-gradient(transparent,oklch(0.142 calc(0.013*var(--tc)) var(--th)/.72) 30%)} .foot .wrap{gap:0 28px} .foot a{padding-block:10px}
 }
 @media(max-width:900px){
   .closing br{display:inline}
@@ -40,7 +40,7 @@ html{-webkit-text-size-adjust:100%}
 @media(max-width:759px){
   :root{--side:16px} .hero{--first:850px;padding-top:calc(var(--first)*.72)} .title{top:calc(var(--first)*.428)} .title h1{font-size:min(46px,11.2vw);line-height:1.07} .title .t-lead{margin:16px 0 26px} .works{flex-wrap:wrap;justify-content:center;gap:4px 16px;margin-bottom:16px} .works i{flex-basis:100%}
   #why{padding-top:128px} .begin{grid-template-columns:minmax(0,1fr)} .begin>li,.begin .small-bug{padding:24px 20px 26px}
-  .last{margin-top:40px} .closing{flex-direction:column;align-items:flex-start;gap:24px;padding-block:112px 60px} .closing h2{font-size:min(42px,10vw);line-height:1.06} .closing :is(h2,.acts)::before{inset:-20px -40px} .foot{background:linear-gradient(transparent,oklch(0.142 calc(0.013*var(--tc)) var(--th)/.72) 30%)} .foot span{margin-left:0}
+  .last{margin-top:40px} .closing{flex-direction:column;align-items:flex-start;gap:24px;padding-block:112px 60px} .closing h2{font-size:min(42px,10vw);line-height:1.06} .closing :is(h2,.acts)::before{inset:-20px -40px} .foot span{margin-left:0}
 }
 /* the title in three even lines: in two it would be smaller than the headings under it */
 @media(max-width:499px){.title h1{font-size:min(52px,12.4vw);line-height:1.04;text-wrap:balance} .title h1 br{display:none}}
