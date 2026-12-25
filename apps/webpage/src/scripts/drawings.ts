@@ -26,10 +26,9 @@ const float SEAM=.98;float pw(float a,float e){return pow(max(a,1e-5),e);}
 // the wall as one number: below 0 inside
 float wall(vec3 q){float r=length(q.xy)-6.,a=r<0.?2.42:2.2;return (pw(pw(abs(r)/a,2.5)+pw(abs(q.z)/1.3,2.5),.4)-1.);}
 vec3 look(vec3 from,vec3 to,float roll,vec2 p){vec3 f=normalize(to-from),r=normalize(cross(f,vec3(0,0,1))),u=cross(r,f);float c=cos(roll),s=sin(roll);p=mat2(c,s,-s,c)*p;return normalize(f+r*p.x+u*p.y);}
-struct Hit{vec3 q,n;float u,v,far;};
+struct Hit{vec3 q;float u,v;};
 Hit meet(vec3 o,vec3 d){float t=.05;for(int k=0;k<STEPS;k++){float w=-wall(o+d*t);if(w<.0006)break;t+=w*1.05;}
- Hit h;h.q=o+d*t;h.far=t;float r=length(h.q.xy)-6.,a=r<0.?2.42:2.2;vec2 g=vec2(sign(r)*pw(abs(r)/a,1.5)/a,sign(h.q.z)*pw(abs(h.q.z)/1.3,1.5)/1.3);
- h.n=-normalize(vec3(normalize(h.q.xy)*g.x,g.y));h.u=atan(pw(abs(h.q.z)/1.3,1.25),pw(abs(r)/a,1.25)*-sign(r))*sign(h.q.z);h.v=atan(h.q.y,h.q.x);return h;}
+ Hit h;h.q=o+d*t;float r=length(h.q.xy)-6.,a=r<0.?2.42:2.2;h.u=atan(pw(abs(h.q.z)/1.3,1.25),pw(abs(r)/a,1.25)*-sign(r))*sign(h.q.z);h.v=atan(h.q.y,h.q.x);return h;}
 // the plates run from seam to seam, and the power runs along them to the light. cool, warm: how much light of each kind falls here
 vec2 plates(Hit h,float many,float cool,float warm,float line){float k=h.v*many/6.28319,id=floor(k+.5),du=abs(h.u)-SEAM,near=exp(-abs(du)*4.6);
  float go=S(.28,.72,n(vec2(abs(du)*2.6+T*.34+hs(vec2(id,1.))*40.,id*3.7))),plate=.62+.76*hs(vec2(id,5.)),br=brushed(du*3.,k*.21);

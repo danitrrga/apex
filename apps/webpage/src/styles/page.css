@@ -40,7 +40,7 @@ html{-webkit-text-size-adjust:100%}
 @media(max-width:759px){
   :root{--side:16px} .hero{--first:850px;padding-top:calc(var(--first)*.72)} .title{top:calc(var(--first)*.428)} .title h1{font-size:min(46px,11.2vw);line-height:1.07} .title .t-lead{margin:16px 0 26px} .works{flex-wrap:wrap;justify-content:center;gap:4px 16px;margin-bottom:16px} .works i{flex-basis:100%}
   #why{padding-top:128px} .begin{grid-template-columns:minmax(0,1fr)} .begin>li,.begin .small-bug{padding:24px 20px 26px}
-  .last{margin-top:40px} .closing{flex-direction:column;align-items:flex-start;gap:24px;padding-block:112px 60px} .closing h2{font-size:min(42px,10vw);line-height:1.06} .closing :is(h2,.acts)::before{inset:-20px -40px} .foot span{margin-left:0}
+  .last{margin-top:40px} .closing{flex-direction:column;align-items:flex-start;gap:24px;padding-block:112px 60px} .closing h2{font-size:min(42px,10vw);line-height:1.06} .closing :is(h2,.acts)::before{inset:-20px -40px} .foot{background:linear-gradient(transparent,oklch(0.142 calc(0.013*var(--tc)) var(--th)/.72) 30%)} .foot span{margin-left:0}
 }
 /* the title in three even lines: in two it would be smaller than the headings under it */
 @media(max-width:499px){.title h1{font-size:min(52px,12.4vw);line-height:1.04;text-wrap:balance} .title h1 br{display:none}}
