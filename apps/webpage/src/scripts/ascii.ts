@@ -187,14 +187,8 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     let up = 1;
     let nx = 0;
     let ny = 0;
-    let ready = false;
     let lit: ReturnType<typeof target> | undefined;
     let chosen: ReturnType<typeof target> | undefined;
-    let one: Program | undefined;
-    let two: Program | undefined;
-    let three: Program | undefined;
-    let metal: WebGLTexture | undefined;
-    let heat: WebGLTexture | undefined;
 
     function fit() {
       const w = canvas.clientWidth;
@@ -221,13 +215,13 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
 
     /** False while something is not ready. */
     function frame(seconds: number) {
-      one ??= program(`light ${name}`, () => light(drawings[name]));
-      two ??= program('pick', () => PICK);
-      three ??= program('put', () => DRAW);
+      const one = program(`light ${name}`, () => light(drawings[name]));
+      const two = program('pick', () => PICK);
+      const three = program('put', () => DRAW);
       if (!one.ready() || !two.ready() || !three.ready() || !fit() || !lit || !chosen) return false;
       const { fit: shapes, sheet } = alphabet();
-      metal ??= ramp(metalStops);
-      heat ??= ramp(heatStops);
+      const metal = ramp(metalStops);
+      const heat = ramp(heatStops);
       gl.bindFramebuffer(gl.FRAMEBUFFER, lit.f);
       gl.viewport(0, 0, nx * SUB[0], ny * SUB[1]);
       one.use();
@@ -261,10 +255,7 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
       gl.uniform3fv(three.at('C'), ground);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       page?.drawImage(main, 0, main.height - canvas.height, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
-      if (!ready) {
-        canvas.dataset['ready'] = '';
-        ready = true;
-      }
+      if (!('ready' in canvas.dataset)) canvas.dataset['ready'] = '';
       return true;
     }
 
@@ -290,8 +281,7 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
       if (seen && !was) start();
     }, { rootMargin: '300px' }).observe(canvas);
     if (still) new ResizeObserver(() => { if (seen) start(); }).observe(canvas);
-    main.addEventListener('webglcontextlost', () => { ready = false; });
-    return () => ready || frame(moment);
+    return () => 'ready' in canvas.dataset || frame(moment);
   };
 }
 

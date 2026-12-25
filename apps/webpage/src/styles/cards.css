@@ -2,6 +2,7 @@
    real piece of the product, lit at the top left and gone at the right and the bottom. Greys only.
    The warm accent means one thing: Apex holds this, and it is your turn (.hold). */
 :root{
+  /* the greys of text, from light to dark: bright, copy, body, mid, meta (with more colour), soft, sub, quiet. Take the nearest before adding one */
   --hair:oklch(0.892 calc(0.046*var(--tc)) var(--th)/.115);
   --soft:oklch(0.716 calc(0.022*var(--tc)) var(--th));
   --quiet:oklch(0.603 calc(0.020*var(--tc)) var(--th));
