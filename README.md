@@ -93,7 +93,7 @@ The diagram below is tall and starts at the top with what you want to do. Cards 
 
 **Check and plan: `/apex:premortem`**
 
-- One agent asks why it would fail, and another whether it is all true. They tag the effort: small, normal, or big. If it would fail, you talk again.
+- One agent asks why it would fail and tags the effort: small, normal, or big. Another checks whether it is all true. If it would fail, you talk again.
 - An agent writes the plan and tags its hidden risks.
 - Another agent tries to break the plan. This is skipped when the effort is small.
 - You say yes, or send it back. No code is written before this.
