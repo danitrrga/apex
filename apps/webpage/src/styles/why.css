@@ -24,7 +24,7 @@
 .mark .hot-dot{fill:var(--h5)}
 .mark .ring{stroke:color-mix(in srgb,var(--good) 55%,transparent)}
 .mark .good{stroke:var(--good);stroke-width:1.6}
-.plate .slip{fill:url(#p-slip);stroke:color-mix(in srgb,var(--h5) 62%,transparent)}
+.plate .note{fill:url(#p-slip);stroke:color-mix(in srgb,var(--h5) 62%,transparent)}
 .plate .pointer{fill:#fff;stroke:oklch(.14 .01 275);stroke-linejoin:round}
 /* the light between two plates. Now and then it is a little stronger, one plate after the other: only transparency moves */
 .tier .power{position:absolute;left:50%;top:0;width:18px;height:100%;translate:-50% 0;background:linear-gradient(var(--h5),var(--h5)) center/1.5px 100% no-repeat,linear-gradient(90deg,transparent,color-mix(in srgb,var(--h4) 20%,transparent),transparent)}

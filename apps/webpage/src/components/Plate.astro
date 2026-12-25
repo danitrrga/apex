@@ -57,7 +57,7 @@ const lands: Stop[] = [[0, 'var(--h6)', 0.95], [0.1, 'var(--h5)', 0.62], [0.34, 
       <path d="M125 -8l1.2 15.5 3.8-3.4 2.7 5.9 2.7-1.2-2.7-5.8 5.1-.4z" class="pointer" />
     </>}
     {k === 2 && <>
-      <path d={right.body.top} class="slip" />
+      <path d={right.body.top} class="note" />
       <g transform={left.on} class="mark"><rect x="0" y="9.2" width="34" height="6" class="hold" /><path d="M0 9.2V15.2" class="hot" /><path d="M4 5H22M4 18.5H25M4 23.5H16" /><path d="M4 12.2H27" class="said" /></g>
       <g transform={right.on} class="mark"><path d="M5 8H17" class="hot" /><path d="M5 14H28M5 19H22" /></g>
     </>}
@@ -72,7 +72,7 @@ const lands: Stop[] = [[0, 'var(--h6)', 0.95], [0.1, 'var(--h5)', 0.62], [0.34, 
     {k === 4 && <g transform={flat(UP)} class="mark">{([[-16, 31.5], [31.5, -36]] as const).map(([u, v]) => <path d={`M${u - 1.6} ${v + 1}l2.1.5-.9-4.2`} class="good" />)}</g>}
     {k === 5 && <>
       <g transform={left.on} class="mark"><rect x="0" y="18.3" width="34" height="7.2" class="hold" /><path d="M0 18.3V25.5" class="hot" />{['context.md', 'plan.md', 'audit.tsv'].map((file, n) => <text x="4" y={7.5 + n * 8} class:list={['file', { lit: n === 2 }]}>{file}</text>)}</g>
-      <g transform={right.on} class="mark"><path d="M5 6H22M5 12H27M5 18H18" /></g>
+      <g transform={`translate(0 ${UP - 10}) ${right.on}`} class="mark"><path d="M5 7H22M5 13H27M5 19H18" /></g>{/* the highest sheet is 10 high */}
     </>}
   </svg>
   <b>{name}</b>
