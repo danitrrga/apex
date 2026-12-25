@@ -27,9 +27,9 @@ Without Plasma, write `"team": true` and `"docs_branch": true` under the `projec
 
 Run this step once per clone after the default branch is on the remote.
 
-The documents in `.apex/` go to the remote on every save, and in a public repository anyone can read them, so write nothing private into them.
+The documents in `.apex/` are pushed to the remote on every save, and anyone can read them in a public repository, so never put private data in them.
 
-Your name and your email address go with them. In a team, Apex writes both into the log of every phase you make or take over, so that the others see whose it is, and git writes them into every commit. In a public repository everybody can read them. If you do not want to show your address, set another one in this clone before you save anything; GitHub gives you one that hides yours, under Settings, then Emails. Do it before your first phase, because Apex recognizes your phases by that address.
+Your git name and email address go along with them. In a team, Apex writes both into the log of every phase you create or take over so teammates know who owns it, and git records them in every commit. In a public repository anyone can read that information. If you do not want to expose your address, configure a different one in this clone before saving anything (GitHub provides a private address under Settings > Emails). Set it before creating your first phase, because Apex identifies your phases by that email address.
 
 Ask the agent in a session to run `apex docs branch`:
 
@@ -38,9 +38,9 @@ the documents of .apex/ are pushed to the branch apex-docs of origin each time t
 set up: .apex/ is a worktree of apex-docs
 ```
 
-After this, `git status` in your code folder no longer shows `.apex/`.
+After this, `git status` in your code folder no longer lists `.apex/`.
 
-Do this before you make your first phase or heal. [If something goes wrong](#clone-is-not-set-up-for-apex-docs) says what happens otherwise.
+Complete this setup before creating your first phase or heal; see [If something goes wrong](#clone-is-not-set-up-for-apex-docs) for what happens otherwise.
 
 ## Begin a piece of work
 
@@ -68,7 +68,7 @@ You can read what teammates have saved in their `context.md` and `plan.md`. Two 
 
 The phase owner answers questions and decides at the stop. Agent reviews work as they do for one person. Teammates can review each other on the pull request, though nothing waits for them and GitHub's "Approve" does not count for the gate. Who may merge is agreed by the team and configured in GitHub.
 
-A critical phase needs somebody with admin rights on the repository. The gate never turns green for it, and with the rule that Plasma sets up, only an admin can merge past a check that still waits. If you own the phase and are not an admin, everything works up to the pull request, and an admin of your team reads the change and merges it.
+A critical phase requires a repository admin to merge. The gate never turns green on critical changes, and under the ruleset Plasma configures, only an admin can merge past a pending check. If you own the phase and are not an admin, everything works up to the pull request, and an admin on your team reviews the change and merges it.
 
 Below critical, GitHub merges without a second person. To make a pull request wait for a person, set the `review` label or configure the `owner_merges` setting; see [What the gate lets through](/docs/what-the-gate-lets-through/).
 
@@ -88,17 +88,14 @@ If you see `[...] already has a phase numbered 42: 42 is taken`, run `apex phase
 
 ### Clone is not set up for `apex-docs`
 
-If a clone was never set up, a new phase or heal prints this line:
+If a clone has not been set up yet, starting a phase, heal, or milestone stops with this line:
 
 ```text
 the documents are on the apex-docs branch (project.docs_branch) but this clone is not set up: run `apex docs branch`
 ```
 
-What happens next depends on the clone, so look before you start again:
+Nothing is created.
 
-- **There is no `.apex/` folder, and the others have saved documents.** Nothing was made.
-- **There is an `.apex/` folder, or nobody has saved anything yet.** The phase or heal was made anyway, on your computer only.
+Ask the agent to run `apex docs branch`. If it reports a file whose contents differ from `apex-docs`, move that file out of `.apex/` and run the command again; you can merge your changes back in by hand afterward.
 
-Ask the agent to run `apex docs branch`. If it lists a file that `apex-docs` holds with other words, move that file out of `.apex/` and run the command again; you can bring your changes back by hand afterwards.
-
-Then ask for `apex phase list`. If your phase or heal is in the list, go on with it: the next save publishes it. If you started it again, you would have it twice. Only if it is missing, start again.
+Then start the phase, heal, or milestone again.

@@ -11,7 +11,7 @@ Not every change needs a full phase. Pick the size that fits the job:
 | A *heal* | Something broken or untidy | `/apex:heal the total is wrong` |
 | A phase | Something new, or where a wrong direction costs hours | `/apex:discuss ...` |
 
-Ask one question: does it mend what is already there, or add what nobody has yet? Anything new that takes more than a sentence, or goes beyond what a repair needs, belongs in a phase. If you are not sure, start a talk with `/apex:discuss`; after a first look, Apex asks for the size and recommends one. There are three more sizes for bigger things; see [Planning with you](/docs/planning-with-you/).
+Ask yourself one question: does this fix something that already exists, or add something new? Any new capability that takes more than a sentence, or goes beyond what a repair needs, belongs in a phase. If you are unsure, start a discussion with `/apex:discuss`; after an initial look, Apex recommends a size and lets you pick. Three larger sizes are available for bigger work; see [Planning with you](/docs/planning-with-you/).
 
 ## Use plain Claude
 

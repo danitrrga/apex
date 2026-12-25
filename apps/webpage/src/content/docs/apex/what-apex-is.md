@@ -3,9 +3,9 @@ title: What Apex is
 description: Turn a conversation into a checked plan, tested code, a review, and a pull request with Claude Code.
 ---
 
-When you ask a coding agent for something bigger than one edit, it can build something other than you meant, or change more than you asked. It may say the tests pass when they do not. Nobody else checks the diff, and the next day the thread is lost.
+When you ask a coding agent for something larger than a single edit, it can build something other than what you meant, or change more than you asked. It may claim the tests pass when they do not. Nobody else reviews the diff, and by the next day the context is lost.
 
-Apex is a workflow for building software with coding agents, shipped as a plugin for Claude Code. You talk about the work; agents check the idea, plan it, build it, and review it until it ends as a pull request.
+Apex is a workflow for building software with coding agents, shipped as a plugin for Claude Code. You talk through the work; agents check the idea, plan it, build it, and review it until it lands as a pull request.
 
 <!-- picture: way -->
 
@@ -54,7 +54,7 @@ Apex is a workflow for building software with coding agents, shipped as a plugin
 
 ## What Apex does
 
-- Your decisions are recorded in your words, and Apex tells you what it understood before any code is written.
+- Your decisions are recorded in your own words, and Apex summarizes what it understood before any code is written.
 - The tests run on the exact commit.
 - The work stays in `.apex/`, so a new session can pick up where you left off.
 
@@ -82,7 +82,7 @@ Once you agree, start the build:
 /apex:execute
 ```
 
-Agents build it, the tests run, and the branch becomes a pull request that gets reviewed and merged. If the repository is set up for it, the pull request merges by itself once the review and the required checks pass; the riskiest changes wait for you to merge them.
+Agents build it, the tests run, and the branch becomes a pull request that gets reviewed and merged. If the repository is set up for it, the pull request merges automatically once the review and required checks pass; the riskiest changes wait for you to merge them.
 
 ## Who does not need Apex
 
@@ -94,6 +94,6 @@ Apex is not proof that the code is right. The reviewers are models too.
 
 ## Next steps
 
-You need Claude Code and tests that run with a command. Building needs the Orca app, and pull requests need GitHub. You can also talk to Apex in Codex or Antigravity. Apex works with [Plasma](https://plasma.danitrrga.com/docs/what-plasma-is/) or without it.
+You need Claude Code and tests you can run from the command line. Building requires the Orca app, and pull requests require GitHub. You can also talk to Apex from Codex or Antigravity. Apex works with or without [Plasma](https://plasma.danitrrga.com/docs/what-plasma-is/).
 
-Continue to [Install Apex](/docs/install/), then [Your first piece of work](/docs/your-first-piece-of-work/). [Skills](/docs/skills/) says what each command in the chat does.
+Continue to [Install Apex](/docs/install/), then [Your first piece of work](/docs/your-first-piece-of-work/). See [Skills](/docs/skills/) for what each chat command does.

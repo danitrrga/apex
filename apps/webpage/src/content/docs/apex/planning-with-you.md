@@ -17,22 +17,22 @@ Up to four agents read first and give you a short summary: what was checked, wha
 
 ## You choose the size
 
-After reading, Apex asks one question: how big is this? It lists the sizes that are possible, says what each one means, and recommends one with its reason. You decide.
+After reading, Apex asks one question: how big is this work? It lists the applicable sizes, explains what each means, and recommends one with its reasoning. You make the call.
 
 | Size | When it fits | What happens |
 |---|---|---|
-| Plain Claude | One session can do it without a plan | The work is done now. There is no plan, no pre-mortem, and no team of builders |
-| A heal | Something is broken or untidy | It gets a folder of its own with a short plan; see [Fix something small](/docs/fix-something-small/) |
-| This phase | One plan can hold it | The talk goes on |
-| This phase, with parts | One plan holds it, and you want to see it piece by piece | The talk goes on. The planner cuts the parts later |
-| Several phases | The way is clear, and it is more than one session can hold | Each phase gets a folder with the question it has to answer. The talk goes on with the first |
-| A milestone | It is so big that nobody can plan it yet | A new version with a map of what is known and what is open; see [From idea to merge](/docs/from-idea-to-merge/) |
+| Plain Claude | One session can handle it without a plan | Done right away, with no plan, no pre-mortem, and no builder team |
+| A heal | Something is broken or untidy | Gets its own folder with a short plan; see [Fix something small](/docs/fix-something-small/) |
+| This phase | Fits in a single plan | The discussion continues |
+| This phase, with parts | Fits in one plan, and you want to review it piece by piece | The discussion continues, and the planner splits the parts later |
+| Several phases | The path is clear, and it takes more than one session | Each phase gets a folder stating the question it answers; the discussion continues with the first |
+| A milestone | Too large to plan yet | Creates a version with a map of what is known and what is still open; see [From idea to merge](/docs/from-idea-to-merge/) |
 
-When the way is already clear and short, you see only the first four.
+When the path is already clear and short, Apex shows only the first four options.
 
-During a talk, the folder of a phase exists by the time you are asked, because the reading needed a place. If you choose plain Claude or a heal, that folder is deleted again. When the phase had been checked before and came back to the talk, its folder stays and is marked as cancelled.
+During a discussion, the phase folder already exists by the time you are asked, because the initial reading needed somewhere to write. If you pick plain Claude or a heal, that folder is deleted. If the phase had already gone through checks and returned to discussion, its folder stays and is marked as cancelled.
 
-You can ask for this question at any time with `/apex:wayfinder`; see [Skills](/docs/skills/). Outside a talk there is no folder yet, and one is made only for the size you choose.
+You can run this sizing step on its own at any time with `/apex:wayfinder`; see [Skills](/docs/skills/). Outside a discussion, no folder exists beforehand, and Apex creates one only for the size you pick.
 
 ## What it asks
 
@@ -73,7 +73,7 @@ In `shop`, the pre-mortem sees that nothing covers orders already placed, so the
 
 ### Small, normal, and big plans
 
-This is another size than the one you chose above. The pre-mortem gives every plan a tag, the smallest that can hold what you asked for:
+This is a different size from the one you chose above. The pre-mortem assigns every plan the smallest tag that fits what you asked for:
 
 | Tag | Tasks in one plan |
 |---|---|
@@ -81,24 +81,24 @@ This is another size than the one you chose above. The pre-mortem gives every pl
 | `normal` | up to 6 |
 | `big` | up to 8 |
 
-A plan with more tasks than its tag allows has to say why.
+A plan with more tasks than its tag allows must explain why.
 
-The tag decides two things:
+The tag controls two things:
 
-- **Whether the plan is checked.** A small plan has no post-mortem. The planner itself then says whether the change needs a safety review.
-- **Which model works on it.** In [Settings](/docs/settings/), each role can have a different model for small, normal, and big work. The tag of the plan counts for the agents that repair and for the reviewers of the finished change. The agent that sorts the findings and the agents that walk through screens have a fixed size, whatever the plan says.
+- **Whether the plan gets a post-mortem.** A small plan skips the post-mortem, and the planner itself decides whether the change needs a safety review.
+- **Which model works on it.** In [Settings](/docs/settings/), each role can use different models for small, normal, and big work. The plan's tag applies to repair agents and to the reviewers of the finished change. The agent that sorts findings and the agents that walk through screens use a fixed size regardless of the plan's tag.
 
-Each task has a tag of its own as well, for how hard it is, and that one picks the model of its builder.
+Each task also gets its own difficulty tag, which selects the model for its builder.
 
-You can ask for the post-mortem of a small plan as well: say so at the stop.
+You can still request a post-mortem for a small plan by asking at the stop.
 
 ## At the stop
 
-See [Your first piece of work](/docs/your-first-piece-of-work/) for the stop and your three answers. Read first what was assumed without you, what was left for later, and what follows from your answers together.
+See [Your first piece of work](/docs/your-first-piece-of-work/) for the stop and your three reply options. Read first what Apex assumed on its own, what was deferred, and what follows from your answers combined.
 
-An accepted objection to the plan plans it again. Any other change returns to the talk and repeats the summary, since a correction is not a yes. Then look whether something is needed from you before the build; see [Steps only you can do](#steps-only-you-can-do).
+Accepting an objection to the plan triggers a replan. Any other change returns to the discussion and repeats the summary, since a correction is not an approval. Next, check whether anything is needed from you before building; see [Steps only you can do](#steps-only-you-can-do).
 
-You can also ask now how risky the planned change is. Let the agent run this:
+You can also check how risky the planned change is before building by asking the agent to run:
 
 ```sh
 apex plan status .apex/milestones/v1/phases/01-customer-address
@@ -114,16 +114,18 @@ parcel: medium []: src/address.mjs matches no tag
 [...]
 ```
 
-The line `parcel:` holds a forecast of the severity. If it says `critical`, you will merge the result yourself; see [What the gate lets through](/docs/what-the-gate-lets-through/).
+The `parcel:` line forecasts the severity. If it says `critical`, you will merge the result yourself; see [What the gate lets through](/docs/what-the-gate-lets-through/).
 
-If it says less, that is not a promise. The forecast leaves out one rule: files that your checks run or read are critical, such as `package.json`, a lock file, or the script behind a check. When the plan lists one of them, count on `critical`, whatever this line says. The builders may also touch other files in the end. What the gate says about the finished change counts.
+Files that your checks run or read are critical, such as `package.json`, a lock file, or a script referenced by a check. When the plan lists any of them, the line prints `critical [area:gate]: edits what its checks run`.
 
-`finished` in the first line means that the checks are done and Apex waits for you.
+A rating below critical is not a guarantee, because builders may end up touching other files. Only the gate's verdict on the finished change counts.
+
+`finished` on the first line means the checks are complete and Apex is waiting for your decision.
 
 ## Steps only you can do
 
-Sometimes the work needs something that no agent can do: a login, a key, a purchase, or an approval from somebody else. Agents build without a break, so such a step can never stand in the middle of a part. The planner puts it between two parts, and the part before it ends by waiting for you. The report of that part names the step.
+Sometimes the work requires something no agent can do: a login, a key, a purchase, or approval from someone else. Because agents build uninterrupted, a manual step can never sit in the middle of a part. The planner places it between two parts, and the preceding part ends by waiting for you, naming the step in its report.
 
-What is needed before the first part stands in `postmortem.md`, under the heading "Needs from the owner before executing". Open that file at the stop and look, because the message in the chat may not repeat it. Do what it lists before you type `/apex:execute`. A small plan has no such file, so there the message at the stop names the step.
+Anything required before the first part is listed in `postmortem.md` under "Needs from the owner before executing". Check that file at the stop, because the chat message may not repeat it, and complete those steps before running `/apex:execute`. A small plan has no such file, so the stop message in chat names any required steps instead.
 
 Next: [How agents build it](/docs/how-agents-build-it/).

@@ -3,11 +3,11 @@ title: How reviews work
 description: Who reviews the code after it is built, how findings are checked and repaired, and what you should still read yourself.
 ---
 
-Whoever wrote the code is blind to its own mistakes. Once all parts are built, reviewers in fresh sessions that did not write the code review the whole change once before merge.
+Whoever wrote the code tends to miss their own mistakes. Once all parts are built, reviewers in fresh sessions that did not write the code review the whole change once before merge.
 
-This runs in an Orca tab of its own, `apex close 01-customer-address`; leave it open until its last line. Before the reviewers start, Apex brings the newest `main` from the remote into the branch and runs your tests again if something came in. Without a remote, it starts with the branch as it is. [Watch it in Orca](/docs/watch-it-in-orca/) shows what stands in that tab.
+This runs in its own Orca tab, `apex close 01-customer-address`; leave that tab open until it prints its final line. Before reviewers start, Apex updates the branch with the latest `main` from the remote and re-runs your tests if new commits came in. Without a remote, Apex starts from the branch as it stands. See [Watch it in Orca](/docs/watch-it-in-orca/) for what appears in that tab.
 
-The reviewers get the diff, the plan, and your decisions. They write their reports, and Apex makes a *review record* from them: who read which files, what was found, and what became of it.
+Reviewers receive the diff, the plan, and your decisions. From their reports, Apex builds a *review record* showing who read which files, what they found, and what happened to each finding.
 
 ## Who looks, in order
 
@@ -23,11 +23,11 @@ The reviewers get the diff, the plan, and your decisions. They write their repor
 
 ## Who reads
 
-How much harm a mistake could do sets the level; see [What the gate lets through](/docs/what-the-gate-lets-through/). Low gets nobody. Medium gets one reviewer, plus a safety reviewer when the plan calls for one. High gets two reviewers from two model makers; critical adds a safety reviewer. In the settings and in Orca this reviewer is called `security-reviewer`.
+How much harm a mistake could cause sets the review level; see [What the gate lets through](/docs/what-the-gate-lets-through/). Low requires no reviewer. Medium gets one reviewer, plus a safety reviewer when the plan requests one. High gets two reviewers from two different model providers, and critical adds a safety reviewer (named `security-reviewer` in settings and in Orca).
 
-A change made of nothing but ordinary `.md` files and pictures gets no reviewer; in every other change, reviewers read those files too. Texts that instruct agents, such as `AGENTS.md`, always count as code. A Claude reviewer is another model than the builder when one is available. Every reviewer reads every changed file.
+A change containing only ordinary `.md` files and images gets no reviewer; in any other change, reviewers read those files as well. Agent instruction files such as `AGENTS.md` always count as code. A Claude reviewer uses a different model than the builder when one is available, and every reviewer reads every changed file.
 
-The second maker defaults to `gemini-4-neon` in Antigravity; see [Settings](/docs/settings/). Without Antigravity, a second Claude model stands in, and the record says so.
+The second provider defaults to `gemini-4-neon` in Antigravity; see [Settings](/docs/settings/). Without Antigravity, a second Claude model stands in, and the review record notes that.
 
 ## What they look for
 
@@ -41,29 +41,29 @@ Findings are rated `high` when what you wanted does not work, `medium` when peop
 
 ## The walk through screens
 
-Agents use the running app in a browser like a person, told never to send real mail or payment. This needs the `app_run` setting, agent-browser 0.43.0, and Chrome; otherwise the report says it was not done. [Settings](/docs/settings/) shows how to fill in `app_run`.
+Agents exercise the running app in a browser like a real user, instructed never to send real email or payments. This requires the `app_run` setting, agent-browser 0.43.0, and Chrome; otherwise the report notes that the walk was not run. See [Settings](/docs/settings/) for how to configure `app_run`.
 
-One agent uses every control like a person in a hurry: empty forms, very long texts, double clicks, the keyboard alone, a lost connection. Another compares each screen with the page you agreed to, when there is one. A third repeats every finding and says whether it is real. What it cannot confirm is not thrown away: it is kept apart and shown to you.
+One agent tests every control like an impatient user: empty forms, very long text, double clicks, keyboard-only navigation, and a dropped connection. Another compares each screen against the approved reference page when one exists. A third reproduces every finding to confirm whether it is real. Unconfirmed findings are not discarded; they are set aside and shown to you.
 
-What is confirmed or likely is repaired at once and tried again in the browser. Then you are asked about three groups:
+Confirmed or likely defects are fixed right away and re-tested in the browser. You are then asked about three groups:
 
 | What you see | What you can answer |
 |---|---|
-| Each repair, with a picture from before and one from after | Keep it, do it again, or "that was not a defect" |
-| Findings that go against something you decided; they were not repaired | Whether your decision still stands |
-| Findings that nobody could confirm | Whether you want to do something about them |
+| Each fix, with before and after screenshots | Keep it, redo it, or mark it "that was not a defect" |
+| Findings that conflict with one of your decisions (left unfixed) | Whether your decision still stands |
+| Findings that could not be confirmed | Whether you want to act on them |
 
-"Not a defect" is written into your decisions, so no later walk reports it again. A repair is taken back only when you say so. A fault that is still there after its repair is told to you and not repaired again by itself.
+Marking something "Not a defect" records it in your decisions so later walks do not report it again. A fix is reverted only if you ask. If a defect remains after its fix, Apex reports it to you instead of retrying on its own.
 
 ## A note on your components
 
-Some projects have a skill of their own that tells agents which buttons, forms, and other components exist. When a phase with screens made a new component that this skill does not know, the report of the last part may propose one entry for it. It does so only for a component that is meant to be used again, and not for one that goes against a decision of yours. Say yes, and it is added as a correction of that part. Most phases need none, and then the report says `NONE` with the reason.
+Some projects keep their own skill listing available buttons, forms, and other components. When a phase with screens introduces a component that skill does not list yet, the final part's report may propose adding one entry for it. Apex proposes an entry only for reusable components, never for one that conflicts with your decisions. Approve it, and Apex adds it as a follow-up correction on that part. Most phases need no addition, in which case the report prints `NONE` with the reason.
 
 ## Read it yourself
 
-The record is the file `research/close-record.json` in the phase's folder, and with GitHub also a comment on the pull request. The file is not saved with the other documents, so on another computer you find only the comment. Findings stand there without their text; your session tells you open ones about safety in the chat, and you can ask it for the others. A low change has no record.
+The review record lives at `research/close-record.json` inside the phase folder and, with GitHub, is also posted as a pull request comment. Because that file is not committed with the other documents, on another computer you see only the pull request comment. In that comment, findings appear without their text; your session reports open safety findings in chat, and you can ask it for the others. A low-severity change has no review record.
 
-To see the findings that wait for your decision, ask the agent to run this in your project (`apex` is usually not in your terminal). It sums up what the phase left behind:
+To inspect findings waiting for your decision, ask the agent to run this command in your project (`apex` is usually not available in your terminal). It summarizes the state of the phase:
 
 ```sh
 apex wave --part-dir .apex/milestones/v1/phases/01-customer-address --facts
@@ -85,21 +85,21 @@ protected: none
 
 | Line | What it tells you |
 |---|---|
-| `part` | How the newest run ended, and how many new tries were used while building |
+| `part` | How the latest run ended, and how many retries were used during the build |
 | `gate` | Whether your tests passed, and on which commit |
-| `runs` | What became of the findings of each run. `review: not run` is right for a run that builds, because the review comes once at the end |
-| `criteria` | How many goals of the plan were checked, and each one that is not met |
-| `consider` | Findings that are left for you to decide, with file and line |
-| `outside`, `to file` | Faults seen outside this work, each with its issue number or `not filed` |
-| `not run` | What could not be checked |
-| `tried` | Every round of repairs and what it was for, those of the final review too |
-| `protected` | Changed files that count as critical |
+| `runs` | The outcome of findings from each run. `review: not run` is expected on build runs, since review runs once at the end |
+| `criteria` | How many plan goals were checked, plus any that were not met |
+| `consider` | Findings left for you to decide on, with file and line |
+| `outside`, `to file` | Problems noticed outside this work, each with its issue number or `not filed` |
+| `not run` | Checks that could not run |
+| `tried` | Every repair round and its reason, including rounds from the final review |
+| `protected` | Changed files classified as critical |
 
-Long findings are cut short here, and findings that the verifier sorted as note are only counted. Ask your session for the full text of one.
+Long findings are truncated here, and findings the verifier sorted as notes are only counted. Ask your session for the full text of any finding.
 
-For a phase with parts, name the folder of a part to read about that part. The folder of the phase tells about the final review.
+For a phase split into parts, pass a part's folder to inspect that part; pass the phase folder to inspect the final review.
 
-In `shop`, review found that reading returned the stored object so callers could change it; that `medium` finding was repaired, and an unclear name stayed `low`.
+In `shop`, the review caught that reading an address returned the stored object directly so callers could mutate it; that `medium` finding was fixed, while an unclear name stayed `low`.
 
 ## Can you trust it
 

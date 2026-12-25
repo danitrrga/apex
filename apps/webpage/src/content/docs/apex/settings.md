@@ -7,7 +7,7 @@ description: "Every key of .claude/apex.json with its default."
 
 Apex reads one configuration file, `.claude/apex.json` in your project's main folder, using defaults for any omitted key. With Plasma, never edit `.claude/apex.json` directly because `plasma sync` overwrites it; change your project file or `plugin_settings.apex` in `config/plasma.json`, then run `plasma sync NAME --apply`. Without Plasma, write the file by hand (`"schema": 1` may be left out); a missing file is allowed (`apex: no .claude/apex.json at ...; using defaults`). A wrong role or size under `models` is refused by name, while other unknown keys and some wrong-type values go unnoticed, so check spelling.
 
-A role can have a different model for `small`, `normal`, and `big` work. [Planning with you](/docs/planning-with-you/) says how large each of these is and who decides it.
+A role can use a different model for `small`, `normal`, and `big` work; see [Planning with you](/docs/planning-with-you/) for how large each size is and who decides it.
 
 Sizes of a role: `small`, `normal`, `big`. Agents: `claude`, `antigravity`, `codex`.
 
@@ -63,7 +63,7 @@ File patterns added on top of Apex's built-in list, such as `["db/migrations/**"
 
 Default: `[]`.
 
-Branches that ship code to users; agents never push code to them. In a team, `.apex/` documents still go to the default branch unless your `docs_branch` setting is on.
+Branches that ship code to users; agents never push code to them. In a team, `.apex/` documents go to the default branch unless `docs_branch` is enabled. When the default branch is in this list, `apex docs commit` refuses before committing and points to `docs_branch` as the solution.
 
 ## `project.production.commands`
 
@@ -81,7 +81,7 @@ Command the demo agent runs to display a UI variant inside your app. When empty,
 
 Default: `false`.
 
-Tell Apex the project has screens so the agents that read before the talk look at them too.
+Marks the project as having a UI so the research agents before a discussion inspect screens too.
 
 ## `project.checks_quick`
 
@@ -105,7 +105,7 @@ Maximum seconds one check may run and how long Apex waits for GitHub results (up
 
 Default: `{}`.
 
-For a folder with several git repositories inside; [From idea to merge](/docs/from-idea-to-merge/) explains how a phase works there. Each entry has a name and a `path` inside the folder, and can have its own `checks`, `checks_quick`, `worktree_setup`, `protected_paths`, and `default_branch`:
+Configures a folder containing several git repositories; see [From idea to merge](/docs/from-idea-to-merge/) for how phases work across them. Each entry takes a name and a `path` inside the folder, and can define its own `checks`, `checks_quick`, `worktree_setup`, `protected_paths`, and `default_branch`:
 
 ```json
 "repos": {
@@ -117,13 +117,13 @@ For a folder with several git repositories inside; [From idea to merge](/docs/fr
 }
 ```
 
-A key you leave out of an entry stays empty and does not take the value of the outer folder. A path outside the folder is refused.
+Any key omitted from an entry stays empty rather than inheriting from the outer folder. A path pointing outside the folder is refused.
 
 ## `project.app_run`
 
 Default: none.
 
-Tells Apex how to start and stop your app, so that agents can use its screens in a browser. Without it, the walk through screens is skipped with `the project has no app_run, so there is no app to walk`. An example inside `project`; with Plasma, the same field stands in your project file:
+Tells Apex how to start and stop your app so agents can test its screens in a browser. Without it, the screen walk is skipped with `the project has no app_run, so there is no app to walk`. Example inside `project` (with Plasma, set the same field in your project file):
 
 ```json
 "app_run": {
@@ -135,37 +135,37 @@ Tells Apex how to start and stop your app, so that agents can use its screens in
 }
 ```
 
-| Key | What goes in |
+| Key | Value |
 |---|---|
-| `up` | The command that starts the app. It may keep running |
+| `up` | Command that starts the app; it may stay running |
 | `run` | Always `""` |
-| `down` | The command that stops the app. It has 60 seconds, and the walk counts as failed while the app still answers |
-| `url` | Where the app answers. Only `localhost`, `127.0.0.1`, or `::1` |
-| `ready` | Optional. A text that the page shows when it is ready, best one that only a signed-in person sees |
-| `ready_timeout_s` | Optional. The seconds the app has to answer, and then again to show the `ready` text; `30` if left out |
-| `login` | Optional. Says that the app needs a login; see below |
+| `down` | Command that stops the app; it has 60 seconds, and the walk fails if the app still responds afterward |
+| `url` | Address where the app listens; only `localhost`, `127.0.0.1`, or `::1` is allowed |
+| `ready` | Optional. Text displayed once the page is ready, ideally text visible only when signed in |
+| `ready_timeout_s` | Optional. Seconds allowed for the app to respond, and again for the `ready` text to appear; defaults to `30` |
+| `login` | Optional. Indicates that the app requires login; see below |
 
-The app must not be running already, or the walk refuses with `something already answers at [...]: stop it before a walk starts one`. With Orca, both commands run in a fresh copy of the phase, after your `worktree_setup` commands. What `up` prints is in `ui-walk/1-1/up.log` in the folder of the phase. The first number is the part, and in a phase with parts, look in the folder of that part.
+The app must not already be running, or the walk refuses with `something already answers at [...]: stop it before a walk starts one`. With Orca, both commands run in a fresh copy of the phase after `worktree_setup`. Output from `up` is written to `ui-walk/1-1/up.log` in the phase folder. The first number is the part; in a multi-part phase, look in that part's folder.
 
-If the app needs a login, `up` has to sign in a demo account by itself. It writes the cookies of that login to the file whose path is in the variable `APEX_WALK_STATE`:
+If the app requires login, `up` must sign in to a demo account on its own and write the session cookies to the file path in `APEX_WALK_STATE`:
 
 ```json
 {"cookies": [{"name": "session", "value": "VALUE-OF-THE-DEMO-LOGIN"}]}
 ```
 
-Apex does not run what stands in `login`. A text there only makes sure that a missing login is noticed: the walk then stops with ``app_run.login is set, but `up` left no cookie in [...]``. Use an account with invented data, never a real one.
+Apex does not run what is written in `login`. Setting a non-empty string there only ensures a missing login is caught, stopping the walk with ``app_run.login is set, but `up` left no cookie in [...]``. Use an account with dummy data, never a real account.
 
 ## `project.team`
 
 Default: `false`.
 
-Enable team mode so new phases require `--issue`, teammates do not overwrite each other's phases, and Apex pushes `.apex/` documents without a pull request (which needs `docs_branch` when the default branch is protected). It also writes the name and email address of whoever makes a phase into the phase's log, which is pushed with the documents; see [Use it in a team](/docs/use-it-in-a-team/).
+Enable team mode so new phases require `--issue`, teammates do not overwrite each other's phases, and Apex pushes `.apex/` documents without a pull request (requiring `docs_branch` when the default branch is protected or listed as a production branch). It also records the phase creator's name and email address in the phase log, which is pushed with the documents; see [Use it in a team](/docs/use-it-in-a-team/).
 
 ## `project.docs_branch`
 
 Default: `false`.
 
-Store `.apex/` documents on their own `apex-docs` branch so the default branch holds only code, working for a team or one person and alongside `default_branch_protected`. Pulls before listing phases and pushes on each save; each clone runs `apex docs branch` once; see [Use it in a team](/docs/use-it-in-a-team/). In a public repository everyone can read what is pushed, with the name and email address that git has for you.
+Store `.apex/` documents on their own `apex-docs` branch so the default branch holds only code, working for either a team or a solo project and alongside `default_branch_protected`. Pulls before listing phases and pushes on each save; each clone runs `apex docs branch` once; see [Use it in a team](/docs/use-it-in-a-team/). In a public repository anyone can read what is pushed, along with your git name and email address.
 
 ## `project.wave_ci`
 
@@ -219,9 +219,9 @@ Model used by task builders, repair agents, and test fixers; tasks use the size 
 
 Default: `sonnet` for every size.
 
-Model used to review the whole change at the end of a phase, in the size of the plan; when builder and reviewer would be the same Claude model, Apex picks another where Opus or Sonnet is free. With the defaults the builder is Sonnet, so this reviewer runs on Opus.
+Model used to review the whole change at the end of a phase, at the plan's size; when builder and reviewer would share the same Claude model, Apex picks another where Opus or Sonnet is available. With the defaults, the builder is Sonnet, so this reviewer runs on Opus.
 
-The agents that walk through your screens use this role too: `small` for the one that uses every control, `normal` for the one that compares each screen with the page you agreed to. A cheaper model here changes both.
+Screen-walk agents also use this role: `small` for the agent that exercises every control, and `normal` for the agent that compares each screen against the approved reference page. Choosing a cheaper model here affects both.
 
 ## `models.council`
 
@@ -239,7 +239,7 @@ Model used to verify and sort findings, using `small` for code reviews and `norm
 
 Default: `sonnet` for every size.
 
-Model of the safety reviewer, who reads critical changes, changes in protected paths, and changes where the plan asks for one. Like the reviewer, it runs on Opus with the defaults, because the builder is Sonnet.
+Model for the safety reviewer, which reviews critical changes, edits in protected paths, and changes where the plan requests one. Like the main reviewer, it runs on Opus by default because the builder is Sonnet.
 
 ## `models.skill-proposer`
 
