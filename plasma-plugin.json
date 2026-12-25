@@ -15,6 +15,12 @@
     "list",
     "--json"
   ],
+  "busy": [
+    "bin/apex",
+    "wave",
+    "list",
+    "--open"
+  ],
   "gate": {
     "workflow": ".github/workflows/review-gate.yml",
     "script": "gate/review_gate.py",
