@@ -20,8 +20,7 @@ const address = new URL(Astro.url.pathname, Astro.site).href;
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <!-- dark from the start, before the stylesheet is here -->
     <meta name="color-scheme" content="dark" />
-    <!-- when the font of the words is here, the line is free for the first drawing (src/stills.ts) -->
-    <link rel="preload" href={sans} as="font" type="font/woff2" crossorigin onload="document.querySelector('.art img')?.setAttribute('loading', 'eager')" />
+    <link rel="preload" href={sans} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href={mono} as="font" type="font/woff2" crossorigin />
     <title>{title}</title>
     <meta name="description" content={description} />

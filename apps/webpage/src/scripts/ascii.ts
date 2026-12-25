@@ -269,9 +269,10 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
       if (!seen || gl.isContextLost()) return;
       if (now - last > 32) {
         last = now;
+        begun ||= now; // it starts to move from the second of its still
         if (frame(moment + (still ? 0 : (now - begun) / 1000 * PACE))) {
           if (still) return;
-        } else begun = now; // it starts to move from the second of its still
+        } else begun = 0;
       }
       next = requestAnimationFrame(loop);
     };
@@ -290,15 +291,14 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
 export async function drawAll() {
   // first the page with its first screen, then the other stills, then the living drawings: preparing a formula can hold the page for a moment
   if (document.readyState !== 'complete') await new Promise((go) => addEventListener('load', go, { once: true }));
-  await document.fonts.load('400 18px Geist'); // Safari calls a page loaded before its fonts are here
-  const [top, ...others] = document.querySelectorAll<HTMLImageElement>('.art img');
+  const [top, ...others] = document.querySelectorAll<HTMLImageElement>('.still img');
   const show = (still: HTMLImageElement) => {
     still.loading = 'eager';
     return still.decode().catch(() => {}); // one that does not come leaves its blur
   };
   if (top) await show(top);
   await Promise.all(others.map(show));
-  await document.fonts.load('600 18px "Geist Mono"');
+  await document.fonts.load('600 18px "Geist Mono"').catch(() => {}); // without it the characters come from another font
   const main = document.createElement('canvas');
   const gl = main.getContext('webgl2', { antialias: false });
   if (!gl) return;
