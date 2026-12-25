@@ -3,18 +3,16 @@
 
 /** What every formula may use. */
 export const common = `
-uniform vec2 R;uniform float T;uniform vec2 U,O;uniform int STEPS;out vec4 o;
+uniform vec2 R;uniform float T;uniform vec2 U,O;out vec4 o;
 #define S(a,b,v) smoothstep(a,b,v)
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float hs(vec2 p){return h(p*.731+3.17);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float fb(vec2 p){float s=0.,a=.5;for(int k=0;k<3;k++){s+=a*n(p);p*=2.03;a*=.5;}return s;}
 float sat(float v){return clamp(v,0.,1.);}
-// an engraved line where v is whole: thick where there is light, thin where there is little. g: how fast v changes for each point
-float thin(float v,float w){float g=max(length(vec2(dFdx(v),dFdy(v))),1e-5);return sat(w-abs(v-round(v))/g+.5)*sat(1.8-g*4.4);}
-float engrave(float v,float g,float tone,float most){g=max(g,1e-5);float d=abs(v-round(v))/g,w=min(tone,1.)*most*.5/g;return sat(w-d+.5)*sat(1.8-g*4.4)*sat(tone*2.2);}
 float slope(float v){return length(vec2(dFdx(v),dFdy(v)));}
-float eng(float v,float tone,float most){return engrave(v,slope(v),tone,most);}
+// an engraved line where v is whole: thick where there is light, thin where there is little. g: how fast v changes for each point
+float eng(float v,float tone,float most){float g=max(slope(v),1e-5),d=abs(v-round(v))/g,w=min(tone,1.)*most*.5/g;return sat(w-d+.5)*sat(1.8-g*4.4)*sat(tone*2.2);}
 // body: the smooth light on the surface that carries the lines. A drawing sets it. brushed: metal polished along the line, a = along, v = across
 float body=0.;float brushed(float a,float v){return n(vec2(a,v*7.))*.40+n(vec2(a*1.7+9.,v*23.))*.35+n(vec2(a*2.6+4.,v*71.))*.25;}
 float dust(vec2 p,float v){vec2 q=p*160.;return step(v,h(floor(q)))*S(.35,.1,length(fract(q)-.5));}
@@ -25,15 +23,15 @@ const chamber = `
 const float SEAM=.98;float pw(float a,float e){return pow(max(a,1e-5),e);}
 // the wall as one number: below 0 inside
 float wall(vec3 q){float r=length(q.xy)-6.,a=r<0.?2.42:2.2;return (pw(pw(abs(r)/a,2.5)+pw(abs(q.z)/1.3,2.5),.4)-1.);}
-vec3 look(vec3 from,vec3 to,float roll,vec2 p){vec3 f=normalize(to-from),r=normalize(cross(f,vec3(0,0,1))),u=cross(r,f);float c=cos(roll),s=sin(roll);p=mat2(c,s,-s,c)*p;return normalize(f+r*p.x+u*p.y);}
+vec3 look(vec3 from,vec3 to,vec2 p){vec3 f=normalize(to-from),r=normalize(cross(f,vec3(0,0,1))),u=cross(r,f);return normalize(f+r*p.x+u*p.y);}
 struct Hit{vec3 q;float u,v;};
-Hit meet(vec3 o,vec3 d){float t=.05;for(int k=0;k<STEPS;k++){float w=-wall(o+d*t);if(w<.0006)break;t+=w*1.05;}
+Hit meet(vec3 o,vec3 d){float t=.05;for(int k=0;k<92;k++){float w=-wall(o+d*t);if(w<.0006)break;t+=w*1.05;}
  Hit h;h.q=o+d*t;float r=length(h.q.xy)-6.,a=r<0.?2.42:2.2;h.u=atan(pw(abs(h.q.z)/1.3,1.25),pw(abs(r)/a,1.25)*-sign(r))*sign(h.q.z);h.v=atan(h.q.y,h.q.x);return h;}
 // the plates run from seam to seam, and the power runs along them to the light. cool, warm: how much light of each kind falls here
 vec2 plates(Hit h,float many,float cool,float warm,float line){float k=h.v*many/6.28319,id=floor(k+.5),du=abs(h.u)-SEAM,near=exp(-abs(du)*4.6);
  float go=S(.28,.72,n(vec2(abs(du)*2.6+T*.34+hs(vec2(id,1.))*40.,id*3.7))),plate=.62+.76*hs(vec2(id,5.)),br=brushed(du*3.,k*.21);
  float pulse=.55+.75*n(vec2(h.v*2.2-T*.5,2.+sign(h.u))),hot=warm*(near*.62+.05)*pulse,all=cool*plate+hot;
- float l=engrave(k,slope(k),all*(.40+1.05*go),.62)*1.12;body=all*(.34+.60*br)*(.62+.38*go);l=max(l,all*(.08+.66*S(.4,.8,br)));
+ float l=eng(k,all*(.40+1.05*go),.62)*1.12;body=all*(.34+.60*br)*(.62+.38*go);l=max(l,all*(.08+.66*S(.4,.8,br)));
  float dp=abs(du)/max(slope(h.u),1e-5),ring=exp(-dp*dp*line)*(.45+.55*pulse);l=max(l*(1.-ring),ring*1.7*warm);body+=ring*warm*.9+warm*exp(-abs(du)*30.)*.30;
  return vec2(l,sat(hot*1.7/(all+.04)*(.30+.85*near)+ring*warm*1.4));}
 `;
@@ -41,7 +39,7 @@ vec2 plates(Hit h,float many,float cool,float warm,float line){float k=h.v*many/
 // each gives the light and the heat (how much of the power is there), both 0 to 1
 export const drawings = {
   // the first screen: straight into the vessel. The middle stays dark, for words
-  vessel: `${chamber}vec2 art(vec2 p){vec3 o=vec3(7.9,0,.05);Hit h=meet(o,look(o,vec3(0,0,.05),0.,p*vec2(.995,1.184)));float r=length(h.q.xy),side=abs(h.q.y)/r,inner=S(6.4,5.6,r);
+  vessel: `${chamber}vec2 art(vec2 p){vec3 o=vec3(7.9,0,.05);Hit h=meet(o,look(o,vec3(0,0,.05),p*vec2(.995,1.184)));float r=length(h.q.xy),side=abs(h.q.y)/r,inner=S(6.4,5.6,r);
    float top=S(.60,.44,p.y),low=S(1.9,1.2,abs(h.u)),cool=pow(S(.30,.90,side),1.35)*inner*(1.75-.95*S(.9,1.45,abs(h.u)))*S(5.4,2.6,abs(h.q.y))*top,front=S(1.,.35,side);
    return plates(h,420.,cool,(inner*(.40+.30*front)*(.35+.65*low)+(1.-inner)*.10)*(.25+.75*top),.11);}`,
   // the end: the wall of the vessel from very near, soft folds of metal with light sliding over them, a little warm at the lower edge. It stays behind the words

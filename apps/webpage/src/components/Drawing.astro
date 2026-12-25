@@ -10,15 +10,13 @@ interface Props {
   span?: number;
   /** Moves the middle. */
   at?: readonly [number, number];
-  /** Smaller characters, for a small drawing. */
-  fine?: boolean;
   /** More light on the surface: all metal. */
   full?: boolean;
 }
 
-const { name, unit, span, at, fine = false, full = false } = Astro.props;
+const { name, unit, span, at, full = false } = Astro.props;
 // the size of one unit of the formula, for the still that src/stills.ts puts here: the same sum as in src/scripts/ascii.ts
 const size = typeof unit === 'number' ? `${unit}px` : `${parseFloat(unit ?? '1') * 100}%`;
 const style = `--${unit?.toString().endsWith('w') ? 'across' : 'up'}:${size};--most:${span ? 100 / span : 1e4}%`;
 ---
-<div class="art" style={style} aria-hidden="true"><canvas data-art={name} data-unit={unit} data-span={span} data-at={at?.join(',')} data-fine={fine ? '' : undefined} data-full={full ? '' : undefined}></canvas></div>
+<div class="art" style={style} aria-hidden="true"><canvas data-art={name} data-unit={unit} data-span={span} data-at={at?.join(',')} data-full={full ? '' : undefined}></canvas></div>

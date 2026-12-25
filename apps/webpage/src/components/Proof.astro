@@ -14,7 +14,7 @@ const files = [['docs/retry.md', 1, 'low'], ['src/queue.ts', 2, 'medium'], ['src
     <div class="read" aria-hidden="true">
       <div class="top-line"><AgentLogo agent="claude" />Claude</div>
       <pre><u>40</u>{"  "}const base = 200{'\n'}<span class="out-line"><u>41</u>- await sleep(base)</span>{'\n'}<span class="in-line"><u>41</u>+ await sleep(base * 2 ** n)</span>{'\n'}<u>42</u>{"  "}return send(job)</pre>
-      <div class="note bad"><span class="tick bad"><Icon name="x" /></span><span>1 blocker<small>The wait never grows</small></span></div>
+      <div class="note"><span class="tick bad"><Icon name="x" /></span><span>1 blocker<small>The wait never grows</small></span></div>
       <div class="note"><span class="tick good"><Icon name="ok" /></span><span>Fixed, and read again</span></div>
     </div>
     <div class="read" aria-hidden="true">
