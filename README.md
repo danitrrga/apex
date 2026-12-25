@@ -1,15 +1,71 @@
 # Apex
 
-[Website](https://apex.danitrrga.com) · [Docs](https://apex.danitrrga.com/docs/)
+<a href="https://apex.danitrrga.com"><img src="apps/webpage/public/apex/share.jpg" alt="Apex. The rules that hold the power of your agents. The platform under your coding agents." width="100%"></a>
 
-Apex is the rules that hold the power of your agents: the tightest point of a corner, where you hold the line at speed.
+[Website](https://apex.danitrrga.com) · [Docs](https://apex.danitrrga.com/docs/) · [Install](#install) · [How it works](#how-it-works)
 
-**Run a software project with agents in structured steps: a plan, waves of agents that carry it out in their own worktrees, and the checks that gate every wave and every merge.**
+**Apex is an open source plugin for Claude Code, Codex and Antigravity. It takes a change from the first talk to a pull request.**
 
-Apex is a plugin for Claude Code, Codex and Antigravity, and a command line, `apex`. It takes a change from a discussion with you
-to a merged pull request: a discuss, a freeze, a pre-mortem, a plan, a post-mortem, parallel executors, a review and a
-close. Each step leaves a file in your project's `.apex/` folder and a row in an audit log, so a session that dies is picked up from
-the files and not from anyone's memory.
+Apex is for developers who already use a coding agent and want more than one small edit. Ask an agent for a bigger change and it can build something other than you meant, say it is done when it is not, and leave code nobody else read. Next day, the context is gone. With Apex, you talk first. Agents look for holes in the idea and write a plan. When you say yes, agents build and test it side by side, and other agents review it.
+
+Most agent workflows rely on prompts to steer the model. Apex puts the step order in code and lets your tests decide when work is done. It joins the best setups of other people, with the settings already chosen. You add your test commands.
+
+## Install
+
+Install the plugin in Claude Code:
+
+```sh
+claude plugin marketplace add danitrrga/apex
+claude plugin install apex@apex
+```
+
+Add two files to your project and two lines to `.gitignore`. Put your test commands in `checks`; `baseRef: "head"` starts each agent's copy from your work so far.
+
+`.claude/apex.json`
+
+```json
+{ "schema": 1,
+  "project": {
+    "checks": ["npm test"],
+    "default_branch": "main" } }
+```
+
+`.claude/settings.local.json`
+
+```json
+{ "worktree": { "baseRef": "head" } }
+```
+
+`.gitignore`
+
+```text
+.claude/settings.local.json
+.claude/worktrees/
+```
+
+Without the second file, Apex refuses to build. Then commit `.gitignore` and `.claude/apex.json`, because Apex tests only committed code.
+
+With [Plasma](https://github.com/danitrrga/plasma) (the sister project for shared agent setup), `plasma plugin add danitrrga/apex` adds the plugin, once per computer. Plasma then writes these settings for each project that uses Apex, and sets up Codex and Antigravity when they are switched on. [Install Apex](https://apex.danitrrga.com/docs/install/) has the steps.
+
+## Use
+
+Open a new Claude Code session in your project and type three commands in this order:
+
+```text
+/apex:discuss customers can save an address
+/apex:premortem
+/apex:execute
+```
+
+- `/apex:discuss` reads your code first, then asks you only about direction and taste.
+- `/apex:premortem` has agents attack the idea, write a plan and attack the plan, then stops before any code.
+- `/apex:execute` is your yes: the build starts, stops when it needs you, and goes on to a pull request.
+
+For a small bug, `/apex:heal` fixes it in chat. Codex and Antigravity have no `/apex:` commands, so ask for each skill by name. See [Your first piece of work](https://apex.danitrrga.com/docs/your-first-piece-of-work/) for a guided run.
+
+## How it works
+
+The diagram below is tall and starts at the top with what you want to do. Cards with a strong border are where you step in; each card names who runs it. A dashed line is taken only sometimes.
 
 <!-- tree: made by `pnpm readme-tree` in apps/webpage -->
 <p align="center"><a href="https://apex.danitrrga.com/docs/what-apex-is/"><picture>
@@ -64,69 +120,39 @@ the files and not from anyone's memory.
 </details>
 <!-- /tree -->
 
-## Why
+## What you get
 
-Agents are fast and they skip things: a test never seen to fail, a review nobody read, a plan for work nobody asked for. Apex
-does not ask them to be careful; it puts the deciding steps in commands and the proof in checks.
+- **The order is code.** Which step may follow which lives in [data/stages.json](data/stages.json). Any step change outside that table is refused.
+- **Your checks decide.** For a bug or feature, an agent writes the test, sees it fail on the old code, then writes the code. `apex verify` runs your commands on committed code and refuses while anything is uncommitted; a check that could not run does not count as passed.
+- **Fresh agents review the code.** Whoever made it does not check it: plain docs need no review, normal code gets one reviewer, and risky code gets two different models. Changes in folders named `auth/`, `payments/`, `migrations/` or `.github/` also get a security review and wait for you to merge.
+- **It stays in your project.** Your decisions in your words, the plan and the stage of the work are files in `.apex/`. When a session dies, the next one reads them and goes on.
+- **You see it in Orca.** Load the [Orca side panel](https://apex.danitrrga.com/docs/watch-it-in-orca/) once to watch the agents, the plan, pull requests, and an estimated cost.
+- **Plain text you can delete.** Every skill, agent and rule is plain text and code you can read and change. When models get better, delete the rules they no longer need.
 
-- **Every deciding step is a command, not the model's judgement.** Whether the work is good is `apex verify`, which runs your checks
-  on a clean tree at the exact commit. Which stage may follow which is a table. Which model a role uses is read from a file.
-- **A check is seen to fail before it is trusted.** A test is written first and run against the current code. A check that looked
-  at nothing fails; one that could not run says `NOT RUN, NOT ARMED`.
-- **Whoever checks did not make it.** Reviewers, a verifier and a security reviewer are other agents than the executors, and a
-  review gate lets a pull request merge only when the review its changes owe is on record.
-- **You are asked only what is yours.** A question is about taste or direction, with the options and what each implies.
-- **Every agent gets what its job needs, by path.** Nothing is injected into every agent, and a critic reads files, never the
-  author's reasoning.
+## What it needs
 
-It is built on ideas from others (pstack, marshal, Every's compound engineering, mattpocock/skills, GSD); each file that took text or
-shape from a source names it, and [NOTICE](NOTICE) lists them.
+- `git`, Python 3.11 or newer, and Claude Code on Linux, macOS or Windows (Windows also needs Git for Windows).
+- [Orca](https://github.com/stablyai/orca), an app that runs agents side by side, for the build. Talking and planning in Claude Code work without it; Codex and Antigravity need it from the first talk.
+- Tests that run from the command line.
+- GitHub and `gh` for pull requests; without them, Apex leaves a finished branch and the merge command. Until you set up the [review gate](https://apex.danitrrga.com/docs/what-the-gate-lets-through/), you merge pull requests yourself.
+- Planning, building and reviewing run in Claude Code, and you can pick the agent and model for each role. For risky changes, Gemini in Antigravity joins as a second reviewer, or two Claude models review it if Antigravity cannot run.
 
-## Use
+## When not to use Apex
 
-```
-apex discuss --json          # what a session opens with: the configuration, the phases, the models
-apex phase new <slug>        # the next phase folder, the session bound to it
-apex plan lint <dir>         # the structure of a phase's plan
-apex wave run --part-dir <dir> --plane session --branch <phase branch>    # a part, every agent an Orca worker
-apex wave close --phase <dir>    # the one review of a phase, its record, labels, post and arm
-apex verify                  # your checks, on a clean tree at HEAD
-apex tags check --base main  # the severity of what a branch changes, and who must review it
-apex --help                  # every command, grouped by object
-```
+For a question, a typo, or a change you can say in one sentence, ask your agent directly. Apex is no proof that the code is right: the reviewers are models too.
 
-In a session you rarely type these: you start a skill, in words (Codex and Antigravity) or as `/apex:<skill>` (Claude Code):
-`discuss`, `premortem` (closes the discussion and runs the checks before any code, then stops for you), `execute`, `heal`,
-`recap`, `catch-up`, `gather-context`, `wayfinder`, `setup-documents` (writes the project's purpose, identity, value and philosophy
-from a conversation with you; typed only). Every command and every key is in the [agent guide](docs/agent-guide.md).
+## Read on
 
-## Configure
-
-One file, `.claude/apex.json` of the project, with only what you change. A setup tool such as Plasma writes it; by hand:
-
-```json
-{ "schema": 1,
-  "project": { "checks": ["npm test"], "default_branch": "main" },
-  "rounds": 3 }
-```
-
-`project.checks` are the commands that gate a wave. The rest, the keys and the worktree setting a first run needs are in the
-[agent guide](docs/agent-guide.md).
-
-## Install
-
-With [Plasma](https://github.com/danitrrga/plasma): `plasma plugin add danitrrga/apex`. By hand, with the `claude` command line:
-
-```
-claude plugin marketplace add danitrrga/apex
-claude plugin install apex@apex
-```
-
-In a plain terminal run `python3 <clone>/bin/apex`. Apex needs Python 3.11 or newer and `git`; on Windows also Git for Windows.
-`apex wave run` needs the Orca app and its `orca` command line, because every agent of a part is an
-Orca worker; discuss, plan and the mortems do not.
+- [From idea to merge](https://apex.danitrrga.com/docs/from-idea-to-merge/): how a change moves from talk to pull request.
+- [Skills](https://apex.danitrrga.com/docs/skills/): every chat command and when to run it.
+- [Settings](https://apex.danitrrga.com/docs/settings/): your checks, and the model and agent of each role.
+- [When something breaks](https://apex.danitrrga.com/docs/when-something-breaks/): common errors and fixes.
+- [docs/agent-guide.md](docs/agent-guide.md): every command and key, for an agent that sets Apex up, repairs it or changes it.
 
 ## Contributing
 
-Apex is meant to be improved by the people who use it. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, then
-[AGENTS.md](AGENTS.md) and the [agent guide](docs/agent-guide.md). Licensed under Apache-2.0, see [LICENSE](LICENSE).
+Apex gets better when users send what they fixed. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, then [AGENTS.md](AGENTS.md). Send security problems to the maintainers privately instead of opening a public issue.
+
+## Credits
+
+Apex builds on work by others: [pstack](https://github.com/cursor/plugins) by Poteto, [Marshal Factory](https://github.com/ski043/marshal-factory) by Jan Marshal, [Compound Engineering](https://github.com/EveryInc/compound-engineering-plugin) by Every, [Matt Pocock's skills](https://github.com/mattpocock/skills), [GSD](https://github.com/open-gsd/gsd-core), [tstack](https://github.com/t3dotgg/tstack) by Theo Browne, [HumanLayer](https://github.com/humanlayer/humanlayer), and [naive-user](https://github.com/TechGardenCode/naive-user). [NOTICE](NOTICE) lists what came from whom. Licensed under Apache-2.0; see [LICENSE](LICENSE).
