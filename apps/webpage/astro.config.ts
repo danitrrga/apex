@@ -4,6 +4,7 @@ import type { AstroIntegration } from 'astro';
 import { defineConfig } from 'astro/config';
 import { docs } from 'plasma-webpage/src/docs/integration';
 import apex from './src/site';
+import { drawnAtBuild } from './src/stills';
 
 // The marks of the three agents are pictures of their makers, so the repository does not carry them: a package does.
 const marks: AstroIntegration = {
@@ -22,7 +23,7 @@ const marks: AstroIntegration = {
 
 export default defineConfig({
   site: apex.url,
-  integrations: [docs, marks],
+  integrations: [docs, marks, drawnAtBuild],
   markdown: { syntaxHighlight: false },
   devToolbar: { enabled: false },
 });

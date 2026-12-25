@@ -59,7 +59,7 @@ function letters(scale: number, cell: Cell) {
 
 const query = new URLSearchParams(location.search).get('still');
 const still = query !== null || matchMedia('(prefers-reduced-motion: reduce)').matches;
-const moment = Number(query) || 20; // ?still shows second 20, ?still=35 second 35
+const moment = Number(query) || 20; // the second a drawing starts from, and the one of its still. ?still stays there, ?still=35 at second 35
 
 interface Program {
   use(): void;
@@ -173,8 +173,6 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     const cell = cells[size];
     const full = 'full' in canvas.dataset;
     const [ox = 0, oy = 0] = (canvas.dataset['at'] ?? '0,0').split(',').map(Number);
-    const unit = canvas.dataset['unit'] ?? '';
-    const span = Number(canvas.dataset['span']) || 0;
     const style = getComputedStyle(canvas);
     const number = (property: string) => parseFloat(style.getPropertyValue(property));
     const ground = (() => { // the browser turns any colour into three numbers
@@ -186,6 +184,8 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     })();
     let W = 0;
     let H = 0;
+    let across = 1; // one unit of the formula, in pixels
+    let up = 1;
     let nx = 0;
     let ny = 0;
     let lit: ReturnType<typeof target> | undefined;
@@ -198,6 +198,9 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
       if (w === W && h === H) return true;
       W = w;
       H = h;
+      const { unit = '', span = '' } = canvas.dataset;
+      up = unit.endsWith('w') ? parseFloat(unit) * W : unit.endsWith('h') ? parseFloat(unit) * H : Number(unit) || H;
+      across = Number(span) ? Math.min(up, W / Number(span)) : up;
       canvas.width = W * D;
       canvas.height = H * D;
       nx = Math.ceil(W / cell[0]);
@@ -224,8 +227,7 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
       gl.viewport(0, 0, nx * SUB[0], ny * SUB[1]);
       one.use();
       gl.uniform2f(one.at('R'), nx * SUB[0], ny * SUB[1]);
-      const pixels = unit.endsWith('w') ? parseFloat(unit) * W : unit.endsWith('h') ? parseFloat(unit) * H : Number(unit) || H;
-      gl.uniform2f(one.at('U'), span ? Math.min(pixels, W / span) : pixels, pixels);
+      gl.uniform2f(one.at('U'), across, up);
       gl.uniform1f(one.at('T'), seconds);
       gl.uniform2f(one.at('O'), ox, oy);
       gl.uniform1i(one.at('STEPS'), 92);
@@ -262,11 +264,15 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     let seen = false;
     let last = 0;
     let next = 0;
+    let begun = 0;
     const loop = (now: number) => { // about 30 pictures a second, and none out of view
-      if (!seen) return;
+      if (!seen || gl.isContextLost()) return;
       if (now - last > 32) {
         last = now;
-        if (frame(still ? moment : now / 1000 * PACE + 20) && still) return;
+        begun ||= now; // it starts to move from the second of its still
+        if (frame(moment + (still ? 0 : (now - begun) / 1000 * PACE))) {
+          if (still) return;
+        } else begun = 0;
       }
       next = requestAnimationFrame(loop);
     };
@@ -277,14 +283,31 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
       if (seen && !was) start();
     }, { rootMargin: '300px' }).observe(canvas);
     if (still) new ResizeObserver(() => { if (seen) start(); }).observe(canvas);
+    return () => 'ready' in canvas.dataset || frame(moment);
   };
 }
 
-/** Starts every drawing of the page. Without WebGL 2 the page stays as it is: dark, and complete in words. */
+/** Starts every drawing of the page. Without WebGL 2, or when the graphics card gives up, each still stays. */
 export async function drawAll() {
+  // first the page with its first screen, then the other stills, then the living drawings: preparing a formula can hold the page for a moment
+  if (document.readyState !== 'complete') await new Promise((go) => addEventListener('load', go, { once: true }));
+  const [top, ...others] = document.querySelectorAll<HTMLImageElement>('.still img');
+  const show = (still: HTMLImageElement) => {
+    still.loading = 'eager';
+    return still.decode().catch(() => {}); // one that does not come leaves its blur
+  };
+  if (top) await show(top);
+  await Promise.all(others.map(show));
+  await document.fonts.load('600 18px "Geist Mono"').catch(() => {}); // without it the characters come from another font
   const main = document.createElement('canvas');
   const gl = main.getContext('webgl2', { antialias: false });
   if (!gl) return;
-  await document.fonts.load('600 18px "Geist Mono"');
-  document.querySelectorAll<HTMLCanvasElement>('canvas[data-art]').forEach(studio(main, gl));
+  const all = [...document.querySelectorAll<HTMLCanvasElement>('canvas[data-art]')];
+  main.addEventListener('webglcontextlost', () => all.forEach((canvas) => delete canvas.dataset['ready']));
+  // all of them are prepared now, one after the other from the top, so that each is there before the visitor
+  const pause = () => new Promise((go) => setTimeout(go, 30));
+  for (const first of all.map(studio(main, gl))) {
+    for (let tries = 0; first && !first() && tries < 300 && !gl.isContextLost(); tries++) await pause();
+    await pause();
+  }
 }
