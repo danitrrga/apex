@@ -20,7 +20,7 @@ float body=0.;float brushed(float a,float v){return n(vec2(a,v*7.))*.40+n(vec2(a
 float dust(vec2 p,float v){vec2 q=p*160.;return step(v,h(floor(q)))*S(.35,.1,length(fract(q)-.5));}
 `;
 
-/** The inside of the vessel, for vessel and out: a ring-shaped chamber. Seen from within, its middle is two curved walls, the shape of the logo. */
+/** The inside of the vessel, for the first screen: a ring-shaped chamber. Seen from within, its middle is two curved walls, the shape of the logo. */
 const chamber = `
 const float SEAM=.98;float pw(float a,float e){return pow(max(a,1e-5),e);}
 // the wall as one number: below 0 inside
@@ -45,10 +45,11 @@ export const drawings = {
   vessel: `${chamber}vec2 art(vec2 p){vec3 o=vec3(7.9,0,.05);Hit h=meet(o,look(o,vec3(0,0,.05),0.,p*vec2(.995,1.184)));float r=length(h.q.xy),side=abs(h.q.y)/r,inner=S(6.4,5.6,r);
    float top=S(.60,.44,p.y),low=S(1.9,1.2,abs(h.u)),cool=pow(S(.30,.90,side),1.35)*inner*(1.75-.95*S(.9,1.45,abs(h.u)))*S(5.4,2.6,abs(h.q.y))*top,front=S(1.,.35,side);
    return plates(h,420.,cool,(inner*(.40+.30*front)*(.35+.65*low)+(1.-inner)*.10)*(.25+.75*top),.11);}`,
-  // the way out: along the seam, out of the dark
-  out: `${chamber}vec2 art(vec2 p){vec3 o=vec3(7.3,2.4,-.35),d=look(o,vec3(3.4,-2.2,-.8),0.,p*.988);Hit h=meet(o,d);float r=length(h.q.xy),inner=S(6.4,5.6,r),graze=1.-abs(dot(normalize(h.n.xy+1e-4),normalize(d.xy)));
-   float cool=inner*S(.35,.95,graze)*.9+(1.-inner)*.42*S(2.,5.5,-h.q.y)*S(9.5,4.,h.far);
-   return plates(h,460.,cool,inner*(.34+.42*S(-3.2,1.5,h.q.y)),.10);}`,
+  // the end: the wall of the vessel from very near, soft folds of metal with light sliding over them, a little warm at the lower edge. It stays behind the words
+  folds: `float hgt(vec2 q){return n(vec2(q.x*1.35+q.y*1.1-T*.035,q.y*.9+T*.02))*.75+n(vec2(q.x*2.7-q.y*1.3+T*.03,q.y*1.6+7.))*.25;}
+   vec2 art(vec2 p){float e=.01,a=hgt(p),dx=(hgt(p+vec2(e,0))-a)/e,dy=(hgt(p+vec2(0,e))-a)/e,k=(p.y+a*.24)*88.,id=floor(k+.5),al=p.x*1.4-T*.2,go=S(.22,.80,n(vec2(al+hs(vec2(id,1.))*40.,id*3.7))),br=brushed(al*.8,k*.17);
+   float light=pow(sat(.42-dx*.34+dy*.22),1.6),low=exp(-(p.y+.21)*8.5)*(.50+.50*S(.25,.75,n(vec2(p.x*1.2+T*.05,2.)))),warm=low*(.17+.16*light),all=(light+.10)*max(1.-.75*low,0.)+warm;
+   body=all*(.42+.50*br)*(.75+.25*go);return vec2(max(eng(k,all*(.62+.70*go),.56),all*.42*S(.45,.8,br)),sat(warm*1.75/(all+.03)));}`,
   // one curve again and again, light sliding over it
   fan: `vec2 art(vec2 p){vec2 c=vec2(p.x-.95,-p.y-.78);float r=length(c),a=atan(c.y,c.x),f=(a+1.15*log(r+.25)+.18*sin(r*3.))/6.28318*46.,i=floor(f),u=f-i,at=1.00+.15*sin(T*.22)-.07*sin(i*.55-T*.4);
    float sw=exp(-pow((r-at)/.40,2.)),wave_=.72+.28*sin(i*.42+r*2.3-T*.3),b=pow(1.-u,1.9)*(.10+1.05*sw)*wave_;

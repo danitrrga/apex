@@ -7,8 +7,10 @@ html{scroll-behavior:smooth;scroll-padding-top:40px} html,body{overflow-x:clip}
 .begin{list-style:none;margin:0;padding:0;grid-template-columns:1fr 1fr} .begin>li{display:flex;flex-direction:column;min-width:0;padding:28px 32px 32px;background:radial-gradient(90% 80% at 30% 0,oklch(0.491 calc(0.072*var(--tc)) var(--th)/.12),transparent),var(--ground)} .begin em{font:400 12.5px/18px var(--mono);color:oklch(0.650 calc(0.052*var(--tc)) var(--th))} .begin h3{margin-top:14px;font:500 20px/28px var(--sans);letter-spacing:-.018em;color:var(--bright)} .begin p{margin:6px 0 24px;font-size:16px;line-height:25px;color:var(--soft);max-width:540px;text-wrap:pretty} .begin code{font-family:var(--mono)} .begin p code,.small-bug code{font-size:.9em;color:var(--bright)} .begin>li>:last-child:not(p){margin-top:auto} .begin .cmd+.cmd{border-top:0}
 .begin a{color:var(--bright);text-decoration:underline;text-decoration-color:oklch(0.904 calc(0.037*var(--tc)) var(--th)/.35);text-underline-offset:3px} .begin a:hover{text-decoration-color:currentColor} .begin .small-bug{grid-column:1/-1;display:block;padding:22px 32px 24px;font-size:16px;line-height:25px;color:var(--soft)} .small-bug b{margin-right:6px;font-weight:500;color:var(--bright)}
 .cmd.conf{height:auto;align-items:stretch} .cmd.conf code{display:block;padding:12px 0;white-space:pre;line-height:22px} .cmd.conf button{height:auto} .cmd.done button{color:var(--good)} .cmd [data-command]{scrollbar-width:none;padding-right:14px}
-.last{position:relative;height:clamp(640px,54vw,900px);margin-top:150px;overflow:hidden;isolation:isolate} .last>canvas{position:absolute;z-index:-1;inset:0;width:100%;height:100%;-webkit-mask:linear-gradient(transparent,#000 26%,#000 82%,transparent);mask:linear-gradient(transparent,#000 26%,#000 82%,transparent)} .last>.wrap{height:100%;display:grid;grid-template-columns:1fr 1fr;align-items:center} .last>.wrap>div{position:relative;grid-column:2;padding:0 0 17% 116px} .last>.wrap>div::before{content:"";position:absolute;z-index:-1;inset:-70px 40px -10px -40px;background:radial-gradient(closest-side,oklch(0.145 calc(0.013*var(--tc)) var(--th)/.86),oklch(0.145 calc(0.013*var(--tc)) var(--th)/.55) 60%,transparent)} .last h2{font:400 76px/76px var(--sans);letter-spacing:-.045em;color:#fff} .last .acts{margin-top:34px} .last .btn.line{background:oklch(0.145 calc(0.013*var(--tc)) var(--th)/.5)}
-.foot{border-top:0;padding:30px 0 40px;font-size:14px;color:var(--ink-3)} .foot .wrap{display:flex;gap:28px;align-items:center;flex-wrap:wrap} .foot a:hover{color:var(--ink)} .foot span{margin-left:auto}
+/* the end: a slim strip, one drawing behind the last words and the footer */
+.last{position:relative;margin-top:88px;overflow:hidden;isolation:isolate} .last>:first-child{position:absolute;z-index:-1;inset:0;-webkit-mask:linear-gradient(transparent,#000 44%,#000 66%,rgb(0 0 0/.42) 88%);mask:linear-gradient(transparent,#000 44%,#000 66%,rgb(0 0 0/.42) 88%)}
+.closing{display:flex;align-items:center;justify-content:space-between;gap:32px;padding-block:136px 92px} .closing h2{position:relative;font:500 48px/50px var(--sans);letter-spacing:-.035em;color:#f7f8f8} .closing br{display:none} .closing .acts{position:relative;flex:none} .closing .btn.line{background:oklch(0.142 calc(0.013*var(--tc)) var(--th)/.7)} .closing :is(h2,.acts)::before{content:"";position:absolute;z-index:-1;inset:-34px -70px;background:radial-gradient(closest-side,oklch(0.142 calc(0.013*var(--tc)) var(--th)/.72),transparent)}
+.foot{border-top:0;padding:20px 0 26px;font-size:14px;color:var(--ink-2)} .foot .wrap{display:flex;gap:28px;align-items:center;flex-wrap:wrap} .foot a:hover{color:var(--ink)} .foot span{margin-left:auto}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 
 /* the bar has no ground over the first screen, and gets it as soon as the page moves */
@@ -16,7 +18,6 @@ html{scroll-behavior:smooth;scroll-padding-top:40px} html,body{overflow-x:clip}
 #why{padding-top:200px}
 @media(max-width:1339px){.begin .cmd{font-size:12.5px;letter-spacing:-.02em;padding-left:14px;gap:9px} .begin .cmd [data-command]{padding-right:8px}}
 
-@media(max-width:1339px){.last h2{font-size:56px;line-height:57px;white-space:nowrap} .last>.wrap>div{padding:0 0 25% 72px}}
 /* small screens. The two sizes are the same in every file: up to 1073 pixels a tablet, up to 759 a phone. These two lines are for every size:
    the first keeps Safari from enlarging text on a turned phone, the second takes from the menu the look a browser gives to a popover */
 html{-webkit-text-size-adjust:100%}
@@ -27,9 +28,10 @@ html{-webkit-text-size-adjust:100%}
   main{overflow-x:clip}
   .bar .btn.sm{height:44px;padding-inline:16px;font-size:14px} .logo{padding-block:8px} .title{padding-inline:16px}
   .begin em{font-size:14px} .begin .cmd{height:auto;min-height:48px;font-size:14px} .begin .cmd:not(.conf) [data-command]{padding-block:12px;white-space:normal} .cmd.conf code{white-space:pre-wrap;letter-spacing:-.02em} .cmd button{align-self:stretch;height:auto}
-  .last>.wrap>div{padding:0 0 20% 32px} .foot .wrap{gap:0 28px} .foot a{padding-block:10px}
+  .closing h2{font-size:42px;line-height:46px} .foot .wrap{gap:0 28px} .foot a{padding-block:10px}
 }
 @media(max-width:900px){
+  .closing br{display:inline}
   .bar .repo{margin:0 20px 0 auto} .bar .btn{margin:0 8px 0 0} .bar nav:popover-open{display:grid;position:fixed;inset:var(--bar) 0 auto;margin:0;gap:0;padding:8px var(--side) 16px;border-bottom:1px solid var(--line);background:var(--ground);color:var(--ink);font-size:17px} .bar nav a{padding:12px 0}
   :root:has(#site-menu:popover-open) .menu-button .open{display:none} :root:has(#site-menu:popover-open) .menu-button .shut{display:block}
 }
@@ -38,8 +40,7 @@ html{-webkit-text-size-adjust:100%}
 @media(max-width:759px){
   :root{--side:16px} .hero{--first:850px;padding-top:calc(var(--first)*.72)} .title{top:calc(var(--first)*.428)} .title h1{font-size:min(46px,11.2vw);line-height:1.07} .title .t-lead{margin:16px 0 26px} .works{flex-wrap:wrap;justify-content:center;gap:4px 16px;margin-bottom:16px} .works i{flex-basis:100%}
   #why{padding-top:128px} .begin{grid-template-columns:minmax(0,1fr)} .begin>li,.begin .small-bug{padding:24px 20px 26px}
-  /* the light passes over the words, not behind them */
-  .last{height:auto;margin-top:96px;padding:380px 0 72px} .last>canvas{inset:0 0 auto;height:440px} .last>.wrap{display:block} .last>.wrap>div{padding:0 4px} .last h2{font-size:min(56px,14vw);line-height:1.02} .foot span{margin-left:0}
+  .last{margin-top:40px} .closing{flex-direction:column;align-items:flex-start;gap:24px;padding-block:112px 60px} .closing h2{font-size:min(42px,10vw);line-height:1.06} .closing :is(h2,.acts)::before{inset:-20px -40px} .foot span{margin-left:0}
 }
 /* the title in three even lines: in two it would be smaller than the headings under it */
 @media(max-width:499px){.title h1{font-size:min(52px,12.4vw);line-height:1.04;text-wrap:balance} .title h1 br{display:none}}

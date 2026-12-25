@@ -29,7 +29,7 @@ Here is only what is Apex's own:
 It has a look of its own. What it shares with Plasma it imports: a component as `plasma-webpage/src/components/NAME.astro`, the values and the look of the shared parts as `plasma-webpage/src/design-system/system.css`. The page is plain HTML when it arrives; its only scripts are the drawings and the copy buttons.
 
 - `src/components/` are the parts. `Drawing.astro` is the canvas of every drawing.
-- `src/scripts/drawings.ts` has the formula of each drawing (`vessel` and `out` are two places inside the same vessel), `ascii.ts` turns its light into characters.
+- `src/scripts/drawings.ts` has the formula of each drawing (`vessel` is the first screen, `folds` the quiet end), `ascii.ts` turns its light into characters.
 - In `src/styles/`: `apex.css` has the palette, `cards.css` the grid and the small cards, `window.css` the window of the first screen, `why.css` the platform and the comparison, `stream.css` the workflow as one picture, `proof.css` the readers, the gate and the statement, `page.css` the layout.
 - Small screens: each file ends with its own rules, for up to 1073 pixels (a tablet) and up to 759 (a phone).
 - Add `?still` to the address to see the drawings stand still (`?still=35` shows second 35).
