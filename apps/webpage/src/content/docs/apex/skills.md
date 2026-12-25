@@ -3,136 +3,136 @@ title: "Skills"
 description: "The skills you work with in Apex, what may follow each one, what you get, what it writes, and what comes next."
 ---
 
-You work with Apex through *skills*. A skill is a set of instructions that your coding agent loads when you ask for it. In Claude Code you type its name in the chat:
+You work with Apex through *skills*. A skill is a set of instructions your coding agent loads when you ask for it. In Claude Code, type its name in chat:
 
 ```text
 /apex:discuss customers can save an address
 ```
 
-You can also say it in words, such as "let's discuss saved addresses" or "execute". Only `setup-documents` has to be typed in Claude Code. Codex and Antigravity have no `/apex:` commands, so there you ask for the skill by its name, for example "use the skill discuss: customers can save an address". See [Install Apex](/docs/install/) for how to use Apex from those two.
+You can also ask in plain words, such as "let's discuss saved addresses" or "execute". Only `setup-documents` must be typed in Claude Code. Codex and Antigravity have no `/apex:` commands, so ask for the skill by name there, such as "use the skill discuss: customers can save an address". See [Install Apex](/docs/install/) for how to use Apex from those two.
 
-The commands that begin with `apex`, such as `apex phase list`, are something else. The skills call them for you; see [Commands](/docs/commands/).
+Commands starting with `apex`, such as `apex phase list`, are separate: the skills call them for you; see [Commands](/docs/commands/).
 
 ## The skills at a glance
 
 | Skill | Use it when | What comes next |
 |---|---|---|
-| `/apex:discuss` | You want something built and have to settle what | `/apex:premortem` |
-| `/apex:premortem` | You have said all you want to say about it | `/apex:execute` |
-| `/apex:execute` | You have read the plan and want it built | The pull request is merged |
+| `/apex:discuss` | You want something built and need to settle what | `/apex:premortem` |
+| `/apex:premortem` | You have covered everything you want to say about it | `/apex:execute` |
+| `/apex:execute` | You have reviewed the plan and want it built | The pull request is merged |
 | `/apex:heal` | Something is broken or untidy | You commit it as usual |
-| `/apex:recap` | You come back and have lost track | The command it names |
-| `/apex:catch-up` | Old work lies around and may not be needed any more | Your yes or no to what it proposes |
-| `/apex:gather-context` | You want an area explored before you decide anything | `/apex:discuss`, if you want to go on |
-| `/apex:wayfinder` | You do not know how big something is | The way you chose |
-| `/apex:setup-documents` | Apex should know what your project is for | `/apex:discuss`, whenever you like |
+| `/apex:recap` | You have lost track of where work stands | The command it names |
+| `/apex:catch-up` | Old work is sitting around and may no longer be needed | Your yes or no to what it proposes |
+| `/apex:gather-context` | You want an area explored before deciding anything | `/apex:discuss`, if you want to go on |
+| `/apex:wayfinder` | You are unsure how big a task is | The path you chose |
+| `/apex:setup-documents` | You want Apex to know what your project is for | `/apex:discuss`, whenever you like |
 
-The first three belong together, in this order. They carry one *phase*, which is what Apex calls one piece of work, from the first talk to a pull request. The others stand alone.
+The first three work together in that order, carrying one *phase* (Apex's term for a piece of work) from the first discussion to a pull request. The remaining skills stand on their own.
 
 ## Which ones start by themselves
 
-Planning, building, and heals start only on your word. That holds for `premortem`, `execute`, and `heal`, and `recap` and `catch-up` wait for your word too.
+Planning, building, and heals start only when you ask for them. That applies to `premortem`, `execute`, and `heal`, and `recap` and `catch-up` wait for your word too.
 
-`setup-documents` is stricter still: no agent and no other skill may start it.
+`setup-documents` is stricter still: no agent and no other skill is allowed to start it.
 
-An agent may use `gather-context` and `wayfinder` by itself, because `discuss` needs both. They read and ask. After the question of `wayfinder`, the work can begin at once: if you choose plain Claude or a heal, your answer is the yes to do it.
+An agent may invoke `gather-context` and `wayfinder` on its own, because `discuss` needs both. They read and ask. After `wayfinder` asks its question, work can start right away: if you pick plain Claude or a heal, your answer counts as approval to proceed.
 
 ## Naming the phase
 
-Four skills work on a phase: `discuss`, `premortem`, `execute`, and `gather-context`. When only one phase is open, you type nothing after the skill. When several are open, name the version and the number:
+Four skills operate on a phase: `discuss`, `premortem`, `execute`, and `gather-context`. When only one phase is open, type nothing after the skill. When several are open, pass the milestone and phase number:
 
 ```text
 /apex:execute v1 --phase 1
 ```
 
-A phase can be cut into parts. Part 2 of phase 1 is `v1 --phase 1.2`. A name such as `customer-address` does not work here.
+A phase can be split into parts: part 2 of phase 1 is `v1 --phase 1.2`. A phase name such as `customer-address` does not work here.
 
 ## `/apex:discuss`
 
-Starts the talk about a piece of work, or continues one.
+Starts a discussion about a piece of work, or continues an existing one.
 
-- **After it:** what you want, in your own words. In a team, begin with the number of the issue: `#42 customers can save an address`. To continue a talk, name the phase or type nothing.
-- **What you get:** a short summary of what agents read in your project, a question about the size of the work, and then numbered questions in rounds.
-- **What it writes:** the folder of the phase in `.apex/`, with your decisions in `context.md`, what was read in `research/`, and drawn screens in `demo/`. No code.
-- **Next:** `/apex:premortem` closes the talk.
+- **After it:** what you want, in your own words. In a team, start with the issue number: `#42 customers can save an address`. To continue a discussion, name the phase or pass nothing.
+- **What you get:** a short summary of what agents read in your project, a question about the size of the work, and numbered questions in rounds.
+- **What it writes:** the phase folder in `.apex/`, storing your decisions in `context.md`, research notes in `research/`, and screen mockups in `demo/`. No code.
+- **Next:** `/apex:premortem` closes the discussion.
 
-The size decides what is made: Apex can also tell you that this needs no plan at all. [Planning with you](/docs/planning-with-you/) lists the six sizes.
+The size you pick determines what gets created: Apex can also recommend doing the work with no plan at all. [Planning with you](/docs/planning-with-you/) lists all six sizes.
 
 ## `/apex:premortem`
 
-Closes the talk, has the idea checked, has the plan written, and has the plan checked. Typing it is your signature under the talk.
+Closes the discussion, checks the idea, writes the plan, and checks the plan. Running it signs off on the discussion.
 
-- **After it:** nothing, or the phase. You can add `model:` and a name to have the checks made by another model.
-- **What you get:** one message with what Apex understood, what the checks found, and the plan. There it stops and waits for you.
-- **What it writes:** `premortem.md`, `plan.md`, and `postmortem.md` in the folder of the phase. A small plan gets no `postmortem.md`. No code.
-- **Next:** `/apex:execute`, a new plan, or back to the talk.
+- **After it:** nothing, or the phase. You can add `model:` and a model name to run the checks on a different model.
+- **What you get:** one message summarizing what Apex understood, what the checks found, and the plan. Apex then stops and waits for you.
+- **What it writes:** `premortem.md`, `plan.md`, and `postmortem.md` in the phase folder. A small plan gets no `postmortem.md`. No code.
+- **Next:** `/apex:execute`, a replan, or back to the discussion.
 
-This has both checks made by Opus:
+This runs both checks on Opus:
 
 ```text
 /apex:premortem model: opus
 ```
 
-The name counts for the two checks only; the planner keeps its model. A Claude model is written by its short name: `opus`, `sonnet`, `haiku`, or `fable`. A model from another maker, such as `gemini-4-neon`, runs in its own program through Orca, so it needs both. To change a model for good, use [Settings](/docs/settings/).
+That override applies to the two checks only; the planner keeps its configured model. Write a Claude model by its short name: `opus`, `sonnet`, `haiku`, or `fable`. A model from another provider, such as `gemini-4-neon`, runs in its own program through Orca, so both must be available. To change a model permanently, edit [Settings](/docs/settings/).
 
-If you type `/apex:premortem` again while the phase waits for your decision, you get the same message once more.
+If you run `/apex:premortem` again while the phase is waiting for your decision, Apex prints the same summary again.
 
 ## `/apex:execute`
 
-Builds the plan, shows you the result, has it reviewed, and opens the pull request.
+Builds the plan, shows you the result, runs the review, and opens the pull request.
 
 - **After it:** nothing, or the phase.
-- **What you get:** a report after each part, questions that only you can answer, and at the end a pull request, or a finished branch without GitHub.
-- **What it writes:** the code on a branch of its own, the log of the phase, and the record of the review. When you made a decision that outlives the work, it also writes a file in `.apex/adr/`.
-- **Next:** GitHub merges the pull request, or you do; see [What the gate lets through](/docs/what-the-gate-lets-through/).
+- **What you get:** a report after each part, questions only you can answer, and at the end a pull request (or a finished branch without GitHub).
+- **What it writes:** the code on its own branch, the phase log, and the review record. If you made a decision that outlives the phase, it also writes a file in `.apex/adr/`.
+- **Next:** GitHub merges the pull request, or you merge it yourself; see [What the gate lets through](/docs/what-the-gate-lets-through/).
 
-The same command picks up work that stopped; see [Pick up stopped work](/docs/pick-up-stopped-work/). It needs the Orca app.
+The same command resumes stopped work; see [Pick up stopped work](/docs/pick-up-stopped-work/). It requires the Orca app.
 
 ## `/apex:heal`
 
-Opens a *heal*, a session that repairs or tidies up. It has a short note on what is in and out, and none of the stages and checks of a phase.
+Opens a *heal*, a focused session for repairs or cleanup. It writes a short note on what is in and out of scope, without the stages and checks of a phase.
 
-- **After it:** what is broken, such as `the total of the cart is wrong with a discount`. Without it, you are asked.
-- **What you get:** a proposed name, then the repair.
-- **What it writes:** `plan.md` and `status.md` in a folder of the heal, and the repair in your code.
-- **Next:** you say when it is done, and commit it as you always do.
+- **After it:** what is broken, such as `the total of the cart is wrong with a discount`. If omitted, the session asks.
+- **What you get:** a proposed short name, then the fix.
+- **What it writes:** `plan.md` and `status.md` in the heal's folder, plus the code fix.
+- **Next:** confirm when it is done, and commit as usual.
 
 See [Fix something small](/docs/fix-something-small/).
 
 ## `/apex:recap`
 
-Tells you where things stand. It changes nothing.
+Summarizes where work stands without changing anything.
 
-- **After it:** nothing, a topic, or a period. Without a period it looks back 7 days.
-- **What you get:** at most five points on where the work stands, one line for each piece of work, the problems that keep coming back, and the one command to type next.
+- **After it:** nothing, a topic, or a time period. Without a period, it looks back 7 days.
+- **What you get:** at most five points on current status, one line per piece of work, recurring problems, and the single command to run next.
 - **What it writes:** nothing.
-- **Next:** the command it names. It never runs that command for you.
+- **Next:** the command it names; it never runs that command for you.
 
 ```text
 /apex:recap the checkout, last 30 days
 ```
 
-When you name a topic, it also searches the history of the code, the pull requests, and the issues for what was tried before and did not hold. Open issues are read every time.
+When you give a topic, it also searches git history, pull requests, and issues for earlier attempts that did not stick. Open issues are checked every time.
 
 ## `/apex:catch-up`
 
-Judges whether old work is still worth finishing. `recap` tells you what has been going on; `catch-up` says whether it should go on.
+Evaluates whether older work is still worth finishing. While `recap` reports what has been happening, `catch-up` judges whether to continue it.
 
-- **After it:** a branch, a pull request, an issue, a phase, or a heal. Without it, it takes the branch you are on, or lists the open work and asks.
-- **What you get:** the verdict drop or continue with its evidence, and a table of every part of the work with keep, drop, or fold.
-- **What it writes:** nothing before your yes. With it, it closes, removes, or brings up to date what the report named.
-- **Next:** your answer to its one proposed step.
+- **After it:** a branch, pull request, issue, phase, or heal. If omitted, it checks your current branch, or lists open work and asks.
+- **What you get:** a drop or continue verdict with evidence, plus a table rating each part of the work as keep, drop, or fold.
+- **What it writes:** nothing until you approve. Once you approve, it closes, removes, or updates whatever the report listed.
+- **Next:** your reply to its single proposed action.
 
 See [Pick up stopped work](/docs/pick-up-stopped-work/).
 
 ## `/apex:gather-context`
 
-Sends up to four agents to read about a theme from separate sides, and gives you one brief. `discuss` does this by itself at the start, so you need it only when you want to know an area without starting work, or to dig deeper during a talk.
+Dispatches up to four agents to investigate a topic from different angles and returns one brief. `discuss` runs this automatically at the start, so use it directly only when you want to explore an area without starting work, or to dig deeper during a discussion.
 
-- **After it:** a phase, such as `v1 --phase 1`, the theme in your own words, or nothing. Text that names no phase is taken as the theme.
-- **What you get:** a brief of about 25 lines. It says where the area sits in the project, what was checked and where it stands in the code, what was not checked, where documents and code disagree, and which questions the code cannot answer.
-- **What it writes:** one file for each side in the `research/` folder of the phase. If you name no phase, it takes the one your session already works on. When there is none, it writes nothing.
-- **Next:** whatever you decide. It decides nothing and builds nothing.
+- **After it:** a phase (such as `v1 --phase 1`), a topic in your own words, or nothing. Any text that does not name a phase is treated as the topic.
+- **What you get:** a brief of about 25 lines covering where the area lives in the project, what was checked and where it sits in code, what was not checked, where documents and code disagree, and which questions the code cannot answer.
+- **What it writes:** one file per angle in the phase's `research/` folder. If you omit a phase, it uses the phase your session is already working on; if there is none, it writes nothing.
+- **Next:** whatever you decide. It makes no decisions and builds nothing.
 
 You can ask for it in one sentence:
 
@@ -140,30 +140,30 @@ You can ask for it in one sentence:
 gather context on how the cart works out discounts
 ```
 
-One agent always looks at the project as a whole and one maps the area. The others read your rules and earlier decisions, the history with its pull requests and issues, the screens, or the web when the theme names a technology your code does not use yet.
+One agent always surveys the project as a whole and one maps the target area. The others inspect your rules and past decisions, git history with its pull requests and issues, existing screens, or the web when the topic involves a technology your codebase does not use yet.
 
 ## `/apex:wayfinder`
 
-Helps you when you cannot tell how big something is. `discuss` calls it once after reading, and you can also ask for it directly.
+Helps when you are unsure how big a task is. `discuss` invokes it once after reading, and you can also call it directly.
 
 - **After it:** the topic.
-- **What you get:** one question with the possible sizes, what each one means for you, and a recommendation with its reason.
-- **What it writes:** after your yes, the folder for the size you chose: a heal, a phase, several phases, or a milestone.
+- **What you get:** one question listing the applicable sizes, what each means for you, and a recommendation with reasoning.
+- **What it writes:** once you choose, the folder for that size: a heal, a phase, several phases, or a milestone.
 - **Next:** `/apex:discuss` for a phase, or the work itself for something tiny.
 
 ```text
 /apex:wayfinder customers can pay in other currencies
 ```
 
-The six sizes are explained in [Planning with you](/docs/planning-with-you/).
+All six sizes are explained in [Planning with you](/docs/planning-with-you/).
 
 ## `/apex:setup-documents`
 
-Asks you what the project is for and writes it down in four short documents.
+Interviews you about what the project is for and records it in four short documents.
 
 - **After it:** nothing.
-- **What you get:** one short question at a time, then each document read back to you.
-- **What it writes:** `project.md`, `durable/identity.md`, `durable/value.md`, and `durable/philosophy.md` in `.apex/`, after you have said yes to where they are kept.
-- **Next:** nothing has to follow. Every later talk starts from these documents.
+- **What you get:** one short question at a time, followed by a read-back of each document.
+- **What it writes:** `project.md`, `durable/identity.md`, `durable/value.md`, and `durable/philosophy.md` in `.apex/`, once you confirm where they will be stored.
+- **Next:** nothing is required. Every later discussion starts from these documents.
 
 See [Say what your project is for](/docs/say-what-your-project-is-for/).

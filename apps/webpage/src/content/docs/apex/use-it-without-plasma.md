@@ -41,7 +41,7 @@ Enabling automatic merge and the `Review gate` check takes four settings on GitH
 
 ## Without Orca too
 
-Without Orca, talking and planning still work in Claude Code, while agent building and the final review do not. In Codex and Antigravity, talking and planning need Orca as well; see [Install Apex](/docs/install/). You can still ask Claude Code to build the finished plan as plain work:
+Without Orca, discussion and planning still work in Claude Code, while multi-agent building and the final review do not. In Codex and Antigravity, discussion and planning require Orca as well; see [Install Apex](/docs/install/). You can still ask Claude Code to implement the finished plan directly:
 
 ```chat
 build the plan in .apex/milestones/v1/phases/01-customer-address/plan.md, one task after the other, test first

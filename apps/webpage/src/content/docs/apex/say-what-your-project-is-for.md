@@ -11,7 +11,7 @@ Start one conversation in the agent's chat to write them:
 /apex:setup-documents
 ```
 
-Only you start this command by typing it; no agent runs it on its own. In Codex and Antigravity there are no `/apex:` commands; ask there for the skill `setup-documents` by name.
+Only you can start this command by typing it; no agent runs it on its own. Codex and Antigravity have no `/apex:` slash commands, so ask for the `setup-documents` skill by name there.
 
 ## What it writes
 
@@ -28,7 +28,7 @@ The conversation creates four files in `.apex/`:
 
 This works in any git repository, whether the project is new or old, alone or in a team, on GitHub or without it.
 
-You do not need these files to try Apex, because everything works without them. When a document is missing or `project.md` is still blank, the talk mentions it in one line and lets you skip it.
+You do not need these files to try Apex, since everything works without them. If a document is missing or `project.md` is still blank, the discussion notes it in one line and lets you skip it.
 
 ## How the conversation goes
 
@@ -47,9 +47,9 @@ Weigh where the files go before you confirm:
 - With no remote, or with `.apex/` ignored by git when your `docs_branch` setting is off, they stay only on your computer.
 - In a public repository, anyone can read them once pushed.
 
-In a public repository, your name and email address become public with them, because git writes both into every commit. If you do not want that, set another address for this repository before you say yes; GitHub gives you one that hides yours, under Settings, then Emails.
+In a public repository, your git name and email address become public along with the documents, because git records both in every commit. To avoid that, configure a different address for this repository before approving (GitHub offers a private address under Settings > Emails).
 
-Into the documents themselves the session puts no name, email address, or secret on its own, and it tells you when your answers hold one.
+The session never writes a name, email address, or secret into the documents on its own, and lets you know if your answers contain one.
 
 ## An example in `shop`
 

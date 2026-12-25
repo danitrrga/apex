@@ -51,7 +51,7 @@ apex session attach .apex/milestones/v1/phases/01-checkout-page
 
 ## `apex phase list`
 
-List the project's phases with their stages and its heals, open or closed, such as `v1/01-checkout-page  -  open` and `v1/heal/01-wrong-total  open` (pass `--subproject` to list a subproject instead). The parts of a phase stand below it, by name. In a team project, it fetches teammates' phases first.
+List the project's phases with their stages and its heals, open or closed, such as `v1/01-checkout-page  -  open` and `v1/heal/01-wrong-total  open` (pass `--subproject` to list a subproject instead). Parts of a phase appear below it by name. In a team project, it fetches teammates' phases first.
 
 ```sh
 apex phase list
@@ -73,13 +73,13 @@ apex phase new checkout-page
 | Flag | What it does |
 |---|---|
 | `--issue KEY` | Issue number or key for the phase (`42` or `VIT-42`), required in a team project; omit `#` so the shell does not treat it as a comment. |
-| `--subproject SUBPROJECT` | Create the phase inside this subproject, a project of its own inside the repository, and create the subproject if it does not exist; see [From idea to merge](/docs/from-idea-to-merge/). |
+| `--subproject SUBPROJECT` | Create the phase inside this subproject (a separate project inside the repository), creating the subproject if it does not exist; see [From idea to merge](/docs/from-idea-to-merge/). |
 | `--milestone MILESTONE` | Create the phase under this milestone, such as `v2`, instead of the current one. |
 | `--session SESSION` | Bind the new phase to another session ID. |
 
 ## `apex phase remove`
 
-Delete a phase folder when you cancel its first talk. Refuses once `premortem.md` or `plan.md` exists.
+Delete a phase folder when cancelling its initial discussion. Refuses once `premortem.md` or `plan.md` exists.
 
 ```sh
 apex phase remove .apex/milestones/v1/phases/01-checkout-page
@@ -101,7 +101,7 @@ apex heal new broken-totals
 
 ## `apex milestone new`
 
-Create the next milestone such as `v2`, or a named one such as `apex milestone new v2.1`. New phases and heals then go into the milestone with the highest version, even if you made another one later. You do not need this for `v1`, which the first phase or heal creates on its own.
+Create the next milestone such as `v2`, or a named one such as `apex milestone new v2.1`. Subsequent phases and heals go into the milestone with the highest version, even if you created another milestone later. You do not need this for `v1`, which the first phase or heal creates automatically.
 
 ```sh
 apex milestone new
@@ -126,9 +126,9 @@ apex audit .apex/milestones/v1/phases/01-checkout-page --last 5
 
 ## `apex docs commit`
 
-Commit the documents in `.apex/` without touching code. Only `.md` and `.tsv` files and the pages in `demo/` are saved; the review record, the cost, and the results of a walk through screens stay on this computer. Pass paths after the message to limit which files are committed when several sessions are active.
+Commit `.apex/` documents without touching code. Only `.md` and `.tsv` files and the pages in `demo/` are saved; the review record, cost data, and screen-walk results stay local to this computer. Pass paths after the message to limit which files are committed when several sessions are active.
 
-In a team project or with your `docs_branch` setting on, it also pushes them without a pull request. It refuses before it commits when the documents would go to a branch in your [`production.branches`](/docs/settings/#projectproductionbranches) setting; turn on `docs_branch` then. In a public repository everyone can read what is pushed, together with the name and email address that git has for you. If your clone's `pre-push` hook refuses, nothing is pushed and the output tells you how to undo the commit.
+In a team project or when `docs_branch` is enabled, it also pushes them without a pull request. It refuses before committing if the documents would go to a branch listed in [`production.branches`](/docs/settings/#projectproductionbranches); enable `docs_branch` in that case. In a public repository anyone can read what is pushed, along with your git name and email address. If your clone's `pre-push` hook rejects the push, nothing is pushed and the output tells you how to undo the commit.
 
 ```sh
 apex docs commit -m "notes of the checkout page"
@@ -140,7 +140,7 @@ apex docs commit -m "notes of the checkout page"
 
 ## `apex docs branch`
 
-Run once per clone to store `.apex/` on its own `apex-docs` branch alongside a protected default branch; requires your `docs_branch` setting to be enabled first. Prints a notice that every save is pushed to `apex-docs` (readable by everyone on a public repository), and refuses rather than overwriting differing local files; see [Use it in a team](/docs/use-it-in-a-team/). The notice does not mention that git's name and email address for you are pushed as well, in every commit.
+Run once per clone to store `.apex/` on its own `apex-docs` branch alongside a protected default branch; requires `docs_branch` to be enabled first. Prints a notice that every save pushes to `apex-docs` (readable by anyone on a public repository), and refuses rather than overwriting differing local files; see [Use it in a team](/docs/use-it-in-a-team/). The notice does not mention that your git name and email address are also pushed in every commit.
 
 ```sh
 apex docs branch
@@ -221,7 +221,7 @@ apex pr status 7
 
 ## `apex pr wait`
 
-Wait for a pull request to finish. At the end it writes one status comment on the pull request, or changes the one that is there, saying what is still owed. Exits `0` when merged, `1` if failed or unmergeable, `3` when it is your turn, and `124` on timeout (run again after `124`).
+Wait for a pull request to finish. When the wait ends, it posts a status comment on the pull request, or updates the existing one, summarizing what is still pending. Exits `0` when merged, `1` if failed or unmergeable, `3` when it is your turn, and `124` on timeout (run again after `124`).
 
 ```sh
 apex pr wait 7 --timeout 600
@@ -229,7 +229,7 @@ apex pr wait 7 --timeout 600
 
 | Flag | What it does |
 |---|---|
-| `--timeout` | Maximum seconds to wait before exiting `124`; 1500 if omitted, which is 25 minutes. |
+| `--timeout` | Maximum seconds to wait before exiting `124`; defaults to 1500 (25 minutes). |
 
 ## `apex wave run`
 
@@ -252,7 +252,7 @@ apex wave run --part-dir .apex/milestones/v1/phases/01-checkout-page --plane ses
 
 ## `apex wave close`
 
-Run the review the change needs (a low change needs none) and write the review record; with `--pr` on GitHub, also post the record and turn on automatic merge. It ends with what the phase cost. Exits `1` if the review failed, the record is invalid, or posting it, setting the labels, or turning on automatic merge failed, and `3` when the review found something that only you can decide.
+Run the review required for the change (a low-severity change needs none) and write the review record; with `--pr` on GitHub, also post the record and enable auto-merge. Ends by printing the phase cost. Exits `1` if the review failed, the record is invalid, or posting the record, applying labels, or enabling auto-merge failed, and `3` when the review found something only you can decide.
 
 ```sh
 apex wave close --phase .apex/milestones/v1/phases/01-checkout-page
@@ -266,7 +266,7 @@ apex wave close --phase .apex/milestones/v1/phases/01-checkout-page
 
 ## `apex wave cost`
 
-Report a phase's estimated cost by role from recorded sessions (Antigravity work is counted without a price); [Watch it in Orca](/docs/watch-it-in-orca/) explains the lines. Exits `2` if the phase has no run or `77` if no record can be read.
+Report a phase's estimated cost by role from recorded sessions (Antigravity work is counted without a price); see [Watch it in Orca](/docs/watch-it-in-orca/) for what each line means. Exits `2` if the phase has no run or `77` if no record can be read.
 
 ```sh
 apex wave cost --phase .apex/milestones/v1/phases/01-checkout-page
@@ -288,7 +288,7 @@ apex wave list
 | Flag | What it does |
 |---|---|
 | `--json` | Print the run list with agents and recent events as JSON. |
-| `--open` | Print one line for each run that an update must wait for, with the commands that carry it on or drop it, and nothing when there is none. A run that was paused or cut off counts as open. `plasma update` asks this by itself. A run in its first checks and the last seconds of `apex wave close` do not show here. |
+| `--open` | Print one line for each run that an update must wait for, along with the commands to resume or drop it, or nothing if none are open. Paused and interrupted runs count as open. `plasma update` queries this automatically. A run still in its initial checks does not appear here, and neither do the final seconds of `apex wave close`. |
 
 ## `apex wave remove`
 
@@ -352,7 +352,7 @@ apex stage .apex/milestones/v1/phases/01-checkout-page premortem
 
 ### `apex discuss`
 
-Read what a talk starts from, including active settings, open phases, and models, without changing files. Useful to check after setup because it prints `config:` with the active file; exits `1` when your `framework` setting is `false`.
+Read the starting context for a discussion, including active settings, open phases, and models, without changing files. Useful after setup because it prints `config:` with the active config file; exits `1` when `framework` is `false`.
 
 ```sh
 apex discuss --json
@@ -365,7 +365,7 @@ apex discuss --json
 
 ### `apex panel`
 
-Return the data of the Apex panel in Orca as JSON without changing anything; see [Watch it in Orca](/docs/watch-it-in-orca/).
+Return the Orca Apex panel data as JSON without changing anything; see [Watch it in Orca](/docs/watch-it-in-orca/).
 
 ```sh
 apex panel --cost
@@ -407,7 +407,7 @@ apex agent wait ctx_1a2b3c --timeout 600
 
 ### `apex agent answer`
 
-Send a reply to an agent's oldest open question. Your session calls it, not you: `apex agent start` starts the agent and prints its ID, and `apex agent wait` reports the question; both are under [Commands that programs call](#commands-that-programs-call). Exits `0` when delivered, or `1` if no question is open, the answer is empty, or Orca refused.
+Send a reply to an agent's oldest open question. Your session calls this rather than you: `apex agent start` launches the agent and prints its ID, and `apex agent wait` reports the question; both are listed under [Commands that programs call](#commands-that-programs-call). Exits `0` when delivered, or `1` if no question is open, the answer is empty, or Orca refused.
 
 ```sh
 apex agent answer ctx_1a2b3c --body-file answer.md
@@ -419,7 +419,7 @@ apex agent answer ctx_1a2b3c --body-file answer.md
 
 ### `apex phase find`
 
-Print the folder path for a phase number, such as `apex phase find v1 --phase 1`. With nothing after it, it prints the phase of the session, or the only open one. A number needs the name of the milestone before it, or the command refuses with ``name the milestone too, as in `v1 --phase 1` ``.
+Print the folder path for a phase number, such as `apex phase find v1 --phase 1`. With no arguments, prints the session's bound phase or the only open phase. Passing a number requires the milestone name before it, or the command refuses with ``name the milestone too, as in `v1 --phase 1` ``.
 
 ```sh
 apex phase find v1 --phase 1
@@ -441,11 +441,11 @@ apex subphase new .apex/milestones/v1/phases/01-checkout-page payment-form
 
 ### `apex plan lint`
 
-Check the form of a phase's `plan.md` and report what is missing, such as `error: plan.md: file: missing`.
+Check the structure of a phase's `plan.md` and report missing items, such as `error: plan.md: file: missing`.
 
-- **Files in one task:** more than 12 is a warning, more than 15 an error unless `## Size` explains why, and more than 25 always an error.
-- **Tasks in one plan:** more than 4 in a `small` plan, 6 in a `normal`, or 8 in a `big` one is a warning, and an error while `## Size` does not explain why.
-- **Success criteria:** a plan needs 2 to 5.
+- **Files per task:** more than 12 triggers a warning, more than 15 is an error unless `## Size` explains why, and more than 25 is always an error.
+- **Tasks per plan:** more than 4 in a `small` plan, 6 in a `normal` plan, or 8 in a `big` plan triggers a warning, and an error if `## Size` does not explain why.
+- **Success criteria:** a plan must have 2 to 5.
 
 ```sh
 apex plan lint .apex/milestones/v1/phases/01-checkout-page
@@ -470,7 +470,7 @@ apex plan brief .apex/milestones/v1/phases/01-checkout-page premortem
 
 ### `apex plan status`
 
-Report which planning steps are finished and their outcomes, or check one step by naming it after the folder. The line `parcel:` holds a forecast of the severity. If it says `critical`, you will merge the result yourself. Files that your checks run or read, such as `package.json` or a lock file, make a change critical, and the line then says `critical [area:gate]: edits what its checks run`. If it says less than critical, that is not a promise, because the builders may touch files that the plan does not list.
+Report which planning steps have finished and their outcomes, or check one step by naming it after the folder. The `parcel:` line forecasts the severity; if it says `critical`, you will merge the result yourself. Files that your checks run or read, such as `package.json` or a lock file, make a change critical, in which case the line prints `critical [area:gate]: edits what its checks run`. A rating below critical is not a guarantee, because builders may touch files not listed in the plan.
 
 ```sh
 apex plan status .apex/milestones/v1/phases/01-checkout-page
@@ -573,7 +573,7 @@ apex wave --run 01-checkout-page-1a2b3c4-1
 | `--run` | Run ID from `apex wave list`. |
 | `--part-dir` | Folder of the part to inspect. |
 | `--json` | Accepted without effect because output is already JSON. |
-| `--facts` | Print a readable summary of what a finished part left behind, with the findings that wait for your decision, long ones cut short; [How reviews work](/docs/how-reviews-work/) explains each line; use with `--part-dir` and without `--run`. |
+| `--facts` | Print a readable summary of what a finished part left behind, including findings waiting for your decision (long findings are truncated); see [How reviews work](/docs/how-reviews-work/) for each line; use with `--part-dir` and without `--run`. |
 
 ### `apex wave new`
 
@@ -712,7 +712,7 @@ apex worktree phase --phase .apex/milestones/v1/phases/01-checkout-page
 
 ### `apex worktree seat`
 
-Create an isolated worktree where a second model reads the talk or the plan.
+Create an isolated worktree where a second model reviews the discussion or plan.
 
 ```sh
 apex worktree seat --phase .apex/milestones/v1/phases/01-checkout-page --step premortem

@@ -12,8 +12,8 @@ Apex runs on Linux, Windows, and macOS. You need:
 - `git` and Python 3.11 or newer. On Windows, also install Git for Windows and make sure `python` or `py` is found in a terminal.
 - Claude Code.
 - `shop` as a git repository with at least one commit.
-- A command that tests the project. On Windows it runs in Git's Bash, so write it as for Linux.
-- For building code: the Orca app and its `orca` command (install the app, then its command line in Orca's Settings). In Claude Code, talking and planning work without it. In Codex and Antigravity, you need it from the first talk on; see [Use Apex from Codex or Antigravity](#use-apex-from-codex-or-antigravity).
+- A command that tests the project. On Windows it runs in Git Bash, so write it using Linux syntax.
+- For building code: the Orca app and its `orca` CLI (install the app, then enable its CLI in Orca's Settings). In Claude Code, discussion and planning work without Orca. In Codex and Antigravity, you need Orca from the start; see [Use Apex from Codex or Antigravity](#use-apex-from-codex-or-antigravity).
 - For pull requests: `gh`, logged in with `gh auth login`, and permission to push.
 
 ## Install with Plasma
@@ -50,19 +50,19 @@ Write the settings into `shop`:
 plasma sync shop --apply
 ```
 
-If Plasma does not know `shop` yet, register it instead of editing the file first. Without `--apply`, the command only says what it would do:
+If Plasma does not manage `shop` yet, register it instead of editing the file first. Without `--apply`, the command only previews what it would do:
 
 ```sh
 plasma project add ~/code/shop --plugin apex
 ```
 
-With `--apply`, it also changes repository settings on GitHub and opens a pull request when `shop` has a `github.com` `origin` and `gh` is logged in as admin. Pass `--no-guard` to leave that out; see [Protect a repository](https://plasma.danitrrga.com/docs/protect-a-repository/).
+With `--apply`, it also updates repository settings on GitHub and opens a pull request if `shop` has a `github.com` `origin` and `gh` is logged in as an admin. Pass `--no-guard` to skip that; see [Protect a repository](https://plasma.danitrrga.com/docs/protect-a-repository/).
 
 ```sh
 plasma project add ~/code/shop --plugin apex --apply
 ```
 
-Add `checks` and `worktree_setup` to `~/stack/config/projects/shop.claude.json` as above. Then run `plasma sync shop --apply`. Commit the files that were added. These are `.apex/`, `.github/`, and `lefthook.yml`, and in a Node.js project that uses pnpm or has no lock file yet also `pnpm-workspace.yaml`. `git status` shows you what is left. If a commit on `main` is refused, commit on a branch.
+Add `checks` and `worktree_setup` to `~/stack/config/projects/shop.claude.json` as above, then run `plasma sync shop --apply`. Commit the added files: `.apex/`, `.github/`, and `lefthook.yml` (plus `pnpm-workspace.yaml` in a Node.js project that uses pnpm or has no lock file yet). Run `git status` to see what remains uncommitted. If committing directly to `main` is blocked, commit on a branch.
 
 Plasma writes `.claude/apex.json`; do not edit it, because syncing overwrites it. For the one-time GitHub protection that merges a pull request after its review, follow the same [repository protection steps](https://plasma.danitrrga.com/docs/protect-a-repository/).
 
@@ -128,7 +128,7 @@ Then commit `.gitignore` and `.claude/apex.json`, because Apex tests only what i
 
 ## Check that it works
 
-Open a new Claude Code session in `shop`. Type `/apex:` and check that Claude Code lists `discuss`, `premortem`, `execute`, `heal`, `recap`, `catch-up`, `gather-context`, `wayfinder`, and `setup-documents`. [Skills](/docs/skills/) says what each one is for.
+Open a new Claude Code session in `shop`. Type `/apex:` and check that Claude Code lists `discuss`, `premortem`, `execute`, `heal`, `recap`, `catch-up`, `gather-context`, `wayfinder`, and `setup-documents`. See [Skills](/docs/skills/) for what each one does.
 
 Ask the agent to run `apex discuss`, which reads only. Its `config:` line must name your file; `none, defaults` means Apex did not find it.
 
@@ -141,28 +141,28 @@ apex verify: verified at 0909c3b · 1/1 checks
 [...]
 ```
 
-The output must contain `verified at [...]`. Failing tests here would stop your first build. In your own terminal `apex` is usually not found; that is normal, because Claude Code brings the command into its sessions.
+The output must contain `verified at [...]`. Failing tests here will stop your first build. In your own terminal, `apex` is usually not found; that is normal, because Claude Code makes the command available inside its sessions.
 
 ## Use Apex from Codex or Antigravity
 
-You can also talk to Apex in Codex or Antigravity. The files, the stages, and the commands are the same, so you can begin a phase in one program and go on in another. Plasma sets this up when the program is switched on there; see [Coding agents](https://plasma.danitrrga.com/docs/coding-agents/).
+You can also talk to Apex from Codex or Antigravity. The files, stages, and commands are the same, so you can start a phase in one agent and continue it in another. Plasma configures this automatically when Codex or Antigravity is enabled; see [Coding agents](https://plasma.danitrrga.com/docs/coding-agents/).
 
-Two things are different:
+Two things work differently:
 
-- **You ask for a skill by its name.** There are no commands that begin with `/apex:`. Write, for example, "use the skill discuss: customers can save an address", later "premortem", and then "execute".
-- **You need Orca from the first talk on.** Claude Code can start helpers inside its own session. The other two cannot, so Apex starts each helper as an agent in Orca, also the ones that only read your project or check the plan.
+- **You invoke skills by name.** There are no `/apex:` slash commands. Instead, write something like "use the skill discuss: customers can save an address", later "premortem", and then "execute".
+- **You need Orca from the very first discussion.** Claude Code can launch helper subagents inside its own session. Codex and Antigravity cannot, so Apex launches every helper as an agent in Orca, including helpers that only read the project or check the plan.
 
-The agents that read, plan, build, and review still run in Claude Code, whichever program you talk in, and only the second reviewer runs in Antigravity. To give a role to another program, change `agents` in [Settings](/docs/settings/).
+Regardless of which agent you chat in, the agents that read, plan, build, and review still run in Claude Code, with only the second reviewer running in Antigravity. To assign a role to a different agent, edit `agents` in [Settings](/docs/settings/).
 
 ## See the agents at work
 
-Orca can show you a panel with the agents of a phase, its plan, its pull requests, and its cost. You load it once; see [Watch it in Orca](/docs/watch-it-in-orca/).
+Orca can display a panel showing a phase's agents, plan, pull requests, and cost. Load the panel once; see [Watch it in Orca](/docs/watch-it-in-orca/).
 
 ## If it does not work
 
 ### `apex verify: the tree has uncommitted changes, so this run could not prove the commit: commit first and run again`
 
-Apex tests a commit, never a folder with loose changes. Commit what `git status` lists, or add it to `.gitignore`, then run it again.
+Apex always tests a committed state, never a working tree with uncommitted changes. Commit the files shown by `git status` or add them to `.gitignore`, then run the check again.
 
 ### `apex: no .claude/apex.json at ~/code/shop/.claude/apex.json; using defaults`
 
@@ -188,6 +188,6 @@ For other messages, see [When something breaks](/docs/when-something-breaks/).
 
 ## Update and next steps
 
-To update Apex later, run `plasma plugin update apex --apply` with Plasma, or `claude plugin update apex@apex` without it. The first command stops while a run of Apex is open and names the run. Finish or drop it, then run the command again.
+To update Apex later, run `plasma plugin update apex --apply` with Plasma, or `claude plugin update apex@apex` without it. The first command stops and names the run if an Apex run is open; finish or drop that run, then run the command again.
 
 Continue to [Your first piece of work](/docs/your-first-piece-of-work/).

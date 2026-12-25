@@ -44,9 +44,9 @@ In `shop`, the phase "customers can save an address" divides into two waves:
 | 1 | T2 an order keeps its own copy | `src/order.mjs`, its test |
 | 2 | T3 the box at the checkout | `src/checkout.mjs`, its test |
 
-Work you want to look at piece by piece is cut into *parts*. Parts share one talk, get one plan each, run one after another on the same branch, and end in one pull request. In `shop`, they could be `01.1-store-it` and `01.2-show-it`. A part with a screen, or one marked for your look, waits for you. So does a part that comes before a step only you can do, such as a login; see [Planning with you](/docs/planning-with-you/).
+Work you want to review piece by piece is split into *parts*. Parts share one discussion, get one plan each, run one after another on the same branch, and end in a single pull request. In `shop`, those might be `01.1-store-it` and `01.2-show-it`. A part that includes a screen or is marked for your review waits for you, and so does a part that precedes a step only you can do, such as a login; see [Planning with you](/docs/planning-with-you/).
 
-`apex phase list` shows the parts below their phase, by name and without a stage of their own:
+`apex phase list` lists parts under their phase by name, without their own stage:
 
 ```text
 v1/01-customer-address  -  open
@@ -54,55 +54,55 @@ v1/01-customer-address  -  open
     01.2-show-it
 ```
 
-To name a part to a skill, put its number behind the one of the phase, as in `/apex:execute v1 --phase 1.2`.
+To pass a part to a skill, append its number after the phase number, as in `/apex:execute v1 --phase 1.2`.
 
 A *heal* repairs or cleans up without stages; see [Fix something small](/docs/fix-something-small/).
 
 ## Milestones
 
-A *milestone* is a version of the product with a goal, and it holds the phases inside it. Apex creates the first one, `v1`, by itself.
+A *milestone* is a product version with a goal that groups related phases. Apex creates the first milestone, `v1`, automatically.
 
-When you are done with `v1` and want to begin the next version, ask the agent to run this:
+When you finish `v1` and want to start the next version, ask the agent to run:
 
 ```sh
 apex milestone new
 ```
 
-It makes `v2` with a `milestone.md` for its goal and for what is in and out. From then on, new phases and heals go into `v2`, because Apex always takes the highest version. Phases that are still open in `v1` stay there and can be finished, as long as you name them: `/apex:execute v1 --phase 1`. Without a name, the skills look for open phases only in the highest version. A session that already works on the `v1` phase still finds it by itself. For work that belongs into the older one, name it: "make the phase in v1".
+That creates `v2` with a `milestone.md` describing its goal and what is in or out of scope. After that, new phases and heals go into `v2`, because Apex always picks the highest version. Phases still open in `v1` stay there and can still be finished if you name them explicitly, such as `/apex:execute v1 --phase 1`. Without a milestone name, skills look for open phases only in the highest version, though a session already working on a `v1` phase still finds it automatically. For work that belongs in the older milestone, specify it directly: "make the phase in v1".
 
-Nothing closes a milestone. When its last phase is closed, the session tells you in one line what could come next.
+Milestones are never formally closed. Once the last phase in a milestone closes, the session tells you in one line what could come next.
 
 ### A milestone as a map
 
-Some ideas are too big to plan. You know where you want to go, and most of the way is still fog. When you choose the size "a milestone" for such an idea, `milestone.md` becomes a map:
+Some ideas are too large to plan upfront: you know the destination, while most of the path is still unclear. When you choose "a milestone" as the size for such an idea, `milestone.md` serves as a map:
 
-- **Goal** is where you want to arrive.
-- **Scope** says what belongs to it and what does not.
-- **Notes** hold what is good to know and how you want to work.
-- **Decisions so far** has one line for each phase that is settled.
-- **Not yet specified** is the fog: what you know is coming and cannot put into a clear question yet.
+- **Goal**: where you want to end up.
+- **Scope**: what is included and what is out of bounds.
+- **Notes**: useful context and how you want to work.
+- **Decisions so far**: one line for each settled phase.
+- **Not yet specified**: the open territory you know is coming but cannot yet phrase as a concrete question.
 
-Each phase answers one question of the map, and one talk settles one phase. With every answer some of the fog lifts, and the next phases can be made.
+Each phase resolves one open question on the map, and each discussion settles one phase. As each question is answered, the remaining path becomes clear enough to define the next phases.
 
 ## Decisions that outlive the work
 
-Most decisions matter only while the phase is built, and they stay in its `context.md`. A few hold for the whole project. When a phase closes, the session looks through your decisions and copies one into `.apex/adr/` if three things are true at once: it would be hard to take back, a later reader would wonder why, and there was a real choice with something given up for it.
+Most decisions matter only while a phase is being built and stay in its `context.md`. A few apply across the whole project. When a phase closes, the session reviews your decisions and records one in `.apex/adr/` if all three criteria hold: it would be hard to reverse, a future reader would wonder why it was made, and it involved a real trade-off where something was given up.
 
-Often none qualifies, and the session says so in one line. In `shop`, "one address per customer, not a list" does: it shapes how addresses are stored, and somebody will ask.
+Often no decision qualifies, and the session notes that in one line. In `shop`, "one address per customer, not a list" qualifies: it shapes how addresses are stored, and someone will eventually ask why.
 
-Every later talk reads these files. If you say something that goes against one of them, Apex names the decision and asks again. You can still change your mind.
+Every later discussion reads these files. If you propose something that conflicts with one of them, Apex cites that decision and asks you to confirm. You can still change your mind.
 
 ## Several projects, one Apex
 
 ### A repository with several projects in it
 
-When a repository holds, for example, a web shop and an app, each can have documents of its own. Apex calls that a *subproject*. Tell the session which one you mean, and it makes the phase there. The first phase of a subproject creates it:
+When one repository holds multiple projects, such as a web shop and an app, each can keep its own documents as a *subproject*. Tell the session which subproject you mean, and it creates the phase there. Creating the first phase of a subproject initializes it:
 
 ```sh
 apex phase new opening-hours --subproject web
 ```
 
-Its documents are in `.apex/subprojects/web/`, with milestones and numbers of their own. `apex phase list` shows only the work of the main project, so ask for the other one by name:
+Its documents live in `.apex/subprojects/web/`, with their own milestones and phase numbers. Because `apex phase list` shows only the main project, ask for the subproject by name:
 
 ```sh
 apex phase list --subproject web
@@ -112,13 +112,13 @@ apex phase list --subproject web
 v1/01-opening-hours  -  open
 ```
 
-A session that works on a phase of `web` makes its next phase there as well.
+A session working on a phase of `web` creates its next phase there as well.
 
 ### A folder with several repositories in it
 
-Your code may also live in several git repositories inside one folder, such as a shop and its plugins. Then `.apex/` and the settings are in the outer folder, which has to be a git repository too, and you list the inner ones in the `project.repos` setting; see [Settings](/docs/settings/).
+Your code may also span several git repositories inside one parent folder, such as a shop and its plugins. Put `.apex/` and the Apex settings in the outer folder (which must also be a git repository), and list the inner repositories under `project.repos`; see [Settings](/docs/settings/).
 
-A part of a phase works in one repository. When a phase needs two, it has two parts, and each repository gets a branch with the same name, a folder, checks, and a pull request of its own.
+Each part of a phase targets one repository. When a phase spans two repositories, it splits into two parts, and each repository gets a branch with the same name, its own worktree folder, its own checks, and its own pull request.
 
 ## Where it is written
 
@@ -140,6 +140,6 @@ Apex keeps its documents inside `.apex/` in your repository:
     heal/01-wrong-total/                   a repair: plan.md, status.md
 ```
 
-The session commits the documents of the work. It saves the `.md` and `.tsv` files and the pages in `demo/`. Everything else in `.apex/` stays on this computer: `research/close-record.json`, which is the record of the review, `research/cost.json`, and the pictures and findings in `ui-walk/`. With GitHub, the record is also a comment on the pull request.
+The session commits the phase documents, saving the `.md` and `.tsv` files along with the pages in `demo/`. Everything else in `.apex/` stays local to this computer: `research/close-record.json` (the review record), `research/cost.json`, and the screenshots and findings in `ui-walk/`. With GitHub, the review record is also posted as a comment on the pull request.
 
-You can read any of these files. By hand, edit only your project documents in `project.md` and `durable/` (see [Say what your project is for](/docs/say-what-your-project-is-for/)), or a line under Decisions or Assumptions in `context.md` while the talk is going on.
+You can read any of these files. If you edit by hand, edit only your project documents in `project.md` and `durable/` (see [Say what your project is for](/docs/say-what-your-project-is-for/)), or a line under Decisions or Assumptions in `context.md` while the discussion is still open.

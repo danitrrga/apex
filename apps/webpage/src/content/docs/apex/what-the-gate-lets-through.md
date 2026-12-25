@@ -36,11 +36,11 @@ The gate looks up each changed file in a list and picks the highest severity for
 | `vercel.json` at the top of the project | critical |
 | `.github/workflows/ci.yml`, `.claude/apex.json`, `.claude/settings.json`, `.env.example` | critical |
 
-The settings of a tool count as well when your `checks` setting names that tool. With `"checks": ["eslint ."]`, for example, `eslint.config.js` is critical, because a change there can switch the check off.
+A tool's config file also counts as critical when `checks` names that tool. With `"checks": ["eslint ."]`, for example, `eslint.config.js` is critical because editing it could disable the check.
 
-With `"checks": ["npm run lint"]`, the same file is `medium`, even if that script runs `eslint`. The gate reads the command in `checks` and does not follow it into `package.json`. To protect the file anyway, name the tool in `checks` or add the file to your own list below.
+With `"checks": ["npm run lint"]`, that same file stays `medium`, even if the script runs `eslint`. The gate inspects the command string in `checks` and does not trace into `package.json`. To protect the config file anyway, invoke the tool directly in `checks` or add the file to your own list below.
 
-To check your branch before GitHub does, ask the agent to run this command:
+To check your branch before GitHub does, ask the agent to run:
 
 ```sh
 apex tags check
@@ -86,32 +86,32 @@ A critical pull request never turns green. That is expected, because it waits fo
 
 ## Labels, pushes, and approvals
 
-Closing a phase adds a severity label such as `sev:medium` and a label for each rule that matched, such as `area:gate`. A label can only raise the severity. The `review` label on a pull request makes that one wait for you. A review record covers one commit, so collect small corrections before pushing. GitHub's "Approve" button does not count; the gate reads only the review record.
+Closing a phase applies a severity label such as `sev:medium` plus a label for each matched rule, such as `area:gate`. A label can only raise the severity. Adding the `review` label makes that pull request wait for you to merge. Because a review record covers a single commit, batch small corrections before pushing. GitHub's "Approve" button does not count for the gate; the gate checks only the review record.
 
 ## The two comments from Apex
 
-Apex writes two comments on a pull request, under your GitHub account.
+Apex posts two comments on a pull request under your GitHub account.
 
-One is the review record that the gate reads. Do not edit or delete it: the gate decides again when a comment changes.
+The first is the review record read by the gate. Do not edit or delete it, because the gate re-evaluates whenever a comment changes.
 
-The other tells a person where the pull request stands. After the final review has turned on automatic merge, your session waits for the merge in the background. When that wait ends, it writes this comment, or changes the one that is there. The first line says how it stands:
+The second gives a human-readable status summary. Once the final review enables auto-merge, your session waits for the merge in the background and posts this comment, or updates the existing one, when the wait finishes. The first line states the current status:
 
 | First line | What to do |
 |---|---|
-| "Merged." | Nothing. This is the usual end |
-| "Waiting: auto-merge is armed." | Nothing. GitHub merges it once everything has passed |
-| "Waiting." | Something is still pending, and automatic merge is off. See what is owed below that line |
-| "Owner merges." | It is your turn |
-| "A required check is failing: [...]" | Have the named check repaired |
-| "The Review gate failed." | Read the reason in the next line |
+| "Merged." | Nothing; this is the normal outcome |
+| "Waiting: auto-merge is armed." | Nothing; GitHub merges once all checks pass |
+| "Waiting." | Something is still pending and auto-merge is off; check what is listed below that line |
+| "Owner merges." | Your turn to merge |
+| "A required check is failing: [...]" | Have the named check fixed |
+| "The Review gate failed." | Read the reason on the next line |
 | "This PR conflicts with its base branch." | Ask the session to update the branch |
-| "Closed without merging." | Nothing, unless you open it again |
+| "Closed without merging." | Nothing, unless you reopen it |
 
-Below stand the severity, what is still missing, and a table of all checks. The comment is as old as the last wait, so it can be out of date. A critical pull request usually has none, because there the session does not wait: it tells you in the chat that it is your turn. To have the comment written, ask the agent to run `apex pr wait 12`. While nothing is decided yet, that takes up to 25 minutes.
+Below that line are the severity, anything still pending, and a table of all checks. Because the comment reflects the last wait, it can become stale. A critical pull request usually has no status comment, since the session does not wait and instead tells you in chat that it is your turn. To generate or refresh the comment manually, ask the agent to run `apex pr wait 12`; while the outcome is still pending, that wait can take up to 25 minutes.
 
 ## Pull requests from Dependabot
 
-Dependabot is GitHub's robot that proposes newer versions of your packages. Its pull requests change lock files or workflows, so nearly all of them are critical: they are never merged by themselves, and you merge them. The gate still asks for a review of each one. If your session does the review, it records `dependabot` as the author, and the gate asks GitHub whether that is true.
+Dependabot is GitHub's bot for proposing dependency updates. Because its pull requests edit lock files or workflows, nearly all of them are rated critical: they never auto-merge, and you merge them yourself. The gate still requires a review for each one. When your session reviews a Dependabot pull request, it records `dependabot` as the author, and the gate verifies that against GitHub.
 
 ## All green and it does not merge
 

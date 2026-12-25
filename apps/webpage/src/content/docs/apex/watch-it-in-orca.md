@@ -3,38 +3,38 @@ title: Watch it in Orca
 description: Follow agents at work in Orca through their tabs and the Apex panel, see what is reported to you, and what a phase costs.
 ---
 
-While Apex builds, several agents work at once, each in a folder of its own. You do not have to watch them: your chat tells you when something needs you. When you want to look, Orca shows you everything in two places, the tabs and the Apex panel.
+While Apex builds, several agents work in parallel, each in its own folder. You do not have to watch them: your chat notifies you whenever something needs your input. When you want to check in, Orca shows everything in two places: the tabs and the Apex panel.
 
-The tabs are there without any setup. The panel is a plugin for Orca that you load once.
+The tabs work with no setup. The panel is an Orca plugin that you load once.
 
 ## The tabs
 
 | Tab | Shows | Close it? |
 |---|---|---|
-| Your chat | The session you talk to | After closing it, start `/apex:execute` in a new session once the run has ended |
-| `apex run 01-customer-address` | The program that builds: one line for each step | Not before its last line |
-| `apex close 01-customer-address` | The program that runs the final review | Not before its last line |
-| One tab for each agent | What that agent reads, writes, and runs | No, the program closes its work when it is done |
+| Your chat | The session you talk to | If you close it, run `/apex:execute` in a new session once the run ends |
+| `apex run 01-customer-address` | The build runner, printing one line per step | Do not close before its final line |
+| `apex close 01-customer-address` | The final review runner | Do not close before its final line |
+| One tab per agent | What that agent reads, edits, and runs | No; the runner closes its work when it finishes |
 
-The `apex run` and `apex close` tabs stand in the row of the phase in Orca's sidebar, not beside your chat. The agents have rows of their own below it, named after the part and the task, such as `01-T1`.
+The `apex run` and `apex close` tabs appear in the phase's row in Orca's sidebar rather than next to your chat. Each agent has its own row below the phase's row, named after the part and task, such as `01-T1`.
 
 ### The tab `apex run`
 
-It opens when you type `/apex:execute`. First come the tests on the untouched code, then the agents, then the tests on the joined work. Its last line says how it ended:
+Opens when you run `/apex:execute`. It runs baseline tests on the untouched code, then launches the builders, then tests the merged result. Its final line reports the outcome:
 
 ```text
 run 01-customer-address-b3cf56c-1 done: the gate passed on 342d70d5
 ```
 
-`done`, `failed`, or `needs-owner` stands there, and why. If you close the tab earlier, the program stops, but nothing is lost: start `/apex:execute` again. Each time a stopped run is picked up, it gets another tab. The old ones do nothing any more, and you can close them.
+That line shows `done`, `failed`, or `needs-owner`, along with the reason. Closing the tab early stops the runner, though nothing is lost: run `/apex:execute` again. Each resumed run opens a fresh tab; the old tabs are inactive and safe to close.
 
-See [How agents build it](/docs/how-agents-build-it/) for the lines in between.
+See [How agents build it](/docs/how-agents-build-it/) for what the lines in between mean.
 
 ### The tab `apex close`
 
-It opens after the last part, for the review of the whole change. A change of low severity needs no review, so there the tab says so and is done.
+Opens after the last part to run the whole-phase review. A low-severity change needs no review, so the tab reports that and finishes.
 
-For every other change, the program first brings the newest `main` from the remote into the branch of the phase. If something came in, it runs your tests again. In a repository without a remote there is nothing to bring in. Then the reviewers start, each as an agent with a row of its own:
+For every other change, the runner first brings the latest `main` from the remote into the phase branch, and re-runs your tests if new commits came in. In a repository without a remote, there is nothing to bring in. Then the reviewers start, each as an agent in its own row:
 
 ```text
 Parcel: medium []: src/address.mjs matches no tag
@@ -53,46 +53,46 @@ review findings: 0 found, 0 to fix, next done
 [...]
 ```
 
-*Parcel* is Apex's word for the whole change together with its severity. `r1` is the reviewer of the first round, `r1-sec` the one who looks at safety, who is here because the plan asked for it, `fix-1` the agent that repairs, and `r2-recheck` the fresh reviewer who reads only the repair. A second reviewer from another model maker is called `r1-review`.
+*Parcel* is Apex's term for the whole change together with its severity. `r1` is the first-round reviewer, `r1-sec` is the safety reviewer (included because the plan requested one), `fix-1` is the repair agent, and `r2-recheck` is the fresh reviewer inspecting only the repair. A second reviewer from another model provider is named `r1-review`.
 
-A reviewer has 60 minutes, and the one who sorts the findings has 15. See [How reviews work](/docs/how-reviews-work/) for what they look at.
+A reviewer has a 60-minute limit, and the verifier that sorts findings has 15 minutes. See [How reviews work](/docs/how-reviews-work/) for what they check.
 
 ### The tab of an agent
 
-Open it to see what an agent is doing right now. You need it when an agent asks for a login or a permission, because only you can give that, and you give it there. Everything else you say in your own chat. Your chat passes it on.
+Open an agent's tab to see what it is doing right now. You need it when an agent prompts for a login or permission, since only you can grant those, and you grant them directly in that tab. Everything else goes through your own chat, which relays your replies.
 
 ## The Apex panel
 
-The panel shows the phase of the workspace you are looking at: who works, on what, for how long, and at what cost. A small chip in Orca's status bar sums it up in one line: the phase, its stage, how many agents run, and how many need you.
+The panel shows the phase for the workspace you are viewing: who is working, on what, for how long, and at what cost. A compact chip in Orca's status bar summarizes it in one line: the phase, its stage, how many agents are running, and how many need you.
 
-Press the chip to open the panel.
+Click the chip to open the panel.
 
 ### Load it once
 
-You need Orca 1.4.291 or later. The panel is part of Apex, in the folder `orca` of the plugin. With Plasma, load it with this command in your own terminal; without Plasma, see [Load it without Plasma](#load-it-without-plasma) for the folder.
+Requires Orca 1.4.291 or later. The panel ships inside Apex's `orca` folder. Without Plasma, see [Load it without Plasma](#load-it-without-plasma) to find the folder; with Plasma, load it from your own terminal with this command:
 
 ```sh
 orca plugin dev load "$HOME/.plasma/plugins/apex/orca"
 ```
 
-Nothing of it runs yet. Orca first prints what you would allow, and that is a lot, so read it:
+Nothing runs yet. Orca first prints the permissions you would be granting, which are broad, so read them carefully:
 
-- **The plugin runs its own code on your computer, with all the rights of your account.** It can do what you can do there, not only what the panel shows. Allow it only if you trust Apex as you trust any other program you install.
-- It reads your projects and workspaces, with their names, branches, folders, and the state of their agents, and the terminals in them. It is told when any of this changes.
-- It opens and renames workspaces, hides projects from Orca's sidebar or shows them again, brings terminals to the front, opens files in Orca, and runs Orca's own commands.
-- It is told whenever an agent has used a tool, such as reading a file or running a command.
+- **The plugin runs its own code on your computer with your account's full rights.** It can do anything your account can do, beyond what the panel displays. Approve it only if you trust Apex the way you trust any other software you install.
+- It reads your projects and workspaces, including their names, branches, folders, agent states, and terminals, and receives updates whenever those change.
+- It opens and renames workspaces, hides or restores projects in Orca's sidebar, focuses terminals, opens files in Orca, and runs Orca commands.
+- It receives notifications whenever an agent calls a tool, such as reading a file or running a command.
 
-The buttons on pull requests also use `gh` with your login on GitHub.
+The pull request buttons also use `gh` with your GitHub login.
 
-Orca prints a fingerprint with it, a code for this plugin with this access. If you agree, run the command again with that code:
+Orca prints a fingerprint identifying this plugin and its requested permissions. If you agree, run the command again with that fingerprint:
 
 ```sh
 orca plugin dev load "$HOME/.plasma/plugins/apex/orca" --approve FINGERPRINT
 ```
 
-After that, a later version of Apex runs without a new question, as long as it does not ask for more access. If it does, it runs only after you have approved it again.
+After approval, future Apex updates run without asking again unless the plugin requests additional permissions, in which case it runs only after you approve it again.
 
-To take the panel out again:
+To unload the panel:
 
 ```sh
 orca plugin dev unload local.apex-session
@@ -100,97 +100,97 @@ orca plugin dev unload local.apex-session
 
 ### Load it without Plasma
 
-Claude Code keeps the plugin in a folder of its own. Ask the agent in your project to run this:
+Claude Code stores the plugin in its own folder. Ask the agent in your project to run:
 
 ```sh
 apex path orca/orca-plugin.json
 ```
 
-It prints the full path of a file. The folder you need is that path without the file name at the end and without the slash before it, so it ends in `orca`. Put it in place of `FOLDER`, in your own terminal:
+That prints the full path to a file. Strip the file name and the slash before it so the path ends in `orca`, then pass it as `FOLDER` in your own terminal:
 
 ```sh
 orca plugin dev load "FOLDER"
 ```
 
-Then go on as above, with the same folder and the fingerprint. If the panel is gone after an update of Apex, ask for the path again, because the folder may have changed.
+Continue as above using the same folder and fingerprint. If the panel disappears after an Apex update, check the path again because the folder location may have changed.
 
 ### What the top shows
 
-The project, the version, and the phase, with a bar for how far it is. Below stand the stage and the part, how many agents run, how many need you, and what the phase has cost so far.
+Displays the project, milestone, and phase along with a progress bar. Underneath are the current stage and part, how many agents are running, how many need you, and the phase's cost so far.
 
 ### The four views
 
-- **Wave** shows the agents of the newest run with their role, model, and cost. While one is at work, you also see for how long and the last thing it did. An agent is Working, Needs you, Starting, Done, or Failed, and a failed one says why. Press one to go to its terminal.
-- **Plan** shows the stages the phase has behind and before it, its parts, its branch, and the other phases of the same version.
-- **PRs** shows the open pull requests of the phase with their severity, the `Review gate`, and the checks, and says in one sentence what each one waits for.
-- **Activity** shows what happened, the newest first: stages, test runs, tries, runs that started and ended, and agents that started.
+- **Wave** lists the agents in the latest run with their role, model, and cost. While an agent is running, it also shows elapsed time and its last action. States are Working, Needs you, Starting, Done, or Failed (with the failure reason). Select an agent to jump to its terminal.
+- **Plan** shows completed and upcoming stages, the phase's parts, its branch, and other phases in the same milestone.
+- **PRs** lists the phase's open pull requests with their severity, `Review gate` status, and checks, plus a one-sentence summary of what each is waiting on.
+- **Activity** shows recent events, newest first: stage changes, test runs, attempts, run starts and ends, and launched agents.
 
-The panel follows your workspace. In the main folder of a project with several open phases it cannot know which one you mean, so it lists them; open the folder of a phase to follow it.
+The panel tracks your active workspace. In a project's main folder with several open phases, it cannot tell which one you want, so it lists all of them; open a phase's folder to follow that phase.
 
 ### The buttons on a pull request
 
 | Button | What it does |
 |---|---|
 | Open | Opens the pull request on GitHub |
-| Re-check | Lets the `Review gate` decide again |
-| Arm | Turns on GitHub's automatic merge |
-| Merge | Merges it, after you press a second time |
+| Re-check | Triggers `Review gate` to evaluate again |
+| Arm | Enables GitHub auto-merge |
+| Merge | Merges the pull request after a second click to confirm |
 
-Arm and Merge appear only when they can work. Merge is there once the checks have passed, the review is on record, and the pull request waits for you. When the gate holds it for you, for example because it is critical, the second press says "Confirm merge (admin)": it then uses your rights as an admin of the repository. If the pull request changed since the panel drew it, the button does nothing and tells you to look again.
+Arm and Merge appear only when they can work. Merge appears once checks have passed, the review is recorded, and the pull request is waiting for you. When the gate holds a pull request for you (for example because it is critical), the button reads "Confirm merge (admin)" on the second click and uses your repository admin rights. If the pull request changed since the panel last rendered it, the button does nothing and prompts you to look again.
 
 ### Keys
 
 | Key | What it does |
 |---|---|
-| `1` to `4`, or `h` and `l` | Change the view |
-| `j` and `k` | Move through the agents in Wave |
-| Enter | Open the terminal of the chosen agent |
+| `1` to `4`, or `h` and `l` | Switch views |
+| `j` and `k` | Move through agents in Wave |
+| Enter | Open the selected agent's terminal |
 
-The panel reads again every 5 seconds. Cost and pull requests take longer to read and follow every 30 seconds.
+The panel refreshes every 5 seconds. Cost and pull request data take longer to fetch and refresh every 30 seconds.
 
 ## When an agent stands still
 
-You do not have to look for a stuck agent. The program tells your chat, once for each case:
+You do not need to hunt for a stuck agent. The runner notifies your chat once for each situation:
 
-- **An agent has a question.** Your session answers it, or asks you when only you can decide.
-- **An agent waits for something a person must do,** such as confirming a prompt. Do it in the agent's tab.
-- **An agent has reached the usage limit of its subscription.** Orca reports it. The agent waits for the limit to be lifted.
-- **An agent has done nothing for 15 minutes.** This is a note, no more. A long test run looks the same. Your session can look at the agent and stop it if it hangs.
+- **An agent has a question.** Your session answers it, or asks you if only you can decide.
+- **An agent is waiting on a manual action,** such as confirming a prompt. Handle it in that agent's tab.
+- **An agent hit its subscription usage limit.** Orca reports it, and the agent waits until the limit is lifted.
+- **An agent has been idle for 15 minutes.** This is informational only, since a long test run looks the same. Your session can inspect the agent and stop it if it is actually hung.
 
-A note does not stop the agent, and it does not give it more time. A builder has 90 minutes. When they are over, it is stopped and the run fails. The clock stands still while a question of the agent is open. When you pause a run and go on later, it starts again from zero.
+A notice neither stops the agent nor extends its time limit. A builder has 90 minutes; once that elapses, it is stopped and the run fails. The timer pauses while an agent's question is open, and resets to zero if you pause a run and resume later.
 
-There is one exception. When the second reviewer, who comes from another model maker, reaches its usage limit, it is stopped at once and a Claude model takes over.
+One exception exists: when the second reviewer from another model provider hits its usage limit, it is stopped immediately and a Claude model takes over.
 
-If the run failed because of a usage limit, wait until the limit is lifted, then tell your session that you want to go on and start `/apex:execute` again. Tasks that were already joined are not built again.
+If a run failed due to a usage limit, wait until the limit is lifted, tell your session you want to continue, and run `/apex:execute` again. Already-merged tasks are not rebuilt.
 
-Without an Orca chat, there is nobody the program can write to; see [How agents build it](/docs/how-agents-build-it/).
+Without an Orca chat, the runner has nowhere to send these notices; see [How agents build it](/docs/how-agents-build-it/).
 
 ## What it costs
 
-A phase starts many agents: a few that read, one that plans, one or two that check, one for each task, and the reviewers. You can see what they used. Ask the agent to run this in the project:
+A phase starts many agents: a few researchers, a planner, one or two checkers, one builder per task, and reviewers. To see what they used, ask the agent to run this in the project:
 
 ```sh
 apex wave cost --phase .apex/milestones/v1/phases/01-customer-address
 ```
 
-It answers in up to seven lines that begin with `cost:`, and the final review ends with the same lines. They hold:
+It prints up to seven lines starting with `cost:`, and the final review ends with the same summary. Those lines report:
 
-- the total, and the time since the phase began, with all the time it waited for you
-- your own chat, and the agents it started itself
-- each run with its duration
-- the agents by role: builders, repairs, reviewers, and so on
-- the readers in Antigravity, which are counted but have no price
-- how often a Claude model had to stand in for the second reviewer
+- total cost and elapsed time since the phase began, including all time spent waiting for you
+- your own chat session and the agents your chat started itself
+- each run and its duration
+- agents grouped by role: builders, repairs, reviewers, and so on
+- Antigravity readers, which are counted without a dollar figure
+- how many times a Claude model stood in for the second reviewer
 
-The amounts are not a bill. Apex reads the recorded sessions on your computer and works out what they would cost at the list price of the Claude API. With a subscription you pay your subscription; the figure then tells you which part of the work was the big one. A role whose recording is missing says `NOT RUN, NOT ARMED`, which means that it could not be read, and it is never shown as zero.
+These amounts are not a bill. Apex reads recorded sessions on your computer and calculates what they would cost at Claude API list prices. On a subscription, you pay your subscription rate, and these figures show where most of the usage went. A role with a missing recording prints `NOT RUN, NOT ARMED` (meaning it could not be read) and is never shown as zero.
 
-Before anything was built there is nothing to add up, and the command says `no run of [...]`.
+Before anything has been built there is nothing to sum, and the command prints `no run of [...]`.
 
 ### Spend less
 
-- Choose the smallest size that fits. A change you can say in a sentence needs no phase, and a small plan skips one check; see [Planning with you](/docs/planning-with-you/).
-- Change the model of a role in [Settings](/docs/settings/). The planner is set to Opus and the other Claude roles to Sonnet. The reviewers of the finished change still run on Opus then, because nobody reviews with the model that built the code.
-- Lower `rounds`, the number of new tries, if you would rather decide earlier yourself.
-- Keep small corrections together before the final review, because every push after it needs a new look.
+- Pick the smallest size that fits. A change you can state in one sentence needs no phase, and a small plan skips one check; see [Planning with you](/docs/planning-with-you/).
+- Adjust role models in [Settings](/docs/settings/). By default the planner uses Opus and other Claude roles use Sonnet; the final reviewers still run on Opus because Apex does not review code with the same model that built it.
+- Lower `rounds` (the retry budget) if you would rather decide earlier yourself.
+- Batch small corrections before the final review, since every push afterward requires a fresh review.
 
-`limits` sets how many agents work at once. A phase needs the same agents either way, so this is not a way to need fewer of them.
+`limits` controls how many agents run at once; a phase needs the same agents either way, so lowering it does not reduce the number of agents needed.

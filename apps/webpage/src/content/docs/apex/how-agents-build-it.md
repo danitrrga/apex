@@ -21,9 +21,9 @@ Tasks run in waves; see [From idea to merge](/docs/from-idea-to-merge/). At most
 
 ## One agent, one task
 
-Each builder gets its task, `context.md`, and `plan.md`, without the talk. For new behavior, it writes a test first, sees it fail, then writes the code. When a task only rebuilds what is there, its test passes before and after. Screen tasks have no test and compare with the settled page.
+Each builder receives its task, `context.md`, and `plan.md`, without the chat history. For new behavior, the builder writes a test first, watches it fail, and then writes the implementation. When a task only refactors existing behavior, its test passes both before and after. Screen tasks have no test and are compared against the settled reference page.
 
-A builder that meets a fault outside its task repairs a small one in a commit of its own. It leaves a big one alone and reports it; see [What agents see on the way](#what-agents-see-on-the-way). Builders are told not to push, merge, or rebase. If a builder changes a file of another task in its wave, or a file outside its list that is riskier than its task, Apex refuses the work and starts the task again.
+If a builder runs into a bug outside its task, it fixes a small one in a separate commit. It leaves a larger one alone and reports it; see [What agents see on the way](#what-agents-see-on-the-way). Builders are instructed not to push, merge, or rebase. If a builder edits a file belonging to another task in the same wave, or an unlisted file riskier than its task, Apex rejects the work and restarts that task.
 
 ## Joined and tested
 
@@ -53,7 +53,7 @@ run 01-customer-address-b3cf56c-1 done: the gate passed on 342d70d5
 
 A *worker* is an agent of the run, and "gate" here means your tests rather than GitHub's `Review gate`. Look at the last line: `done`, `failed`, or `needs-owner` (your turn), and why.
 
-Each agent has a tab too, and a panel in Orca shows them all together with their cost. See [Watch it in Orca](/docs/watch-it-in-orca/).
+Each agent gets its own tab too, and an Orca panel shows all of them together with their cost; see [Watch it in Orca](/docs/watch-it-in-orca/).
 
 ## An agent has a question
 
@@ -61,26 +61,26 @@ A builder asks your session, which answers technical questions itself from the p
 
 ## What agents see on the way
 
-Agents read more of your code than they change, so they meet faults that have nothing to do with the work. A small one is repaired on the way, in a commit of its own. The others are written down.
+Agents read more of your codebase than they modify, so they spot bugs unrelated to the current phase. Small bugs get fixed along the way in a separate commit; everything else is recorded.
 
-When a run ends, and again after the final review, your session reads what the agents reported and decides which of it is real and worth doing. For those it opens issues with `gh`, under your GitHub account and without asking you first. It looks through the open issues before, so that nothing is filed twice, and it sets no label. The issue says what is wrong, where, the evidence, and how to mend it.
+When a run finishes, and again after the final review, your session reviews what the agents reported and decides which findings are real and worth acting on. For those, it opens GitHub issues via `gh` under your account without asking first. It checks existing open issues first to avoid duplicates and sets no labels. Each issue explains what is wrong, where it is, the evidence, and how to fix it.
 
-Some findings must not stand in a public place:
+Some findings must not be posted publicly:
 
-- anything about one computer, a person, a password or key, or another project
-- a security weakness, until its repair is on the default branch
-- whatever the session has doubts about
+- anything specific to one machine, a person, a password or key, or another project
+- a security vulnerability, until its fix is on the default branch
+- anything the session is unsure about
 
-These go into a private repository, if the `AGENTS.md` of your project names one for this. If it names none, the session files nothing and tells you instead. `AGENTS.md` can also name a check that reads the text of an issue before it is published. Without one, the session tells you that the text was not checked.
+Those findings go to a private repository if your project's `AGENTS.md` names one for that purpose; otherwise, the session files nothing and reports them to you instead. `AGENTS.md` can also specify a check that scans issue text before publishing; if none is configured, the session tells you that the text was not checked.
 
-If your issues are somewhere else, write in `AGENTS.md` how to file them. In a project without GitHub and without such a line, the finding stays in the report with the words `not filed`.
+If you track issues outside GitHub, document how to file them in `AGENTS.md`. In a project without GitHub and without those instructions, the finding stays in the report marked `not filed`.
 
-If you do not want issues to be opened, tell your session so before it builds. Opening an issue starts no work. Apart from the small faults that builders repair on the way, Apex works on something outside the phase only after your yes.
+If you do not want issues opened automatically, tell your session before building. Filing an issue does not start any work. Aside from the small fixes builders make along the way, Apex never works on anything outside the phase without your approval.
 
 ## When it does not go well
 
-If a task fails, the run tab says why (`worker T1 failed: could not do it`), and the task starts again in a new folder and is told the reason. All tasks of a part together have 3 such new starts under your `rounds` setting.
+If a task fails, the run tab prints why (`worker T1 failed: could not do it`), and Apex restarts the task in a fresh folder with the failure reason included. All tasks in a part share a budget of 3 retries under your `rounds` setting.
 
-If joined tests fail or branches conflict, another agent tries to mend them up to 2 times before your turn. A builder that is not done after 90 minutes is stopped, and the run fails. If one stands still or reaches its usage limit before that, your chat is told; see [Watch it in Orca](/docs/watch-it-in-orca/). Work that was not joined is never deleted by itself.
+If tests fail after merging or branches conflict, another agent attempts to fix them up to 2 times before handing back to you. A builder that has not finished after 90 minutes is stopped and the run fails. If a builder stalls or hits its usage limit before then, Apex notifies your chat; see [Watch it in Orca](/docs/watch-it-in-orca/). Unmerged work is never deleted automatically.
 
 See [When something breaks](/docs/when-something-breaks/), [Pick up stopped work](/docs/pick-up-stopped-work/), and [How reviews work](/docs/how-reviews-work/).

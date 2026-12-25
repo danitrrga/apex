@@ -37,7 +37,7 @@ When only one phase is open, the command alone is enough. When several phases ar
 /apex:execute v1 --phase 1
 ```
 
-For one part of a phase, put its number behind it: `v1 --phase 1.2` is part 2 of phase 1. In a new session, a phase from an older version needs its name too, because the skills look for open phases only in the highest one. A session that already works on it finds it by itself.
+To target one part of a phase, append the part number: `v1 --phase 1.2` refers to part 2 of phase 1. In a new session, you must also include the milestone name for a phase from an older milestone, because skills look for open phases only in the highest milestone. A session already working on that phase still finds it automatically.
 
 Apex continues after the last finished step.
 
@@ -84,7 +84,7 @@ Say "pause the run" in the chat, or press `Ctrl+C` in the run's tab. Say "go on"
 
 Anything said only in the chat is lost, and uncommitted work from an agent is lost if its folder is gone too.
 
-A run lives on the computer where it started. On another computer, you see the phase only when its documents were pushed, and never the run; the `docs_branch` setting pushes them on every save. It works for one person with two computers as well as for a team; [Use it in a team](/docs/use-it-in-a-team/) shows how to set up each clone.
+A run lives on the computer where it started. On another computer, you see the phase only if its documents were pushed, and you never see the run itself; enabling `docs_branch` pushes documents on every save. That setup works both for one person across two computers and for a team; see [Use it in a team](/docs/use-it-in-a-team/) for how to configure each clone.
 
 ## Check if old work is still worth it
 
