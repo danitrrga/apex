@@ -1,26 +1,40 @@
 /* The platform (Why.astro): six plates and a list, tied row by row. --gap is the distance between two plates on the screen. */
-.base{--gap:98px;--stack:460px;position:relative;display:grid;grid-template-columns:var(--stack) minmax(0,1fr);gap:0;padding:44px 32px 24px 40px;border:1px solid var(--hair);border-radius:9px 9px 0 0;background:radial-gradient(620px 520px at 20% 8%,oklch(0.95 calc(0.03*var(--tc)) var(--th)/.06),transparent),var(--ground);overflow:hidden}
-.base svg{width:var(--stack);height:auto;overflow:visible;fill:none}
-.plate .face{fill:url(#plate);fill-opacity:.93}
-.plate .rim{stroke:url(#rim);stroke-width:1.1}
-.plate .side{fill:oklch(0.115 calc(0.02*var(--tc)) var(--th));stroke:oklch(0.95 calc(0.03*var(--tc)) var(--th)/.09)}
-.mark{stroke:color-mix(in srgb,var(--m5) 62%,transparent)}
+.base{--gap:98px;--mid:50%;--dark:.72;--stack:460px;position:relative;isolation:isolate;display:grid;grid-template-columns:var(--stack) minmax(0,1fr);gap:0;padding:44px 32px 24px 40px;border:1px solid var(--hair);border-radius:9px 9px 0 0;background:radial-gradient(620px 520px at 20% 8%,oklch(0.95 calc(0.03*var(--tc)) var(--th)/.06),transparent),var(--ground);overflow:hidden}
+/* a plate and the line of power under it stand at the left of their row, on its middle (--mid), so they are level with the words at every height of the rows; the upper one covers the lower one.
+   --dark is how much light the plate above takes away */
+.tier{position:absolute;z-index:calc(6 - var(--k));left:calc(-1*var(--stack));top:var(--mid);width:var(--stack);height:100%}
+.tier svg{position:absolute;overflow:visible;fill:none}
+.tier .defs{width:0;height:0}
+.tier .plate{left:0;top:0;width:100%;translate:0 calc(-80/460*var(--stack))}
+.plate .rim{stroke:url(#p-rim);stroke-width:1.1}
+.plate .shade{fill:#000;fill-opacity:.5;transform:translate(2px,3px)}
+.plate .side{fill:oklch(.165 calc(.035*var(--tc)) var(--th))}
+.plate .card{fill:url(#p-card);stroke:url(#p-rim)}
+.mark{stroke:color-mix(in srgb,var(--m5) 58%,transparent);stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}
 .mark *{vector-effect:non-scaling-stroke}
-.mark .chip{fill:oklch(0.27 calc(0.03*var(--tc)) var(--th));stroke:oklch(0.95 calc(0.03*var(--tc)) var(--th)/.3)}
-.mark .hot{stroke:oklch(0.8 calc(0.12*var(--ac)) var(--ah))}
-.mark text{font:500 7.2px/1 var(--mono);fill:color-mix(in srgb,var(--m6) 88%,transparent);stroke:none;letter-spacing:-.02em}
-.mark .last-file{fill:var(--h5)}
-.mark .fill{fill:color-mix(in srgb,var(--h4) 45%,transparent)}
-.plate .pointer{fill:#fff;stroke:#111}
-.plate .upright{stroke:var(--good);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-.mark .claim{stroke:color-mix(in srgb,var(--m5) 40%,transparent)}
-.mark .node{fill:var(--m4);stroke:var(--m5)}
-.mark .hot-node{fill:var(--h5);stroke:var(--h6)}
-.beam{stroke:var(--h5);stroke-width:1.6}
-.beam.wide{stroke:var(--h4);stroke-width:9;opacity:.2;filter:blur(4px)}
-.base ol{list-style:none;margin:calc(var(--stack)*.2261 - var(--gap)/2) 0 0;padding:0}
+.mark text{font:500 6.7px/1 var(--sans);letter-spacing:-.03em;fill:#fff;stroke:none}
+.mark .file{font:500 4.7px/1 var(--mono);letter-spacing:-.01em;fill:color-mix(in srgb,var(--m6) 72%,transparent)}
+.mark .lit{fill:#fff}
+.mark .dots{stroke-width:2.5}
+.mark .said{stroke:color-mix(in srgb,var(--m6) 90%,transparent)}
+.mark .hot{stroke:var(--h5)}
+.mark .hold{fill:url(#p-hold);stroke:none}
+.mark .press{fill:var(--h5);stroke:var(--h6)}
+.mark .dot{fill:color-mix(in srgb,var(--m5) 75%,transparent);stroke:none}
+.mark .hot-dot{fill:var(--h5)}
+.mark .ring{stroke:color-mix(in srgb,var(--good) 55%,transparent)}
+.mark .good{stroke:var(--good);stroke-width:1.6}
+.plate .note{fill:url(#p-slip);stroke:color-mix(in srgb,var(--h5) 62%,transparent)}
+.plate .pointer{fill:#fff;stroke:oklch(.14 .01 275);stroke-linejoin:round}
+/* the light between two plates. Now and then it is a little stronger, one plate after the other: only transparency moves */
+.tier .power{position:absolute;left:50%;top:0;width:18px;height:100%;translate:-50% 0;background:linear-gradient(var(--h5),var(--h5)) center/1.5px 100% no-repeat,linear-gradient(90deg,transparent,color-mix(in srgb,var(--h4) 20%,transparent),transparent)}
+.plate .lands{opacity:.8;animation:breathe 8s calc(var(--k)*.5s) ease-in-out infinite}
+@keyframes breathe{0%,40%,to{opacity:.8}18%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.plate .lands{animation:none}}
+.tier b{display:none}
+.base ol{grid-column:2;list-style:none;box-sizing:border-box;margin:0;min-height:calc(var(--stack)*700/460);padding:calc(var(--stack)*.2261 - var(--gap)/2) 0 0}
 .base li{position:relative;display:grid;grid-template-columns:128px minmax(0,1fr) 208px;gap:24px;align-items:center;height:var(--gap);padding-left:40px}
-.base li::before{content:"";position:absolute;left:-14px;width:40px;top:50%;height:1px;background:linear-gradient(90deg,oklch(0.95 calc(0.03*var(--tc)) var(--th)/.5),oklch(0.95 calc(0.03*var(--tc)) var(--th)/.16))}
+.base li::before{content:"";position:absolute;left:calc(var(--stack)*-.048);right:calc(100% - 28px);top:50%;height:1px;background:linear-gradient(90deg,oklch(0.95 calc(0.03*var(--tc)) var(--th)/.5),oklch(0.95 calc(0.03*var(--tc)) var(--th)/.16))}
 .base li::after{content:"";position:absolute;left:40px;right:0;bottom:0;height:1px;background:linear-gradient(90deg,oklch(0.95 calc(0.03*var(--tc)) var(--th)/.14),oklch(0.95 calc(0.03*var(--tc)) var(--th)/.03))}
 .base li:last-child::after{display:none}
 .base h3{font:500 20px/28px var(--sans);letter-spacing:-.022em;color:#fff}
@@ -40,7 +54,7 @@
 @media(max-width:1339px){
   .base{--stack:350px;--gap:74.6px;padding:36px 22px 14px 24px}
   .base li{grid-template-columns:100px minmax(0,1fr) 158px;gap:16px;padding-left:28px}
-  .base li::before{width:30px}
+  .base li::before{right:calc(100% - 20px)}
   .base li::after{left:28px}
   .base h3{font-size:17px;line-height:24px}
   .base p{font-size:14px;line-height:20px}
@@ -48,10 +62,11 @@
   .versus{font-size:15.5px}
   .versus :is(td,th){padding:16px 22px}
 }
-/* below 1074 pixels a row is as high as its words, so no line ties it to its plate; on a phone the plates stand over the list and the table has one question over its two answers */
+/* below 1074 pixels a row is as high as its words, and its plate hangs beside its first lines; on a phone the plates stand over the list and the table has one question over its two answers */
 @media(max-width:1073px){
-  .base{--stack:min(350px,46vw);align-items:center;gap:32px;padding:32px 28px}
-  .base ol{margin:0}
+  .base{--stack:min(350px,46vw);--mid:64px;--dark:.45;gap:32px;padding:32px 28px}
+  .base ol{min-height:0;padding:0}
+  .tier{left:calc(-32px - var(--stack))}
   .base li{display:block;height:auto;padding:18px 0}
   .base li::before{display:none}
   .base li::after{left:0}
@@ -60,8 +75,13 @@
   .base small span{display:inline;margin-right:.35em}
 }
 @media(max-width:759px){
-  .base{--stack:min(350px,100%);grid-template-columns:minmax(0,1fr);gap:12px;padding:24px 20px 8px}
-  .base svg{margin-inline:auto}
+  .base{--stack:min(350px,100vw - 134px);--all:calc(min(350px,100vw - 74px)*700/460 + 12px);--pitch:calc((var(--all) - var(--stack)*.43)/5);grid-template-columns:minmax(0,1fr);gap:12px;padding:24px 20px 8px}
+  .base ol{grid-column:1;padding-top:var(--all)}
+  .base li{position:static}
+  .base li:not(:last-child)::after{position:relative;display:block;top:17px;margin-bottom:-1px}
+  /* the names stand beside the plates too, as the words are further down */
+  .tier{left:max(4px,50% - var(--stack)/2 - 40px);top:calc(26px + var(--stack)*.192 + var(--k)*var(--pitch));height:var(--pitch)}
+  .tier b{display:block;position:absolute;left:97%;top:0;translate:0 -50%;font:500 13px/18px var(--sans);letter-spacing:-.01em;color:#fff;white-space:nowrap}
   .versus,.versus :is(thead,tbody){display:block}
   .versus tr{display:grid;grid-template-columns:1fr 1.15fr;gap:4px 16px;padding:16px 20px;border-top:1px solid var(--row-line)}
   .versus thead tr{padding-bottom:6px;border:0}

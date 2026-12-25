@@ -31,6 +31,7 @@ It has a look of its own. What it shares with Plasma it imports: a component as 
 
 - `src/components/` are the parts. `Drawing.astro` is the canvas of every drawing.
 - `src/scripts/drawings.ts` has the formula of each drawing (`vessel` is the first screen, `waves` the lanes, `fan` the readers' opening, `folds` the quiet end), `ascii.ts` turns its light into characters.
+- `src/plates.ts` has the geometry of the six plates of the platform, `Plate.astro` draws one of them, with small copies of the cards on it. They are lines in the page, not a drawing in characters.
 - In `src/styles/`: `apex.css` has the palette and `.art`, `cards.css` the grid, shared panel surface and small cards, `window.css` the window of the first screen, `why.css` the platform and the comparison, `stream.css` the workflow as one picture, `proof.css` the readers, the gate and the statement, `page.css` the layout.
 - Small screens: each file ends with its own rules, mainly for up to 1073 pixels (a tablet) and up to 759 (a phone); a file may have a few more.
 - `src/stills.ts` makes a still of each drawing at the end of every build, with the installed Chrome. The page shows it until the living drawing is ready, and keeps it where there is no WebGL 2. A new drawing gets one by itself; `pnpm dev` shows none.
