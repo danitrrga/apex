@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  # Whether the website (`site` below) changed. A push is compared with what the branch held before; a run with nothing to compare
+  # Whether the website (`site` below) changed, or the README and its two pictures, which `pnpm docs-check` compares with the docs. A push is compared with what the branch held before; a run with nothing to compare
   # with (by hand), and a base git does not know, build it.
   changes:
     name: Changed paths
@@ -33,7 +33,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           site=true
-          if [ -n "$BASE" ] && git diff --quiet "$BASE...$HEAD" -- apps/webpage; then site=false; fi
+          if [ -n "$BASE" ] && git diff --quiet "$BASE...$HEAD" -- apps/webpage README.md 'docs/tree-*.svg'; then site=false; fi
           echo "site=$site" | tee -a "$GITHUB_OUTPUT"
 
   # The website in apps/webpage: types, a build in which every page of the menu is written and every link leads somewhere, and

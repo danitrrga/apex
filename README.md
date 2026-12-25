@@ -19,7 +19,7 @@ claude plugin marketplace add danitrrga/apex
 claude plugin install apex@apex
 ```
 
-Add two files to your project and two lines to `.gitignore`. Put your test commands in `checks`; `baseRef: "head"` starts each agent's copy from your work so far.
+Add two files to your project and two lines to `.gitignore`. In the first file, `checks` are your test commands, `worktree_setup` installs what a fresh copy of your code needs, and `default_branch` is the name of your main branch. The second file makes each agent start from your work so far. If you already have it, add the `worktree` key to it.
 
 `.claude/apex.json`
 
@@ -27,6 +27,7 @@ Add two files to your project and two lines to `.gitignore`. Put your test comma
 { "schema": 1,
   "project": {
     "checks": ["npm test"],
+    "worktree_setup": ["npm ci"],
     "default_branch": "main" } }
 ```
 
@@ -43,9 +44,9 @@ Add two files to your project and two lines to `.gitignore`. Put your test comma
 .claude/worktrees/
 ```
 
-Without the second file, Apex refuses to build. Then commit `.gitignore` and `.claude/apex.json`, because Apex tests only committed code.
+Without the second file, Apex refuses to build. Commit `.gitignore` and `.claude/apex.json`, because Apex tests only committed code.
 
-With [Plasma](https://github.com/danitrrga/plasma) (the sister project for shared agent setup), `plasma plugin add danitrrga/apex` adds the plugin, once per computer. Plasma then writes these settings for each project that uses Apex, and sets up Codex and Antigravity when they are switched on. [Install Apex](https://apex.danitrrga.com/docs/install/) has the steps.
+With [Plasma](https://github.com/danitrrga/plasma) (the sister project for shared agent setup), `plasma plugin add danitrrga/apex` adds the plugin, once per computer. Plasma then writes these settings for each project where you turn Apex on, and sets up Codex and Antigravity when they are switched on. [Install Apex](https://apex.danitrrga.com/docs/install/) has the steps.
 
 ## Use
 
@@ -151,7 +152,7 @@ For a question, a typo, or a change you can say in one sentence, ask your agent 
 
 ## Contributing
 
-Apex gets better when users send what they fixed. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, then [AGENTS.md](AGENTS.md). Send security problems to the maintainers privately instead of opening a public issue.
+Apex gets better when users send what they fixed. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, then [AGENTS.md](AGENTS.md). Report a security problem [in private](https://github.com/danitrrga/apex/security/advisories/new), not in a public issue.
 
 ## Credits
 

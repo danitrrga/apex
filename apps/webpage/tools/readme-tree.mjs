@@ -7,6 +7,9 @@ import { stripTypeScriptTypes } from 'node:module'
 import * as hb from 'harfbuzzjs'
 import woff2 from 'wawoff2'
 
+const [flag, ...more] = process.argv.slice(2)
+if (more.length || (flag && flag !== '--check')) { console.error('readme-tree: only --check, or nothing'); process.exit(2) }
+
 const at = path => new URL(`../${path}`, import.meta.url)
 const read = path => readFileSync(at(path), 'utf8').replaceAll('\r\n', '\n')
 const design = 'node_modules/plasma-webpage/src/design-system/'
@@ -21,6 +24,7 @@ const rules = [...css.matchAll(/(\.way [^{}]+)\{([^}]*)\}/g)].map(([, name, body
 const look = rules.map(([name, body]) => [name, body.filter(one => /^(fill|stroke)/.test(one)).join(';')]).filter(([, body]) => body).map(([name, body]) => `${name}{${body}}`).join('')
 const colours = part => [...css.match(part)[1].matchAll(/--(?:ground|raise-\d|line|line-2|ink|ink-\d|solid|on-solid):[^;]+/g)].map(([one]) => one.trim()).join(';')
 // The picture itself has both grounds: GitHub changes the media of a <source> that names a theme, and drops a width that stands beside it. The logo is white, so it is turned round on the light one.
+if (!look.includes('.card.you{')) throw new Error('the rules of the picture were not found in the design system')
 const grounds = `:root{${colours(/:root\{([^}]*)\}/)}}@media (prefers-color-scheme:light){:root{${colours(/\n\.light\{([^}]*)\}/)}}image{filter:invert(1)}}`
 
 const files = { sans: 'geist-latin-wght-normal.woff2', mono: 'geist-mono-latin-wght-normal.woff2' }
@@ -40,6 +44,8 @@ function outline(words, names, x, y, anchor, letters) {
       else if (one.startsWith('letter-spacing:')) font.spacing = parseFloat(one.slice(15))
     }
   }
+  if (!font.size || !font.weight || !faces[font.family]) throw new Error(`the design system gives no font for "${words}"`)
+  if (words.includes('&')) throw new Error(`"${words}" has a character written as a code, which would be drawn as it stands`)
   const face = faces[font.family]
   const cut = new hb.Font(face)
   cut.setVariations([new hb.Variation('wght', +font.weight)])
@@ -69,6 +75,7 @@ for (const [name, room, svg] of [['wide', 24], ['narrow', 8]].map((one, k) => [.
   const inside = svg.replace(/^<svg[^>]*>|<\/svg>$/g, '').replace('/apex/logo-small.webp', logo)
     .replace(/<text class="([^"]*)" x="([^"]*)" y="([^"]*)" text-anchor="(\w+)">(.*?)<\/text>/g, (_, names, x, y, anchor, words) => outline(words, names.split(' ').filter(Boolean), +x, y, anchor, letters))
   if (inside.includes('<text')) throw new Error('a text of way.ts was not drawn')
+  if (/href="[^#d]/.test(inside)) throw new Error('the picture loads a file, which GitHub does not show')
   const [width, height] = svg.match(/viewBox="0 0 (\d+) (\d+)"/).slice(1).map(size => +size + 2 * room)
   made[`docs/tree-${name}.svg`] = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-room} ${-room} ${width} ${height}" width="${width}" height="${height}"><!-- made from apps/webpage/src/way.ts by tools/readme-tree.mjs --><style>${grounds}${look}</style><defs>${[...letters].map(([path, id]) => `<path id="${id}" d="${path}"/>`).join('')}</defs><rect x="${-room}" y="${-room}" width="${width}" height="${height}" fill="var(--ground)"/>${inside}</svg>\n`
 }
@@ -86,12 +93,12 @@ ${page.match(/<!-- picture: way -->\n([\s\S]*?)<!-- \/picture -->/)[1].trim()}
 
 </details>
 <!-- /tree -->`
-const place = /<!-- tree: [\s\S]*<!-- \/tree -->/
+const place = /<!-- tree: [\s\S]*?<!-- \/tree -->/
 if (!place.test(readme)) throw new Error('README.md has no place for the tree: `<!-- tree: -->` and `<!-- /tree -->`')
 made['README.md'] = readme.replace(place, () => block)
 
 const old = Object.keys(made).filter(file => !existsSync(at(`../../${file}`)) || read(`../../${file}`) !== made[file])
-if (process.argv[2] === '--check') {
+if (flag) {
   for (const file of old) console.log('OLD', file)
   console.log(old.length ? 'the README does not show the tree of the docs: run `pnpm readme-tree` in apps/webpage and commit what it writes' : 'the README shows the tree of the docs')
   process.exit(old.length ? 1 : 0)
