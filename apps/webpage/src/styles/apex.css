@@ -5,7 +5,7 @@
 :root{
   --m1:#080a10;--m2:#171b2e;--m3:#2f3a63;--m4:#5a6fa8;--m5:#a3b7dc;--m6:#eef3fc;--h1:#150a1c;--h2:#43206b;--h3:#8e3f9e;--h4:#e06a90;--h5:#f8b184;--h6:#fff0d8;--th:275;--tc:.34;--ah:56;--ac:1.12;
   --metal:var(--m1) var(--m2) var(--m3) var(--m4) var(--m5) var(--m6);--heat:var(--h1) var(--h2) var(--h3) var(--h4) var(--h5) var(--h6);
-  --ground:oklch(.142 calc(.012*var(--tc)) var(--th));--raise-1:oklch(.178 calc(.014*var(--tc)) var(--th));--raise-3:oklch(.272 calc(.024*var(--tc)) var(--th));
+  --ground:oklch(.142 calc(.012*var(--tc)) var(--th));--raise-1:oklch(.178 calc(.014*var(--tc)) var(--th));--raise-2:oklch(.215 calc(.018*var(--tc)) var(--th));--raise-3:oklch(.272 calc(.024*var(--tc)) var(--th));
   --ink:oklch(.973 calc(.01*var(--tc)) var(--th));--ink-2:oklch(.745 calc(.022*var(--tc)) var(--th));--ink-3:oklch(.585 calc(.024*var(--tc)) var(--th));
   --accent:oklch(.752 calc(.097*var(--ac)) var(--ah));
   /* how a drawing is lit: its characters, the glow of its surface, and from which heat on it is hot */
