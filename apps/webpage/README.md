@@ -6,7 +6,8 @@ The site of https://apex.danitrrga.com. It needs Node 22.18 or later, pnpm and a
 pnpm install
 pnpm dev          # http://localhost:4321, reloads when a file is saved
 pnpm build        # checks the types, then writes dist/
-pnpm docs-check   # tries the built docs in Chrome
+pnpm docs-check   # tries the built docs in Chrome, and looks whether the README of the repository still shows their picture
+pnpm readme-tree  # draws that picture again for the README, in docs/tree-*.svg, with its list; run it after a change of src/way.ts or of the list in what-apex-is.md
 sh tools/publish.sh   # builds, checks and puts the site online (Vercel, project apex-docs); only from master; --dry stops before that
 ```
 

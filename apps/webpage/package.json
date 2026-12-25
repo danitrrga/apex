@@ -7,7 +7,8 @@
     "dev": "astro dev",
     "check": "astro sync && tsc --noEmit --runExternalCode",
     "build": "pnpm check && astro build",
-    "docs-check": "node node_modules/plasma-webpage/tools/docs-check.mjs dist",
+    "docs-check": "node node_modules/plasma-webpage/tools/docs-check.mjs dist && pnpm readme-tree --check",
+    "readme-tree": "node tools/readme-tree.mjs",
     "preview": "astro preview"
   },
   "dependencies": {
@@ -18,8 +19,10 @@
     "@astrojs/ts-content-mapper": "^0.2.1",
     "@lobehub/icons-static-svg": "1.107.0",
     "@types/node": "^24",
+    "harfbuzzjs": "1.6.4",
     "playwright-core": "1.66.1",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "wawoff2": "2.0.1"
   },
   "pnpm": {
     "overrides": {
