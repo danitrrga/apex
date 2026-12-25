@@ -1,5 +1,5 @@
 // The geometry of the six plates (Why.astro). A plate is a square of metal seen from above, with a round opening in its middle and a mouth to the front,
-// curved like the two walls of the logo. u runs along its right front edge, v along its left one, both from -50 to 50; up is a height in pixels.
+// curved like the two walls of the logo. u runs along its left front edge, v along its right one, both from -50 to 50; up is a height in pixels.
 export type Point = readonly [u: number, v: number];
 
 export const W = 212, Q = 88, EDGE = 14; // half the width and half the height of a plate, and how thick it is
