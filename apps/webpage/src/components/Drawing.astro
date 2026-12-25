@@ -17,5 +17,8 @@ interface Props {
 }
 
 const { name, unit, span, at, fine = false, full = false } = Astro.props;
+// the size of one unit of the formula, for the still that src/stills.ts puts here: the same sum as in src/scripts/ascii.ts
+const size = typeof unit === 'number' ? `${unit}px` : `${parseFloat(unit ?? '1') * 100}%`;
+const style = `--${unit?.toString().endsWith('w') ? 'across' : 'up'}:${size};--most:${span ? 100 / span : 1e4}%`;
 ---
-<canvas data-art={name} data-unit={unit} data-span={span} data-at={at?.join(',')} data-fine={fine ? '' : undefined} data-full={full ? '' : undefined} aria-hidden="true"></canvas>
+<div class="art" style={style} aria-hidden="true"><canvas data-art={name} data-unit={unit} data-span={span} data-at={at?.join(',')} data-fine={fine ? '' : undefined} data-full={full ? '' : undefined}></canvas></div>
