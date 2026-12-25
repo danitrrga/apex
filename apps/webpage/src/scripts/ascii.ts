@@ -3,35 +3,32 @@
 // The way the characters are chosen comes from alexharri.com/blog/ascii-rendering (reimplemented).
 import { common, drawings, type DrawingName } from './drawings';
 
-type Cell = readonly [number, number];
-type Size = 'normal' | 'fine';
-const cells: Record<Size, Cell> = { normal: [4, 8], fine: [4, 7] };
+const CELL = [4, 8] as const;
 const SUB = [3, 6] as const;
 const GLYPHS = " .',:;-=+*/\\|_~^<>()[]{}!irtcxvzo%#8@&0";
 const PACE = 0.45; // slow: it should be felt more than seen
 const HEAD = '#version 300 es\nprecision highp float;precision highp int;\n';
 const VERTEX = HEAD + 'void main(){gl_Position=vec4(vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.),0,1);}';
-const light = (art: string, cell: Cell) => HEAD + common + art + `void main(){vec2 p=(gl_FragCoord.xy-.5*R)*vec2(${(cell[0] / SUB[0]).toFixed(5)},${(cell[1] / SUB[1]).toFixed(5)})/U+O;vec2 v=art(p);float l=1.-exp(-clamp(v.x,0.,3.)*1.35);body=1.-exp(-clamp(body,0.,3.));o=vec4(l,v.y,body,max(l,body)*v.y);}`;
+const light = (art: string) => HEAD + common + art + `void main(){vec2 p=(gl_FragCoord.xy-.5*R)*vec2(${(CELL[0] / SUB[0]).toFixed(5)},${(CELL[1] / SUB[1]).toFixed(5)})/U+O;vec2 v=art(p);float l=1.-exp(-clamp(v.x,0.,3.)*1.35);body=1.-exp(-clamp(body,0.,3.));o=vec4(l,v.y,body,max(l,body)*v.y);}`;
 const PICK = HEAD + `uniform sampler2D L,G;uniform int N;out vec4 o;void main(){ivec2 c=ivec2(gl_FragCoord.xy)*ivec2(${SUB});vec4 v[5];float m=0.,q=0.;for(int k=0;k<18;k++){vec2 s=texelFetch(L,c+ivec2(k%3,k/3),0).xy;v[k/4][k%4]=s.x;m=max(m,s.x);q+=s.y;}v[4].zw=vec2(0);
  if(m<.045){o=vec4(0);return;}float z=pow(min(m*1.15,1.),.8),best=1e9;int at=0;for(int k=0;k<5;k++)v[k]=pow(v[k]/m,vec4(1.7))*z;
  for(int g=0;g<N;g++){float d=0.;for(int k=0;k<5;k++){vec4 e=v[k]-texelFetch(G,ivec2(k,g),0);d+=dot(e,e);}if(d<best){best=d;at=g;}}o=vec4(float(at)/255.,min(.2+1.25*m,1.),q/18.,1);}`;
 
-const DRAW = (CELL: Cell) => HEAD + `uniform sampler2D P,A,L;uniform vec2 R;uniform float D;uniform sampler2D M,W;uniform vec3 C;uniform float Q,K,J,B;out vec4 o;const float N=${GLYPHS.length}.;
+const DRAW = HEAD + `uniform sampler2D P,A,L;uniform vec2 R;uniform float D;uniform sampler2D M,W;uniform vec3 C;uniform float Q,K,J,B;out vec4 o;const float N=${GLYPHS.length}.;
  vec3 tone(float light,float heat){float x=clamp(light,0.,1.)*.984+.008;float t=smoothstep(J-.10,J+.30,heat);return mix(texture(M,vec2(x,.5)).rgb,texture(W,vec2(x*mix(.66,1.,t),.5)).rgb,smoothstep(0.,.45,t));} // on its way from cold to hot the metal takes the middle colours of the heat, never grey
  float grain(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453)-.5;}
- void main(){vec2 px=gl_FragCoord.xy/D,cell=vec2(${CELL}),id=floor(px/cell),f=fract(px/cell),uv=gl_FragCoord.xy/R;vec4 c=texelFetch(P,ivec2(id),0);float ink=texture(A,vec2((floor(c.x*255.+.5)+f.x)/N,1.-f.y)).r;
- float more=Q>1.5?1.55:1.;vec4 s=textureLod(L,uv,.6),near=textureLod(L,uv,3.2),mid=textureLod(L,uv,4.8),far=textureLod(L,uv,6.4);
+ void main(){vec2 px=gl_FragCoord.xy/D,cell=vec2(${CELL}),id=floor(px/cell),f=fract(px/cell),uv=gl_FragCoord.xy/R;vec4 c=texelFetch(P,ivec2(id),0);
+ vec4 s=textureLod(L,uv,.6),near=textureLod(L,uv,3.2),mid=textureLod(L,uv,4.8),far=textureLod(L,uv,6.4);
  vec4 b=near*.30+mid*.38+far*.42;float bh=b.w/max(max(b.x,b.z),.02),bl=max(b.x,b.z);
- float lay=max(s.z*.74,s.x*.42)*more;vec3 g=C+tone(lay*.74,s.y)*smoothstep(0.,.55,lay)*K*1.75;
- g=1.-(1.-g)*(1.-tone(.16+.62*bl*more,bh)*smoothstep(.015,.75,bl)*K*1.7);
- float lv=clamp((c.y-.2)/.8,0.,1.),around=clamp(max(near.x,near.z)*1.5,0.,1.);lv=pow(lv,1.35)*(.46+.54*around); // a character is as bright as the light around it: far lines sink into the dark
- vec3 k=tone(.16+.62*lv+.22*c.z*lv*lv,c.z);g=mix(g,max(k,g),ink*B*smoothstep(.0,.60,lv)*step(.001,c.y));
+ float lay=max(s.z*.74,s.x*.42)*Q;vec3 g=C;if(lay>0.)g+=tone(lay*.74,s.y)*smoothstep(0.,.55,lay)*K*1.75;
+ g=1.-(1.-g)*(1.-tone(.16+.62*bl*Q,bh)*smoothstep(.015,.75,bl)*K*1.7);
+ if(c.y>=.001){float ink=texture(A,vec2((floor(c.x*255.+.5)+f.x)/N,1.-f.y)).r;float lv=pow(clamp((c.y-.2)/.8,0.,1.),1.35)*(.46+.54*clamp(max(near.x,near.z)*1.5,0.,1.));float a=ink*B*smoothstep(.0,.60,lv);if(a>0.){vec3 k=tone(.16+.62*lv+.22*c.z*lv*lv,c.z);g=mix(g,max(k,g),a);}} // a character is as bright as the light around it: far lines sink into the dark
  o=vec4(g+grain(gl_FragCoord.xy)*.014,1);}`;
 
 /** The characters as a picture, and how much ink each has in its 18 parts. */
-function letters(scale: number, cell: Cell) {
-  const w = cell[0] * scale;
-  const h = cell[1] * scale;
+function letters(scale: number) {
+  const w = CELL[0] * scale;
+  const h = CELL[1] * scale;
   const sheet = Object.assign(document.createElement('canvas'), { width: w * GLYPHS.length, height: h });
   const parts = new Float32Array(GLYPHS.length * 20); // rows count from below, like the graphics card
   const g = sheet.getContext('2d', { willReadFrequently: true });
@@ -74,7 +71,7 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
   const parallel = gl.getExtension('KHR_parallel_shader_compile');
   const programs = new Map<string, Program>();
   const ramps = new Map<string, WebGLTexture>();
-  const alphabets = new Map<Size, { fit: WebGLTexture; sheet: WebGLTexture }>();
+  let glyphs: { fit: WebGLTexture; sheet: WebGLTexture } | undefined;
 
   function program(key: string, fragment: () => string): Program {
     const known = programs.get(key);
@@ -102,6 +99,7 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
         if (parallel && !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)) return false; // asking for more now would stop the page
         state = gl.getProgramParameter(p, gl.LINK_STATUS) ? 'good' : 'bad';
         if (state === 'bad') console.error(key, shaders.map((shader) => gl.getShaderInfoLog(shader)).join(''));
+        for (const shader of shaders) gl.deleteShader(shader);
         return state === 'good';
       },
     };
@@ -120,16 +118,15 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     return t;
   }
 
-  function alphabet(size: Size) {
-    const known = alphabets.get(size);
-    if (known) return known;
-    const abc = letters(D * 2, cells[size]);
+  function alphabet() {
+    if (glyphs) return glyphs;
+    const abc = letters(D * 2);
     const fit = texture(gl.NEAREST);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 5, GLYPHS.length, 0, gl.RGBA, gl.FLOAT, abc.parts);
     const sheet = texture(gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, abc.sheet);
-    alphabets.set(size, { fit, sheet });
-    return { fit, sheet };
+    glyphs = { fit, sheet };
+    return glyphs;
   }
 
   /** A list of colours, from cold to hot, as a strip. */
@@ -169,12 +166,14 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     const page = canvas.getContext('2d');
     const name = canvas.dataset['art'] as DrawingName;
     if (!page || !(name in drawings)) return console.error(`No drawing "${name}"`);
-    const size: Size = 'fine' in canvas.dataset ? 'fine' : 'normal';
-    const cell = cells[size];
-    const full = 'full' in canvas.dataset;
+    const more = 'full' in canvas.dataset ? 1.55 : 1;
     const [ox = 0, oy = 0] = (canvas.dataset['at'] ?? '0,0').split(',').map(Number);
     const style = getComputedStyle(canvas);
-    const number = (property: string) => parseFloat(style.getPropertyValue(property));
+    const hotFrom = parseFloat(style.getPropertyValue('--hot-from'));
+    const lightLevel = parseFloat(style.getPropertyValue('--light'));
+    const glow = parseFloat(style.getPropertyValue('--glow'));
+    const metalStops = style.getPropertyValue('--metal').trim();
+    const heatStops = style.getPropertyValue('--heat').trim();
     const ground = (() => { // the browser turns any colour into three numbers
       const g = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
       if (!g) return [0, 0, 0];
@@ -203,8 +202,8 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
       across = Number(span) ? Math.min(up, W / Number(span)) : up;
       canvas.width = W * D;
       canvas.height = H * D;
-      nx = Math.ceil(W / cell[0]);
-      ny = Math.ceil(H / cell[1]);
+      nx = Math.ceil(W / CELL[0]);
+      ny = Math.ceil(H / CELL[1]);
       main.width = Math.max(main.width, canvas.width);
       main.height = Math.max(main.height, canvas.height);
       lit?.drop();
@@ -216,13 +215,13 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
 
     /** False while something is not ready. */
     function frame(seconds: number) {
-      const one = program(`light ${name} ${size}`, () => light(drawings[name], cell));
+      const one = program(`light ${name}`, () => light(drawings[name]));
       const two = program('pick', () => PICK);
-      const three = program(`put ${size}`, () => DRAW(cell));
-      if (![one, two, three].map((p) => p.ready()).every(Boolean) || !fit() || !lit || !chosen) return false;
-      const { fit: shapes, sheet } = alphabet(size);
-      const metal = ramp(style.getPropertyValue('--metal').trim());
-      const heat = ramp(style.getPropertyValue('--heat').trim());
+      const three = program('put', () => DRAW);
+      if (!one.ready() || !two.ready() || !three.ready() || !fit() || !lit || !chosen) return false;
+      const { fit: shapes, sheet } = alphabet();
+      const metal = ramp(metalStops);
+      const heat = ramp(heatStops);
       gl.bindFramebuffer(gl.FRAMEBUFFER, lit.f);
       gl.viewport(0, 0, nx * SUB[0], ny * SUB[1]);
       one.use();
@@ -230,7 +229,6 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
       gl.uniform2f(one.at('U'), across, up);
       gl.uniform1f(one.at('T'), seconds);
       gl.uniform2f(one.at('O'), ox, oy);
-      gl.uniform1i(one.at('STEPS'), 92);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindFramebuffer(gl.FRAMEBUFFER, chosen.f);
       gl.viewport(0, 0, nx, ny);
@@ -248,16 +246,16 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
       show(2, lit.t, three, 'L');
       show(3, metal, three, 'M');
       show(4, heat, three, 'W');
-      gl.uniform1f(three.at('J'), number('--hot-from'));
-      gl.uniform1f(three.at('B'), number('--light'));
-      gl.uniform1f(three.at('K'), number('--glow'));
+      gl.uniform1f(three.at('J'), hotFrom);
+      gl.uniform1f(three.at('B'), lightLevel);
+      gl.uniform1f(three.at('K'), glow);
       gl.uniform2f(three.at('R'), canvas.width, canvas.height);
       gl.uniform1f(three.at('D'), D);
-      gl.uniform1f(three.at('Q'), full ? 2 : 0);
+      gl.uniform1f(three.at('Q'), more);
       gl.uniform3fv(three.at('C'), ground);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       page?.drawImage(main, 0, main.height - canvas.height, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
-      canvas.dataset['ready'] = '';
+      if (!('ready' in canvas.dataset)) canvas.dataset['ready'] = '';
       return true;
     }
 
@@ -289,25 +287,26 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
 
 /** Starts every drawing of the page. Without WebGL 2, or when the graphics card gives up, each still stays. */
 export async function drawAll() {
-  // first the page with its first screen, then the other stills, then the living drawings: preparing a formula can hold the page for a moment
+  // first the page with its first screen, then the first still; the other stills and the first living drawing can then start together
   if (document.readyState !== 'complete') await new Promise((go) => addEventListener('load', go, { once: true }));
   const [top, ...others] = document.querySelectorAll<HTMLImageElement>('.still img');
   const show = (still: HTMLImageElement) => {
     still.loading = 'eager';
     return still.decode().catch(() => {}); // one that does not come leaves its blur
   };
+  const font = document.fonts.load('600 18px "Geist Mono"').catch(() => {}); // without it the characters come from another font
   if (top) await show(top);
-  await Promise.all(others.map(show));
-  await document.fonts.load('600 18px "Geist Mono"').catch(() => {}); // without it the characters come from another font
+  others.forEach(show);
+  await font;
   const main = document.createElement('canvas');
-  const gl = main.getContext('webgl2', { antialias: false });
+  const gl = main.getContext('webgl2', { antialias: false, depth: false, stencil: false });
   if (!gl) return;
   const all = [...document.querySelectorAll<HTMLCanvasElement>('canvas[data-art]')];
   main.addEventListener('webglcontextlost', () => all.forEach((canvas) => delete canvas.dataset['ready']));
   // all of them are prepared now, one after the other from the top, so that each is there before the visitor
-  const pause = () => new Promise((go) => setTimeout(go, 30));
+  const pause = () => new Promise((go) => setTimeout(go, 16));
   for (const first of all.map(studio(main, gl))) {
-    for (let tries = 0; first && !first() && tries < 300 && !gl.isContextLost(); tries++) await pause();
+    for (let tries = 0; first && !first() && tries < 600 && !gl.isContextLost(); tries++) await pause();
     await pause();
   }
 }

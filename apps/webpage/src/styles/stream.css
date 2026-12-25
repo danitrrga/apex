@@ -1,17 +1,52 @@
 /* The workflow as one picture (Stream.astro). The seven thin lines tie each stage to its place in the flow. */
-.stream{position:relative;margin:0 32px} .stream svg{display:block;width:100%;height:340px;overflow:visible;fill:none} .stream path{vector-effect:non-scaling-stroke;stroke-width:1.1}
-.stream .kept{stroke:url(#flow)} .stream .lost{stroke:url(#gone)} .stream .pulse{stroke:oklch(0.978 calc(0.014*var(--ac)) var(--ah));stroke-linecap:round} .stream .pulse path{stroke-width:1.4;stroke-dasharray:5 995;animation:run var(--t) linear var(--w) infinite}
+.stream{position:relative;margin:0 32px}
+.stream svg{display:block;width:100%;height:340px;overflow:visible;fill:none}
+.stream path{vector-effect:non-scaling-stroke;stroke-width:1.1}
+.stream .kept{stroke:url(#flow)}
+.stream .lost{stroke:url(#gone)}
+.stream .pulse{stroke:oklch(0.978 calc(0.014*var(--ac)) var(--ah));stroke-linecap:round}
+.stream .pulse path{stroke-width:1.4;stroke-dasharray:5 995;animation:run var(--t) linear var(--w) infinite}
 @keyframes run{from{stroke-dashoffset:5}to{stroke-dashoffset:-995}}
-.stream-art{position:relative} .stream .end{position:absolute;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:oklch(0.680 calc(0.097*var(--ac)) var(--ah))}
-.drop-word{position:absolute;left:21.300%;top:0;transform:translateX(-50%);font-size:14px;line-height:22px;color:oklch(0.72 calc(0.02*var(--tc)) var(--th));white-space:nowrap} .gate-word{position:absolute;left:54.5%;top:0;transform:translateX(-50%);font-size:15px;line-height:22px;color:oklch(0.876 calc(0.076*var(--ac)) var(--ah));white-space:nowrap} .gate-word::after{content:"";position:absolute;left:50%;top:32px;width:1px;height:112px;background:linear-gradient(oklch(0.876 calc(0.076*var(--ac)) var(--ah)/.75),oklch(0.876 calc(0.076*var(--ac)) var(--ah)/0))}
-.stream ol{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(7,1fr)} .stream li{position:relative;padding:0 14px 0 16px} .stream li::before{content:"";position:absolute;left:0;top:-360px;bottom:0;width:1px;background:linear-gradient(transparent,oklch(0.866 calc(0.063*var(--tc)) var(--th)/.13) 22%,oklch(0.866 calc(0.063*var(--tc)) var(--th)/.13) 70%,oklch(0.866 calc(0.063*var(--tc)) var(--th)/.34) 88%,oklch(0.866 calc(0.063*var(--tc)) var(--th)/.34))}
-.stream em{display:block;font:400 12.5px/18px var(--mono);color:oklch(0.725 calc(0.060*var(--tc)) var(--th))} .stream b{display:block;margin-top:8px;font:500 19px/26px var(--sans);letter-spacing:-.02em;color:#fff} .stream span,.stream small{display:block;font-size:15px;line-height:22px;letter-spacing:-.01em;color:oklch(0.774 calc(0.021*var(--tc)) var(--th))} .stream small{margin-top:10px;font-size:13.5px;line-height:19px;color:oklch(0.732 calc(0.074*var(--ac)) var(--ah));text-wrap:balance}
-@media(max-width:1339px){.stream svg{height:300px} .stream li{padding:0 6px 0 11px} .stream li::before{top:-320px} .stream b{font-size:16px} .stream span{font-size:13.5px;letter-spacing:-.02em} .stream small{font-size:12.5px;line-height:17px}}
-@media(prefers-reduced-motion:reduce){.stream .pulse{display:none}}
+.stream-art{position:relative}
+.stream .end{position:absolute;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:oklch(0.680 calc(0.097*var(--ac)) var(--ah))}
+.drop-word{position:absolute;left:21.3%;top:0;transform:translateX(-50%);font-size:14px;line-height:22px;color:oklch(0.72 calc(0.02*var(--tc)) var(--th));white-space:nowrap}
+.gate-word{position:absolute;left:54.5%;top:0;transform:translateX(-50%);font-size:15px;line-height:22px;color:oklch(0.876 calc(0.076*var(--ac)) var(--ah));white-space:nowrap}
+.gate-word::after{content:"";position:absolute;left:50%;top:32px;width:1px;height:112px;background:linear-gradient(oklch(0.876 calc(0.076*var(--ac)) var(--ah)/.75),oklch(0.876 calc(0.076*var(--ac)) var(--ah)/0))}
+.stream ol{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(7,1fr)}
+.stream li{position:relative;padding:0 14px 0 16px}
+.stream li::before{content:"";position:absolute;left:0;top:-360px;bottom:0;width:1px;background:linear-gradient(transparent,oklch(0.866 calc(0.063*var(--tc)) var(--th)/.13) 22%,oklch(0.866 calc(0.063*var(--tc)) var(--th)/.13) 70%,oklch(0.866 calc(0.063*var(--tc)) var(--th)/.34) 88%,oklch(0.866 calc(0.063*var(--tc)) var(--th)/.34))}
+.stream em{display:block;font:400 12.5px/18px var(--mono);color:var(--meta)}
+.stream b{display:block;margin-top:8px;font:500 19px/26px var(--sans);letter-spacing:-.02em;color:#fff}
+.stream span,.stream small{display:block;font-size:15px;line-height:22px;letter-spacing:-.01em;color:var(--body)}
+.stream small{margin-top:10px;font-size:13.5px;line-height:19px;color:oklch(0.732 calc(0.074*var(--ac)) var(--ah));text-wrap:balance}
+@media(max-width:1339px){
+  .stream svg{height:300px}
+  .stream li{padding:0 6px 0 11px}
+  .stream li::before{top:-320px}
+  .stream b{font-size:16px}
+  .stream span{font-size:13.5px;letter-spacing:-.02em}
+  .stream small{font-size:12.5px;line-height:17px}
+}
+@media(prefers-reduced-motion:reduce){
+  .stream .pulse{display:none}
+}
 /* on a phone the picture stays whole and the stages stand under it, one in each row */
-@media(max-width:1073px){.stream{margin-inline:0} .stream em,.stream span,.stream small{font-size:14px} .stream small{line-height:19px} .stream li{padding:0 4px 0 9px} .stream b{font-size:15px}}
+@media(max-width:1073px){
+  .stream{margin-inline:0}
+  .stream em,.stream span,.stream small{font-size:14px}
+  .stream small{line-height:19px}
+  .stream li{padding:0 4px 0 9px}
+  .stream b{font-size:15px}
+}
 @media(max-width:759px){
-  .stream{padding-top:44px} .stream svg{height:260px} .drop-word{left:4px;width:120px;transform:none;white-space:normal;line-height:19px} .gate-word::after{top:26px;height:80px}
-  .stream ol{grid-template-columns:minmax(0,1fr);margin:28px 4px 0} .stream li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:baseline;padding:13px 0 13px 18px} .stream li::before{top:0;background:oklch(0.866 calc(0.063*var(--tc)) var(--th)/.34)}
-  .stream b{margin:0;font-size:18px} .stream span{font-size:15px} .stream small{grid-column:2/-1;margin-top:2px}
+  .stream{padding-top:44px}
+  .stream svg{height:260px}
+  .drop-word{left:4px;width:120px;transform:none;white-space:normal;line-height:19px}
+  .gate-word::after{top:26px;height:80px}
+  .stream ol{grid-template-columns:minmax(0,1fr);margin:28px 4px 0}
+  .stream li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:baseline;padding:13px 0 13px 18px}
+  .stream li::before{top:0;background:oklch(0.866 calc(0.063*var(--tc)) var(--th)/.34)}
+  .stream b{margin:0;font-size:18px}
+  .stream span{font-size:15px}
+  .stream small{grid-column:2/-1;margin-top:2px}
 }

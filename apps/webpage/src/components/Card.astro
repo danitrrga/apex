@@ -3,10 +3,8 @@
 interface Props {
   title: string;
   text: string;
-  /** Takes two columns. */
-  wide?: boolean;
 }
 
-const { title, text, wide = false } = Astro.props;
+const { title, text } = Astro.props;
 ---
-<article class:list={['cel', { two: wide }]}><slot /><div class="cap"><h3>{title}</h3>{` ${text}`}</div></article>
+<article class="cel"><slot /><div class="cap"><h3>{title}</h3>{` ${text}`}</div></article>
