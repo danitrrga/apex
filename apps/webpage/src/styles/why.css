@@ -1,26 +1,54 @@
 /* The platform (Why.astro): six plates and a list, tied row by row. --gap is the distance between two plates on the screen. */
-.base{--gap:98px;--stack:460px;position:relative;display:grid;grid-template-columns:var(--stack) minmax(0,1fr);gap:0;padding:44px 32px 24px 40px;border:1px solid var(--hair);border-radius:9px 9px 0 0;background:radial-gradient(620px 520px at 20% 8%,oklch(0.95 calc(0.03*var(--tc)) var(--th)/.06),transparent),var(--ground);overflow:hidden}
-.base svg{width:var(--stack);height:auto;overflow:visible;fill:none}
-.plate .face{fill:url(#plate);fill-opacity:.93}
-.plate .rim{stroke:url(#rim);stroke-width:1.1}
-.plate .side{fill:oklch(0.115 calc(0.02*var(--tc)) var(--th));stroke:oklch(0.95 calc(0.03*var(--tc)) var(--th)/.09)}
-.mark{stroke:color-mix(in srgb,var(--m5) 62%,transparent)}
-.mark *{vector-effect:non-scaling-stroke}
-.mark .chip{fill:oklch(0.27 calc(0.03*var(--tc)) var(--th));stroke:oklch(0.95 calc(0.03*var(--tc)) var(--th)/.3)}
-.mark .hot{stroke:oklch(0.8 calc(0.12*var(--ac)) var(--ah))}
-.mark text{font:500 7.2px/1 var(--mono);fill:color-mix(in srgb,var(--m6) 88%,transparent);stroke:none;letter-spacing:-.02em}
-.mark .last-file{fill:var(--h5)}
-.mark .fill{fill:color-mix(in srgb,var(--h4) 45%,transparent)}
-.plate .pointer{fill:#fff;stroke:#111}
-.plate .upright{stroke:var(--good);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-.mark .claim{stroke:color-mix(in srgb,var(--m5) 40%,transparent)}
-.mark .node{fill:var(--m4);stroke:var(--m5)}
-.mark .hot-node{fill:var(--h5);stroke:var(--h6)}
-.beam{stroke:var(--h5);stroke-width:1.6}
-.beam.wide{stroke:var(--h4);stroke-width:9;opacity:.2;filter:blur(4px)}
-.base ol{list-style:none;margin:calc(var(--stack)*.2261 - var(--gap)/2) 0 0;padding:0}
+.base{--gap:98px;--mid:50%;--dark:.94;--stack:460px;position:relative;isolation:isolate;display:grid;grid-template-columns:var(--stack) minmax(0,1fr);gap:0;padding:44px 32px 24px 40px;border:1px solid var(--hair);border-radius:9px 9px 0 0;background:radial-gradient(620px 520px at 20% 8%,oklch(0.95 calc(0.03*var(--tc)) var(--th)/.06),transparent),var(--ground);overflow:hidden}
+/* a plate and the beam under it stand at the left of their row, on its middle (--mid), so they are level with the words at every height of the rows; the upper one covers the lower one.
+   --dark is how much light the plate above takes away */
+.tier{position:absolute;z-index:calc(6 - var(--k));left:calc(-1*var(--stack));top:var(--mid);width:var(--stack);height:100%}
+.tier svg{position:absolute;overflow:visible;fill:none}
+.tier .defs{width:0;height:0}
+.tier .plate{left:0;width:100%;top:0;translate:0 calc(-104/460*var(--stack))}
+.tier .beam{--melt:.01;left:50%;width:calc(var(--stack)*80/460);translate:-50% 0;top:0;height:calc(100% + var(--stack)*.02);-webkit-mask:linear-gradient(#000 calc(100% - var(--stack)*var(--melt)),transparent);mask:linear-gradient(#000 calc(100% - var(--stack)*var(--melt)),transparent)}
+.base li:nth-child(5) .beam{--melt:.03} /* the last one melts into the light at the base */
+.beam path{vector-effect:non-scaling-stroke;stroke-width:1}
+.beam .body{fill:var(--h1);fill-opacity:.72}
+.beam .glow{fill:url(#p-glow);stroke:none}
+.beam .core{stroke:var(--h6);stroke-width:2}
+.slab .left{fill:url(#p-left)}
+.slab .right{fill:url(#p-right)}
+.slab .top{fill:url(#p-top)}
+.plate .feed{stroke:var(--h5);stroke-width:1}
+.slab .rings{stroke:url(#p-heat);stroke-width:.9}
+.plate .embers{stroke:url(#p-ember);stroke-width:.9}
+.plate .rim{stroke:url(#p-rim);stroke-width:1.2}
+.plate .dish{fill:url(#p-floor);stroke:var(--h5)}
+.part .left{fill:color-mix(in oklab,var(--m4) 18%,oklch(0.36 calc(.03*var(--tc)) var(--th)))}
+.part .right{fill:oklch(.245 calc(.06*var(--tc)) var(--th))}
+.plate .shade{fill:#000;opacity:.5}
+.part.round .left{fill:url(#p-round)}
+.part .warm{fill:url(#p-warm)}
+.part .top{fill:url(#p-part);stroke:url(#p-rim);stroke-width:1}
+.part.pit .floor{fill:url(#p-hot)}
+.part.pit .left{fill:color-mix(in oklab,var(--h3) 40%,var(--h1))}
+.part.pit .right{fill:color-mix(in oklab,var(--h4) 45%,var(--h1))}
+.part.pit .top{fill:none;stroke:var(--h5)}
+.part.hot .top{fill:url(#p-hot);stroke:var(--h6)}
+.slab .inner,.plate>.inner{fill:url(#p-inner)}
+.plate .pointer{fill:#fff;stroke:oklch(.14 .01 275);stroke-width:1.2;stroke-linejoin:round}
+.plate .mark{stroke:color-mix(in srgb,var(--m5) 70%,transparent);stroke-width:1.5;stroke-linecap:round}
+.plate .lanes-in{stroke:url(#p-heat);stroke-width:1.5;stroke-linecap:round}
+.plate .failed{fill:color-mix(in srgb,var(--bad) 34%,transparent)}
+.plate .passed{fill:color-mix(in srgb,var(--good) 34%,transparent)}
+.plate .good{stroke:var(--good);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* a charge falls down the beam, and every opening it passes lights up. Only what a phone moves for free: place and transparency */
+.tier i{position:absolute;left:50%;pointer-events:none;animation:9s calc(var(--k)*.85s - 9s) infinite}
+.tier .charge{top:0;width:12px;height:100%;margin-left:-6px;background:radial-gradient(closest-side,#fff,var(--h6) 30%,color-mix(in srgb,var(--h5) 55%,transparent) 55%,transparent) top/12px 48px no-repeat;animation-name:fall;animation-timing-function:linear}
+.tier .flare{--w:calc(var(--stack)*.3);top:0;width:var(--w);height:calc(var(--w)*.415);translate:-50% -50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--h6) 60%,transparent),color-mix(in srgb,var(--h5) 26%,transparent) 38%,transparent);opacity:0;animation-name:flare}
+@keyframes fall{0%{transform:translateY(-24px)}9.44%{transform:translateY(calc(100% - 24px));opacity:1}9.45%,to{transform:translateY(-24px);opacity:0}}
+@keyframes flare{0%,to{opacity:0}2.5%{opacity:1;animation-timing-function:ease-out}26%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.tier i{display:none}}
+.tier b{display:none}
+.base ol{grid-column:2;list-style:none;box-sizing:border-box;margin:0;min-height:calc(var(--stack)*700/460);padding:calc(var(--stack)*.2261 - var(--gap)/2) 0 0}
 .base li{position:relative;display:grid;grid-template-columns:128px minmax(0,1fr) 208px;gap:24px;align-items:center;height:var(--gap);padding-left:40px}
-.base li::before{content:"";position:absolute;left:-14px;width:40px;top:50%;height:1px;background:linear-gradient(90deg,oklch(0.95 calc(0.03*var(--tc)) var(--th)/.5),oklch(0.95 calc(0.03*var(--tc)) var(--th)/.16))}
+.base li::before{content:"";position:absolute;left:calc(var(--stack)*-.048);right:calc(100% - 28px);top:50%;height:1px;background:linear-gradient(90deg,oklch(0.95 calc(0.03*var(--tc)) var(--th)/.5),oklch(0.95 calc(0.03*var(--tc)) var(--th)/.16))}
 .base li::after{content:"";position:absolute;left:40px;right:0;bottom:0;height:1px;background:linear-gradient(90deg,oklch(0.95 calc(0.03*var(--tc)) var(--th)/.14),oklch(0.95 calc(0.03*var(--tc)) var(--th)/.03))}
 .base li:last-child::after{display:none}
 .base h3{font:500 20px/28px var(--sans);letter-spacing:-.022em;color:#fff}
@@ -40,7 +68,7 @@
 @media(max-width:1339px){
   .base{--stack:350px;--gap:74.6px;padding:36px 22px 14px 24px}
   .base li{grid-template-columns:100px minmax(0,1fr) 158px;gap:16px;padding-left:28px}
-  .base li::before{width:30px}
+  .base li::before{right:calc(100% - 20px)}
   .base li::after{left:28px}
   .base h3{font-size:17px;line-height:24px}
   .base p{font-size:14px;line-height:20px}
@@ -48,10 +76,11 @@
   .versus{font-size:15.5px}
   .versus :is(td,th){padding:16px 22px}
 }
-/* below 1074 pixels a row is as high as its words, so no line ties it to its plate; on a phone the plates stand over the list and the table has one question over its two answers */
+/* below 1074 pixels a row is as high as its words, and its plate hangs beside its first lines; on a phone the plates stand over the list and the table has one question over its two answers */
 @media(max-width:1073px){
-  .base{--stack:min(350px,46vw);align-items:center;gap:32px;padding:32px 28px}
-  .base ol{margin:0}
+  .base{--stack:min(350px,46vw);--mid:64px;--dark:.78;gap:32px;padding:32px 28px}
+  .base ol{min-height:0;padding:0}
+  .tier{left:calc(-32px - var(--stack))}
   .base li{display:block;height:auto;padding:18px 0}
   .base li::before{display:none}
   .base li::after{left:0}
@@ -60,8 +89,13 @@
   .base small span{display:inline;margin-right:.35em}
 }
 @media(max-width:759px){
-  .base{--stack:min(350px,100%);grid-template-columns:minmax(0,1fr);gap:12px;padding:24px 20px 8px}
-  .base svg{margin-inline:auto}
+  .base{--stack:min(350px,100vw - 134px);--all:calc(min(350px,100vw - 74px)*700/460 + 12px);--pitch:calc((var(--all) - var(--stack)*.43)/5);grid-template-columns:minmax(0,1fr);gap:12px;padding:24px 20px 8px}
+  .base ol{grid-column:1;padding-top:var(--all)}
+  .base li{position:static}
+  .base li:not(:last-child)::after{position:relative;display:block;top:17px;margin-bottom:-1px}
+  /* the names stand beside the plates too, as the words are further down */
+  .tier{left:max(4px,50% - var(--stack)/2 - 40px);top:calc(26px + var(--stack)*.192 + var(--k)*var(--pitch));height:var(--pitch)}
+  .tier b{display:block;position:absolute;left:97%;top:0;translate:0 -50%;font:500 13px/18px var(--sans);letter-spacing:-.01em;color:#fff;white-space:nowrap}
   .versus,.versus :is(thead,tbody){display:block}
   .versus tr{display:grid;grid-template-columns:1fr 1.15fr;gap:4px 16px;padding:16px 20px;border-top:1px solid var(--row-line)}
   .versus thead tr{padding-bottom:6px;border:0}

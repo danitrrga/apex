@@ -1,0 +1,131 @@
+---
+// One layer of the platform (Why.astro): a plate of metal, the parts that stand on it, and the beam from it to the next plate. The geometry is in src/plates.ts.
+// The first plate also carries the gradients for all six.
+import { box, closed, disc, EDGE, line, open, Q, rings, shape, socket, solid, W, xz, type Point } from '../plates';
+
+const { k, name } = Astro.props as { k: number; name: string };
+const LAST = 5;
+
+type Kind = 'metal' | 'hot' | 'round' | 'pit';
+// side: how far to the right of the beam. Its light falls on the walls that face it
+const part = (points: readonly Point[], height: number, kind: Kind = 'metal', from = 0) => ({ ...solid(points, height, from), kind, side: points.reduce((sum, [u, v]) => sum + u - v, 0) / points.length });
+const lines = (up: number, ...list: [number, number, number, number][]) => list.map(([u, v, u2, v2]) => line([[u, v], [u2, v2]], up)).join('');
+// the break in the idea: its two halves have moved apart, more at the front than at the back
+const crack = (side: number): Point[] => ([[-24, 13], [-28, 18.5], [-20, 22], [-27, 27.5], [-19, 32], [-24, 38]] as const).map(([u, v]) => [u + side * (1.6 + (v - 13) * 0.15), v]);
+const page = (v: number) => line(box(-38, v, 26, 7.5, 1.5), 6) + 'Z';
+
+const pit = part(box(27, -30, 8, 8, 1.5), -4, 'pit');
+
+const layers = [
+  // the three agents
+  { parts: [[-25, -25], [-22, 22], [22, -22]].map(([u, v]) => part(box(u! - 13, v! - 13, 26, 26, 6.5), 7)) },
+  // what you say, and the prototype you click
+  { parts: [part(shape([[-42, 13, 4], [-9, 13, 4], [-9, 36, 4], [-23, 36, 1], [-30, 44, 1], [-31, 36, 1], [-42, 36, 4]]), 6), part(box(13, -43, 27, 34, 4), 6), part(box(25, -36, 9, 19, 2.5), 3, 'hot', 6)],
+    marks: lines(6, [-37, 19.5, -15, 19.5], [-37, 25, -20, 25], [-37, 30.5, -27, 30.5], [19, -9, 19, -43]) },
+  // the idea, broken, and the plan, a chain with one step that does not hold
+  { parts: [part(shape([[-43, 13, 3], ...crack(0), [-43, 38, 3]]), 7), part(shape([...crack(1).reverse(), [-6, 13, 3], [-6, 38, 3]]), 7), pit,
+      ...([[15.5, -22, 3, 5], [15.5, -35, 3, 5], [21, -40.5, 6, 3]] as const).map((link) => part(box(link[0], link[1], link[2], link[3]), 3)), ...([[13, -17], [13, -30], [13, -43], [27, -43], [27, -17]] as const).map(([u, v]) => part(box(u, v, 8, 8, 1.5), 6))],
+    marks: lines(7, [-39, 19, -31, 19], [-39, 25.5, -28, 25.5], [-39, 32, -29, 32], [-14, 19, -10, 19], [-13, 25.5, -10, 25.5]) },
+  // agents side by side, whose lanes bend into the beam
+  { parts: [13, 25, 37].flatMap((v) => [part(box(-35, v - 4.5, 9, 9, 1.5), 9), part(box(v - 4.5, -35, 9, 9, 1.5), 9)]) },
+  // a test that failed and then passed, and the page in a real browser
+  { parts: [part(box(-41, 13, 32, 25, 3), 6), part(box(13, -43, 27, 34, 4), 6), part(disc(30, -26, 6.8), 2.5, 'round', 6)],
+    marks: lines(6, [-34, 19.8, -20, 19.8], [-34, 30.8, -23, 30.8], [19, -9, 19, -43], [16, -12, 16, -12.9], [16, -15.5, 16, -16.4], [16, -19, 16, -19.9]) },
+  // pages, and a row of files: the last one is still warm
+  { parts: [...[0, 4, 8, 12].map((up) => part(box(-42, 13, 32, 24, 2), 1.6, 'metal', up)), ...[0, 1, 2, 3, 4].map((n) => part(box(13 + n * 5.6, -38, 2.4, 25), n === 4 ? 14 : 11, n === 4 ? 'hot' : 'metal'))],
+    marks: lines(13.6, [-37, 19.5, -20, 19.5], [-37, 25, -16, 25], [-37, 30.5, -26, 30.5]) },
+] satisfies { parts: ReturnType<typeof part>[]; marks?: string }[];
+const { parts, marks } = layers[k]! as { parts: ReturnType<typeof part>[]; marks?: string };
+const feet = parts.filter(({ kind }) => kind === 'metal' || kind === 'round').map(({ foot }) => foot).join('');
+
+const lanes = [13, 25, 37].flatMap((v, n) => [false, true].map((right) => {
+  const [from, bend, ...curve] = [[-32, v], [-22, v], [-10 + n, v], xz(-2.4 - n * 0.5, -2.6 + n * 1.2), xz(-1.3 - n * 0.4, 3.4)].map(([a, b]) => line([right ? [b!, a!] : [a!, b!]]).slice(1));
+  return `M${from}L${bend}C${curve.join(' ')}`;
+})).join('');
+// the power of each agent, over the metal and down into the opening
+const feed = [-1, 0, 1].map((n) => `${[-1, 1].map((x) => `M${x * 46} ${n * 3 - 2}C${x * 22} ${n * 3 - 3} ${x * (6 - n)} -8 ${x * (5 - n * 1.8)} 6`).join('')}M${n * 5} -24C${n * 5} -12 ${n * 2} -8 ${n * 2} 6`).join('');
+const tick = line(([[-2.8, 0], [-0.8, 3.6], [3.1, -4.2]] as const).map(([x, z]) => { const [u, v] = xz(x, z); return [30 + u, -26 + v]; }), 8.5);
+
+// the beam, 100 high: every opening presses its strands together, and they spread just before the next one, where the mouth is wide enough to show them whole. The further out, the cooler
+const strand = (x: number) => `M${x / 3} 0C${x / 3} 34 ${x} 36 ${x} 61S${x / 3} 84 ${x / 3} 100`;
+const mix = (a: string, much: number, b: string) => `color-mix(in oklab,var(--${a}) ${much}%,${/^[hm]\d$/.test(b) ? `var(--${b})` : b})`;
+const strands = [[19.5, mix('h4', 65, 'h3')], [15, 'var(--h4)'], [10, mix('h5', 45, 'h4')], [5, 'var(--h5)']] as const;
+
+type Stop = readonly [at: number, colour: string, opacity?: number | string];
+const steel = (a: string, much: number, light: number) => mix(a, much, `oklch(${light} calc(.03*var(--tc)) var(--th))`);
+const hot = (n: number) => `var(--h${n})`;
+const shadow: Stop[] = [[0, '#000', 'calc(.94*var(--dark))'], [0.26, '#000', 'calc(.8*var(--dark))'], [0.52, '#000', 0.22], [0.85, '#000', 0]];
+const [bright, light, lit] = [steel('m4', 18, 0.46), steel('m4', 20, 0.43), steel('m4', 18, 0.31)]; // the narrow bright band is the lamp above; on the top and on the wall it meets at the edge
+const across: Record<string, [direction: Record<string, number | string>, stops: Stop[]]> = {
+  top: [{ x1: 0.1, x2: 0.8, y1: 0.25, y2: 0.85 }, [[0, bright], [0.33, steel('m4', 18, 0.33)], [0.34, light], [0.395, light], [0.41, steel('m4', 18, 0.3)], [0.55, steel('m3', 24, 0.265)], [1, steel('m2', 40, 0.205)]]],
+  left: [{}, [[0, light], [0.3, lit], [0.32, light], [0.37, light], [0.4, lit], [1, steel('m3', 24, 0.225)]]],
+  right: [{}, [[0, steel('m1', 10, 0.19)], [1, steel('m1', 10, 0.13)]]],
+  round: [{}, [[0, light], [0.45, steel('m3', 24, 0.225)], [1, steel('m1', 10, 0.13)]]],
+  part: [{ y1: 0.1, y2: 0.9 }, [[0, steel('m4', 20, 0.44)], [1, steel('m3', 24, 0.27)]]],
+  bevel: [{ gradientUnits: 'userSpaceOnUse', x1: -10, x2: 10 }, [[0, 'oklch(.62 calc(.08*var(--tc)) var(--th))'], [1, 'oklch(.29 calc(.06*var(--tc)) var(--th))']]],
+  rim: [{}, [[0, 'var(--m6)'], [0.5, 'var(--m5)', 0.42], [1, 'var(--m4)', 0.26]]],
+  hot: [{ y1: 0.2, y2: 0.8 }, [[0, hot(6)], [0.45, hot(5)], [1, hot(4)]]],
+  glow: [{}, [[0, hot(3), 0], [0.25, hot(3), 0.12], [0.4, hot(4), 0.4], [0.5, hot(5), 0.75], [0.6, hot(4), 0.4], [0.75, hot(3), 0.12], [1, hot(3), 0]]],
+  'dark-left': [{ gradientUnits: 'userSpaceOnUse', x1: -50, x2: -88, y1: -10, y2: 82 }, shadow],
+  'dark-right': [{ gradientUnits: 'userSpaceOnUse', x1: 50, x2: 88, y1: -10, y2: 82 }, shadow],
+};
+// from the opening outwards. flat: as round as the opening looks from here
+const around: Record<string, [r: number, flat: number, y: number, stops: Stop[]]> = {
+  // titanium takes these colours when it is heated: straw, rose, violet, blue, and then it is cold
+  heat: [W, Q / W, 0, [[0.1, hot(6)], [0.15, hot(5)], [0.22, hot(4), 0.9], [0.31, hot(3), 0.8], [0.44, 'var(--m4)', 0.55], [1, 'var(--m3)', 0.3]]],
+  ember: [92, Q / W, 0, [[0.25, hot(5)], [0.5, hot(4), 0.8], [0.72, hot(3), 0.6], [1, hot(3), 0]]],
+  pool: [96, Q / W, 0, [[0, hot(6), 0.9], [0.22, hot(5), 0.6], [0.45, hot(4), 0.24], [1, hot(3), 0]]],
+  warm: [150, 0.6, 0, [[0.2, hot(5), 0.8], [0.5, hot(4), 0.4], [1, hot(3), 0]]],
+  inner: [104, 1, -10, [[0, hot(5)], [0.09, mix('h4', 90, 'h1')], [0.17, mix('h3', 45, 'h1')], [0.3, mix('h5', 60, 'h4')], [0.46, mix('h4', 85, 'h1')], [0.58, mix('h3', 72, 'h1')], [0.72, mix('h2', 72, 'm2')], [0.88, mix('m3', 70, 'm1')], [1, mix('m3', 90, 'm1')]]],
+  floor: [25, 0.8, 7, [[0, '#fff'], [0.3, hot(6)], [0.6, hot(5)], [1, hot(4)]]],
+  ground: [250, 0.36, 170, [[0, 'var(--m4)', 0.26], [0.55, 'var(--m3)', 0.14], [1, 'var(--m3)', 0]]],
+  spark: [17, 0.53, 7.5, [[0, '#fff'], [0.3, hot(6), 0.9], [1, hot(5), 0]]],
+};
+const form = k === LAST ? '#p-closed' : '#p-open';
+---
+<div class="tier" aria-hidden="true">
+  {k === 0 && <svg class="defs"><defs>
+    {Object.entries(across).map(([id, [direction, stops]]) => <linearGradient id={`p-${id}`} {...direction}>{stops.map(([at, colour, opacity = 1]) => <stop offset={at} style={`stop-color:${colour};stop-opacity:${opacity}`} />)}</linearGradient>)}
+    {Object.entries(around).map(([id, [r, flat, y, stops]]) => <radialGradient id={`p-${id}`} gradientUnits="userSpaceOnUse" cx="0" cy={y} r={r} gradientTransform={`scale(1 ${flat.toFixed(3)})`}>{stops.map(([at, colour, opacity = 1]) => <stop offset={at} style={`stop-color:${colour};stop-opacity:${opacity}`} />)}</radialGradient>)}
+    <path id="p-rings" d={rings} />
+    <clipPath id="p-holes"><path d={socket.foot + pit.foot} /></clipPath>
+    {Object.entries({ open, closed }).map(([id, { left, right, inner, bevel, top, halves }]) => <>
+      <path id={`p-${id}-top`} d={top} /><clipPath id={`p-${id}-metal`}><path d={top} /></clipPath>
+      <g id={`p-${id}`} class="slab">
+        <path d={left} class="left" /><path d={right} class="right" /><path d={inner} class="inner" /><path d={bevel.left + bevel.right} fill="url(#p-bevel)" />
+        <use href={`#p-${id}-top`} class="top" /><g clip-path={`url(#p-${id}-metal)`}><use href="#p-rings" class="rings" /></g>
+      </g>
+      <g id={`p-${id}-shadow`} opacity={id === 'closed' ? 0.75 : undefined}><path d={halves[0]} fill="url(#p-dark-left)" /><path d={halves[1]} fill="url(#p-dark-right)" /></g>
+    </>)}
+    {/* the same as invert(.93), as a filter of the picture itself: Safari has no CSS filter inside a picture */}
+    <filter id="white" color-interpolation-filters="sRGB"><feComponentTransfer>{(['feFuncR', 'feFuncG', 'feFuncB'] as const).map((Part) => <Part type="table" tableValues=".93 .07" />)}</feComponentTransfer></filter>
+  </defs></svg>}
+  {k < LAST && <><svg class="beam" viewBox="-40 0 80 100" preserveAspectRatio="none">
+    <path d={`${strand(19.5)}H-6.5C-6.5 84 -19.5 86 -19.5 61S-6.5 34 -6.5 0Z`} class="body" /><path d="M-40 0H40V100H-40Z" class="glow" />
+    {strands.map(([x, colour]) => <path d={strand(x) + strand(-x)} style={`stroke:${colour}`} />)}{/* a colour each: Safari draws a gradient wrong on lines that keep their width */}
+    <path d="M0 0V100" class="core" />
+  </svg><i class="charge"></i></>}
+  <svg class="plate" viewBox={`-230 -104 460 ${208 + EDGE}`}>
+    {k === LAST && <ellipse cy="61" rx="250" ry="90" fill="url(#p-ground)" />}
+    <use href={form} />{k > 0 && <use href={`${form}-shadow`} />}
+    <use href={`${form}-top`} fill="url(#p-pool)" />{k > 0 && <g clip-path={`url(${form}-metal)`}><use href="#p-rings" class="embers" /></g>}
+    {k === LAST && <><path d={socket.foot} class="dish" /><path d={socket.left + socket.right} class="inner" clip-path="url(#p-holes)" /></>}
+    <use href={`${form}-top`} class="rim" />
+    {k === 0 && <><path d={feed} class="feed" /><ellipse cy="4" rx="17" ry="9" fill="url(#p-spark)" /></>}
+    {k === 3 && <path d={lanes} class="lanes-in" />}
+    <path d={feet} class="shade" transform="translate(5 7)" /><path d={feet} class="shade" transform="translate(1.5 2.5)" />
+    {parts.map(({ kind, side, top, foot, left, right }) => <g class={`part ${kind}`}>
+      {kind === 'pit' && <path d={foot} class="floor" />}
+      {kind === 'round' ? <path d={left + right} class="left" /> : <g clip-path={kind === 'pit' ? 'url(#p-holes)' : undefined}><path d={left} class="left" /><path d={right} class="right" /></g>}
+      {(kind === 'metal' || kind === 'hot') && <path d={(side > -5 ? left : '') + (side < 5 ? right : '')} class="warm" />}
+      <path d={kind === 'pit' ? foot : top} class="top" />
+    </g>)}
+    {k === 4 && <><path d={page(16)} class="failed" /><path d={page(27)} class="passed" /></>}
+    {marks && <path d={marks} class="mark" />}
+    {k === 4 && <path d={tick} class="good" />}
+    {k === 1 && <path d="M118 -2l1 17.5 4.2-3.8 3 6.6 3-1.4-3-6.5 5.7-.4z" class="pointer" />}
+    {k === 0 && ([['codex', -25, -25], ['claude', -22, 22], ['antigravity', 22, -22]] as const).map(([agent, u, v]) => <image href={`/agents/${agent}.svg`} transform={`matrix(${W / 100} ${Q / 100} ${-W / 100} ${Q / 100} 0 -7)`} x={u - 8.5} y={v - 8.5} width="17" height="17" filter={agent === 'codex' ? 'url(#white)' : undefined} />)}
+  </svg>
+  <i class="flare"></i>
+  <b>{name}</b>
+</div>
