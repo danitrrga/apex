@@ -169,11 +169,16 @@ def runs_folder(top):
 lock_path = cleanup.lock_path
 
 
+def resumable(st):
+    """Whether `--resume` accepts the run state `st`: a run that lives, was cut or was paused is `active`; one that ended is one of STATES."""
+    return st.get("state") == "active"
+
+
 def running(top, st):
     """Whether the process of the run state `st` still runs: its state is `active`, its pid answers and its branch's lock is held, since a dead
     run's pid reused by another process holds no lock (`cleanup._refuse_live` decides the same way); a state that names no branch has only its pid.
     An ended run is never probed: the probe holds the lock for an instant, and `wave list` is polled while a `wave run` may be starting."""
-    if st.get("state") != "active" or not alive(st.get("pid")):
+    if not resumable(st) or not alive(st.get("pid")):
         return False
     branch = st.get("branch")
     return not (isinstance(branch, str) and branch.strip()) or cleanup.branch_locked(top, branch)
@@ -286,12 +291,43 @@ def listing(top):
     for st in all_states(top):
         workers = list((st.get("workers") or {}).values())
         opened = [w for w in workers if not w.get("released")]
-        active = st.get("state") == "active"
+        active = resumable(st)
         lives = active and running(top, st)
         rows.append("%s part=%s branch=%s %s pid=%s%s workers=%d/%d step=%s%s" % (
             st.get("run"), os.path.basename(st.get("part_dir") or "?"), st.get("branch"), st.get("state"), st.get("pid"),
             (" alive" if lives else " dead") if active else "", len(opened), len(workers), st.get("step") or "-",
             " (cut: `apex wave run --resume %s` resumes it)" % st.get("run") if active and not lives else ""))
+    return rows
+
+
+def open_runs(cwd):
+    """One line per run that lives or that `--resume` carries on, and per state file that cannot be read, for `apex wave list --open`: Plasma's update
+    waits for them. None outside a repository; a ConfigError when the configuration that says where the runs are is broken. The runs folder is found
+    once, not per run as `load_state` does: that asks git, and the ended runs are many."""
+    try:
+        folder = runs_folder(cwd)
+    except config.NoRepository:
+        return []
+    rows = []
+    for run in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        path = os.path.join(folder, run, "state.json")
+        try:
+            st = sysutil.read_json(path)
+        except (FileNotFoundError, NotADirectoryError):  # a lock file, or the folder of a run that never started
+            continue
+        except (OSError, ValueError):
+            st = None
+        if not isinstance(st, dict) or not (resumable(st) or st.get("state") in STATES):
+            rows.append("%s cannot be read, so nobody can tell whether it runs: delete %s once no process of that run is left" % (run, path))
+        elif resumable(st):
+            checkout = (st.get("args") or {}).get("checkout")
+            if running(cwd, st):
+                what = "is running (pid %s): wait for it to end" % st.get("pid")
+            elif checkout and not os.path.isdir(checkout):  # `--resume` has nowhere to work
+                what = "was cut and its checkout is gone: `apex wave remove --run %s` drops it" % run
+            else:
+                what = "was cut: `apex wave run --resume %s` carries it on, `apex wave remove --run %s` drops it" % (run, run)
+            rows.append("%s part=%s %s" % (run, os.path.basename(st.get("part_dir") or "?"), what))
     return rows
 
 

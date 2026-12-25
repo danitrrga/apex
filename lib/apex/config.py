@@ -79,6 +79,10 @@ class UnreadableFile(ConfigError):
     """The file cannot be read, is no JSON or is no object (not a wrong value in it): `apex session --json` still answers then."""
 
 
+class NoRepository(ConfigError):
+    """The folder is in no git repository apex can work in, so it holds no run."""
+
+
 def _git(cwd, *args):
     try:
         return subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -97,13 +101,13 @@ def _repo(cwd):
     if common:
         common = os.path.normpath(common)  # git on Windows answers C:/x/.git: the system's own form, as every other path here
     if r.returncode or not common:
-        raise ConfigError("not in a git repository: %s (run apex inside the project's checkout)" % cwd)
+        raise NoRepository("not in a git repository: %s (run apex inside the project's checkout)" % cwd)
     wt = _git(cwd, "config", "--file", os.path.join(common, "config"), "--get", "core.worktree")
     if wt.returncode == 0 and wt.stdout.strip():
         return os.path.abspath(os.path.join(common, wt.stdout.strip())), common
     if os.path.basename(common) == ".git":
         return os.path.dirname(common), common
-    raise ConfigError("cannot find the main checkout: the git dir %s is not a .git folder and names no work tree" % common)
+    raise NoRepository("cannot find the main checkout: the git dir %s is not a .git folder and names no work tree" % common)
 
 
 def repo_checkout(cwd=None):
