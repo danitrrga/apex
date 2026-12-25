@@ -25,11 +25,15 @@ const ends = new Set<number>();
 while (ends.size < ALL - STAY) ends.add(1 + Math.floor(rnd() * (ALL - 2)));
 
 type Point = readonly [x: number, y: number];
+const num = (v: number) => String(+v.toFixed(1));
+const sep = (v: string) => (v.startsWith('-') ? v : ` ${v}`);
 const smooth = (points: readonly Point[]) => points.reduce((d, [x, y], k) => {
-  if (k === 0) return `M${x} ${y.toFixed(1)}`;
+  const sy = num(y);
+  if (k === 0) return `M${x}${sep(sy)}`;
   const [x0, y0] = points[k - 1]!;
-  const m = ((x + x0) / 2).toFixed(1);
-  return `${d}C${m} ${y0.toFixed(1)} ${m} ${y.toFixed(1)} ${x} ${y.toFixed(1)}`;
+  const m = num((x + x0) / 2);
+  const sy0 = num(y0);
+  return `${d}${k === 1 ? 'C' : sep(m)}${k === 1 ? m : ''}${sep(sy0)}${sep(m)}${sep(sy)}${sep(String(x))}${sep(sy)}`;
 }, '');
 
 const lost: { d: string; x: number; y: number }[] = [];

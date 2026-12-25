@@ -9,7 +9,7 @@
 @keyframes run{from{stroke-dashoffset:5}to{stroke-dashoffset:-995}}
 .stream-art{position:relative}
 .stream .end{position:absolute;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:oklch(0.680 calc(0.097*var(--ac)) var(--ah))}
-.drop-word{position:absolute;left:21.300%;top:0;transform:translateX(-50%);font-size:14px;line-height:22px;color:oklch(0.72 calc(0.02*var(--tc)) var(--th));white-space:nowrap}
+.drop-word{position:absolute;left:21.3%;top:0;transform:translateX(-50%);font-size:14px;line-height:22px;color:oklch(0.72 calc(0.02*var(--tc)) var(--th));white-space:nowrap}
 .gate-word{position:absolute;left:54.5%;top:0;transform:translateX(-50%);font-size:15px;line-height:22px;color:oklch(0.876 calc(0.076*var(--ac)) var(--ah));white-space:nowrap}
 .gate-word::after{content:"";position:absolute;left:50%;top:32px;width:1px;height:112px;background:linear-gradient(oklch(0.876 calc(0.076*var(--ac)) var(--ah)/.75),oklch(0.876 calc(0.076*var(--ac)) var(--ah)/0))}
 .stream ol{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(7,1fr)}
