@@ -9,22 +9,29 @@ const GLYPHS = " .',:;-=+*/\\|_~^<>()[]{}!irtcxvzo%#8@&0";
 const PACE = 0.45; // slow: it should be felt more than seen
 const HEAD = '#version 300 es\nprecision highp float;precision highp int;\n';
 const VERTEX = HEAD + 'void main(){gl_Position=vec4(vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.),0,1);}';
-const light = (art: string) => HEAD + common + art + `void main(){vec2 p=(gl_FragCoord.xy-.5*R)*vec2(${(CELL[0] / SUB[0]).toFixed(5)},${(CELL[1] / SUB[1]).toFixed(5)})/U+O;vec2 v=art(p);float l=1.-exp(-clamp(v.x,0.,3.)*1.35);body=1.-exp(-clamp(body,0.,3.));o=vec4(l,v.y,body,max(l,body)*v.y);}`;
-const PICK = HEAD + `uniform sampler2D L,G;uniform int N;out vec4 o;void main(){ivec2 c=ivec2(gl_FragCoord.xy)*ivec2(${SUB});vec4 v[5];float m=0.,q=0.;for(int k=0;k<18;k++){vec2 s=texelFetch(L,c+ivec2(k%3,k/3),0).xy;v[k/4][k%4]=s.x;m=max(m,s.x);q+=s.y;}v[4].zw=vec2(0);
- if(m<.045){o=vec4(0);return;}float z=pow(min(m*1.15,1.),.8),best=1e9;int at=0;for(int k=0;k<5;k++)v[k]=pow(v[k]/m,vec4(1.7))*z;
- for(int g=0;g<N;g++){float d=0.;for(int k=0;k<5;k++){vec4 e=v[k]-texelFetch(G,ivec2(k,g),0);d+=dot(e,e);}if(d<best){best=d;at=g;}}o=vec4(float(at)/255.,min(.2+1.25*m,1.),q/18.,1);}`;
+const light = (art: string) => HEAD + common + art +
+  `void main(){vec2 p=(gl_FragCoord.xy-.5*R)*vec2(${(CELL[0] / SUB[0]).toFixed(5)},${(CELL[1] / SUB[1]).toFixed(5)})/U+O;vec2 v=art(p);float l=1.-exp(-clamp(v.x,0.,3.)*1.35);body=1.-exp(-clamp(body,0.,3.));o=vec4(l,v.y,body,max(l,body)*v.y);}`;
 
-const DRAW = HEAD + `uniform sampler2D P,A,L;uniform vec2 R;uniform float D;uniform sampler2D M,W;uniform vec3 C;uniform float Q,K,J,B;out vec4 o;const float N=${GLYPHS.length}.;
- vec3 tone(float light,float heat){float x=clamp(light,0.,1.)*.984+.008;float t=smoothstep(J-.10,J+.30,heat);return mix(texture(M,vec2(x,.5)).rgb,texture(W,vec2(x*mix(.66,1.,t),.5)).rgb,smoothstep(0.,.45,t));} // on its way from cold to hot the metal takes the middle colours of the heat, never grey
- float grain(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453)-.5;}
- void main(){vec2 px=gl_FragCoord.xy/D,cell=vec2(${CELL}),id=floor(px/cell),f=fract(px/cell),uv=gl_FragCoord.xy/R;vec4 c=texelFetch(P,ivec2(id),0);float ink=texture(A,vec2((floor(c.x*255.+.5)+f.x)/N,1.-f.y)).r;
- float more=Q>1.5?1.55:1.;vec4 s=textureLod(L,uv,.6),near=textureLod(L,uv,3.2),mid=textureLod(L,uv,4.8),far=textureLod(L,uv,6.4);
- vec4 b=near*.30+mid*.38+far*.42;float bh=b.w/max(max(b.x,b.z),.02),bl=max(b.x,b.z);
- float lay=max(s.z*.74,s.x*.42)*more;vec3 g=C+tone(lay*.74,s.y)*smoothstep(0.,.55,lay)*K*1.75;
- g=1.-(1.-g)*(1.-tone(.16+.62*bl*more,bh)*smoothstep(.015,.75,bl)*K*1.7);
- float lv=clamp((c.y-.2)/.8,0.,1.),around=clamp(max(near.x,near.z)*1.5,0.,1.);lv=pow(lv,1.35)*(.46+.54*around); // a character is as bright as the light around it: far lines sink into the dark
- vec3 k=tone(.16+.62*lv+.22*c.z*lv*lv,c.z);g=mix(g,max(k,g),ink*B*smoothstep(.0,.60,lv)*step(.001,c.y));
- o=vec4(g+grain(gl_FragCoord.xy)*.014,1);}`;
+const PICK = HEAD +
+  `uniform sampler2D L;uniform vec4 G[${GLYPHS.length * 5}];out vec4 o;const int N=${GLYPHS.length};` +
+  `void main(){ivec2 c=ivec2(gl_FragCoord.xy)*ivec2(${SUB});vec4 v[5];float m=0.,q=0.;for(int k=0;k<18;k++){vec2 s=texelFetch(L,c+ivec2(k%3,k/3),0).xy;v[k/4][k%4]=s.x;m=max(m,s.x);q+=s.y;}v[4].zw=vec2(0);` +
+  'if(m<.045){o=vec4(0);return;}float z=pow(min(m*1.15,1.),.8),best=1e9;int at=0;for(int k=0;k<5;k++)v[k]=pow(v[k]/m,vec4(1.7))*z;' +
+  'for(int g=0;g<N;g++){int b=g*5;vec4 e=v[0]-G[b];float d=dot(e,e);if(d>=best)continue;e=v[1]-G[b+1];d+=dot(e,e);if(d>=best)continue;e=v[2]-G[b+2];d+=dot(e,e);if(d>=best)continue;e=v[3]-G[b+3];d+=dot(e,e);if(d>=best)continue;e=v[4]-G[b+4];d+=dot(e,e);if(d<best){best=d;at=g;}}' +
+  'o=vec4(float(at)/255.,min(.2+1.25*m,1.),q/18.,1);}';
+
+// tone: on its way from cold to hot the metal takes the middle colours of the heat, never grey.
+// lv: a character is as bright as the light around it, so far lines sink into the dark.
+const DRAW = HEAD +
+  `uniform sampler2D P,A,L,M,W;uniform vec2 R;uniform float D,Q,K,J,B;uniform vec3 C;out vec4 o;const float N=${GLYPHS.length}.;` +
+  'vec3 tone(float light,float heat){float x=clamp(light,0.,1.)*.984+.008;float t=smoothstep(J-.10,J+.30,heat);return mix(texture(M,vec2(x,.5)).rgb,texture(W,vec2(x*mix(.66,1.,t),.5)).rgb,smoothstep(0.,.45,t));}' +
+  'float grain(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453)-.5;}' +
+  `void main(){vec2 px=gl_FragCoord.xy/D,cell=vec2(${CELL}),id=floor(px/cell),f=fract(px/cell),uv=gl_FragCoord.xy/R;vec4 c=texelFetch(P,ivec2(id),0);` +
+  'vec4 s=textureLod(L,uv,.6),near=textureLod(L,uv,3.2),mid=textureLod(L,uv,4.8),far=textureLod(L,uv,6.4);' +
+  'vec4 b=near*.30+mid*.38+far*.42;float bh=b.w/max(max(b.x,b.z),.02),bl=max(b.x,b.z);' +
+  'float lay=max(s.z*.74,s.x*.42)*Q;vec3 g=C;if(lay>0.)g+=tone(lay*.74,s.y)*smoothstep(0.,.55,lay)*K*1.75;' +
+  'g=1.-(1.-g)*(1.-tone(.16+.62*bl*Q,bh)*smoothstep(.015,.75,bl)*K*1.7);' +
+  'if(c.y>=.001){float ink=texture(A,vec2((floor(c.x*255.+.5)+f.x)/N,1.-f.y)).r;float lv=pow(clamp((c.y-.2)/.8,0.,1.),1.35)*(.46+.54*clamp(max(near.x,near.z)*1.5,0.,1.));float a=ink*B*smoothstep(.0,.60,lv);if(a>0.){vec3 k=tone(.16+.62*lv+.22*c.z*lv*lv,c.z);g=mix(g,max(k,g),a);}}' +
+  'o=vec4(g+grain(gl_FragCoord.xy)*.014,1);}';
 
 /** The characters as a picture, and how much ink each has in its 18 parts. */
 function letters(scale: number) {
@@ -72,7 +79,9 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
   const parallel = gl.getExtension('KHR_parallel_shader_compile');
   const programs = new Map<string, Program>();
   const ramps = new Map<string, WebGLTexture>();
-  let glyphs: { fit: WebGLTexture; sheet: WebGLTexture } | undefined;
+  let glyphs: { parts: Float32Array; sheet: WebGLTexture } | undefined;
+  let pickBound = false;
+  let drawBound = false;
 
   function program(key: string, fragment: () => string): Program {
     const known = programs.get(key);
@@ -100,6 +109,7 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
         if (parallel && !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)) return false; // asking for more now would stop the page
         state = gl.getProgramParameter(p, gl.LINK_STATUS) ? 'good' : 'bad';
         if (state === 'bad') console.error(key, shaders.map((shader) => gl.getShaderInfoLog(shader)).join(''));
+        for (const shader of shaders) gl.deleteShader(shader);
         return state === 'good';
       },
     };
@@ -121,11 +131,9 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
   function alphabet() {
     if (glyphs) return glyphs;
     const abc = letters(D * 2);
-    const fit = texture(gl.NEAREST);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 5, GLYPHS.length, 0, gl.RGBA, gl.FLOAT, abc.parts);
     const sheet = texture(gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, abc.sheet);
-    glyphs = { fit, sheet };
+    glyphs = { parts: abc.parts, sheet };
     return glyphs;
   }
 
@@ -148,10 +156,9 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     return t;
   }
 
-  const show = (unit: number, t: WebGLTexture, to: Program, name: string) => {
+  const bind = (unit: number, t: WebGLTexture) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.uniform1i(to.at(name), unit);
   };
   const target = (min: number, w: number, h: number) => {
     const t = texture(min);
@@ -166,10 +173,14 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     const page = canvas.getContext('2d');
     const name = canvas.dataset['art'] as DrawingName;
     if (!page || !(name in drawings)) return console.error(`No drawing "${name}"`);
-    const full = 'full' in canvas.dataset;
+    const more = 'full' in canvas.dataset ? 1.55 : 1;
     const [ox = 0, oy = 0] = (canvas.dataset['at'] ?? '0,0').split(',').map(Number);
     const style = getComputedStyle(canvas);
-    const number = (property: string) => parseFloat(style.getPropertyValue(property));
+    const hotFrom = parseFloat(style.getPropertyValue('--hot-from'));
+    const lightLevel = parseFloat(style.getPropertyValue('--light'));
+    const glow = parseFloat(style.getPropertyValue('--glow'));
+    const metalStops = style.getPropertyValue('--metal').trim();
+    const heatStops = style.getPropertyValue('--heat').trim();
     const ground = (() => { // the browser turns any colour into three numbers
       const g = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
       if (!g) return [0, 0, 0];
@@ -183,13 +194,33 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     let up = 1;
     let nx = 0;
     let ny = 0;
+    let sized = false;
+    let ready = false;
     let lit: ReturnType<typeof target> | undefined;
     let chosen: ReturnType<typeof target> | undefined;
+    let one: Program | undefined;
+    let two: Program | undefined;
+    let three: Program | undefined;
+    let metal: WebGLTexture | undefined;
+    let heat: WebGLTexture | undefined;
+    let uR1: WebGLUniformLocation | null = null;
+    let uU1: WebGLUniformLocation | null = null;
+    let uT1: WebGLUniformLocation | null = null;
+    let uO1: WebGLUniformLocation | null = null;
+    let uJ: WebGLUniformLocation | null = null;
+    let uB: WebGLUniformLocation | null = null;
+    let uK: WebGLUniformLocation | null = null;
+    let uR3: WebGLUniformLocation | null = null;
+    let uQ: WebGLUniformLocation | null = null;
+    let uC: WebGLUniformLocation | null = null;
+    let locsReady = false;
 
     function fit() {
+      if (sized) return true;
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
       if (!w || !h) return false;
+      sized = true;
       if (w === W && h === H) return true;
       W = w;
       H = h;
@@ -211,47 +242,76 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
 
     /** False while something is not ready. */
     function frame(seconds: number) {
-      const one = program(`light ${name}`, () => light(drawings[name]));
-      const two = program('pick', () => PICK);
-      const three = program('put', () => DRAW);
-      if (![one, two, three].map((p) => p.ready()).every(Boolean) || !fit() || !lit || !chosen) return false;
-      const { fit: shapes, sheet } = alphabet();
-      const metal = ramp(style.getPropertyValue('--metal').trim());
-      const heat = ramp(style.getPropertyValue('--heat').trim());
+      one ??= program(`light ${name}`, () => light(drawings[name]));
+      two ??= program('pick', () => PICK);
+      three ??= program('put', () => DRAW);
+      if (!one.ready() || !two.ready() || !three.ready() || !fit() || !lit || !chosen) return false;
+      const { parts, sheet } = alphabet();
+      if (!locsReady) {
+        uR1 = one.at('R');
+        uU1 = one.at('U');
+        uT1 = one.at('T');
+        uO1 = one.at('O');
+        uJ = three.at('J');
+        uB = three.at('B');
+        uK = three.at('K');
+        uR3 = three.at('R');
+        uQ = three.at('Q');
+        uC = three.at('C');
+        metal = ramp(metalStops);
+        heat = ramp(heatStops);
+        if (!pickBound) {
+          two.use();
+          gl.uniform1i(two.at('L'), 0);
+          gl.uniform4fv(two.at('G'), parts);
+          pickBound = true;
+        }
+        if (!drawBound) {
+          three.use();
+          gl.uniform1i(three.at('P'), 0);
+          gl.uniform1i(three.at('A'), 1);
+          gl.uniform1i(three.at('L'), 2);
+          gl.uniform1i(three.at('M'), 3);
+          gl.uniform1i(three.at('W'), 4);
+          gl.uniform1f(three.at('D'), D);
+          drawBound = true;
+        }
+        locsReady = true;
+      }
       gl.bindFramebuffer(gl.FRAMEBUFFER, lit.f);
       gl.viewport(0, 0, nx * SUB[0], ny * SUB[1]);
       one.use();
-      gl.uniform2f(one.at('R'), nx * SUB[0], ny * SUB[1]);
-      gl.uniform2f(one.at('U'), across, up);
-      gl.uniform1f(one.at('T'), seconds);
-      gl.uniform2f(one.at('O'), ox, oy);
+      gl.uniform2f(uR1, nx * SUB[0], ny * SUB[1]);
+      gl.uniform2f(uU1, across, up);
+      gl.uniform1f(uT1, seconds);
+      gl.uniform2f(uO1, ox, oy);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindFramebuffer(gl.FRAMEBUFFER, chosen.f);
       gl.viewport(0, 0, nx, ny);
       two.use();
-      show(1, shapes, two, 'G');
-      show(0, lit.t, two, 'L');
+      bind(0, lit.t);
       gl.generateMipmap(gl.TEXTURE_2D);
-      gl.uniform1i(two.at('N'), GLYPHS.length);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
       three.use();
-      show(0, chosen.t, three, 'P');
-      show(1, sheet, three, 'A');
-      show(2, lit.t, three, 'L');
-      show(3, metal, three, 'M');
-      show(4, heat, three, 'W');
-      gl.uniform1f(three.at('J'), number('--hot-from'));
-      gl.uniform1f(three.at('B'), number('--light'));
-      gl.uniform1f(three.at('K'), number('--glow'));
-      gl.uniform2f(three.at('R'), canvas.width, canvas.height);
-      gl.uniform1f(three.at('D'), D);
-      gl.uniform1f(three.at('Q'), full ? 2 : 0);
-      gl.uniform3fv(three.at('C'), ground);
+      bind(0, chosen.t);
+      bind(1, sheet);
+      bind(2, lit.t);
+      bind(3, metal!);
+      bind(4, heat!);
+      gl.uniform1f(uJ, hotFrom);
+      gl.uniform1f(uB, lightLevel);
+      gl.uniform1f(uK, glow);
+      gl.uniform2f(uR3, canvas.width, canvas.height);
+      gl.uniform1f(uQ, more);
+      gl.uniform3fv(uC, ground);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       page?.drawImage(main, 0, main.height - canvas.height, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
-      canvas.dataset['ready'] = '';
+      if (!ready) {
+        canvas.dataset['ready'] = '';
+        ready = true;
+      }
       return true;
     }
 
@@ -276,32 +336,37 @@ function studio(main: HTMLCanvasElement, gl: WebGL2RenderingContext) {
       seen = entries.at(-1)?.isIntersecting ?? false;
       if (seen && !was) start();
     }, { rootMargin: '300px' }).observe(canvas);
-    if (still) new ResizeObserver(() => { if (seen) start(); }).observe(canvas);
-    return () => 'ready' in canvas.dataset || frame(moment);
+    new ResizeObserver(() => {
+      sized = false;
+      if (still && seen) start();
+    }).observe(canvas);
+    main.addEventListener('webglcontextlost', () => { ready = false; });
+    return () => ready || frame(moment);
   };
 }
 
 /** Starts every drawing of the page. Without WebGL 2, or when the graphics card gives up, each still stays. */
 export async function drawAll() {
-  // first the page with its first screen, then the other stills, then the living drawings: preparing a formula can hold the page for a moment
+  // first the page with its first screen, then the first still; the other stills and the first living drawing can then start together
   if (document.readyState !== 'complete') await new Promise((go) => addEventListener('load', go, { once: true }));
   const [top, ...others] = document.querySelectorAll<HTMLImageElement>('.still img');
   const show = (still: HTMLImageElement) => {
     still.loading = 'eager';
     return still.decode().catch(() => {}); // one that does not come leaves its blur
   };
+  const font = document.fonts.load('600 18px "Geist Mono"').catch(() => {}); // without it the characters come from another font
   if (top) await show(top);
-  await Promise.all(others.map(show));
-  await document.fonts.load('600 18px "Geist Mono"').catch(() => {}); // without it the characters come from another font
+  others.forEach(show);
+  await font;
   const main = document.createElement('canvas');
-  const gl = main.getContext('webgl2', { antialias: false });
+  const gl = main.getContext('webgl2', { antialias: false, depth: false, stencil: false });
   if (!gl) return;
   const all = [...document.querySelectorAll<HTMLCanvasElement>('canvas[data-art]')];
   main.addEventListener('webglcontextlost', () => all.forEach((canvas) => delete canvas.dataset['ready']));
   // all of them are prepared now, one after the other from the top, so that each is there before the visitor
-  const pause = () => new Promise((go) => setTimeout(go, 30));
+  const pause = () => new Promise((go) => setTimeout(go, 16));
   for (const first of all.map(studio(main, gl))) {
-    for (let tries = 0; first && !first() && tries < 300 && !gl.isContextLost(); tries++) await pause();
+    for (let tries = 0; first && !first() && tries < 600 && !gl.isContextLost(); tries++) await pause();
     await pause();
   }
 }
