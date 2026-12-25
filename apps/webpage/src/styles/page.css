@@ -21,6 +21,8 @@ html{scroll-behavior:smooth;scroll-padding-top:40px} html,body{overflow-x:clip}
    the first keeps Safari from enlarging text on a turned phone, the second takes from the menu the look a browser gives to a popover */
 html{-webkit-text-size-adjust:100%}
 .bar nav{position:static;width:auto;height:auto;margin-block:0;padding:0;border:0;overflow:visible;background:none} .bar .menu-button{width:44px;height:44px;margin-right:-12px}
+/* GitHub stands beside the menu, with the look of its links, so that it is in sight at every size */
+.bar .repo{margin-right:var(--s6);padding:12px 0;font-size:14px;color:var(--ink-2)} .bar .repo:hover{color:var(--ink)}
 @media(max-width:1073px){
   main{overflow-x:clip}
   .bar .btn.sm{height:44px;padding-inline:16px;font-size:14px} .logo{padding-block:8px} .title{padding-inline:16px}
@@ -28,7 +30,7 @@ html{-webkit-text-size-adjust:100%}
   .last>.wrap>div{padding:0 0 20% 32px} .foot .wrap{gap:0 28px} .foot a{padding-block:10px}
 }
 @media(max-width:900px){
-  .bar .btn{margin-right:8px} .bar nav:popover-open{display:grid;position:fixed;inset:var(--bar) 0 auto;margin:0;gap:0;padding:8px var(--side) 16px;border-bottom:1px solid var(--line);background:var(--ground);color:var(--ink);font-size:17px} .bar nav a{padding:12px 0}
+  .bar .repo{margin:0 20px 0 auto} .bar .btn{margin:0 8px 0 0} .bar nav:popover-open{display:grid;position:fixed;inset:var(--bar) 0 auto;margin:0;gap:0;padding:8px var(--side) 16px;border-bottom:1px solid var(--line);background:var(--ground);color:var(--ink);font-size:17px} .bar nav a{padding:12px 0}
   :root:has(#site-menu:popover-open) .menu-button .open{display:none} :root:has(#site-menu:popover-open) .menu-button .shut{display:block}
 }
 /* a browser without popovers (before iOS 17) shows the links in a row under the bar */
