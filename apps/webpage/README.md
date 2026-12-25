@@ -1,6 +1,6 @@
 # The website of Apex
 
-The site of https://apex.danitrrga.com. It needs Node 22.18 or later, pnpm and, for the checks, an installed Chrome; nothing of it is part of the plugin, and no test of apex needs it. Run the commands in this folder.
+The site of https://apex.danitrrga.com. It needs Node 22.18 or later, pnpm and an installed Chrome, for the build and the checks; nothing of it is part of the plugin, and no test of apex needs it. Run the commands in this folder.
 
 ```sh
 pnpm install
@@ -32,4 +32,5 @@ It has a look of its own. What it shares with Plasma it imports: a component as 
 - `src/scripts/drawings.ts` has the formula of each drawing (`vessel` is the first screen, `folds` the quiet end), `ascii.ts` turns its light into characters.
 - In `src/styles/`: `apex.css` has the palette, `cards.css` the grid and the small cards, `window.css` the window of the first screen, `why.css` the platform and the comparison, `stream.css` the workflow as one picture, `proof.css` the readers, the gate and the statement, `page.css` the layout.
 - Small screens: each file ends with its own rules, for up to 1073 pixels (a tablet) and up to 759 (a phone).
+- `src/stills.ts` makes a still of each drawing at the end of every build, with the installed Chrome. The page shows it until the living drawing is ready, and keeps it where there is no WebGL 2. A new drawing gets one by itself; `pnpm dev` shows none.
 - Add `?still` to the address to see the drawings stand still (`?still=35` shows second 35).
