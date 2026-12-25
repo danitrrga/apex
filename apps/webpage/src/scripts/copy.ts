@@ -1,4 +1,4 @@
-/** The copy button of each command (src/components/Command.astro). */
+/** The copy button of each command (plasma-webpage's Command.astro and the config block in Start.astro). */
 export function copyButtons() {
   const said = document.querySelector('#said');
   let timer = 0;
