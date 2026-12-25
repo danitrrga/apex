@@ -11,7 +11,58 @@ to a merged pull request: a discuss, a freeze, a pre-mortem, a plan, a post-mort
 close. Each step leaves a file in your project's `.apex/` folder and a row in an audit log, so a session that dies is picked up from
 the files and not from anyone's memory.
 
-![the workflow tree: discuss, premortem, plan, postmortem, execute in waves, review, close](docs/workflow-tree.svg)
+<!-- tree: made by `pnpm readme-tree` in apps/webpage -->
+<p align="center"><a href="https://apex.danitrrga.com/docs/what-apex-is/"><picture>
+  <source media="(max-width: 900px)" srcset="docs/tree-narrow.svg">
+  <img src="docs/tree-wide.svg" alt="A piece of work on its way through Apex, drawn as a tree: talk, check and plan, build, review and merge. The list below says the same steps in words.">
+</picture></a></p>
+
+<details>
+<summary>The same steps in words</summary>
+
+**What do you want to do?**
+
+- Build something new: `/apex:discuss`. The way below starts there.
+- Find out how big it is: `/apex:wayfinder`.
+- Fix a bug in the chat: `/apex:heal`.
+- See where you left off: `/apex:recap`.
+- Find out if old work is still needed: `/apex:catch-up`.
+
+**Talk: `/apex:discuss`**
+
+- Four agents read the project, the code, old decisions, and the history.
+- Wayfinder suggests how big it is, and you pick how big to go. Something tiny is just done, and a fix is a heal. The rest is one phase, several phases, or a milestone, phase after phase. A phase is one piece of work, or a few parts.
+- For a new screen, an agent draws some versions and you settle on one.
+- You answer what is still open. It is saved in `.apex/`, in your words.
+
+**Check and plan: `/apex:premortem`**
+
+- One agent asks why it would fail, and another whether it is all true. They tag the effort: small, normal, or big. If it would fail, you talk again.
+- An agent writes the plan and tags its hidden risks.
+- Another agent tries to break the plan. This is skipped when the effort is small.
+- You say yes, or send it back. No code is written before this.
+
+**Build: `/apex:execute`**
+
+- A program runs your tests. If they fail now, nothing starts.
+- In wave 1, each agent takes one task, in its own copy, and brings back finished code. Then your quick tests run, if you set any.
+- Wave 2 starts from what wave 1 brought back, and so on, until the plan is done.
+- A program runs every test. If they fail, an agent repairs it. After two tries, it asks you.
+- When a screen changed, agents use it like a person and repair what is broken.
+- You look at the result, for a screen or if you ask. Then the next part is built.
+
+**Review and merge: by itself, after the build**
+
+- An agent opens the pull request.
+- A program sets the risk, from the files it touches and the tags. The risk decides who reviews and who merges. GitHub needs the review gate for it; without the gate, you merge:
+  - Low: no review, and GitHub merges.
+  - Medium: one reviewer, and GitHub merges.
+  - High: two reviewers with different models, and GitHub merges.
+  - Critical: two reviewers and one for security, and you merge it yourself.
+- Findings are checked, repaired, and reviewed again.
+
+</details>
+<!-- /tree -->
 
 ## Why
 
