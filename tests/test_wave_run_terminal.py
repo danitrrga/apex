@@ -153,8 +153,10 @@ if argv[:2] == ["terminal", "show"]:
         info = json.load(f)
     if behave.get("show") == "error":
         say(error={"code": "runtime_unavailable", "message": "Orca is restarting"})
-    if behave.get("show") == "detach_after_start" and info.get("folder") and os.path.exists(os.path.join(info["folder"], "started.json")):
-        say({"terminal": {"handle": h, "connected": False}})  # live until the run started, then a pane let it go (an Orca reload)
+    if "after_start" in behave and info.get("folder") and os.path.exists(os.path.join(info["folder"], "started.json")):
+        with open(os.path.join(d, h + ".late"), "a") as f:
+            f.write("x")
+        say({"terminal": dict({"handle": h, "connected": False}, **behave["after_start"])})  # live until the run started, then a pane let it go (an Orca reload) or it was closed
     if behave.get("show") == "detached":  # made in the background, no pane has adopted it yet
         say({"terminal": {"handle": h, "connected": False}})
     say({"terminal": dict({"handle": h, "connected": not info["closed"]}, **({"exitCause": "closed"} if info["closed"] else {}))})
@@ -486,12 +488,17 @@ def case_unsure(w, label, why):
     S.eq("%s: %s" % (label, why), (r.returncode, last(r.stdout)), (2, "apex wave new: %s is not a folder" % w.part))
 
 
-def case_detach_live(w):
-    """A pane lets the terminal go (Orca reloads) while the run is live: once the start marker names a pid, the pid decides, so the line and the code
-    still come back. Every git call here takes a second and a half (a slow git first on the chat's PATH, which the relaunched run gets), so the run
-    is live for several polls after its marker."""
+def case_detach_live(w, label="detach while live"):
+    """A pane lets the terminal go (Orca reloads), or the terminal is closed, while the run is live: once the start marker names a pid, the pid decides,
+    so the line and the code still come back and Orca is not asked again (one question may cross the marker). Every git call here takes a second and a
+    half (a slow git first on the chat's PATH, which the relaunched run gets), so the run is live for several polls after its marker. Seen red:
+      FAIL: detach while live: `terminal show` is not asked once the run marked its start: asked 34 times
+      FAIL: closed while live: the run's line and code come back: got (3, "apex wave run: the run's terminal was closed or its process ended ..."), want (2, "apex wave new: ... is not a folder")"""
     r = w.new_run("--orchestrator", ORCH, PATH=w.slow_git() + os.pathsep + w.bin + os.pathsep + os.environ["PATH"])
-    S.eq("detach while live: the run's line and code come back", (r.returncode, last(r.stdout)), (2, "apex wave new: %s is not a folder" % w.part))
+    S.eq("%s: the run's line and code come back" % label, (r.returncode, last(r.stdout)), (2, "apex wave new: %s is not a folder" % w.part))
+    late = os.path.join(w.fake, "term_1.late")
+    asked = os.path.getsize(late) if os.path.exists(late) else 0
+    S.ok("%s: `terminal show` is not asked once the run marked its start" % label, asked <= 1, "asked %d times" % asked)
 
 
 def case_reporter():
@@ -610,7 +617,8 @@ def case_reporter():
 if __name__ == "__main__":
     worlds = []
     try:
-        for case, behave in ((case_relaunch, {"session_probe": True}), (case_detach_live, {"show": "detach_after_start"}), (case_close, None), (case_close_closed, {"closed": True}), (case_off, None), (case_closed, {"closed": True}), (case_create_fails, {"create_fail": True}),
+        for case, behave in ((case_relaunch, {"session_probe": True}), (case_detach_live, {"after_start": {}}),
+                             (lambda w: case_detach_live(w, "closed while live"), {"after_start": {"exitCause": "closed"}}), (case_close, None), (case_close_closed, {"closed": True}), (case_off, None), (case_closed, {"closed": True}), (case_create_fails, {"create_fail": True}),
                              (case_no_result, {"env": {"PYTHONHOME": os.path.join(os.sep, "no", "such", "python-home")}}),
                              (case_never_started, {"no_run": True}), (case_dead_pid, {"dead_marker": True}),
                              (lambda w: case_unsure(w, "detached", "a terminal that never showed live is not taken for closed"), {"show": "detached"}),

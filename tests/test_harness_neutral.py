@@ -440,6 +440,10 @@ if agent_cmd:
     s.eq("agent wait: returns 0 once the worker succeeded", code, 0)
     s.eq("agent wait: asked until the worker settled", len(fake.of("orchestration", "worker-show")), 2)
     s.ok("agent wait prints the worker's reply line", "report.json commits=1" in out, out)
+    # Red before: FAIL: agent wait: two turns ask who made the task once, and its close once: got [2, 3], want [2, 2]
+    fake = FakeOrca(settle=3)
+    agent_run(fake, {"schema": 1}, "wait", "d-1")
+    s.eq("agent wait: two turns ask who made the task once, and its close once", [len(fake.of("orchestration", x)) for x in ("check", "dispatch-show")], [2, 2])
     fake = FakeOrca(final="failed")
     code, out = agent_run(fake, {"schema": 1}, "wait", "d-1")
     s.eq("agent wait: a worker that failed exits 1", code, 1)
