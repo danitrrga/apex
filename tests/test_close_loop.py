@@ -356,7 +356,7 @@ def case_council_fallback(S):
         try:
             r, st = close(w)
             got = [(x["agent"], x["model"]) for x in w.starts() if x["unit"] == "r1-review"]
-            S.eq("a council seat that fails %s: its launches" % label, got, [("antigravity", "gemini-4-neon"), ("claude", "sonnet")])
+            S.eq("a council seat that fails %s: its launches" % label, got, [("antigravity", "gemini-4-neon-high"), ("claude", "sonnet")])
             S.eq("a council seat that fails %s: the close run ends %s" % (label, want), (st.get("result") or {}).get("status"), want)
             S.ok("a council seat that fails %s: `fallback` is set and says why" % label, "fail" in str((st.get("fallback") or {}).get("why")), str(st.get("fallback")))
         finally:
@@ -379,7 +379,7 @@ def case_council_start_unsure(S):
         st = w.state(st["run"])
         S.eq("council start timed out, resumed: done, one start, no fallback", (st["state"], [x["agent"] for x in seat()], st.get("fallback")), ("done", ["antigravity"], None))
         S.eq("council start timed out, resumed: the record has the seat Orca started", [(x["dispatch"], x["agent"], x["model"]) for x in st["workers"].values() if x["unit"] == "r1-review"],
-             [(seat()[0]["dispatch"], "antigravity", "gemini-4-neon")])
+             [(seat()[0]["dispatch"], "antigravity", "gemini-4-neon-high")])
     finally:
         wr._cleanup_world(w)
 

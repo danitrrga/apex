@@ -51,7 +51,7 @@ MODELS = [
     (r"(%s)" % _TIERS, "anthropic", "claude", 1),
     (r"claude-(%s)(?:-\d+(?:[-.]\d+)*)?%s" % (_TIERS, _DATE), "anthropic", "claude", 1),
     (r"claude-\d+(?:[-.]\d+)*-(%s)%s" % (_TIERS, _DATE), "anthropic", "claude", 1),
-    (r"gemini-(\d+(?:\.\d+)?-(?:neon|carbon|pro|flash|flash-lite|ultra))(?:-(?:high|low|medium|thinking))?%s" % _DATE, "google", "gemini", 1),
+    (r"gemini-(helium|\d+(?:\.\d+)?-(?:neon|pro|flash|flash-lite|ultra))(?:-(?:x?high|low|medium|thinking))?%s" % _DATE, "google", "gemini", 1),
     (r"(gpt-\d+(?:\.\d+)?(?:-codex|-mini|-nano|-pro)?)%s" % _DATE, "openai", "openai", 1),
     (r"(codex(?:-mini)?)%s" % _DATE, "openai", "openai", 1),
     (r"(o[134](?:-mini|-pro)?)%s" % _DATE, "openai", "openai", 1),

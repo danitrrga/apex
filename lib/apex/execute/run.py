@@ -818,7 +818,7 @@ class Run:
         return path
 
     def seat(self, job):
-        """(agent, model) a job starts with. The council seat starts as configured (antigravity, gemini-4-neon) until Orca refused to start it: from then on it is
+        """(agent, model) a job starts with. The council seat starts as configured (antigravity) until Orca refused to start it: from then on it is
         the other Claude model of Opus and Sonnet beside the reviewer, `st["fallback"]` says why and which, and a resumed run keeps it."""
         fb = self.st.get("fallback") if job.seat == "council" else None
         if fb:

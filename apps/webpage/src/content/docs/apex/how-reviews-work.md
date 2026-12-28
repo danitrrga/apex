@@ -27,7 +27,7 @@ How much harm a mistake could cause sets the review level; see [What the gate le
 
 A change containing only ordinary `.md` files and images gets no reviewer; in any other change, reviewers read those files as well. Agent instruction files such as `AGENTS.md` always count as code. A Claude reviewer uses a different model than the builder when one is available, and every reviewer reads every changed file.
 
-The second provider defaults to `gemini-4-neon` in Antigravity; see [Settings](/docs/settings/). Without Antigravity, a second Claude model stands in, and the review record notes that.
+The second provider defaults to `gemini-4-neon-high` in Antigravity; see [Settings](/docs/settings/). Without Antigravity, a second Claude model stands in, and the review record notes that.
 
 ## What they look for
 

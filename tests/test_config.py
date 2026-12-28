@@ -244,7 +244,7 @@ s.eq("the seed has every role and size", sorted((r, z) for r in config.ROLES for
      sorted((r, z) for r, v in config.DEFAULTS["models"].items() for z in v))
 s.ok("every seeded model is an alias, but the council's, which runs on antigravity (test_council_seat.py)",
      all(m in config.ALIASES for r, v in config.DEFAULTS["models"].items() if r != "council" for m in v.values())
-     and set(config.DEFAULTS["models"]["council"].values()) == {"gemini-4-neon"} and config.DEFAULTS["agents"] == {"council": "antigravity"})
+     and set(config.DEFAULTS["models"]["council"].values()) == {"gemini-4-neon-high"} and config.DEFAULTS["agents"] == {"council": "antigravity"})
 cfg = config.DEFAULTS
 s.eq("seed: planner is opus", config.model(cfg, "planner", "normal"), "opus")
 s.eq("seed: pre-mortem is sonnet", config.model(cfg, "pre-mortem", "normal"), "sonnet")
