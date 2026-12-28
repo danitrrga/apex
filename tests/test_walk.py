@@ -555,6 +555,10 @@ with World(env={"FAKE_AB_CLOSE_LEAVES": "1"}) as w:
     helpers.write((w.json("run.json") or {}).get("socket_dir"), "w9.pid", "not a pid")
     r = w.stop()
     s.ok("stop with an unreadable pid file: exit %d, want 1" % r.returncode, r.returncode == 1 and "w9" in (w.json("down.json") or {}).get("sessions_left", []), out(r))
+    # a second stop tries the session that was left again. Red before:
+    #   FAIL: a second stop with the session still left: got (0, []), want (1, ['w9'])
+    r = w.stop()
+    s.eq("a second stop with the session still left", (r.returncode, (w.json("down.json") or {}).get("sessions_left")), (1, ["w9"]))
 
 # a `down` that leaves the app up: stop says so and exits 1
 with World(app_run={"down": "true", "ready_timeout_s": 4 * SCALE}) as w:
