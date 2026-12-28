@@ -808,6 +808,8 @@ class Run:
             if len(items) < len(qa):
                 head += "\n(%d older ones are not shown: all of them are under `qa` in %s)" % (len(qa) - len(items), os.path.join(self.folder, "state.json"))
         head += job.note
+        if job.note and job.branch:  # the note was written for the last attempt's report, and names that one's branch
+            head += "\nThis is a new attempt in a new worktree. Your branch is the one this worktree starts on, not one named above."
         parts += [head, "When your report is written, send `worker_done` as the Orca preamble above asks (`orca orchestration send --type worker_done`) first, "
                   "then end your turn with ONLY the reply line your standing orders give and nothing after it."]
         text = "\n\n".join(p for p in parts if p) + "\n"
