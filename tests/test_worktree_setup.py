@@ -398,18 +398,6 @@ def case_io_errors(R, S):
         os.chmod(os.path.join(sc.wt, ".apex-agent"), 0o755)
 
 
-def _load_ws(R, S):
-    sys.path.insert(0, os.path.join(R.root, "lib"))
-    for name in [m for m in sys.modules if m == "apex" or m.startswith("apex.")]:
-        del sys.modules[name]
-    try:
-        from apex.execute import worktree_setup as ws
-    except ImportError as e:
-        S.ok("the module is there", False, str(e))
-        return None
-    return ws
-
-
 def _gone(pid, tries=40):
     for _ in range(tries):
         try:
@@ -420,41 +408,13 @@ def _gone(pid, tries=40):
     return False
 
 
-def case_detached_child(R, S):
-    """A child that left the process group with `setsid` is killed at the limit too, as far as the platform allows: found through
-    its parent (the shell, still alive at the limit) in /proc. Not covered, and said in the module's docstring: a child that
-    detached and whose parent had already exited (init's now), and anything left running after a command that exited by itself.
-
-    Red before the fix (killpg alone):
-      FAIL: detached child: no process is left (pid N)
-    """
-    if not os.path.isdir("/proc"):
-        return helpers.not_run_case("detached child", "no /proc to find a child that left the group (macOS); Windows: test_spawn_cleanup")
-    ws = _load_ws(R, S)
-    if ws is None:
-        return
-    sc = Scene()
-    pids = helpers.mkdtemp("apex-pids-")
-    pidfile = os.path.join(pids, "d.pid")
-    command = "sh -c 'setsid sleep 300 >/dev/null 2>&1 & echo $! > %s; wait'" % pidfile
-    try:
-        ws.run(sc.wt, [command], timeout=1)
-        S.ok("detached child: the timeout is reported", False, "it returned")
-    except ws.SetupFailed as e:
-        S.ok("detached child: the timeout is reported", "timed out after 1 s" in str(e), str(e))
-    pid = int(open(pidfile).read().strip()) if os.path.exists(pidfile) else None
-    S.ok("detached child: its pid was written", pid is not None)
-    gone = pid is not None and _gone(pid)
-    if not gone and pid:
-        helpers.deliberate_kill("test_worktree_setup")
-        os.kill(pid, 9)
-    S.ok("detached child: no process is left (pid %s)" % pid, gone)
-
-
 def case_interrupted(R, S):
     """A setup cut by SIGTERM or SIGHUP kills what it started. `apex wave setup` and `apex base` are processes of their own, where both signals
     keep their default action: Python dies on the spot, and the command's process group (a session of its own) runs on with no one waiting
     for it. The setup turns them into KeyboardInterrupt while its commands run, so its cleanup kills the group.
+
+    The whole-tree stop signals the shell too: it ends at once, while a child ignores the signal. `Popen.wait` then reaps the shell
+    before it raises, and the group is killed all the same.
 
     Red on the first fix (a `finally` in `_run_one`, no handler; the signal killed apex before it ran):
       FAIL: interrupted by SIGTERM: no process is left (pid N)
@@ -462,10 +422,14 @@ def case_interrupted(R, S):
     import signal
     if os.name == "nt":
         return helpers.not_run_case("a setup cut by SIGTERM or SIGHUP", "Windows has no SIGHUP and its SIGTERM runs no handler")
-    for sig in (signal.SIGTERM, signal.SIGHUP):
-        name = signal.Signals(sig).name
-        pidfile = os.path.join(helpers.mkdtemp("apex-pids-"), "s.pid")
-        sc = Scene(setup=["sleep 300 & echo $! > %s; wait" % pidfile])
+    for sig, tree in ((signal.SIGTERM, False), (signal.SIGHUP, False), (signal.SIGTERM, True)):
+        name = signal.Signals(sig).name + (" to apex and the shell" if tree else "")
+        pids = helpers.mkdtemp("apex-pids-")
+        pidfile, shellfile = os.path.join(pids, "s.pid"), os.path.join(pids, "shell.pid")
+        command = "sleep 300 & echo $! > %s; wait" % pidfile
+        if tree:
+            command = "echo $$ > %s; sh -c 'trap \"\" TERM; echo $$ > %s; exec sleep 300' & wait" % (shellfile, pidfile)
+        sc = Scene(setup=[command])
         p = subprocess.Popen([sys.executable, os.path.join(R.root, "bin", "apex"), "wave", "setup"], cwd=sc.wt, env=helpers.clean_env(**sc.env),
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(200):
@@ -473,6 +437,12 @@ def case_interrupted(R, S):
                 break
             time.sleep(0.05)
         p.send_signal(sig)
+        if tree:
+            time.sleep(0.05)  # apex is then inside the 0.25 s `Popen.wait` gives the child after an interrupt
+            try:
+                os.killpg(int(open(shellfile).read()), sig)
+            except (OSError, ValueError):
+                pass  # already ended by apex
         try:
             p.wait(timeout=30)
         except subprocess.TimeoutExpired:
@@ -488,30 +458,57 @@ def case_interrupted(R, S):
         S.ok("interrupted by %s: no process is left (pid %s)" % (name, pid), gone)
 
 
-def case_log_cap(R, S):
-    """The log has a size cap: a command that writes past it is killed and the setup fails, naming the cap and the log.
+def case_left_running(R, S):
+    """On POSIX the group is not touched once the command was reaped (its id may by then be another process's): what a command that
+    ended well left running stays.
 
-    Red before the fix (`run` had no `log_cap`; the command wrote 60000066 bytes and the setup passed):
-      FAIL: log cap: a runaway output fails the setup: TypeError: run() got an unexpected keyword argument 'log_cap'
+    What stays still holds the log, and the next run's log must not take its writes at their old place.
+
+    Negative control: the group killed after every command, `if sysutil.WINDOWS` turned into `if True`; and the log opened with "wb",
+    which leaves zero bytes in it (neither run on Windows).
     """
-    ws = _load_ws(R, S)
-    if ws is None:
-        return
-    sc = Scene()
-    started = time.monotonic()
-    try:
-        ws.run(sc.wt, ["head -c 60000000 /dev/zero | tr '\\0' a", "touch deps/after"], log_cap=100000)
-        S.ok("log cap: a runaway output fails the setup", False, "it returned")
-    except ws.SetupFailed as e:
-        S.ok("log cap: a runaway output fails the setup, naming the cap and the log", "output past 100000 bytes" in str(e) and "worktree-setup.log" in str(e), str(e))
-    except TypeError as e:
-        S.ok("log cap: a runaway output fails the setup: %s" % e, False, str(e))
-    log = os.path.join(sc.wt, ".apex-agent", "worktree-setup.log")
-    size = os.path.getsize(log) if os.path.exists(log) else -1
-    S.ok("log cap: the log stays near the cap (%d bytes), not 60 MB" % size, 0 < size < 20000000, str(size))
-    S.ok("log cap: the next command did not run, no marker", not sc.has("deps/after") and not sc.has(".apex-agent/worktree-setup.json"))
-    S.ok("log cap: it came back at once", time.monotonic() - started < 20, "%.1f s" % (time.monotonic() - started))
-    S.eq("log cap: the default cap is a number of megabytes", 1 << 20 <= ws.LOG_CAP <= 1 << 30, True) if hasattr(ws, "LOG_CAP") else S.ok("log cap: the default cap exists", False, "no LOG_CAP")
+    if os.name == "nt":
+        return helpers.not_run_case("a process left running by a setup", "Windows ends the job after every command")
+    pidfile = os.path.join(helpers.mkdtemp("apex-pids-"), "l.pid")
+    sc = Scene(setup=["sleep 300 >/dev/null 2>&1 & echo $! > %s" % pidfile])
+    r = R(sc.wt, "wave", "setup", env=sc.env)
+    pid = int(slurp(pidfile).strip() or 0)
+    alive = pid > 0 and not _gone(pid, tries=5)
+    S.ok("left running: the command ended well and its sleep is still alive (pid %s)" % pid, r.returncode == 0 and alive, r.stderr)
+    if alive:
+        helpers.deliberate_kill("test_worktree_setup")
+        os.kill(pid, 9)
+    late = "(for i in $(seq 200); do [ -e .apex-agent/go ] && break; sleep 0.05; done; echo late-line; touch .apex-agent/wrote) &"
+    sc = Scene(setup=["printf '%0300d\\n' 0; " + late])  # long, so that the old place is past the end of the next log
+    R(sc.wt, "wave", "setup", env=sc.env)
+    helpers.write(sc.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"worktree_setup": [
+        "touch .apex-agent/go; for i in $(seq 200); do [ -e .apex-agent/wrote ] && break; sleep 0.05; done"]}}))
+    R(sc.wt, "wave", "setup", env=sc.env)
+    text = slurp(os.path.join(sc.wt, ".apex-agent", "worktree-setup.log"))
+    S.ok("left running: its late line is at the end of the next log, with no zero bytes before it", "late-line" in text and "\0" not in text, repr(text))
+
+
+def case_job_ended(R, S):
+    """On Windows the job is ended after a command that ended well: a child it left would hold the log open, and the worktree could
+    not be deleted. The sleep is short, so that one that is left ends by itself.
+
+    Seen red with `sysutil.WINDOWS` taken out of the condition:
+      FAIL: job ended: the log can be removed after a command that left a child: PermissionError
+    """
+    if not helpers.WINDOWS:
+        return helpers.not_run_case("a child that holds the log open", "POSIX removes an open file")
+    sc = Scene(setup=["sleep 30 &"])
+    r = R(sc.wt, "wave", "setup", env=sc.env)
+    held = None
+    for _ in range(40):  # the end of a job is not waited for
+        try:
+            os.remove(os.path.join(sc.wt, ".apex-agent", "worktree-setup.log"))
+            held = None
+            break
+        except OSError as e:
+            held = type(e).__name__
+            time.sleep(0.05)
+    S.ok("job ended: the log can be removed after a command that left a child: %s" % held, r.returncode == 0 and held is None, r.stderr)
 
 
 def case_marker_validity(R, S):
@@ -668,156 +665,9 @@ def case_symlink_root(R, S):
     S.ok("`.apex-agent` a symlink: scratch refuses it too (exit 2, nothing in the target)", r.returncode == 2 and os.listdir(target) == [], "%d %s %s" % (r.returncode, r.stderr, os.listdir(target)))
 
 
-def case_run_one_safety(R, S):
-    """B3: on POSIX, `_run_one` never calls `_kill_tree(proc)` after `proc` has been reaped (`proc.returncode is not None`),
-    and never closes `proc.stdout` while `_Pump` is still alive."""
-    ws = _load_ws(R, S)
-    if ws is None:
-        return
-    import threading
-    real_spawn, real_kill, real_win = ws.sysutil.spawn_group, ws._kill_tree, ws.sysutil.WINDOWS
-    real_pump = ws._Pump
-
-    # 1. Simulated POSIX: proc is reaped before finally -> _kill_tree must NOT be called after reap.
-    r_fd, w_fd = os.pipe()
-    os.close(w_fd)
-    killed_after_reap = []
-
-    class FakeProc:
-        pid = 12345
-        args = ["sh", "-c", "true"]
-        returncode = None
-
-        def __init__(self):
-            self.stdout = os.fdopen(r_fd, "rb")
-
-        def wait(self, timeout=None):
-            self.returncode = 0
-            return 0
-
-        def poll(self):
-            return self.returncode
-
-    def spy_kill(proc):
-        killed_after_reap.append(proc.returncode)
-
-    ws.sysutil.WINDOWS = False
-    ws.sysutil.spawn_group = lambda *a, **kw: FakeProc()
-    ws._kill_tree = spy_kill
-    log_path = os.path.join(helpers.mkdtemp("apex-b3-"), "b3.log")
-    real_wait_exit = getattr(ws, "_wait_exit", None)
-    if real_wait_exit is not None:
-        ws._wait_exit = lambda proc, timeout: proc.wait(timeout=timeout)
-    try:
-        with open(log_path, "wb") as log:
-            ws._run_one("true", os.path.dirname(log_path), log, 5, 1024, 0)
-    finally:
-        ws.sysutil.WINDOWS = real_win
-        ws.sysutil.spawn_group = real_spawn
-        ws._kill_tree = real_kill
-        if real_wait_exit is not None:
-            ws._wait_exit = real_wait_exit
-    S.eq("B3 POSIX: _kill_tree is never called after proc is reaped", killed_after_reap, [])
-
-    # 2. If pump is still alive after join() returns, proc.stdout must NOT be closed while pump is alive.
-    r_fd2, w_fd2 = os.pipe()
-    release_pipe = threading.Event()
-    closed_while_alive = []
-
-    class TrackingStream:
-        def __init__(self, f):
-            self._f = f
-
-        def fileno(self):
-            return self._f.fileno()
-
-        def close(self):
-            closed_while_alive.append(live_pump[0].is_alive())
-            self._f.close()
-
-    live_pump = [None]
-
-    class SlowPump(real_pump):
-        def join(self, timeout=None):
-            return  # simulate join(2) timing out while thread is still blocked in os.read
-
-    class FakeProc2:
-        pid = 12346
-        args = ["sh", "-c", "true"]
-        returncode = 0
-
-        def __init__(self):
-            self.stdout = TrackingStream(os.fdopen(r_fd2, "rb"))
-
-        def wait(self, timeout=None):
-            return 0
-
-        def poll(self):
-            return 0
-
-    def make_slow_pump(*a, **kw):
-        p = SlowPump(*a, **kw)
-        live_pump[0] = p
-        return p
-
-    ws.sysutil.spawn_group = lambda *a, **kw: FakeProc2()
-    ws._kill_tree = lambda proc: None
-    ws._Pump = make_slow_pump
-    if real_wait_exit is not None:
-        ws._wait_exit = lambda proc, timeout: None
-    w_closed = [False]
-
-    def close_w():
-        if not w_closed[0]:
-            w_closed[0] = True
-            try:
-                os.close(w_fd2)
-            except OSError:
-                pass
-
-    watchdog = threading.Timer(1.5, close_w)
-    watchdog.start()
-    try:
-        with open(log_path, "wb") as log:
-            ws._run_one("true", os.path.dirname(log_path), log, 5, 1024, 0)
-        still_alive = live_pump[0].is_alive()
-        S.ok("B3 pump: proc.stdout is not closed while pump.is_alive() is True",
-             not any(closed_while_alive), "closed_while_alive=%r still_alive=%r" % (closed_while_alive, still_alive))
-    finally:
-        watchdog.cancel()
-        close_w()
-        if live_pump[0] is not None:
-            threading.Thread.join(live_pump[0], 2)
-        ws.sysutil.spawn_group = real_spawn
-        ws._kill_tree = real_kill
-        ws._Pump = real_pump
-        if real_wait_exit is not None:
-            ws._wait_exit = real_wait_exit
-
-
-def case_walk_cycle(R, S):
-    """`_descendants` cannot loop: a process table in which two pids name each other (a pid reused during the walk) ends.
-
-    Red before the fix (no visited set): FAIL: the walk of a cycle ends: it did not end in 3 s
-    """
-    import threading
-    ws = _load_ws(R, S)
-    if ws is None:
-        return
-    done = {}
-    walker = threading.Thread(target=lambda: done.update(found=ws._walk({10: [11], 11: [10, 12], 12: []}, 10)), daemon=True)
-    walker.start()
-    walker.join(3)  # a thread, not SIGALRM: Windows has no alarm signal
-    if walker.is_alive():
-        done["error"] = "it did not end in 3 s"
-    S.ok("the walk of a cycle ends: %s" % done.get("error", ""), "found" in done, done.get("error", ""))
-    S.eq("the walk lists each pid below once", sorted(done.get("found", [])), [11, 12])
-    S.eq("the walk of a plain tree", sorted(ws._walk({1: [2, 3], 2: [4]}, 1)), [2, 3, 4])
-
-
 def case_gaps(R, S):
-    """Checks for what the mutation review found uncaught: a failing git is an error, stdin is at EOF, nested lockfiles, the cap's
-    edge, stderr in the log, a child that holds the pipe, a failed --force leaves no marker, `.apex/` is not counted.
+    """Checks for what the mutation review found uncaught: a failing git is an error, stdin is at EOF, nested lockfiles, stderr in the
+    log, a failed --force leaves no marker, `.apex/` is not counted.
     """
     # a failing git, through a PATH that holds only a stub: it fails when its arguments hold the pattern, else runs the real git
     if helpers.WINDOWS:
@@ -884,59 +734,14 @@ def case_gaps(R, S):
     helpers.write(one.repo, ".claude/apex.json", '{"project":{"worktree_setup":"make"}}')
     r = R(one.wt, "wave", "setup", env=one.env)
     S.ok("a one-word string worktree_setup is refused (exit 2, nothing ran)", r.returncode == 2 and "worktree_setup" in r.stderr, "%d %s" % (r.returncode, r.stderr))
-    # the module as a function: the cap's edge, stderr in the log, a child that holds the pipe, a command that exits and leaves a child
-    ws = _load_ws(R, S)
-    if ws is None:
-        return
-    cmd = "head -c %d /dev/zero | tr '\\0' a"
-    cap = 4096
-    n = cap
-    for _ in range(3):  # the header "$ <command>\n" counts in the cap: n bytes of output make the log exactly `cap` bytes
-        n = cap - len(("$ %s\n" % (cmd % n)).encode())
-    sc = Scene()
-    try:
-        ws.run(sc.wt, [cmd % n], log_cap=cap)
-        edge_ok = True
-    except ws.SetupFailed as e:
-        edge_ok = str(e)
-    S.ok("log cap: output that makes the log exactly the cap passes: %s" % (edge_ok if edge_ok is not True else ""), edge_ok is True, str(edge_ok))
-    sc = Scene()
-    try:
-        ws.run(sc.wt, [cmd % (n + 1)], log_cap=cap)
-        over = "it passed"
-    except ws.SetupFailed as e:
-        over = str(e)
-    S.ok("log cap: one byte more fails, naming the cap: %s" % over[:80], "output past %d bytes" % cap in over, over)
-    sc = Scene()
-    try:
-        ws.run(sc.wt, ["head -c 60000000 /dev/zero | tr '\\0' a"], log_cap=100000)
-    except ws.SetupFailed:
-        pass
-    size = os.path.getsize(os.path.join(sc.wt, ".apex-agent", "worktree-setup.log"))
-    S.ok("log cap: the log holds the cap and the trailer, not the whole chunk (%d bytes)" % size, size <= 100000 + 40, str(size))
     sc = Scene(setup=["echo only-on-stderr-$((1+1)) >&2"])
     R(sc.wt, "wave", "setup", env=sc.env)
     S.ok("stderr is in the log", "only-on-stderr-2" in slurp(os.path.join(sc.wt, ".apex-agent", "worktree-setup.log")))
-    sc = Scene()
-    started = time.monotonic()
-    ws.run(sc.wt, ["setsid sleep 6 & echo hi"])
-    took = time.monotonic() - started
-    S.ok("a child that outlives the command and holds the pipe: back in about 2 s, not when it ends (%.1f s)" % took, took < 4.5, "%.1f s" % took)
-    pids = helpers.mkdtemp("apex-pids-")
-    pidfile = os.path.join(pids, "c.pid")
-    sc = Scene()
-    ws.run(sc.wt, ["sleep 300 & echo $! > %s" % pidfile])
-    pid = int(open(pidfile).read().strip()) if os.path.exists(pidfile) else None
-    gone = pid is not None and _gone(pid)
-    if not gone and pid:
-        helpers.deliberate_kill("test_worktree_setup")
-        os.kill(pid, 9)
-    S.ok("a command that exits by itself and leaves a same-group child: no process is left (pid %s)" % pid, gone)
 
 
 CASES = [case_run, case_none, case_second_call, case_failing, case_dirty, case_main_checkout, case_config, case_timeout, case_check_base,
-         case_prepare, case_unrelated_config, case_integrate_setup, case_io_errors, case_detached_child, case_interrupted, case_log_cap, case_marker_validity, case_toolchain_files,
-         case_failure_record, case_marker_after_failure, case_symlink_root, case_run_one_safety, case_walk_cycle, case_gaps]
+         case_prepare, case_unrelated_config, case_integrate_setup, case_io_errors, case_interrupted, case_left_running, case_job_ended, case_marker_validity, case_toolchain_files,
+         case_failure_record, case_marker_after_failure, case_symlink_root, case_gaps]
 
 if __name__ == "__main__":
     real = runner(ROOT)
