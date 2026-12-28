@@ -229,7 +229,7 @@ def recorded_branch(top, run, unit):
             st = json.load(f)
         w = [w for w in st["workers"].values() if w["unit"] == unit][-1]
         want = os.path.normcase(os.path.realpath(w["worktree"]))
-        return next((x["branch"] for x in st["worktrees"] if os.path.normcase(os.path.realpath(x["path"])) == want and isinstance(x.get("branch"), str)), None)
+        return next((x["branch"] for x in st["worktrees"] if x["path"] and os.path.normcase(os.path.realpath(x["path"])) == want and isinstance(x.get("branch"), str)), None)
     except (OSError, ValueError, KeyError, TypeError, IndexError):
         return None
 
