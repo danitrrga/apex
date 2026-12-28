@@ -21,7 +21,7 @@ This writes your `team`, `plugins`, `default_branch_protected`, and `docs_branch
 
 The command opens a pull request that sets up the gate. Merge it, then run `plasma guard shop --apply` once more. Only then is `Review gate` required, and only then does GitHub merge by itself; without that step, you merge. Commit the new files on a branch and merge them through a pull request, because `main` takes changes only through pull requests once protected.
 
-Without Plasma, write `"team": true` and `"docs_branch": true` under the `project` section of `.claude/apex.json` and commit it once. Each clone also needs its own `.claude/settings.local.json`; see [Install Apex](/docs/install/). Every clone also needs a name and email address configured in git.
+Without Plasma, write `"team": true` and `"docs_branch": true` under the `project` section of `.claude/apex.json` and commit it once. Each person can add permission rules in a `.claude/settings.local.json` of their own; see [Install Apex](/docs/install/). Every clone also needs a name and email address configured in git.
 
 ## Set up each clone once
 

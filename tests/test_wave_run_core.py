@@ -65,7 +65,7 @@ def case_loop(root, S):
         who = "loop: %s" % x["unit"]
         env = (x["settings"] or {}).get("env", {})
         S.ok("the worker's settings write the cache at 5 minutes -> env has no FORCE_PROMPT_CACHING_5M", env.get("FORCE_PROMPT_CACHING_5M") == "1", "env %r" % env)
-        S.eq(who + ": the settings copy keeps the original's keys", (env.get("KEEP_ME"), (x["settings"] or {}).get("worktree")), ("1", {"baseRef": "head"}))
+        S.eq(who + ": the settings copy keeps the original's keys", (env.get("KEEP_ME"), (x["settings"] or {}).get("KEEP")), ("1", {"me": 1}))
         S.eq(who + ": git status in the worktree is clean after the settings copy", x["status"], "")
         S.eq(who + ": the marker names role, run and unit", ((x["marker"] or {}).get("run"), (x["marker"] or {}).get("unit")), (run, x["unit"]))
         S.eq(who + ": agent claude and a model", (x["agent"], bool(x["model"])), ("claude", True))

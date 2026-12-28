@@ -15,7 +15,7 @@ the tool that installs the plugin, and each row's cause and fix is in that tool'
 
 ```
 bin/apex           the one entry point; routes a command through lib/apex/routes.py, loads only the module that command needs
-lib/apex/          the engine: routes, config, state, layout, plan; commands/ (one file per object), core/ (the gate's
+lib/apex/          the engine: routes, config, state, plan; commands/ (one file per object), core/ (the gate's
                    logic: tags, record, globs, trusted, evidence, verify, arm, ci_gate, gh), execute/ (waves: prepare, spawn, run,
                    integrate, review, close, cost)
 skills/<name>/     what the owner starts: SKILL.md and the references it loads
@@ -68,8 +68,7 @@ milestones/vN/heal/NN-slug/     plan.md status.md research/   (documents only: n
 factory/<KEY>/                  a working folder of the factory
 ```
 
-`lib/apex/layout.py` is the naming rule: every path under `.apex/` is lower-case with hyphens. No command runs it: `python3 -m apex.layout
-[ROOT]` with `lib/` on `PYTHONPATH` checks a whole tree by hand and says where a bad path belongs. Never write a `.apex/` file by hand: its files come from commands, except the `## Decisions` and
+Never write a `.apex/` file by hand: its files come from commands, except the `## Decisions` and
 `## Assumptions` of `context.md`, and the four documents that `setup-documents` writes (below). A one-use document (a brief, a report) lives in its run's folder, never in a general one.
 
 **The project's documents.** `project.md` and `identity.md`, `value.md` and `philosophy.md` in `durable/` say what the project is for, and
@@ -110,9 +109,7 @@ the next sync. Where no setup tool writes the file, write it by hand to the sche
 
 A hand-written file needs `project.checks` (the commands that gate a wave: `apex verify` and `apex wave new` refuse with none) and
 `project.default_branch` (the session's phase branch starts from it and the closing's pull request goes to it; without it
-the phase's worktree, the base check in CI, `apex verify` and the documents take the branch `origin/HEAD` names). Before the first `apex wave run`, `worktree.baseRef` must be `"head"` in `.claude/settings.local.json` (or
-another of the project's Claude settings files): without it an agent's worktree starts from the default branch and not from the
-phase branch, and `apex wave new` refuses and says so.
+the phase's worktree, the base check in CI, `apex verify` and the documents take the branch `origin/HEAD` names).
 
 Keys left out keep the defaults in `DEFAULTS` of `config.py`, so a file may hold only what changes; a `models` entry may name one
 role and one size. `schema` must be 1. A bad file is an error that names the fix; with no file the defaults apply and one line on
@@ -572,7 +569,7 @@ names both shas), and when HEAD moved while it ran. With no CI the checks run he
 ### apex discuss
 
 `apex discuss [--json] [--phase PHASE]` is what the discuss opens with, read-only: the configuration, the phases and the
-models. `--phase` takes the same forms as `apex phase find`.
+models, as one JSON with or without `--json`. `--phase` takes the same forms as `apex phase find`.
 
 ### apex panel
 
@@ -737,8 +734,8 @@ the project's `worktree_setup` failed in it.
 ## 8. Setup and recovery recipes
 
 **Enable apex in a project.** With plasma: list `apex` in the project's `plugins` and run `plasma sync --apply NAME`; it writes
-`.claude/apex.json`, the permission rules and the ignore block. By hand: write `.claude/apex.json` (section 3), set `worktree.baseRef` to
-`"head"`, and put `Bash(apex:*)` and the rules of `permissions.json` in `.claude/settings.local.json`. Check with `apex discuss --json`
+`.claude/apex.json`, the permission rules and the ignore block. By hand: write `.claude/apex.json` (section 3); `Bash(apex:*)` and
+the rules of `permissions.json` in `.claude/settings.local.json` are optional and spare questions. Check with `apex discuss --json`
 (the configuration and the models it resolves) and `apex model executor normal`.
 
 **Set the checks.** `project.checks` are what gates a wave and must pass at the exact commit; put what CI cannot run in

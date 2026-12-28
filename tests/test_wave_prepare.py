@@ -83,8 +83,8 @@ class Scene:
     """A main checkout on master, a linked worktree on `phase` (or, with wt=False, the main one on `phase`), the part's
     folder in the main checkout's `.apex/`, the project's configuration and settings in its ignored `.claude/`."""
 
-    def __init__(self, tasks=None, recipe=("true",), base_ref="head", security=False, wt=True, config=None, size="normal",
-                 sub=False, settings=None, user=None, plan_extra=None, postmortem=True, nested=None, part_repo="first"):
+    def __init__(self, tasks=None, recipe=("true",), security=False, wt=True, config=None, size="normal",
+                 sub=False, settings=None, plan_extra=None, postmortem=True, nested=None, part_repo="first"):
         """`nested` is {repo name: its checks}: git repositories inside the workspace's folder, ignored by it, each declared in
         `project.repos`; the part works in `part_repo` (the first one unless told, None for the workspace itself) and `cwd` is that
         repo's phase worktree under the workspace's `.claude/worktrees/`."""
@@ -98,12 +98,9 @@ class Scene:
             cfg["project"]["repos"] = {n: {"path": n, "checks": list(c)} for n, c in nested.items()}
         cfg.update(config or {})
         helpers.write(self.repo, ".claude/apex.json", json.dumps(cfg))
-        local = settings if settings is not None else ({"worktree": {"baseRef": base_ref}} if base_ref else None)
-        if local is not None:
-            helpers.write(self.repo, ".claude/settings.local.json", json.dumps(local))
+        if settings is not None:
+            helpers.write(self.repo, ".claude/settings.local.json", json.dumps(settings))
         self.conf = helpers.mkdtemp("apex-claude-")
-        if user is not None:
-            helpers.write(self.conf, "settings.json", json.dumps(user))
         self.env = {"CLAUDE_CONFIG_DIR": self.conf, "PATH": orca_dir() + os.pathsep + os.environ["PATH"]}
         if wt and nested:
             self.cwd = self.worktree(self.part_repo)
@@ -405,24 +402,6 @@ def case_plan(R, S):
     refused(S, "no postmortem", nm, nm.prepare(R), "postmortem.md")
     bad = Scene()
     refused(S, "a plane that is neither", bad, bad.prepare(R, plane="both"), "plane")
-
-
-def case_base_ref(R, S):
-    sc = Scene(base_ref=None)
-    r = sc.prepare(R)
-    S.eq("baseRef absent: prepare exit %d with baseRef absent" % r.returncode, r.returncode, 2)
-    refused(S, "baseRef absent", sc, r, "worktree.baseRef is absent, not head")
-    fr = Scene(base_ref="fresh")
-    refused(S, "baseRef fresh", fr, fr.prepare(R), "worktree.baseRef is fresh, not head")
-    ok_args(S, "baseRef head from the main checkout's settings.local.json, run from a linked worktree", Scene().prepare(R))
-    ok_args(S, "baseRef head, run from the main checkout", Scene(wt=False).prepare(R))
-    u = Scene(base_ref=None, user={"worktree": {"baseRef": "head"}})
-    S.eq("baseRef from the user's settings: exit", u.prepare(R).returncode, 0)
-    o = Scene(base_ref="fresh", user={"worktree": {"baseRef": "head"}})
-    refused(S, "baseRef: the local file outranks the user's", o, o.prepare(R), "worktree.baseRef is fresh, not head")
-    bad = Scene(settings={})
-    helpers.write(bad.repo, ".claude/settings.local.json", "{not json")
-    refused(S, "settings that are not JSON", bad, bad.prepare(R), "settings.local.json")
 
 
 def case_unattended(R, S):
@@ -1252,7 +1231,7 @@ def case_part_name(R, S):
     refused(S, "a part named '01-a b' outside .apex/", sc, sc.prepare(R), "'01-a b'")
 
 
-CASES = [case_base, case_models, case_clash, case_red_base, case_ignored, case_ignored_not_launching, case_default_branch, case_plan, case_base_ref,
+CASES = [case_base, case_models, case_clash, case_red_base, case_ignored, case_ignored_not_launching, case_default_branch, case_plan,
          case_unattended, case_cap, case_security, case_small_plan, case_done, case_worktree_checks, case_subphase, case_fix_options, case_from_gate, case_check_base,
          case_check_base_moves_fresh, case_scratch, case_dispatch, case_base_reuse, case_base_reuse_sibling, case_base_reuse_sibling_edges, case_base_moved, case_base_ci, case_base_ci_retry, case_base_ci_stops, case_quick_base, case_nested, case_run_id_claimed, case_part_name, case_orca_missing]
 

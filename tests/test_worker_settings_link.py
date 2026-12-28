@@ -233,6 +233,14 @@ def case_odd_permissions():
         except WaveError as e:
             err = str(e)
         s.ok("odd permissions %r: refused, naming them" % (odd,), "permissions" in (err or ""), repr(err))
+    main = helpers.toy_repo()
+    helpers.write(main, ".claude/settings.local.json", "{not json", 0o600)
+    try:
+        orca.prepare_worker(main, helpers.add_worktree(main, "broken"), "executor", "run-1", "T1")
+        err = None
+    except WaveError as e:
+        err = str(e)
+    s.ok("settings that are not JSON: refused, naming the file", "settings.local.json cannot be read as settings" in (err or ""), repr(err))
 
 
 case_review_roles()

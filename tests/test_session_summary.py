@@ -7,8 +7,10 @@ phase's last stage row, read as `apex phase list` reads it; `part` is N of the l
 and `parts` is the number of subphases, or 1 (both null when no stage row names a part); `branch` is B of the last stage row whose detail says `branch <B>` (the row of
 `reviewing part 1` does not repeat it); with no phase every new key is null.
 
-`progress` (0 to 1, null with no phase or off the line) is `stages.progress` of the stage the summary reports (the latest row across the phase and its subphases): the owner's rule, nine
-stages, each finished one counting 1 and `executing` counting by its parts done (see its docstring).
+`has_subprojects`, `paths` and `progress` are no keys of it. The sidebar's `apex panel` gives its own `progress`: `stages.progress` of the stage the summary reports (the latest
+row across the phase and its subphases), the owner's rule, each finished stage counting 1 and `executing` counting by its parts done (see its docstring).
+Seen red with the three keys still there:
+  FAIL: no phase: has_subprojects, paths and progress are no keys: got ['has_subprojects', 'paths', 'progress'], want []
 
 Seen red on master before the keys existed (a toy repo whose phase has `executing part 1 branch apex/x`):
   FAIL: executing part 1 of 2: project, stage, part, parts, branch: got ('MISSING', 'MISSING', 'MISSING', 'MISSING', 'MISSING'), want ('toy', 'executing', 1, 2, 'apex/x')
@@ -40,10 +42,10 @@ for _k in helpers.SESSION_VARS:
 s = helpers.Suite()
 ENV = dict({k: "" for k in helpers.SESSION_VARS}, CLAUDE_CODE_SESSION_ID="sess-sum")
 NEW = ("project", "stage", "part", "parts", "branch")
-OWN = NEW + ("progress", "part_stages", "part_repos")  # what state.summary and the command add to what state.resolve gives
+OWN = NEW + ("part_stages", "part_repos")  # what state.summary and the command add to what state.resolve gives
 # Seen red on bb9754c with `part_repos` missing from OWN (the command added it, the test took it for an old key):
 #   FAIL: no phase: the old keys are what state.resolve returns: got {... 'part_repos': None}, want {... 'paths': {}}
-# Progress followed the phase folder's own last row, not the summary's stage (a phase row `executing`, then a subphase row `reviewing part 1` of 2), seen red before the fix (DTC-125):
+# `apex panel`'s progress followed the phase folder's own last row, not the summary's stage (a phase row `executing`, then a subphase row `reviewing part 1` of 2), seen red before the fix (DTC-125):
 #  FAIL: progress follows the stage the summary reports (reviewing, part 1 of 2: 0.5), not the phase folder's own last row (executing: 0.444): got ('reviewing', 0.444), want ('reviewing', 0.5)
 # Passing: python3 plugins/fwx/tests/test_session_summary.py
 SHA = "a" * 40
@@ -74,7 +76,7 @@ rc, got = session(repo)
 s.eq("no phase: exit code 1 as before", rc, 1)
 s.eq("no phase: project is the configured name, the rest null", new_keys(got), ("toy", None, None, None, None))
 old = {k: v for k, v in got.items() if k not in OWN}
-s.eq("no phase: progress is null", got.get("progress", "MISSING"), None)
+s.eq("no phase: has_subprojects, paths and progress are no keys", sorted({"has_subprojects", "paths", "progress"} & set(got)), [])
 s.eq("no phase: the old keys are what state.resolve returns", old, state.resolve(repo, session="sess-sum"))
 
 # ---- a phase at executing, part 1 of 2 --------------------------------------------------------------------------------
@@ -84,11 +86,8 @@ state.new_subphase(phase, "first")
 state.new_subphase(phase, "second")
 rc, got = session(repo)
 s.eq("a phase with no stage row: nothing names a part, so stage, part, parts and branch are null", new_keys(got), ("toy", None, None, None, None))
-rc, got = session(repo)
-s.eq("a phase with no stage row: progress 0 (it is in discuss)", got.get("progress", "MISSING"), 0.0)
 stage(phase, "executing part 1 branch apex/x")
 rc, got = session(repo)
-s.eq("executing part 1 of 2: progress", got.get("progress", "MISSING"), 0.5)
 s.eq("executing part 1 of 2: project, stage, part, parts, branch", new_keys(got), ("toy", "executing", 1, 2, "apex/x"))
 s.eq("executing part 1 of 2: exit code", rc, 0)
 s.eq("executing part 1 of 2: the old keys are state.resolve's", {k: v for k, v in got.items() if k not in OWN},
@@ -127,8 +126,6 @@ all_stages = set(table["transitions"]) | {t for to in table["transitions"].value
 s.ok("progress: looked at %d session stages of data/stages.json" % len(all_stages), len(all_stages) >= 8, str(sorted(all_stages)))
 s.eq("progress: SESSION_ORDER holds every session stage of data/stages.json but the terminal `cancelled`",
      sorted(all_stages - {"cancelled"}), sorted(stages.SESSION_ORDER))
-rc, got = session(repo)
-s.eq("session --json: progress at `closing` is none (not a stage of the table)", got.get("progress", "MISSING"), None)
 
 # ---- parts running in parallel: each subphase's own rows are read, so each part shows its stage and branch ----------------
 # Rows carry a date (a sortable token here: a date literal trips the private-data lint); the summary reads the phase's and every subphase's together, oldest first, and the latest row wins.
@@ -150,8 +147,9 @@ row(sub1, "d3", "reviewing part 1")
 rc, got = session(par)
 s.eq("part 1 reviewing is the latest row: stage and part are its, the branch stays the last one named",
      new_keys(got), ("toy", "reviewing", 1, 2, "apex/p2"))
-s.eq("progress follows the stage the summary reports (reviewing, part 1 of 2: 0.562), not the phase folder's own last row (executing: 0.5)",
-     (got.get("stage"), got.get("progress", "MISSING")), ("reviewing", 0.562))
+shown = json.loads(helpers.apex(par, "panel", env=ENV).stdout)["phase"]
+s.eq("panel's progress follows the stage the summary reports (reviewing, part 1 of 2: 0.562), not the phase folder's own last row (executing: 0.5)",
+     (shown["stage"], shown["progress"]), ("reviewing", 0.562))
 s.eq("part_stages names each part's own stage and branch",
      got.get("part_stages", "MISSING"),
      [{"part": 1, "stage": "reviewing", "branch": "apex/p1"}, {"part": 2, "stage": "executing", "branch": "apex/p2"}])

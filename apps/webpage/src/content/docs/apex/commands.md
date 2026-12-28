@@ -352,7 +352,7 @@ apex stage .apex/milestones/v1/phases/01-checkout-page premortem
 
 ### `apex discuss`
 
-Read the starting context for a discussion, including active settings, open phases, and models, without changing files. Useful after setup because it prints `config:` with the active config file; exits `1` when `framework` is `false`.
+Read the starting context for a discussion, including active settings, open phases, and models, without changing files. Useful after setup because its JSON names the active config file under `config`; exits `1` when `framework` is `false`.
 
 ```sh
 apex discuss --json
@@ -360,7 +360,7 @@ apex discuss --json
 
 | Flag | What it does |
 |---|---|
-| `--json` | Print it as JSON. |
+| `--json` | Accepted; the output is JSON either way. |
 | `--phase` | Inspect this phase instead of the one bound to the session. |
 
 ### `apex panel`

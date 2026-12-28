@@ -44,7 +44,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from apex import layout, state  # noqa: E402
+from apex import state  # noqa: E402
 
 for k in helpers.SESSION_VARS:
     os.environ.pop(k, None)
@@ -202,9 +202,8 @@ got = js(r.stdout)
 s.eq("resolve --json: phase_dir, subproject, milestone", (got.get("phase_dir"), got.get("subproject"), got.get("milestone")),
      (pa, None, "v1"))
 s.ok("resolve --json: the keys of state.resolve",
-     {"main_checkout", "plan_root", "has_subprojects", "subproject", "milestone", "phase_dir", "subphases", "candidates", "paths"} <= set(got),
+     {"main_checkout", "plan_root", "subproject", "milestone", "phase_dir", "subphases", "candidates"} <= set(got),
      str(sorted(got)))
-s.eq("resolve --json: paths are absolute strings", got.get("paths", {}).get("audit"), os.path.join(pa, "audit.tsv"))
 s.eq("resolve binds the session to the only open phase", session_file(rv, "sess-new"),
      {"subproject": None, "phase_dir": ".apex/milestones/v1/phases/01-a"})
 r = st(rv, "session", session="sess-new")
@@ -340,9 +339,9 @@ s.ok("cancel of a wrong target deleted nothing", os.path.isdir(os.path.join(c, "
 clean("cancel without an argument", st(c, "phase", "remove"), 2)
 
 # ---- a heal folder is no phase ----------------------------------------------------------------------------------------
-# `.apex/milestones/vN/heal/NN-slug/` (plan.md, status.md, research/: lib/apex/layout.py) sits beside `phases/`, and every walker of the
-# state layer reads `phases/` only. With such folders in a milestone the phases listed, the session, the numbering of new phases and the layout
-# check give what they give without them, and `phase remove`, `session attach` and `subphase new` refuse a heal folder. This HELD on
+# `.apex/milestones/vN/heal/NN-slug/` (plan.md, status.md, research/) sits beside `phases/`, and every walker of the
+# state layer reads `phases/` only. With such folders in a milestone the phases listed, the session, and the numbering of new phases
+# give what they give without them, and `phase remove`, `session attach` and `subphase new` refuse a heal folder. This HELD on
 # master, so there was no red first. The control, seen red (3 FAIL lines): `state.phases` also taking the `NN-slug` folders of `heal/`:
 #   FAIL: a milestone with heal folders: phase list, plain list and session are what they were without them: got [('--json', 0, '{ ...
 #   FAIL: a milestone holding only heal work lists no phase: got [('v1', [{'name': '01-batch-review', 'dir': '<repo>/.apex/milestones/v1/heal/01-batch-review', ...
@@ -377,10 +376,6 @@ for slug in ("01-batch-review", "07-dep-sweep"):
     for f in ("plan.md", "status.md", "research/audit.md"):
         helpers.write(mroot, "%s/%s" % (slug, f), "x\n")
 s.eq("a milestone with heal folders: phase list, plain list and session are what they were without them", no_heals(walked(mt, "s-m")), no_heals(plain))
-lines, looked = layout.check(os.path.join(mt, ".apex"), [os.path.relpath(os.path.join(d, n), os.path.join(mt, ".apex"))
-                                                        for d, _, ns in os.walk(os.path.join(mt, ".apex")) for n in ns])
-s.eq("the layout check passes that whole tree, the heal folders in it", lines, [])
-s.ok("the layout check looked at the phases' files and the six heal files", looked >= 12, "looked at %d" % looked)
 
 mtree, msess = tree(mt), session_file(mt, "s-m")
 for label, args in (("phase remove", ["phase", "remove"]), ("session attach", ["session", "attach"]), ("subphase new", ["subphase", "new"])):
@@ -665,8 +660,6 @@ clean("phase find 13.9 (a part that is not there)", find("v2", "13.9"), 1)
 # Seen red before the change: FAIL: phase find 3 4: the refusal names the one form, `v1 --phase 8.1`
 #   FAIL: decimal milestones: phase find v1.102 2: exit code: got 1, want 0
 #   FAIL: decimal milestones: the current milestone is v1.102 (version order): stdout: got '', want '<.apex>/milestones/v1.102/phases/02-dec'
-#   FAIL: decimal milestones: the layout check takes a v1.102 milestone's files: got (['milestones/v1.102/milestone.md: ... is not a file or
-#   folder of the root; belongs in research/milestones/v1.102/milestone.md, or milestones/vN/', ...], 2), want ([], 2)
 clean("phase find v1 --phase 8", find("v1", "--phase", "8"), 0, v1_gamma)
 clean("phase find v2 --phase 13.2", find("v2", "--phase", "13.2"), 0, v2_part)
 clean("phase find --phase 8 (no milestone) is refused", find("--phase", "8"), 1)
@@ -707,10 +700,6 @@ clean("decimal milestones: phase new in v1.102", st(dm, "phase", "new", "next", 
       os.path.join(dm, ".apex", "milestones", "v1.102", "phases", "03-next"))
 clean("decimal milestones: phase remove in v1.102", st(dm, "phase", "remove", os.path.join(dm, ".apex", "milestones", "v1.102", "phases", "03-next"),
                                                        session="s-dec"), 0)
-lines, looked = layout.check(os.path.join(dm, ".apex"), ["milestones/v1.102/milestone.md", "milestones/v1.102/phases/02-dec/context.md"])
-s.eq("decimal milestones: the layout check takes a v1.102 milestone's files", (lines, looked), ([], 2))
-lines, looked = layout.check(os.path.join(dm, ".apex"), ["milestones/v1.2.3/milestone.md"])
-s.eq("decimal milestones: the layout check refuses v1.2.3 (negative control)", (len(lines), looked), (1, 1))
 # /apex:execute N finds the folder, then must bind it before `session --json` describes its parts (r1-F1). With several open phases and
 # none bound, session --json says nothing of the found phase (negative control); after `session attach <found>` it lists the found phase's parts.
 # Seen red when the skill skipped the attach: FAIL: session --json without attach: exit code: got 1, no subphases of 13-wide
@@ -786,10 +775,6 @@ s.ok("heal new: plan.md no longer bans every new feature", "Never a new feature"
 clean("heal new: a second call", st(hh, "heal", "new", "again", session="s-h"), 0, os.path.join(hroot, "heal", "09-again"))
 s.eq("heal new: the phases are as they were", sorted(os.listdir(os.path.join(hroot, "phases"))), ["01-alpha", "02-beta"])
 s.eq("heal new: the session still names its phase", (session_file(hh, "s-h") or {}).get("phase_dir"), ".apex/milestones/v1/phases/02-beta")
-lines, looked = layout.check(os.path.join(hh, ".apex"), [os.path.relpath(os.path.join(d, n), os.path.join(hh, ".apex"))
-                                                        for d, _, ns in os.walk(os.path.join(hh, ".apex")) for n in ns])
-s.eq("heal new: the layout check accepts the made tree", lines, [])
-s.ok("heal new: the layout check looked at the heal files", looked >= 5, "looked at %d" % looked)
 # a second milestone: --milestone picks it, the default is the highest
 st(hh, "milestone", "new", session="s-h")
 clean("heal new: the default milestone is the highest", st(hh, "heal", "new", "second", session="s-h"), 0,
@@ -853,10 +838,6 @@ s.ok("wayfinder route: session gives no open phase", "01-sized" not in r.stdout 
 got = js(st(wf, "phase", "list", "--json", session="s-wf").stdout)
 s.eq("wayfinder route: phase list no longer gives it as open",
      [(p["name"], p["stage"], p["open"]) for m in got.get("milestones", []) for p in m["phases"]], [("01-sized", "cancelled", False)])
-lines, looked = layout.check(os.path.join(wf, ".apex"), [os.path.relpath(os.path.join(d, n), os.path.join(wf, ".apex"))
-                                                        for d, _, ns in os.walk(os.path.join(wf, ".apex")) for n in ns])
-s.eq("wayfinder route: the layout check accepts the tree", lines, [])
-s.ok("wayfinder route: the layout check looked at files", looked >= 4, "looked at %d" % looked)
 clean("wayfinder route: heal new beside it", st(wf, "heal", "new", "tidy", session="s-wf"), 0,
       os.path.join(wf, ".apex", "milestones", "v1", "heal", "01-tidy"))
 

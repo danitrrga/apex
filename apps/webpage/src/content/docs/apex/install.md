@@ -3,7 +3,7 @@ title: Install Apex
 description: Install the Apex plugin for Claude Code, configure a project with or without Plasma, and verify the setup.
 ---
 
-Installing Apex has two parts: you add the plugin on your machine once, then add its settings in each project that uses it. You can do this with Plasma, which writes the settings for you, or without Plasma using two small files of your own.
+Installing Apex has two parts: you add the plugin on your machine once, then add its settings in each project that uses it. You can do this with Plasma, which writes the settings for you, or without Plasma using one small file of your own.
 
 ## Before you start
 
@@ -95,13 +95,12 @@ Create the project config inside `shop`:
 
 If a fresh copy needs packages installed, also add `"worktree_setup": ["npm ci"]` inside `project`.
 
-Create the local Claude Code settings inside `shop`:
+You can also create the local Claude Code settings inside `shop`, so that Claude Code asks you less:
 
 `.claude/settings.local.json`
 
 ```json
 {
-  "worktree": { "baseRef": "head" },
   "permissions": {
     "allow": [
       "Bash(apex:*)",
@@ -113,7 +112,7 @@ Create the local Claude Code settings inside `shop`:
 }
 ```
 
-Setting `baseRef` to `"head"` starts each agent's copy from the work branch instead of `main`; without it, building is refused. The permission rules only spare you questions. To set up GitHub by hand, see [Use it without Plasma](/docs/use-it-without-plasma/).
+To set up GitHub by hand, see [Use it without Plasma](/docs/use-it-without-plasma/).
 
 Tell git to leave out what belongs to your computer:
 
@@ -130,7 +129,7 @@ Then commit `.gitignore` and `.claude/apex.json`, because Apex tests only what i
 
 Open a new Claude Code session in `shop`. Type `/apex:` and check that Claude Code lists `discuss`, `premortem`, `execute`, `heal`, `recap`, `catch-up`, `gather-context`, `wayfinder`, and `setup-documents`. See [Skills](/docs/skills/) for what each one does.
 
-Ask the agent to run `apex discuss`, which reads only. Its `config:` line must name your file; `none, defaults` means Apex did not find it.
+Ask the agent to run `apex discuss`, which reads only. Its `config` value must name your file; `null` means Apex did not find it.
 
 Ask the agent to run `apex verify`:
 
@@ -171,10 +170,6 @@ The project config is missing. With Plasma, run `plasma sync shop --apply`; with
 ### `apex worktree: the default branch of ~/code/shop is not known: set project.default_branch in .claude/apex.json`
 
 A repository without a remote has no detected default branch. Add `"default_branch": "main"` under `project` in `.claude/apex.json`.
-
-### `apex wave new: worktree.baseRef is absent, not head: [...]`
-
-Worktrees require `baseRef` set to `"head"`. Add `"worktree": { "baseRef": "head" }` in `.claude/settings.local.json`.
 
 ### `apex wave new: orca is not on PATH: [...]`
 
