@@ -143,7 +143,7 @@ for args in ((), ("--part-dir", "p", "--run", "r", "--findings", "F1")):
     r = real("wave", "revert", *args)
     name = " ".join(("apex wave revert",) + args)
     s.eq("%s: exits 2" % name, r.returncode, 2)
-    s.ok("%s: one line that says `git revert`" % name, len(r.stderr.splitlines()) == 1 and "`git revert`" in r.stderr and "Apex-Finding" in r.stderr,
+    s.ok("%s: one line that names git's `revert`" % name, len(r.stderr.splitlines()) == 1 and "git's `revert <sha>`" in r.stderr and "Apex-Finding" in r.stderr,
          r.stdout + r.stderr)
 
 s.done()

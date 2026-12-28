@@ -1,8 +1,8 @@
-"""Prepare a part, run it, check an executor's base, and join, fix, undo and clean up its waves:
-apex wave [new|run|close|cost|list|merge|fix|revert|remove|setup] ..., `apex base`, `apex scratch new`. `apex wave` alone is the summary.
+"""Prepare a part, run it, check an executor's base, and join, fix and clean up its waves:
+apex wave [new|run|close|cost|list|merge|fix|remove|setup] ..., `apex base`, `apex scratch new`. `apex wave` alone is the summary.
 The steps keep their old names inside: in the run's files (`<n>-<step>.json`), in the `step` of a call, in this file's functions.
 
-`wave new --part-dir D --plane session|factory --branch W [--unattended] [--fix F] [--revert IDS]
+`wave new --part-dir D --plane session|factory --branch W [--unattended] [--fix F]
 [--from gate]` validates the part `D` from the integration checkout (the current folder, on branch `W`) and prints
 the `args` of `execute` as one JSON object (execute/prepare.py says what it checks and what it leaves out). Exit 0, 1 when
 the base fails its own checks (a needs-owner JSON line on stdout, `rounds <used>/<cap>` on stderr, no round spent), 77 when a
@@ -36,7 +36,7 @@ and a configuration file that cannot be read is 43 too, naming the file (it cann
 refuses): exit 0 with a line on stdout saying how many commands ran, that it was already done, or that none is configured; 1 when a
 command failed, ran past its limit or left files git does not ignore (the reason on stderr); 2 in the main checkout, outside a
 repository, for a configuration it cannot read and for a usage error. `wave new` calls it in the phase worktree before the base runs,
-and `wave merge` after the merges and before its checks, and `wave revert` after the reverts (a merged or reverted lockfile needs the
+and `wave merge` after the merges and before its checks (a merged lockfile needs the
 dependencies again; a failure is exit 1 and `setup` in the JSON).
 
 `apex scratch new <run> <unit>` makes the folder an agent writes its report and its TMPDIR in, inside its own worktree and ignored by git, and
@@ -56,7 +56,6 @@ something that must stop it before it starts, exit 2 with a reason on stderr):
   wave fix --part-dir D --why TEXT [--run R] [--mechanical]     (a file in the run only with --run; the factory's job has none)
       exit 0 the failure may be fixed (a round spent), 1 the
       rounds are spent and nothing was spent now, 2 usage
-  wave revert --part-dir D --run R --findings IDS     exit 0, 1 a revert conflicted (aborted), 2 an id with no single commit
   wave remove --run R     exit 0. It takes the worktrees the run's files record, by path and branch (`wave run` made them or `wave merge` left them),
       and works in the checkout the run's `state.json` names (`args.checkout`: a nested repo's phase worktree), else the current folder
   wave report --part-dir D --run R --unit U --line "<last line of the reply>" --plane session|factory
@@ -83,8 +82,8 @@ from apex import config, plan_step, routes, state, textopts
 from apex.execute import base, cleanup, close, cost, facts, integrate, prepare as prep, relaunch, report, review, run as run_mod, worktree_setup
 
 PREPARE_USAGE = ("usage: apex wave new --part-dir D --plane session|factory --branch W [--unattended] "
-                 "[--fix F] [--revert IDS] [--from gate]\n")
-RUN_USAGE = ("usage: apex wave run --part-dir D --plane session|factory --branch W [--unattended] [--fix F] [--revert IDS] "
+                 "[--fix F] [--from gate]\n")
+RUN_USAGE = ("usage: apex wave run --part-dir D --plane session|factory --branch W [--unattended] [--fix F] "
              "[--from gate] [--orchestrator orca_session_id:<uuid>]   |   apex wave run --resume R [--orchestrator orca_session_id:<uuid>]\n")
 LIST_USAGE = "usage: apex wave list [--json]   |   apex wave list --open\n"
 CLOSE_USAGE = "usage: apex wave close --phase D [--pr N] [--orchestrator orca_session_id:<uuid>]\n"
@@ -95,7 +94,6 @@ SCRATCH_USAGE = "usage: apex scratch new <run> <unit>   (each one folder name: l
 USAGES = {
     "integrate": "usage: apex wave merge --part-dir D --run R (--branches B... | --final | --update) [--findings IDS] [--final]\n",
     "fix-round": "usage: apex wave fix --part-dir D (--why TEXT | --why-file PATH|-) [--run R] [--mechanical]\n",
-    "revert": "usage: apex wave revert --part-dir D --run R --findings IDS\n",
     "cleanup": "usage: apex wave remove --run R\n",
     "summary": "usage: apex wave --run R [--part-dir D] [--json]   |   apex wave --part-dir D --facts\n",
     "report": "usage: apex wave report --part-dir D --run R --unit U --line \"<last line of the reply>\" --plane session|factory\n",
@@ -150,10 +148,9 @@ def _tell(stream, line):
 def prepared(got, say):
     """(exit code, args) for the flags of `wave new`: the args of the part, or the code `wave new` exits with and nothing else (the
     reason is on stderr, a red base's JSON on stdout)."""
-    revert = [i.strip() for i in got["--revert"].split(",") if i.strip()] if "--revert" in got else None
     try:
         args = prep.prepare(".", got["--part-dir"], got["--plane"], got["--branch"], "--unattended" in got,
-                            got.get("--fix"), revert, got.get("--from"), say=say)
+                            got.get("--fix"), got.get("--from"), say=say)
     except prep.RedBase as e:
         print(json.dumps(e.status))
         sys.stderr.write("apex wave new: %s\n%s\nrounds %s\n" % (e, e.shown, e.status["rounds"]))
@@ -168,7 +165,7 @@ def prepared(got, say):
 
 
 def do_prepare(argv):
-    parsed = _parse(argv, ("--unattended",), ("--part-dir", "--plane", "--branch", "--fix", "--revert", "--from"))
+    parsed = _parse(argv, ("--unattended",), ("--part-dir", "--plane", "--branch", "--fix", "--from"))
     if parsed is None or parsed[1] or any(k not in parsed[0] for k in ("--part-dir", "--plane", "--branch")):
         sys.stderr.write(PREPARE_USAGE)
         return 2
@@ -199,7 +196,7 @@ def _say_cut(top, part_dir):
 def do_run(argv):
     """`wave run`: the flags of `wave new`, or `--resume R`. Exit 0 a run that ended done, 1 failed, 3 needs-owner (its line on stdout);
     before any worker: what `wave new` exits with (1 a red base, 77 a base check out of time, 2 a refusal), and 2 for a live run on the branch."""
-    parsed = _parse(argv, ("--unattended",), ("--part-dir", "--plane", "--branch", "--fix", "--revert", "--from", "--resume", "--orchestrator"))
+    parsed = _parse(argv, ("--unattended",), ("--part-dir", "--plane", "--branch", "--fix", "--from", "--resume", "--orchestrator"))
     if parsed is None or parsed[1] or ("--resume" not in parsed[0] and any(k not in parsed[0] for k in ("--part-dir", "--plane", "--branch"))):
         sys.stderr.write(RUN_USAGE)
         return 2
@@ -483,7 +480,7 @@ def do_facts(argv):
 
 
 def do_step(step, argv):
-    """integrate, fix-round, revert, cleanup, summary, report, review and findings: parse, run, print the JSON, record it."""
+    """integrate, fix-round, cleanup, summary, report, review and findings: parse, run, print the JSON, record it."""
     if step == "fix-round":  # the one free-text option of the steps (the others carry fixed-shape lines): `--why-file`
         argv = textopts.expand(argv, ("why",), "apex " + routes.shown("wave", [step]))
         if argv is None:
@@ -493,12 +490,12 @@ def do_step(step, argv):
         return do_facts(argv)
     flags = {"integrate": ("--final", "--update"), "fix-round": ("--mechanical",), "review": ("--security",), "summary": ("--json",)}.get(step, ())  # summary: JSON is its only output
     valued = {"integrate": ("--part-dir", "--run", "--findings"), "fix-round": ("--part-dir", "--why", "--run"),
-              "revert": ("--part-dir", "--run", "--findings"), "cleanup": ("--run",), "summary": ("--run", "--part-dir"),
+              "cleanup": ("--run",), "summary": ("--run", "--part-dir"),
               "report": ("--part-dir", "--run", "--unit", "--line", "--plane"), "review": ("--part-dir", "--run", "--from", "--to"),
               "findings": ("--run", "--verdicts")}[step]
     parsed = _parse(argv, flags, valued, many={"integrate": ("--branches",), "findings": ("--report",)}.get(step, ()))
     need = {"integrate": ("--part-dir", "--run") + (() if parsed and ("--final" in parsed[0] or "--update" in parsed[0]) else ("--branches",)), "fix-round": ("--part-dir", "--why"),
-            "revert": ("--part-dir", "--run", "--findings"), "cleanup": ("--run",), "summary": ("--run",),
+            "cleanup": ("--run",), "summary": ("--run",),
             "report": ("--part-dir", "--run", "--unit", "--line", "--plane"), "review": ("--part-dir", "--run", "--from", "--to"), "findings": ("--run",)}[step]
     if parsed is None or parsed[1] or any(k not in parsed[0] for k in need) \
             or (step == "findings" and (("--report" in parsed[0]) == ("--verdicts" in parsed[0]))) \
@@ -524,9 +521,6 @@ def do_step(step, argv):
             closing = ((run_mod.load_state(top, run) or {}).get("args") or {}).get("from") == "close" if run else False  # a closing run counts its own rounds
             code, result = integrate.fix_round(".", part, got["--why"], run_mod.steps(top, run) if closing or "--mechanical" in got else None, "--mechanical" in got)
             sys.stderr.write("rounds %s\n" % result["rounds"])
-        elif step == "revert":
-            args = {"part_dir": part, "run": run, "findings": findings}
-            code, result = integrate.revert(".", part, findings, say)
         elif step == "report":
             args = {"part_dir": part, "run": run, "unit": got["--unit"], "line": got["--line"], "plane": got["--plane"]}
             code, result = report.judge(".", part, run, got["--unit"], got["--line"], got["--plane"], run_mod.steps(top, run))
@@ -585,5 +579,5 @@ def main(argv):
         return do_setup(argv[1:])
     if argv and argv[0] in USAGES:
         return do_step(argv[0], argv[1:])
-    sys.stderr.write("usage: apex wave [new|run|close|cost|list|merge|fix|revert|remove|setup] ...   (apex base and apex scratch new are their own commands)\n")
+    sys.stderr.write("usage: apex wave [new|run|close|cost|list|merge|fix|remove|setup] ...   (apex base and apex scratch new are their own commands)\n")
     return 2

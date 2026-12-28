@@ -10,11 +10,11 @@ repository run nothing and write nothing (exit 2). Every check runs, even after 
 (`project.check_timeout_s`, default `CHECK_TIMEOUT_S`, 20 minutes) and its output, stdout and stderr together, kept in its last `KEEP_CHARS`. HEAD is
 read again at the end: a HEAD that moved proves neither commit, so the row says `clean: false` and the run exits 2.
 
-With `ci=True` (the final merge of `wave merge`, not `apex verify` by hand and not a revert) the gate is first GitHub CI on the pushed
+With `ci=True` (the final merge of `wave merge`, not `apex verify` by hand) the gate is first GitHub CI on the pushed
 branch (`core.ci_gate`): its answer is the evidence, `source: ci`, and no local check runs. The local gate runs only when the project has no CI (no GitHub
 origin, no workflow file at the sha, no branch or a protected one); with CI, a CI that cannot answer is exit 2 (a line says why) and a pull request
 that conflicts with its base is `CONFLICT`, which `execute.integrate` answers by merging the default branch in. `apex verify --pr N` on a project with CI only reads CI's verdict
-on HEAD (`read_ci`, `ci_gate.read`: it pushes nothing, opens nothing and waits for nothing; a head with no finished run is exit 2 and nothing is posted); plain `apex verify` and a revert keep the local gate.
+on HEAD (`read_ci`, `ci_gate.read`: it pushes nothing, opens nothing and waits for nothing; a head with no finished run is exit 2 and nothing is posted); plain `apex verify` keeps the local gate.
 
 The row is written through `state.append_audit`: the sha, `rc` 0 or 1, and as its detail the JSON of the evidence,
 `{sha, clean, source, commands: [{cmd, rc}], rc}`, which is the shape of `facts.evidence`. `rc` is null for a check

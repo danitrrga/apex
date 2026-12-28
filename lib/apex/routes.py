@@ -69,7 +69,6 @@ ROWS = [
     ("wave review", None, "wave", ["review"], "write the briefs of a review pass: --part-dir D --run R --from A --to B [--security]"),
     ("wave findings", None, "wave", ["findings"], "read a review pass and say what comes next: --run R (--report \"<last line>\"... | --verdicts \"<last line>\")"),
     ("wave fix", "wave fix-round", "wave", ["fix-round"], "decide whether a failure may be fixed, spending a round: --part-dir D --why TEXT | --why-file PATH [--run R]"),
-    ("wave revert", None, "wave", ["revert"], "undo the commits of findings: --part-dir D --run R --findings IDS"),
     ("wave remove", "wave cleanup", "wave", ["cleanup"], "remove what a run's waves left: --run R"),
     ("wave setup", None, "wave", ["setup"], "run the project's worktree setup in the current linked worktree: [--force]"),
     ("worktree phase", None, "worktree", ["phase"], "make the worktree of each repository of a phase, through Orca or git, and print {path, branch, id} per line: --phase D [--branch B]"),
@@ -87,6 +86,7 @@ GONE = {
     ("state", "decision"): _DECISIONS_NOW,
     ("project", "state"): "gone: use `apex pr status N` (one PR, its checks and its gate), `gh run list --branch <default> --limit 1` (the default branch's CI) "
                           "and the tracker's own tool (open issues)",
+    ("wave", "revert"): "gone: undo a finding's commit with git's `revert <sha>` (its `Apex-Finding` trailer names the finding)",
     ("linear",): "gone: issues are in the project's own tracker, read and written with its own tool (`gh issue` where that is GitHub)",
 }
 # The one module whose handlers print their own argparse help for `-h` and `--help` after a verb: `route` leaves them that. For every

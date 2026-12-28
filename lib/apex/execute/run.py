@@ -3,7 +3,6 @@
 `execute(args, ...)` takes the `args` `apex wave new` prints (execute/prepare.py: the caller made them in process, so a refusal, a red base and a
 base check out of time have already ended the command before any worker) and drives the path the flags name with part 5's wave functions, run as
 `apex wave ...` commands so that each call is recorded in the run's files as it is when the session runs them:
-  `--revert IDS`  `wave revert`, then the local gate (`apex verify`); no worker, no review
   `--from gate`   `wave merge --final` with no branch; ends at the gate
   `--fix F`       one fixer worker on the fix brief, `wave merge --final --findings`; ends at the gate (needs-owner when the fixer left a finding with no commit)
   `--from close`  `close_review()` (started by `apex wave close`): the review, fixer, gate and recheck loop
@@ -338,7 +337,7 @@ def listing_json(top):
         args = st.get("args") if isinstance(st.get("args"), dict) else {}
         pid = st.get("pid")
         pid = pid if isinstance(pid, int) and not isinstance(pid, bool) else None
-        raw_waves = [] if (args.get("fix") or args.get("revert")) else (args.get("waves") if isinstance(args.get("waves"), list) else [])
+        raw_waves = [] if args.get("fix") else (args.get("waves") if isinstance(args.get("waves"), list) else [])
         waves = [{"n": w.get("n"), "tasks": [t["id"] for t in (w.get("tasks") if isinstance(w.get("tasks"), list) else [])
                                              if isinstance(t, dict) and isinstance(t.get("id"), str)]}
                  for w in raw_waves if isinstance(w, dict)]
@@ -453,7 +452,7 @@ class Run:
         self.save()
 
     # ---- the apex wave calls, journaled ---------------------------------------------------------------------------------------
-    def step(self, *words, no_json=False, echo=None):
+    def step(self, *words, echo=None):
         """(exit code, the JSON the call printed). A call the journal already holds (a resumed run) is not made again. `echo` is a prefix: each stderr
         line of the call is shown as a progress line behind it while the call runs (the gate's CI wait is minutes long)."""
         journal = self.st["steps"]
@@ -483,9 +482,7 @@ class Run:
                 result = got
                 break
         if result is None:
-            if not no_json:
-                raise Stop("failed", "apex %s exited %d with no JSON: %s" % (" ".join(words[:2]), r.returncode, (r.stderr.strip() or r.stdout.strip())[-300:]))
-            result = {"error": (r.stderr.strip() or r.stdout.strip())[-300:]}
+            raise Stop("failed", "apex %s exited %d with no JSON: %s" % (" ".join(words[:2]), r.returncode, (r.stderr.strip() or r.stdout.strip())[-300:]))
         journal.append({"words": list(words), "rc": r.returncode, "result": result})
         self.save()
         return r.returncode, result
@@ -1684,24 +1681,6 @@ class Run:
         self.review()
 
     # ---- the paths -----------------------------------------------------------------------------------------------------------------
-    def revert(self):
-        self.at("revert")
-        ids = ",".join(self.args["revert"])
-        rc, r = self.wave("revert", "--part-dir", self.part, "--findings", ids)
-        if r.get("head"):
-            self.head = r["head"]
-        if isinstance(r.get("setup"), str) and r["setup"].strip():
-            raise Stop(self.owner_status(), " ".join(r["setup"].split())[:600])
-        if r.get("ok") is not True:
-            raise Stop("failed", "a revert conflicted%s: nothing was reverted past it" % ((" on " + r["failed"]["id"]) if r.get("failed") else ""))
-        rc, g = self.step("verify", "--json", "--dir", self.part, no_json=True)
-        if rc == 2 or g.get("rc") == 2:
-            why = g.get("error") or ("HEAD moved while verify ran" if g.get("clean") is False else "exit 2")
-            raise Stop(self.owner_status(), "verify could not run after the revert: %s" % why)
-        if rc != 0 or g.get("rc") != 0:
-            raise Stop("failed", "the gate failed after the revert: %s" % " ".join("%s=%s" % (c.get("cmd"), c.get("rc")) for c in g.get("commands") or []))
-        return "the reverts passed the gate on %s" % str(self.head)[:8]
-
     def sender(self):
         """The terminal that `--from` names, in `st["terminal"]`: the one this run itself runs in (Orca sets ORCA_TERMINAL_HANDLE there, so the owner sees the run's
         lines in it), else one made for the run and found again on a resume while Orca still has it. `st["terminal_made"]` says which: only a made one is closed."""
@@ -1720,15 +1699,10 @@ class Run:
 
     def execute(self):
         args = self.args
-        if args["revert"] and not self.orchestrator:
-            return self.revert()
         if not self.st.get("repo_added"):
             orca.ensure_repo(self.repo)
             self.st["repo_added"] = True
             self.save()
-        if args["revert"]:
-            self.sender()
-            return self.revert()
         term = self.sender()
         if self.st.get("orca_run"):  # Orca lets only the terminal a Run is bound to send its workers a message or read its inbox, and a resume may be in another one than before
             try:

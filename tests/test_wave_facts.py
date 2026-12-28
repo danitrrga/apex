@@ -30,12 +30,12 @@ class Scene:
         self.runs = os.path.join(self.repo, ".git", "apex", "runs")
         self.n = {}
 
-    def run(self, name, started, run_state="done", revert=None, why="the gate and the review passed"):
+    def run(self, name, started, run_state="done", why="the gate and the review passed"):
         folder = os.path.join(self.runs, name)
         os.makedirs(folder)
         helpers.write(folder, "state.json", json.dumps({
             "run": name, "branch": "master", "part_dir": self.part, "plane": "session", "pid": 1, "state": run_state, "step": "end",
-            "workers": {}, "args": {"part_dir": self.part, "run": name, "revert": revert}, "result": {"status": run_state, "why": why},
+            "workers": {}, "args": {"part_dir": self.part, "run": name}, "result": {"status": run_state, "why": why},
             "started": started}))
         return name
 
@@ -80,22 +80,19 @@ def full_scene():
     sc.call(r1, "fix-round", {"ok": True, "rounds": "1/3", "why": "fixed the cap"})
     sc.call(r1, "integrate", {"ok": True}, {"findings": ["r1-F1"]})
     sc.call(r1, "integrate", {"ok": True, "verify": {"rc": 0}, "protected": ["hooks/x.sh"]}, {"final": True})
-    r2 = sc.run("01-alpha-aaaaaaa-2", 2, revert=["r1-F1"])  # revert-only: its report is not the part's
-    sc.call(r2, "report", {"next": "merge", "outside": [item("src/rev.py:1", "from a revert-only run")]}, {"unit": "T1"})
     sc.evidence(0)
     state.append_audit(sc.part, "round", detail="use earlier", cwd=sc.repo)
     state.append_audit(sc.part, "stage", detail="reviewing part 1 filed: src/z.py:9 - TOY-7", cwd=sc.repo)
-    return sc, r1, r2
+    return sc, r1
 
 
-sc, r1, r2 = full_scene()
+sc, r1 = full_scene()
 r = sc.facts()
 s.eq("facts, the whole output: exit", r.returncode, 0)
 s.eq("facts, the whole output: stderr", r.stderr, "")
 s.ok("facts: short (D35)", len(r.stdout.splitlines()) <= 20, "%d lines" % len(r.stdout.splitlines()))
 
 s.ok("facts: an item of an attempt that did not merge is listed", "\noutside (3):\n" in r.stdout and "  src/retry.py:1 - from a retried attempt - the fix [not filed]\n" in r.stdout, r.stdout)
-s.ok("facts: a revert-only run's report is not the part's", "src/rev.py" not in r.stdout, r.stdout)
 s.ok("facts: a large item shows the key it was filed under", "\nto file (1):\n  src/z.py:9 - a large defect - the fix [TOY-7]\n" in r.stdout, r.stdout)
 
 # a run whose only attempt failed lists what it saw, and a second attempt that saw it in the same words adds no line; `not run` is for a run that read no report. Seen red:

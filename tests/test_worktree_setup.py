@@ -574,45 +574,6 @@ def case_toolchain_files(R, S):
 REAL_GIT = shutil.which("git")
 
 
-def int_scene(setup, quick=()):
-    """An integration scene (phase worktree, `deps/` ignored) whose configuration has `setup`, and the setup already run once."""
-    sc = IntScene(quick=list(quick))
-    with open(os.path.join(sc.repo, ".git", "info", "exclude"), "a") as f:
-        f.write("deps/\n")
-    helpers.write(sc.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"checks": ["true"], "checks_quick": list(quick), "worktree_setup": list(setup)}}))
-    R0 = runner(ROOT)
-    R0(sc.cwd, "wave", "setup", env=IDENT)
-    return sc
-
-
-def case_revert_setup(R, S):
-    """A revert that changes a lockfile is followed by the setup before the next checks, as a merge is.
-
-    Red before the fix (`revert` never called the setup; the count is the number of runs of the setup):
-      FAIL: revert: a lockfile change reverted: the setup ran again (count 3): exit 0, count 2
-      FAIL: revert: a failing setup after the revert: exit 1 and `setup` carries the line: 0 ...
-    """
-    sc = int_scene(["mkdir -p deps && echo run >> deps/count"])
-    b1 = sc.agent("w1", [("package-lock.json", '{"lock": 1}\n', ["F1"])])
-    r = sc.integrate(R, b1, extra=("--findings", "F1"))
-    count = lambda: slurp(os.path.join(sc.cwd, "deps", "count")).count("\n")
-    S.eq("revert: the merge of the lockfile change ran the setup again", (r.returncode, count()), (0, 2))
-    r = sc.call(R, "revert", "--part-dir", sc.part, "--run", sc.run, "--findings", "F1")
-    S.ok("revert: a lockfile change reverted: the setup ran again (count 3): exit %d, count %d" % (r.returncode, count()), r.returncode == 0 and count() == 3, r.stderr + r.stdout[:200])
-    b2 = sc.agent("w2", [("package-lock.json", '{"lock": 2}\n', ["F2"])])
-    sc.integrate(R, b2, extra=("--findings", "F2"))
-    helpers.write(sc.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"checks": ["true"], "worktree_setup": ["sh -c 'exit 6'"]}}))
-    r = sc.call(R, "revert", "--part-dir", sc.part, "--run", sc.run, "--findings", "F2")
-    v = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
-    S.ok("revert: a failing setup after the revert: exit 1 and `setup` carries the line: %d %s" % (r.returncode, r.stdout[:120]),
-         r.returncode == 1 and v.get("ok") is False and str(v.get("setup", "")).startswith("worktree setup failed: sh -c 'exit 6'"), r.stdout[:300] + r.stderr)
-    plain = IntScene()
-    pb = plain.agent("n", [("src/a.py", "n\n", ["F1"])])
-    plain.integrate(R, pb, extra=("--findings", "F1"))
-    pv = json.loads(plain.call(R, "revert", "--part-dir", plain.part, "--run", plain.run, "--findings", "F1").stdout)
-    S.ok("revert: a project with no setup has no `setup` key", "setup" not in pv, repr(sorted(pv)))
-
-
 def case_failure_record(R, S):
     """`check-base` leaves a record of a failed setup that the workflow reads, so that the end of the job does not depend on the words
     an agent chose for its report.
@@ -974,7 +935,7 @@ def case_gaps(R, S):
 
 
 CASES = [case_run, case_none, case_second_call, case_failing, case_dirty, case_main_checkout, case_config, case_timeout, case_check_base,
-         case_prepare, case_unrelated_config, case_integrate_setup, case_io_errors, case_detached_child, case_interrupted, case_log_cap, case_marker_validity, case_toolchain_files, case_revert_setup,
+         case_prepare, case_unrelated_config, case_integrate_setup, case_io_errors, case_detached_child, case_interrupted, case_log_cap, case_marker_validity, case_toolchain_files,
          case_failure_record, case_marker_after_failure, case_symlink_root, case_run_one_safety, case_walk_cycle, case_gaps]
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`apex wave run`, part core of test_wave_run.py: the loop, failures, gate, retry, conflict, fix, revert, refusals, the registry, `wave list` (lib/apex/commands/wave.py, execute/run.py, execute/orca.py, execute/cleanup.py).
+"""`apex wave run`, part core of test_wave_run.py: the loop, failures, gate, retry, conflict, fix, refusals, the registry, `wave list` (lib/apex/commands/wave.py, execute/run.py, execute/orca.py, execute/cleanup.py).
 
 The toy world, its fake `orca` and the helpers are wave_run_world.py's; the rest of what the former single file said:
 
@@ -500,38 +500,6 @@ def case_gate_entry(root, S):
         S.eq("from gate: the gate ran with no branch", [(x["args"]["branches"], x["args"]["final"]) for x in w.steps(m.group(1), "integrate")], [([], True)])
 
 
-def case_revert(root, S):
-    w = world()
-    w.put_done(tasks=("T1",), findings=("X1",))
-    r = w.run("--revert", "X1", root=root)
-    m = line_of(r)
-    S.ok("revert: done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
-    S.eq("revert: no worker, no Orca call", (w.starts(), w.calls()), ([], []))
-    S.ok("revert: the finding's commit is reverted on the phase branch", helpers.git(w.cwd, "log", "-1", "--format=%s").startswith("Revert"))
-    # verify exits 2 when HEAD moves during checks: routed to needs-owner (exit 3), not failed (exit 1).
-    # Seen red before the fix: FAIL: revert with HEAD moving during verify: needs-owner (exit 3): exit 1, got 'run ... failed: the gate failed after the revert: ...'
-    move = "python3 -c \"import os,subprocess; os.path.exists('src/f-X1.txt') or subprocess.check_call(['git','commit','--allow-empty','-q','-m','moved'])\""
-    w = world(recipe=(move,))
-    w.put_done(tasks=("T1",), findings=("X1",))
-    r = w.run("--revert", "X1", root=root)
-    m = line_of(r)
-    S.ok("revert with HEAD moving during verify: needs-owner (exit 3)", r.returncode == 3 and bool(m) and m.group(2) == "needs-owner" and "verify could not run" in m.group(3),
-         "exit %d, got %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-300:]))
-    # verify exits 2 with no JSON (e.g. reverting the commit that provided package.json's only check script): needs-owner (exit 3), not failed.
-    # Seen red before the fix: FAIL: revert with verify exiting 2 and no JSON: needs-owner (exit 3): exit 1, got 'run ... failed: apex verify --json exited 2 with no JSON: ...'
-    w = world(recipe=())
-    helpers.stub(w.bin, "npm", "import sys\nsys.exit(0)\n")
-    base = helpers.git(w.cwd, "rev-parse", "HEAD").strip()
-    run_id = "01-alpha-%s-1" % base[:7]
-    helpers.write(w.cwd, "package.json", json.dumps({"scripts": {"test": "true"}}))
-    helpers.git(w.cwd, "add", "-A")
-    helpers.git(w.cwd, "commit", "-q", "-m", "fix X1\n\nApex-Finding: X1\nApex-Run: %s" % run_id)
-    r = w.run("--revert", "X1", root=root)
-    m = line_of(r)
-    S.ok("revert with verify exiting 2 and no JSON: needs-owner (exit 3)", r.returncode == 3 and bool(m) and m.group(2) == "needs-owner" and "verify could not run" in m.group(3),
-         "exit %d, got %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-300:]))
-
-
 def case_security(root, S):
     w = world(tasks=[task("T1", 1, ["src/a.py"])], security=True)
     r = w.run(root=root)
@@ -677,7 +645,7 @@ def case_list_json(root, S):
     S.ok("list --json: a live run's events name the worker that started", bool(live) and any(e.startswith("worker T1 started") for e in live["events"]), "events %r" % (live or {}).get("events"))
     helpers.write(w.dir, "go-T1", "")
     finish_run(p)
-    # Relaunch / --fix / --revert / malformed state.json: `done` is emitted, --fix/--revert suppress planned waves, and a broken state never crashes `wave list --json`.
+    # Relaunch / --fix / malformed state.json: `done` is emitted, --fix suppresses planned waves, and a broken state never crashes `wave list --json`.
     # Seen red before the fixes (blocker 1 & blocker 3):
     #   FAIL: list --json: --fix suppresses planned waves and carries done -> got ([{'n': 1, 'tasks': ['T1']}], None), want ([], ['T1'])
     #   FAIL: list --json: a malformed state.json does not crash wave list --json -> exit 1
@@ -724,7 +692,7 @@ def case_orca_missing(root, S):
     S.eq("orca missing: a resumed run is refused", (r.returncode, "install Orca" in r.stderr, w.calls()), (2, True, []))
 
 
-CASES = [case_loop, case_failure, case_end_row_shape, case_end_row_paths, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_commit, case_fix_open, case_no_cure, case_spec_caps, case_beside_rule, case_scope_said, case_conflict, case_mechanical, case_fix, case_gate_entry, case_revert, case_security, case_refusals, case_registered, case_one_run, case_cut_run, case_list_order, case_list_json, case_orca_missing]
+CASES = [case_loop, case_failure, case_end_row_shape, case_end_row_paths, case_end_inner_raise, case_error, case_gate_red, case_retry, case_retry_reason, case_no_commit, case_fix_open, case_no_cure, case_spec_caps, case_beside_rule, case_scope_said, case_conflict, case_mechanical, case_fix, case_gate_entry, case_security, case_refusals, case_registered, case_one_run, case_cut_run, case_list_order, case_list_json, case_orca_missing]
 
 if __name__ == "__main__":
     try:

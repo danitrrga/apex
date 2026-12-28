@@ -313,7 +313,7 @@ def _as_finding(ident, o):
 
 def _items(tag, units, reports):
     """(items, outside_of, criteria, seat_of): the findings of the pass in order, ids prefixed by it (`r1-F1`: a reviewer numbers from F1 every time, and
-    `wave merge --findings` and `wave revert` find a commit by its id); an `outside` item of a reviewer is one too, numbered `O<k>` (`SO<k>` for the
+    `wave merge --findings` finds a commit by its id); an `outside` item of a reviewer is one too, numbered `O<k>` (`SO<k>` for the
     security reviewer's). `seat_of` is the seat each id came from."""
     items, outside_of, seen, criteria, seat_of = [], {}, set(), {}, {}
 

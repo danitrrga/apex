@@ -212,7 +212,7 @@ def case_base(R, S):
     S.eq("args: paths", a.get("paths"), {"context": os.path.join(sc.phase, "context.md"), "plan": os.path.join(sc.part, "plan.md"), "postmortem": os.path.join(sc.part, "postmortem.md"),
                                          "config": os.path.join(sc.repo, ".claude", "apex.json")})
     S.eq("args: criteria", a.get("criteria"), CRIT)
-    S.eq("args: no fix, no revert", (a.get("fix"), a.get("revert")), (None, []))
+    S.eq("args: no fix", a.get("fix"), None)
     S.eq("args: nothing done", a.get("done"), [])
     S.eq("args: security not needed", a.get("security", {}).get("needed"), False)
     waves = a.get("waves") or []
@@ -308,12 +308,11 @@ def case_ignored(R, S):
 
 
 def case_ignored_not_launching(R, S):
-    """DTC-407: `--revert` launches nothing, so a task file git ignores does not refuse it; `--fix` launches the fixer, so only the files of its
+    """DTC-407: `--fix` launches the fixer, so only the files of its
     findings are asked; a path whose every listing task is already done is not refused (so neither is `--from gate`, which needs every task done);
     a normal run still is refused, and after the branch checks. A done task's `.gitignore` edit is already in HEAD, so only a task still to run
     can cover a later task's path (O1). Red before the fix (python3 tests/test_wave_prepare.py):
       FAIL: ignored, --fix: exit: got (2, 'apex wave new: a task writes a file git ignores, so its commit would not hold it: config/plasma.json'), want (0, '')
-      FAIL: ignored, --revert: exit: got (2, 'apex wave new: a task writes a file git ignores, so its commit would not hold it: config/plasma.json'), want (0, '')
       FAIL: ignored, --from gate: exit: got (2, 'apex wave new: a task writes a file git ignores, so its commit would not hold it: config/plasma.json'), want (0, '')
       FAIL: ignored, every task listing the path is done: exit: got (2, 'apex wave new: a task writes a file git ignores, so its commit would not hold it: config/plasma.json'), want (0, '')
       FAIL: ignored, the wrong branch is refused for the branch, not the file: the refusal says 'elsewhere': stderr 'apex wave new: a task writes a file git ignores, so its commit would not hold it: config/plasma.json\n'
@@ -329,10 +328,9 @@ def case_ignored_not_launching(R, S):
     listing = [task("T1", 1, ["src/a.py"]), task("T2", 1, ["config/plasma.json"])]
     f = os.path.join(helpers.mkdtemp("apex-find-"), "f.json")
     helpers.write(os.path.dirname(f), "f.json", json.dumps([{"id": "F1", "file": "src/a.py", "line": 1, "claim": "c", "evidence": "e", "severity": "low"}]))
-    for label, extra in (("--fix", ("--fix", f)), ("--revert", ("--revert", "F1"))):
-        sc = Scene(tasks=listing)
-        ok_args(S, "ignored, %s" % label, sc.prepare(R, *extra))
-    # controls: the same part on a normal run is refused, so the two runs above passed because of the flag (the finding of --fix is on src/a.py)
+    sc = Scene(tasks=listing)
+    ok_args(S, "ignored, --fix", sc.prepare(R, "--fix", f))
+    # controls: the same part on a normal run is refused, so the run above passed because of the flag (the finding of --fix is on src/a.py)
     plain = Scene(tasks=listing)
     refused(S, "ignored, control: the same part without a flag", plain, plain.prepare(R), "config/plasma.json")
     gate = Scene(tasks=listing)
@@ -523,9 +521,8 @@ def case_fix_options(R, S):
     f = os.path.join(helpers.mkdtemp("apex-find-"), "f.json")
     findings = [{"id": "F1", "file": "src/a.py", "line": 1, "claim": "c", "evidence": "e", "severity": "low"}]
     helpers.write(os.path.dirname(f), "f.json", json.dumps(findings))
-    a = ok_args(S, "options", sc.prepare(R, "--fix", f, "--revert", "F1,F2"))
-    S.eq("options: fix (with --revert nothing is launched, so fix.brief is None: 3.4 U9)", a.get("fix"), {"source": f, "findings": findings, "brief": None})
-    S.eq("options: revert", a.get("revert"), ["F1", "F2"])
+    a = ok_args(S, "options", sc.prepare(R, "--fix", f))
+    S.eq("options: fix", dict(a.get("fix") or {}, brief=None), {"source": f, "findings": findings, "brief": None})
     fresh = Scene()  # the runs above recorded their green base in `sc`'s audit: a refusal is judged on a part nothing ran in
     refused(S, "--fix with a file that is not there", fresh, fresh.prepare(R, "--fix", f + ".none"), "--fix")
 
@@ -563,7 +560,7 @@ def case_from_gate(R, S):
     nrun = Scene(tasks=[task("T1", 1, ["src/a.py"])])
     nrun.commit("one.txt", "feat: one\n\nApex-Task: %s/T1" % PHASE)
     refused(S, "from gate, no Apex-Run on the branch", nrun, nrun.prepare(R, "--from", "gate"), "Apex-Run")
-    for extra, needle in ((("--from", "elsewhere"), "--from"), (("--from", "gate", "--revert", "F1"), "--from gate"), (("--from", "gate", "--fix", "/nonexistent"), "--from gate")):
+    for extra, needle in ((("--from", "elsewhere"), "--from"), (("--from", "gate", "--fix", "/nonexistent"), "--from gate")):
         refused(S, "from gate with %s" % " ".join(extra), sc, sc.prepare(R, *extra), needle)
 
 
@@ -706,7 +703,7 @@ def case_scratch(R, S):
 
 def case_dispatch(R, S):
     sc = Scene()
-    for words in (("wave", "merge"), ("wave", "fix"), ("wave", "revert"), ("wave", "remove"), ("wave",), ("scratch", "new")):
+    for words in (("wave", "merge"), ("wave", "fix"), ("wave", "remove"), ("wave",), ("scratch", "new")):
         name = " ".join(words)
         r = R(sc.cwd, *words, env=sc.env)
         S.eq("%s: built in U3, no options is a usage error" % name, (r.returncode, "usage: apex %s" % name in r.stderr, r.stdout), (2, True, ""))

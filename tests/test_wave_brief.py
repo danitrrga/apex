@@ -333,18 +333,6 @@ def case_fix_walk_row(R, S):
     S.ok("fix walk row: control, the plain finding is taken", bool((ok.get("fix") or {}).get("findings")), repr(ok.get("fix")))
 
 
-def case_revert(R, S):
-    sc = wp.Scene()
-    a = wp.ok_args(S, "revert", sc.prepare(R, "--revert", "F1,F2"))
-    S.eq("revert: the ids", a.get("revert"), ["F1", "F2"])
-    S.ok("revert: nothing is launched, so no brief is written", all(t["brief"] is None for t in tasks_of(a).values()) and not any("briefs" in p for p in run_tree(sc)),
-         repr(tasks_of(a)))
-    for label, ids in (("an id with a space", "F1,F 2"), ("an id that starts with a dash", "-F1"), ("an empty list", ",")):
-        r = sc.prepare(R, "--revert", ids)
-        S.eq("revert: %s: exit" % label, r.returncode, 2)
-        S.ok("revert: %s: says --revert" % label, "--revert" in r.stderr, r.stderr)
-
-
 AGENT_FIELDS = ["GOAL", "BASE", "SCOPE", "CONTEXT", "VERIFY", "TRAILERS", "OUTSIDE", "SCRATCH", "STANDING"]
 HEAD = "0123456789abcdef0123456789abcdef01234567"
 
@@ -593,7 +581,7 @@ def case_integrate_subparts(R, S):
          "plan.md of 01.1-first:" in text and "plan.md of 01.2-second:" in text, err[-300:] or text[:600])
 
 
-CASES = [case_integrate_subparts, case_fix_subparts, case_review_evidence, case_fix_tests, case_review_files, case_briefs, case_refused, case_ui, case_ui_reference, case_module, case_fix, case_fix_walk_row, case_revert, case_agents, case_rules_once]
+CASES = [case_integrate_subparts, case_fix_subparts, case_review_evidence, case_fix_tests, case_review_files, case_briefs, case_refused, case_ui, case_ui_reference, case_module, case_fix, case_fix_walk_row, case_agents, case_rules_once]
 
 if __name__ == "__main__":
     real = wp.runner(ROOT)
