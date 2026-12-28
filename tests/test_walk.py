@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -369,6 +370,21 @@ finally:
         squat.kill()
     squat.wait()
 
+# a start that gives up while `up` still works ends it, so nothing brings the app up after `down`. Red before:
+#   FAIL: `up` is still running after the start gave up: got True, want False
+helpers.write(APPDIR, "slow.py", "import os, time\nopen(os.path.join(os.environ['TOY_STATE'], 'slow.pid'), 'w').write(str(os.getpid()))\ntime.sleep(600)\n")
+with World(app_run={"up": "%s %s" % (shlex.quote(SHELL_SAFE), shlex.quote(fwd(os.path.join(APPDIR, "slow.py")))), "ready_timeout_s": 4 * SCALE}) as w:
+    r = w.start()
+    s.eq("an `up` that never serves: exit %d, want 1" % r.returncode, r.returncode, 1)
+    s.ok("the slow `up` ran", w.count("slow.pid") > 0, out(r))
+    pid = int(open(os.path.join(w.state, "slow.pid"), encoding="utf-8").read()) if w.count("slow.pid") else 0
+    end = time.monotonic() + 5 * SCALE
+    while sysutil.pid_alive(pid) and time.monotonic() < end:
+        time.sleep(0.1)
+    s.eq("`up` is still running after the start gave up", sysutil.pid_alive(pid), False)
+    if sysutil.pid_alive(pid):
+        os.kill(pid, signal.SIGTERM)
+
 # ---- an url that is not local is exit 2, NOT RUN is exit 77, never 0 (D5, D8); `up` never runs ---------------------------------------
 for label, kw, needles, code in (
         ("an url that is not local", {"app_run": {"url": "http://example.com/"}}, (), 2),
@@ -467,6 +483,24 @@ with World(env={"FAKE_AB_CLOSE_LEAVES": "1"}) as w:
         os.environ.update(env0)
         sleeper.kill()
         sleeper.wait()
+
+# an `up` that cannot be started still ends the run: `down` runs and the walk's worktree goes. Red before:
+#   FAIL: an `up` that cannot be started: exit 1 and the run is brought down: got (1, False), want (1, True)
+with World() as w:
+    real, env0, tmp0 = sysutil.spawn_group, dict(os.environ), tempfile.tempdir
+
+    def no_spawn(*a, **k):
+        raise OSError("no shell")
+
+    try:
+        sysutil.spawn_group, tempfile.tempdir = no_spawn, w.tmp
+        os.environ.update(w.env, HOME=w.tmp, USERPROFILE=w.tmp)
+        rc = walk_cmd.main(["start", "--dir", w.phase, "--part", "1", "--round", "1", "--repo", w.repo])
+        s.eq("an `up` that cannot be started: exit 1 and the run is brought down", (rc, w.json("down.json") is not None), (1, True))
+    finally:
+        sysutil.spawn_group, tempfile.tempdir = real, tmp0
+        os.environ.clear()
+        os.environ.update(env0)
 
 # r2s-1: the ps fallback of process_started answers None when ps cannot run, and never raises. Red before: AttributeError: module
 # 'apex.sysutil' has no attribute '_ps_started'
