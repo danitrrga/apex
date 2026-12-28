@@ -14,12 +14,7 @@ exit 2, in this order of cost: no `orca` on PATH on the session plane (`need_orc
 else the workspace: nested repos, `project.repos`); the requested branch is a default branch, or is not the one the checkout is on; the checkout holds uncommitted work; a `--fix` or
 `--revert` that cannot be read; a task file that git ignores (the executor could not commit it; of `--fix` only the files of its findings, the fixer's, and one
 outside the checkout is refused with its id; not of `--revert`, which launches no executor, nor of a path whose every listing task is already done, nor of `--from gate`,
-which refuses a task not done itself); the effective
-`worktree.baseRef` is not `head`; the project has no checks. Why the baseRef: without it a workflow agent's worktree is made from
-`origin/<default branch>`, not from the phase branch, and nothing says so (research/execute-measures.md, measured).
-The effective value is the last one set of: the user's settings (`$CLAUDE_CONFIG_DIR` or `~/.claude`), the main checkout's
-`.claude/settings.json` and `.claude/settings.local.json` (read from a linked worktree too: Claude Code does), and the
-checkout's own two.
+which refuses a task not done itself); the project has no checks.
 
 Then, in a linked worktree, `project.worktree_setup` runs (execute/worktree_setup.py; a no-op when it already ran against the same
 dependency files): the phase worktree comes from a plain `git worktree add` and has none of the project's installed dependencies,
@@ -81,13 +76,12 @@ STARTS = ("gate",)
 _PHASE_NAME = re.compile(r"\d+(\.\d+)*-.+\Z")
 
 
-def need_orca(plane, environ=None):
+def need_orca(plane):
     """The session plane drives every agent as an Orca worker (execute/orca.py), so without `orca` on PATH a run would fail late and leave a failed run
     behind: refuse first, naming what to install. The factory plane has its own seam."""
-    environ = os.environ if environ is None else environ
     if plane == "session":
         try:
-            sysutil.program("orca", path=environ.get("PATH", os.defpath))
+            sysutil.program("orca", path=os.environ.get("PATH", os.defpath))
         except FileNotFoundError:
             raise WaveError("orca is not on PATH: `wave run` drives each agent as an Orca worker, so install Orca (the desktop app) and its CLI "
                             "(Settings in Orca) first; discuss, plan and the mortems do not need it")
@@ -213,32 +207,6 @@ def _fix_files(top, findings):
 def _defaults(top, cfg):
     """The names of the default branch (core.verify has the one copy)."""
     return verify.default_names(top, cfg)
-
-
-def _settings(path):
-    try:
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as e:
-        raise WaveError("%s cannot be read as settings (%s): it decides where the agents' worktrees start" % (path, e))
-    return data if isinstance(data, dict) else {}
-
-
-def _base_ref(top, main, environ):
-    """The effective `worktree.baseRef`, or None when no layer sets it."""
-    conf = environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
-    layers = [os.path.join(conf, "settings.json"),
-              os.path.join(main, ".claude", "settings.json"), os.path.join(main, ".claude", "settings.local.json")]
-    if os.path.realpath(top) != os.path.realpath(main):
-        layers += [os.path.join(top, ".claude", "settings.json"), os.path.join(top, ".claude", "settings.local.json")]
-    value = None
-    for path in layers:
-        tree = _settings(path).get("worktree")
-        if isinstance(tree, dict) and "baseRef" in tree:
-            value = tree["baseRef"]
-    return value
 
 
 def _made_by_part(top, branch, part_name, cfg):
@@ -466,11 +434,10 @@ def prepare(*args, **kw):
 
 
 def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None, revert=None,
-             start=None, environ=None, say=lambda line: None, claimed=None):
-    environ = os.environ if environ is None else environ
+             start=None, say=lambda line: None, claimed=None):
     if plane not in PLANES:
         raise WaveError("--plane is %r, not one of %s" % (plane, ", ".join(PLANES)))
-    need_orca(plane, environ)
+    need_orca(plane)
     if start is not None and start not in STARTS:
         raise WaveError("--from is %r, not one of %s" % (start, ", ".join(STARTS)))
     if start and (fix or revert is not None):
@@ -512,11 +479,6 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None, revert=No
                             % ", ".join(ignored))
         if ignored:
             raise WaveError("a task writes a file git ignores, so its commit would not hold it: %s" % ", ".join(ignored))
-    value = _base_ref(top, main, environ)
-    if value != "head":
-        raise WaveError("worktree.baseRef is %s, not head: without it an agent's worktree starts from origin/<default branch>, "
-                        "not from %s, and nothing says so; set it to \"head\" in .claude/settings.local.json"
-                        % ("absent" if value is None else value, branch))
     recipe = evidence.plan_checks(cfg["project"]["checks"], top)
     if not recipe:
         raise WaveError("no checks defined: `project.checks` in %s is empty and package.json has no test, lint, typecheck or build "

@@ -19,7 +19,7 @@ claude plugin marketplace add danitrrga/apex
 claude plugin install apex@apex
 ```
 
-Add two files to your project and two lines to `.gitignore`. In the first file, `checks` are your test commands, `worktree_setup` installs what a fresh copy of your code needs, and `default_branch` is the name of your main branch. The second file makes each agent start from your work so far. If you already have it, add the `worktree` key to it.
+Add one file to your project and two lines to `.gitignore`. In the file, `checks` are your test commands, `worktree_setup` installs what a fresh copy of your code needs, and `default_branch` is the name of your main branch.
 
 `.claude/apex.json`
 
@@ -31,12 +31,6 @@ Add two files to your project and two lines to `.gitignore`. In the first file, 
     "default_branch": "main" } }
 ```
 
-`.claude/settings.local.json`
-
-```json
-{ "worktree": { "baseRef": "head" } }
-```
-
 `.gitignore`
 
 ```text
@@ -44,7 +38,7 @@ Add two files to your project and two lines to `.gitignore`. In the first file, 
 .claude/worktrees/
 ```
 
-Without the second file, Apex refuses to build. Commit `.gitignore` and `.claude/apex.json`, because Apex tests only committed code.
+Commit `.gitignore` and `.claude/apex.json`, because Apex tests only committed code.
 
 With [Plasma](https://github.com/danitrrga/plasma) (the sister project for shared agent setup), `plasma plugin add danitrrga/apex` adds the plugin, once per computer. Plasma then writes these settings for each project where you turn Apex on, and sets up Codex and Antigravity when they are switched on. [Install Apex](https://apex.danitrrga.com/docs/install/) has the steps.
 

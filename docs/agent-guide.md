@@ -109,9 +109,7 @@ the next sync. Where no setup tool writes the file, write it by hand to the sche
 
 A hand-written file needs `project.checks` (the commands that gate a wave: `apex verify` and `apex wave new` refuse with none) and
 `project.default_branch` (the session's phase branch starts from it and the closing's pull request goes to it; without it
-the phase's worktree, the base check in CI, `apex verify` and the documents take the branch `origin/HEAD` names). Before the first `apex wave run`, `worktree.baseRef` must be `"head"` in `.claude/settings.local.json` (or
-another of the project's Claude settings files): without it an agent's worktree starts from the default branch and not from the
-phase branch, and `apex wave new` refuses and says so.
+the phase's worktree, the base check in CI, `apex verify` and the documents take the branch `origin/HEAD` names).
 
 Keys left out keep the defaults in `DEFAULTS` of `config.py`, so a file may hold only what changes; a `models` entry may name one
 role and one size. `schema` must be 1. A bad file is an error that names the fix; with no file the defaults apply and one line on
@@ -736,8 +734,8 @@ the project's `worktree_setup` failed in it.
 ## 8. Setup and recovery recipes
 
 **Enable apex in a project.** With plasma: list `apex` in the project's `plugins` and run `plasma sync --apply NAME`; it writes
-`.claude/apex.json`, the permission rules and the ignore block. By hand: write `.claude/apex.json` (section 3), set `worktree.baseRef` to
-`"head"`, and put `Bash(apex:*)` and the rules of `permissions.json` in `.claude/settings.local.json`. Check with `apex discuss --json`
+`.claude/apex.json`, the permission rules and the ignore block. By hand: write `.claude/apex.json` (section 3) and put `Bash(apex:*)` and
+the rules of `permissions.json` in `.claude/settings.local.json`. Check with `apex discuss --json`
 (the configuration and the models it resolves) and `apex model executor normal`.
 
 **Set the checks.** `project.checks` are what gates a wave and must pass at the exact commit; put what CI cannot run in

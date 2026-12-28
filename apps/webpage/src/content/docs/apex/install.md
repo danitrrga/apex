@@ -101,7 +101,6 @@ Create the local Claude Code settings inside `shop`:
 
 ```json
 {
-  "worktree": { "baseRef": "head" },
   "permissions": {
     "allow": [
       "Bash(apex:*)",
@@ -113,7 +112,7 @@ Create the local Claude Code settings inside `shop`:
 }
 ```
 
-Setting `baseRef` to `"head"` starts each agent's copy from the work branch instead of `main`; without it, building is refused. The permission rules only spare you questions. To set up GitHub by hand, see [Use it without Plasma](/docs/use-it-without-plasma/).
+The permission rules only spare you questions. To set up GitHub by hand, see [Use it without Plasma](/docs/use-it-without-plasma/).
 
 Tell git to leave out what belongs to your computer:
 
@@ -171,10 +170,6 @@ The project config is missing. With Plasma, run `plasma sync shop --apply`; with
 ### `apex worktree: the default branch of ~/code/shop is not known: set project.default_branch in .claude/apex.json`
 
 A repository without a remote has no detected default branch. Add `"default_branch": "main"` under `project` in `.claude/apex.json`.
-
-### `apex wave new: worktree.baseRef is absent, not head: [...]`
-
-Worktrees require `baseRef` set to `"head"`. Add `"worktree": { "baseRef": "head" }` in `.claude/settings.local.json`.
 
 ### `apex wave new: orca is not on PATH: [...]`
 

@@ -15,7 +15,7 @@ Running Apex alone is enough for one project on one computer with one coding age
 - Your `checks` setting can be left out when `package.json` already has a `test`, `lint`, `typecheck`, or `build` script.
 - Your `worktree_setup` setting runs commands to install packages in each new build folder.
 
-`.claude/settings.local.json` holds your `baseRef` setting. Without it, building is refused.
+`.claude/settings.local.json` holds your permission rules, which only spare you questions.
 
 ## What goes into git
 
@@ -52,7 +52,7 @@ build the plan in .apex/milestones/v1/phases/01-customer-address/plan.md, one ta
 | Plasma does | By hand |
 |---|---|
 | Writes `.claude/apex.json` in each project | Write it in each repository |
-| Sets `baseRef` and permission rules | Edit `.claude/settings.local.json` |
+| Sets permission rules | Edit `.claude/settings.local.json` |
 | Keeps agent folders and local settings out of git | Maintain `.gitignore` |
 | Sets up the gate and updates it to newer versions | Configure and update GitHub yourself |
 | Shows what is missing with `plasma doctor` | Learn what is missing from refusals |
