@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""One path writes the phase branch (3.4 U3): only lib/apex/execute/integrate.py runs `git merge` or `git revert`, and nothing
-in lib/apex/ runs `git rebase` or `git reset --hard`. `git push` is lib/apex/core/ci_gate.py's alone (09.6 T64: the end-of-part gate
+"""One path writes the phase branch (3.4 U3): only lib/apex/execute/integrate.py runs `git merge`, and nothing
+in lib/apex/ runs `git revert`, `git rebase` or `git reset --hard`. `git push` is lib/apex/core/ci_gate.py's alone (09.6 T64: the end-of-part gate
 pushes the phase branch so that CI can run on it; a push writes the remote, not the branch) and never forced: no `--force`, `-f`,
 `--force-with-lease`, `--mirror` and no `+` refspec, in any module. The check reads the code (ast), not the behaviour.
 
@@ -13,7 +13,7 @@ are not code: they may name the commands to forbid them. `git merge-base` and `g
 `merge`: the word must be the argument itself (in a shell line, with no hyphen after it), and `merge --abort` is integrate.py's own.
 
 Looking at nothing fails: the scan says how many files and git calls it read, and the real run must find integrate.py's own
-`merge` and `revert` (zero would mean the scan sees no calls).
+`merge` (zero would mean the scan sees no calls).
 
 Seen red: before lib/apex/execute/integrate.py existed the run stopped with `FileNotFoundError: ... lib/apex/execute/integrate.py`
 (the scan has no allowed path to look at). Controls: the planted modules below (one per forbidden command, plus a shell line)
@@ -47,8 +47,8 @@ ROOT = helpers.ROOT
 s = helpers.Suite()
 ALLOWED = "lib/apex/execute/integrate.py"
 PUSHER = "lib/apex/core/ci_gate.py"
-ONLY_THERE = ("merge", "revert")  # words only ALLOWED may run
-NEVER = ("rebase",)  # words no module may run
+ONLY_THERE = ("merge",)  # words only ALLOWED may run
+NEVER = ("rebase", "revert")  # words no module may run
 GIT_CALLERS = ("git", "_git", "out")
 SHELL = re.compile(r"\bgit\s+(?:-\S+\s+(?:\S+\s+)?)*(merge|revert|rebase|push)\b(?!-)|\bgit\s+(?:-\S+\s+)*reset\s+--hard\b")
 SHELL_FORCE = re.compile(r"\bgit\b[^\n]*\bpush\b[^\n]*\s(--force\S*|--mirror|-[a-zA-Z]*f[a-zA-Z]*|\+\S+)")
@@ -131,7 +131,7 @@ def scan(root):
                 for word in strings:
                     w = word.strip()
                     if w in NEVER or (w == "reset" and "--hard" in strings):
-                        found.append(("rebase" if w == "rebase" else "reset --hard", rel, node.lineno))
+                        found.append((w if w in NEVER else "reset --hard", rel, node.lineno))
                     elif w == "push" and rel != PUSHER:
                         found.append((w, rel, node.lineno))
                     elif w in ONLY_THERE and rel != ALLOWED:
@@ -194,7 +194,7 @@ if __name__ == "__main__":
         src = f.read()
     for word in ONLY_THERE:
         allowed_calls += len(re.findall(r'"%s"' % word, src))
-    s.ok("real lib: integrate.py holds the merge and the revert the rule allows", allowed_calls >= 2, "found %d" % allowed_calls)
+    s.ok("real lib: integrate.py holds the merge the rule allows", allowed_calls >= 2, "found %d" % allowed_calls)
     for name, text, want in PLANTED:
         t = tree_with(text)
         got = [message(h) for h in scan(t)[0]]
@@ -203,7 +203,7 @@ if __name__ == "__main__":
         t = tree_with(text)
         got = [message(h) for h in scan(t)[0]]
         s.eq("not code, not git: %s" % name, got, [])
-    # the allowed path may merge and revert, never rebase
+    # the allowed path may merge, never revert or rebase
     def appended(rel, text):
         """The messages for a minimal tree holding only `rel` with `text` added at its end; None when `rel` is not there."""
         src = os.path.join(ROOT, rel)
@@ -218,6 +218,8 @@ if __name__ == "__main__":
         return [message(h) for h in scan(dest)[0]]
     got = appended(ALLOWED, 'def planted(top):\n    return git(top, "rebase", "x")\n')
     s.ok("integrate.py may not rebase either", got is not None and any(g.startswith("git rebase outside the allowed path: lib/apex/execute/integrate.py:") for g in got), repr(got))
+    got = appended(ALLOWED, 'def planted(top):\n    return git(top, "revert", "x")\n')
+    s.ok("integrate.py may not revert", got is not None and any(g.startswith("git revert outside the allowed path: lib/apex/execute/integrate.py:") for g in got), repr(got))
     got = appended(ALLOWED, 'def planted(top):\n    return git(top, "push", "origin", "x")\n')
     s.ok("integrate.py may not push", got is not None and any(g.startswith("git push outside the allowed path: lib/apex/execute/integrate.py:") for g in got), repr(got))
     got = appended(PUSHER, 'def planted(top):\n    return _git(top, "push", "origin", "x")\n')

@@ -136,4 +136,14 @@ for args in ((), ("list", "--label", "x"), ("list", "--waiting"), ("--project", 
 r = real("--help")
 s.ok("the real listing has commands and no linear", "apex wave" in r.stdout and "apex linear" not in r.stdout, r.stdout[:200] + r.stderr)
 
+# --- `apex wave revert` is gone: one line says what undoes a finding now
+# Seen red while the verb was there:
+#   FAIL: apex wave revert: one line that says `git revert`: usage: apex wave revert --part-dir D --run R --findings IDS
+for args in ((), ("--part-dir", "p", "--run", "r", "--findings", "F1")):
+    r = real("wave", "revert", *args)
+    name = " ".join(("apex wave revert",) + args)
+    s.eq("%s: exits 2" % name, r.returncode, 2)
+    s.ok("%s: one line that says `git revert`" % name, len(r.stderr.splitlines()) == 1 and "`git revert`" in r.stderr and "Apex-Finding" in r.stderr,
+         r.stdout + r.stderr)
+
 s.done()
