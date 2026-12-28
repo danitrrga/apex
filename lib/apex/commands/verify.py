@@ -3,7 +3,7 @@
 The checks are the recipe of `project.checks` in `.claude/apex.json`, or the package.json scripts test, lint, typecheck and build
 (core.verify says how a run goes). Progress and the tail of every red check go to stderr; stdout gets the line
 `evidence <sha> <cmd>=<rc> ...` for the phase report, or with `--json` the evidence as JSON, `{sha, clean, source, commands,
-rc}`, the shape of `facts.evidence`. The row is written to `--dir` (the factory passes the job's folder) or to the session's
+rc}`, the shape of `facts.evidence`. The row is written to `--dir` or to the session's
 phase. `--pr N` creates or edits in place the PR's comment marked `<!-- apex:evidence -->`, only when the PR's head on GitHub is this checkout's HEAD and the run proved it
 (a run that ends exit 2 posts nothing); if `gh` fails the row stays written and the exit is 2 with gh's error. On a project with CI, `--pr N` posts CI's verdict on HEAD, read and not waited for or pushed, instead of running the checks (a
 head with no finished run is exit 2, nothing posted). Exit 0 green, 1 a check is red, 2 it could not prove the commit (dirty tree, no checks,

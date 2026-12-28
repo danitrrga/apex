@@ -1,7 +1,7 @@
 """Count a job's implement-verify rounds against the cap: apex rounds <dir> [--use MOTIVE | --reset MOTIVE].
 
-`<dir>` is a job folder (`.apex/factory/<KEY>/`) or a phase folder; the rounds come from its audit rows (core.rounds says
-what a round is). The cap is `rounds` in the configuration (default 3), per job and for every change the factory makes.
+`<dir>` is a phase folder; the rounds come from its audit rows (core.rounds says
+what a round is). The cap is `rounds` in the configuration (default 3).
 `--use` spends a round (a red check, a wave that would not merge, a real review finding: a red evidence row alone spends none);
 `--reset` restarts the count (a fix by the owner). Both write one `round` row through state.append_audit, need a motive and
 exclude each other. Each has a `-file` twin (`--use-file PATH`, `-` for stdin) that reads the motive from a file (lib/apex/textopts.py). Prints `rounds <used>/<cap>` after any write. Exit 0 with a round left, 1 when the cap is spent, 2 for

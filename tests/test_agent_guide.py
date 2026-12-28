@@ -49,11 +49,8 @@ def names(folder, suffix=".md"):
 
 def stages():
     """Every stage that data/stages.json names, as a key or in a transition."""
-    out = set()
-    for table in json.loads(read("data/stages.json")).values():
-        out.update(table["transitions"])
-        out.update(s for to in table["transitions"].values() for s in to)
-    return sorted(out)
+    table = json.loads(read("data/stages.json"))["transitions"]
+    return sorted(set(table).union(*table.values()))
 
 
 def route_objects(rows):

@@ -1,9 +1,9 @@
-"""Change the stage of a phase or a factory job, only if data/stages.json allows it: apex stage <dir> <stage> [--why TEXT | --why-file PATH].
+"""Change the stage of a phase, only if data/stages.json allows it: apex stage <dir> <stage> [--why TEXT | --why-file PATH].
 `--why=TEXT` is `--why TEXT`, as `apex rounds` takes `--use=TEXT`.
 
-`<dir>` is a phase, a subphase or a job folder (`.apex/factory/<KEY>/`); its machine follows the path. A legal change adds a
+`<dir>` is a phase or a subphase. A legal change adds a
 `stage` row through state.append_audit (the target stage and the why, at the HEAD of the folder) and prints
-`<from> -> <to>`. Exit 0 on a change, 1 when the table refuses it (the message names both stages and the machine, and no
+`<from> -> <to>`. Exit 0 on a change, 1 when the table refuses it (the message names both stages, and no
 row is written), 2 for a usage error or a folder or table that cannot be used.
 """
 import os
