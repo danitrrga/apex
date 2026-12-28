@@ -69,7 +69,7 @@ something that must stop it before it starts, exit 2 with a reason on stderr):
       verifier only above three items, the verdicts routed; the part is the one the run's `wave review` named; 2 a call with no pass to read
   wave --part-dir D --facts  what the part left, in one short fixed shape (execute/facts.py says which lines), exit as `wave --run R` for the part's newest run
   wave --run R [--part-dir D] [--json]  exit 0 gate pass, 1 fail, 2 none; the part comes from the run's files unless given. A run
-      that merged branches passes only when its own last `wave merge --final` was green (`why` says when it was not): the evidence
+      passes only when its own last `wave merge --final` was green (`why` says when it was not): the evidence
       row is the part's, so another run's green gate on the same head is not this run's
 """
 import functools
