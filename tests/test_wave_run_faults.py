@@ -170,7 +170,8 @@ def case_repair_follow_up_delivery(root, S):
 
 def case_repair_send_fails(root, S):
     """The follow-up is refused (the worker is gone): the run falls back to today's relaunch, a new worker in a new worktree, whose start gives the reason.
-    Seen red: FAIL: send fails: the start of the second worker gives the reason -> []"""
+    Seen red: FAIL: send fails: the start of the second worker gives the reason -> []
+      FAIL: send fails: the relaunch says that the branch is that of its own worktree"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "ok"]}, "send_fail": ["T1"]})
     r = w.run(root=root)
     m = line_of(r)
@@ -178,6 +179,7 @@ def case_repair_send_fails(root, S):
     S.eq("send fails: the relaunch started a second T1", units(w), ["T1", "T1"])
     starts = w.starts()
     S.ok("send fails: the relaunch carries the rejection note", len(starts) == 2 and "`branch`" in starts[1]["spec"])
+    S.ok("send fails: the relaunch says that the branch is that of its own worktree", len(starts) == 2 and "Your branch is the one this worktree starts on" in starts[1]["spec"])
     said = [x for x in r.stdout.splitlines() if "`branch`" in x]
     S.ok("send fails: the start of the second worker gives the reason -> %r" % said, len(said) == 1 and said[0].startswith("worker T1 started (") and "attempt 2" in said[0], r.stdout[-600:])
 

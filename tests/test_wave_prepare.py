@@ -1223,9 +1223,17 @@ def case_run_id_claimed(R, S):
     S.eq("run id: a red base is refused and leaves no empty run folder", (r.returncode, left), (1, []))
 
 
+def case_part_name(R, S):
+    """A run's id comes from the part folder's name, so that name is judged where the id is made, a folder outside `.apex/` too.
+    Seen red before the check: FAIL: a part named '01-a b' outside .apex/: exit: got 0, want 2"""
+    sc = Scene()
+    sc.part = shutil.copytree(sc.part, os.path.join(helpers.mkdtemp("apex-part-"), "01-a b"))
+    refused(S, "a part named '01-a b' outside .apex/", sc, sc.prepare(R), "'01-a b'")
+
+
 CASES = [case_base, case_models, case_clash, case_red_base, case_ignored, case_ignored_not_launching, case_default_branch, case_plan,
          case_unattended, case_cap, case_security, case_small_plan, case_done, case_worktree_checks, case_subphase, case_fix_options, case_from_gate, case_check_base,
-         case_check_base_moves_fresh, case_scratch, case_dispatch, case_base_reuse, case_base_reuse_sibling, case_base_reuse_sibling_edges, case_base_moved, case_base_ci, case_base_ci_retry, case_base_ci_stops, case_quick_base, case_nested, case_run_id_claimed, case_orca_missing]
+         case_check_base_moves_fresh, case_scratch, case_dispatch, case_base_reuse, case_base_reuse_sibling, case_base_reuse_sibling_edges, case_base_moved, case_base_ci, case_base_ci_retry, case_base_ci_stops, case_quick_base, case_nested, case_run_id_claimed, case_part_name, case_orca_missing]
 
 
 

@@ -230,7 +230,7 @@ def _fresh(top, cfg, phase, data, tasks, criteria, base, head, say, orchestrator
         asked = prepare._security_why(data, paths["postmortem"], cfg)
     except WaveError:
         asked = []
-    run = prepare._run_id(top, os.path.basename(phase) + "-close", head)
+    run = prepare._run_id(top, phase, head, "-close")
     args = {
         "run": run, "plane": "session", "unattended": False, "cap": prepare._cap(cfg, False), "part_dir": phase, "phase_dir": phase,
         "checkout": top, "branch": branch, "base": base,
