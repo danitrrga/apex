@@ -26,6 +26,11 @@ Red before a recorded branch that is gone failed closed (the cwd's HEAD stood in
   FAIL: summary, a recorded branch that does not exist: gate 'pass', head '25d0db57e9d1297baa549ee4beff462c5d7ca505', why '': got ('pass', 0, '25d0db57e9d1297baa549ee4beff462c5d7ca505', ''), want ('fail', 1, '', 'branch deleted-phase not found')
 The fixed commits read from the run's branch, not the cwd's HEAD: a plain check that was never red (the code was already right when it was written).
 
+The red row and the other-sha row each decide beside a passed gate of the run (with no gate planted, the missing gate failed both). Seen red
+with `rc == "0"`, then `sha == head`, taken out of `summary`:
+  FAIL: summary, red evidence: gate: got 'pass': got 'pass', want 'fail'
+  FAIL: summary, evidence of another sha: gate: got 'pass': got 'pass', want 'fail'
+
 Red before `next` existed (09.5 T52; case_next and case_next_rules, a conflict, a red check, findings, a lock, a final merge, a result that names no cause):
   FAIL: a conflict says next resolve -> no next: got None, want 'resolve'
   FAIL: next_step: one answer per case (AttributeError: module 'apex.execute.integrate' has no attribute 'next_step'): got 0, want 12
@@ -1231,6 +1236,7 @@ def case_summary(R, S):
     sr = Scene()
     sr.evidence(0)
     sr.evidence(1)
+    plant(sr, "integrate", {"final": True}, {"ok": True, "merged": [], "verify": {"rc": 0}})  # the run's own gate: the row decides
     r = summ(R, sr, "--part-dir", sr.part)
     S.eq("summary, red evidence: gate: got %r" % (J(r) or {}).get("gate"), (J(r) or {}).get("gate"), "fail")
     S.eq("summary, red evidence: exit", r.returncode, 1)
@@ -1238,6 +1244,7 @@ def case_summary(R, S):
 
     so = Scene()
     so.evidence(0, sha="0" * 40)
+    plant(so, "integrate", {"final": True}, {"ok": True, "merged": [], "verify": {"rc": 0}})
     r = summ(R, so, "--part-dir", so.part)
     S.eq("summary, evidence of another sha: gate: got %r" % (J(r) or {}).get("gate"), (J(r) or {}).get("gate"), "fail")
 
