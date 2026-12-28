@@ -278,10 +278,11 @@ def _part_base(top, branch, part_name):
     return min(bases, key=bases.get)
 
 
-def _run_id(top, part_name, base):
+def _run_id(top, part, base, suffix=""):
     """The part's next run id at `base`, with its folder made: `os.mkdir` creates or fails, so two runs of one part at one base never share a number,
     and a number another run took, or one whose folder is left, is skipped. A folder with no `state.json` is no run to `wave list`."""
-    prefix = "%s-%s-" % (part_name, base[:7])
+    state._plain(os.path.basename(part), os.path.dirname(part))
+    prefix = "%s%s-%s-" % (os.path.basename(part), suffix, base[:7])
     runs = os.path.join(config.apex_dir(top), "runs")
     try:
         os.makedirs(runs, exist_ok=True)
@@ -530,7 +531,7 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None, revert=No
         base = _part_base(top, branch, name)
     else:
         base = verify.head(top)
-    run = _run_id(top, name, base)
+    run = _run_id(top, part, base)
     size = data["size"]["tag"]
     folder = brief.folder_of(config.apex_dir(top), run)
     claimed.append(folder)
