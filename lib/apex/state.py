@@ -22,6 +22,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 from datetime import datetime, timezone
@@ -37,10 +38,9 @@ CLOSED_STAGES = ("closed", "cancelled")
 
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 _MILESTONE = re.compile(r"v\d+(\.\d+)?\Z")  # v1, or a version with a dot: v1.102
-_PHASE = re.compile(r"\d+(\.\d+)*-.+\Z")  # NN-slug, NN.M-slug, NN.M.K-slug
-_SUBPHASE = re.compile(r"\d+\.\d+-.+\Z")  # NN.M-slug inside a phase
+_PHASE = re.compile(r"\d+(\.\d+)*-.+\Z", re.S)  # NN-slug, NN.M-slug, NN.M.K-slug
+_SUBPHASE = re.compile(r"\d+\.\d+-.+\Z", re.S)  # NN.M-slug inside a phase
 _STAGE_WORD = re.compile(r"[a-z][a-z-]*(\s|\Z)")
-_SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 _FORMULA = "=+-@\""
 _ISSUE = re.compile(r"(?:#|[A-Z][A-Z0-9]*-)?([1-9][0-9]*)\Z")  # group 1 is the folder number
 ISSUE_FORMS = "42, '#42' in quotes, or VIT-42"  # 42 first: bash and PowerShell read an unquoted #42 as a comment
@@ -73,12 +73,29 @@ def _num_key(name):
     return (tuple(int(n) for n in re.match(r"\d+(\.\d+)*", name).group(0).split(".")), name)
 
 
+def _plain(name, parent):
+    """StateError, one line, when the folder `name` of `parent` is not a `_NAME`."""
+    if not _NAME.match(name):
+        raise StateError("the folder %r in %r has a name apex does not take: a name starts with a letter or a digit and holds only A-Z a-z 0-9 . _ - (rename the folder)" % (name, Path(parent).as_posix()))
+
+
+def check_names(path):
+    """`_plain` of every folder of `path` below its last `.apex`: a path somebody gives is judged as `_dirs` judges what it lists."""
+    parts = os.path.abspath(str(path)).split(os.sep)
+    for i in range(len(parts) - parts[::-1].index(PLAN_DIR), len(parts)) if PLAN_DIR in parts else ():
+        _plain(parts[i], os.sep.join(parts[:i]))
+
+
 def _dirs(parent, pattern):
+    """The folders of `parent` whose name `pattern` takes; one whose name is not a `_NAME` is refused, not left out."""
     try:
         names = os.listdir(parent)
     except (FileNotFoundError, NotADirectoryError):
         return []
-    return [n for n in names if pattern.match(n) and os.path.isdir(os.path.join(parent, n))]
+    found = [n for n in names if pattern.match(n) and os.path.isdir(os.path.join(parent, n))]
+    for n in found:
+        _plain(n, parent)
+    return found
 
 
 # ---- where things are ---------------------------------------------------------------------------------------------
@@ -265,7 +282,7 @@ def _refusal(phase_dir, me):
     a = author(phase_dir)
     if me is None:
         return "%s was made by %s and %s" % (phase_dir, a, no_identity_line()) if a else no_identity_line()
-    return "%s was made by %s: `apex session attach --take %s` takes it over" % (phase_dir, a, phase_dir)
+    return "%s was made by %s: `apex session attach --take %s` takes it over" % (phase_dir, a, shlex.quote(str(phase_dir)))
 
 
 def _refuse_old_copy(phase):
@@ -335,7 +352,7 @@ def session_id(explicit=None):
     """`explicit`, else the first harness variable of SESSION_VARS that is set, else None. It becomes a file name, so a path-like id
     is refused."""
     sid = explicit if explicit is not None else next((os.environ[v] for _, v in SESSION_VARS if os.environ.get(v)), None)
-    if sid is not None and not _SESSION.match(sid):
+    if sid is not None and not _NAME.match(sid):
         raise StateError("bad session id %r: letters, digits, . _ - only" % (sid,))
     return sid
 
@@ -456,6 +473,7 @@ def find_phase(query, cwd=None, session=None):
         rel = os.path.relpath(p, str(root)).replace(os.sep, "/")
         if rel.startswith("..") or not _FOLDER.match(rel) or not os.path.isdir(p):
             raise StateError("%s is not a phase or part folder of %s (%s)" % (p, root, FIND_FORMS))
+        check_names(p)
         team_gate(cwd, "find", _owner(Path(p)))
         return [Path(p)]
     words = [w for w in " ".join(query).split() if w != "--phase"]  # `v1 --phase 8` is the form shown; `v1 8` is read too
@@ -710,6 +728,7 @@ def _check_phase_dir(phase_dir, what):
     p = os.path.abspath(str(phase_dir))
     if not _PHASE_PATH.search(p.replace(os.sep, "/")):
         raise StateError("%s is not a phase folder (.apex/milestones/vN/phases/NN-slug): %s refused" % (phase_dir, what))
+    check_names(p)
     if os.path.islink(p) or getattr(os.path, "isjunction", lambda _: False)(p) or not os.path.isdir(p):
         raise StateError("%s is not an existing phase folder: %s refused" % (phase_dir, what))
     expected = os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))

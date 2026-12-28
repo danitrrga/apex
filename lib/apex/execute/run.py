@@ -93,6 +93,7 @@ Imports the standard library, apex.config, apex.state, apex.sysutil, core.stages
 import json
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -805,6 +806,8 @@ class Run:
             if len(items) < len(qa):
                 head += "\n(%d older ones are not shown: all of them are under `qa` in %s)" % (len(qa) - len(items), os.path.join(self.folder, "state.json"))
         head += job.note
+        if job.note and job.branch:  # the note was written for the last attempt's report, and names that one's branch
+            head += "\nThis is a new attempt in a new worktree. Your branch is the one this worktree starts on, not one named above."
         parts += [head, "When your report is written, send `worker_done` as the Orca preamble above asks (`orca orchestration send --type worker_done`) first, "
                   "then end your turn with ONLY the reply line your standing orders give and nothing after it."]
         text = "\n\n".join(p for p in parts if p) + "\n"
@@ -1738,7 +1741,7 @@ class Run:
             todo = [w for w in args["waves"] if any(t["id"] not in done for t in w["tasks"])]
             if not todo:
                 raise Stop("needs-owner", "every task of the part is already on the phase branch: nothing to execute; to run the gate and the review on it: "
-                           "apex wave run --part-dir %s --plane %s --branch %s --from gate" % (self.part, self.plane, args["branch"]))
+                           "apex wave run --part-dir %s --plane %s --branch %s --from gate" % (shlex.quote(self.part), self.plane, shlex.quote(args["branch"])))
             if args.get("base_fix"):
                 self.fix_base(args["base_fix"])
             self.at("update")

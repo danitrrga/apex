@@ -491,8 +491,8 @@ and cut at a cap, with all of them in `state.json`. With an orchestrator, an exe
 what stops it lies outside its code (its worktree, its scope, an owner step). A retry reads the reason of the failure first and
 uncut up to a cap, then the rest of the earlier report, and the path of the kept report names what the cap cut.
 
-An executor whose report is read but broken (not JSON, a `status` that is not its reply line's, a `done` with no branch git has, a
-`question` with no text) gets a repair note back as a follow-up to its own dispatch; one repair per task. A done report whose only
+An executor whose report is read but broken (not JSON, a `status` that is not its reply line's, a `done` with no branch git has or with
+another than the run recorded for the worker, a `question` with no text) gets a repair note back as a follow-up to its own dispatch; one repair per task. A done report whose only
 fault is an `outside` item is kept: each bad item is recorded as unreadable, with the item and the shape wanted, so it reaches the
 owner. A `failed` report whose reason starts `no code change cures this:` goes to the owner without spending a round (the run stops
 needs-owner, on the factory's plane it ends) and stops every task beside it, so a worker uses it only when stopping the part is right;

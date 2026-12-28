@@ -77,6 +77,7 @@ Controls, each seen red on a copy with state.py (or a template) changed in one p
 """
 import json
 import os
+import shlex
 from pathlib import Path
 import subprocess
 import sys
@@ -86,7 +87,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from apex import config, state  # noqa: E402
+from apex import config, plan_step, state  # noqa: E402
 
 for k in [k for k in os.environ if k.startswith("GIT_")]:  # a hook run exports GIT_DIR: not for these toy repos
     del os.environ[k]
@@ -279,6 +280,72 @@ s.eq("scope_root without subproject is the root", str(state.scope_root(root)), r
 s.eq("scope_root of a subproject", str(state.scope_root(root, "web")), os.path.join(root, "subprojects", "web"))
 refuses("scope_root refuses a path in the subproject name", lambda: state.scope_root(root, "../x"))
 refuses("scope_root refuses a slash in the subproject name", lambda: state.scope_root(root, "a/b"))
+
+# ---- folder names, and the commands that name a folder ----------------------------------------------------------------
+# A folder's name starts with a letter or a digit and holds A-Z a-z 0-9 . _ -; another is refused with one line that names it.
+# Seen red before the check: FAIL: a phase named '02-a b' is refused by name: got ['<toy>/02-a b']; for the first character: FAIL: '-a' is refused by name
+def refusal(fn):
+    try:
+        fn()
+    except (state.StateError, plan_step.CannotRun, plan_step.Missing) as e:
+        return str(e)
+    return ""
+
+
+def refused_name(name, fn):
+    said = refusal(fn)
+    s.ok("%r is refused by name" % name, repr(name) in said and "A-Z a-z 0-9 . _ -" in said and len(said.splitlines()) == 1, said)
+
+
+s.eq("the folder name 'aZ09._-b'", refusal(lambda: state._plain("aZ09._-b", "up")), "")
+for name in ("a b", "caf\u00e9", "a+b", "a\nb", "-a", "_a", ".a"):
+    refused_name(name, lambda: state._plain(name, "a\nb"))  # the folder above keeps the line one line too
+names = helpers.toy_repo({".claude/apex.json": json.dumps({"schema": 1})})
+plans = os.path.join(names, ".apex")
+phases = os.path.join("milestones", "v1", "phases")
+part = mk(plans, phases, "01-ok", "01.1-ok")
+for parent, name, reader in ((phases, "02-a b", lambda: state.phases(plans, "v1")), (os.path.dirname(part), "01.2-not ok", lambda: state.subphases(os.path.dirname(part))),
+                             (os.path.join("milestones", "v1", "heal"), "01-a b", lambda: state.heals(plans, "v1")), ("subprojects", "my app", lambda: state.subprojects(plans))):
+    mk(plans, parent, name)
+    refused_name(name, reader)
+# A line break, which Windows makes no folder of: a listing stands in for the system's. Seen red while the patterns stopped at one: got []
+real = os.listdir, os.path.isdir
+os.listdir, os.path.isdir = lambda _: ["01.1-a\nb"], lambda _: True
+try:
+    for reader in (lambda: state.phases(plans, "v1"), lambda: state.subphases(part)):
+        refused_name("01.1-a\nb", reader)
+finally:
+    os.listdir, os.path.isdir = real
+# A folder given by its path is judged too, the subproject above it included. Seen red while only a listing judged the names
+web = mk(plans, "subprojects", "a+b", phases, "01-ok")
+refused_name("a+b", lambda: state.find_phase([web], cwd=names))
+refused_name("a+b", lambda: state._check_phase_dir(web, "x"))
+refused_name("02-a b", lambda: plan_step.resolve(os.path.join(plans, phases, "02-a b")))
+# The commands show that line, each with its own exit code of a refusal.
+names = helpers.toy_repo({".claude/apex.json": json.dumps({"schema": 1})})
+mk(names, ".apex", "subprojects", "my app")
+part = mk(names, ".apex", phases, "01-ok", "01.1-ok")
+mk(names, ".apex", phases, "01-ok", "01.2-not ok")
+for words, code, name in ((("session",), 1, "01.2-not ok"), (("discuss", "--json"), 2, "my app"), (("panel",), 2, "01.2-not ok"),
+                          (("wave", "new", "--part-dir", part, "--plane", "factory", "--branch", "b"), 2, "01.2-not ok")):
+    got, err = late_cli(names, *words)
+    s.ok("apex %s: exit %d and the one line that names %r" % (words[0], code, name), got == code and repr(name) in err and len(err.splitlines()) == 1, "exit %d: %s" % (got, err[-300:]))
+# A ready command names a folder so that a shell reads it back as one word. Seen red while the path was printed as it is:
+#   FAIL: the printed `apex stage` gives the folder back: got ['apex', 'stage', '<toy>/my', 'checkout/.apex/milestones/v1/phases/01-ok', 'planning']
+spaced = mk(helpers.mkdtemp("apex-quote-"), "my checkout")
+helpers.git(spaced, "init", "-q", "-b", "master")
+ready = mk(spaced, ".apex", phases, "01-ok")
+helpers.write(ready, "context.md", "# context\n")
+
+
+def gives_back(text, start, *rest):
+    s.eq("the printed `%s` gives the folder back" % start, shlex.split(text[text.find(start):].split("`")[0]), start.split() + [ready, *rest])
+
+
+gives_back(state._refusal(ready, "a@example.test"), "apex session attach --take")
+gives_back(refusal(lambda: plan_step.head(ready, "plan")), "apex stage", "planning")
+state.append_audit(ready, "stage", "planning", cwd=spaced, sha="abc1234")
+gives_back(plan_step.head(ready, "plan")["launch"], "apex plan brief", "plan")
 
 # ---- milestones -------------------------------------------------------------------------------------------------------
 scope = mk(sp, "ms")
