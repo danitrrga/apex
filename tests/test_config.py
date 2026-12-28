@@ -621,4 +621,40 @@ for project, want in (({}, False), ({"team": True}, True), ({"docs_branch": True
     put(tdir, {"schema": 1, "project": project})
     s.eq("docs_shared(): %s" % project, config.docs_shared(tdir), want)
 
+# --- where the repository is, asked of git once per folder and process; a refusal is not kept, and a relative folder follows the current one
+# Seen red while nothing was kept: FAIL: the second lookup of the same folder starts no git: got 2, want 0
+# Controls, each on config.py changed in one place:
+#   - the refusal is kept too:          FAIL: a folder that became a repository after a refusal is found: got "not in a git repository: ...
+#   - the key is the folder as given:   FAIL: a relative folder is under the current one: got '<once>', want '<other>'
+def found(cwd):
+    try:
+        return config.main_checkout(cwd)
+    except config.ConfigError as e:
+        return str(e)
+
+
+once, other, later = helpers.toy_repo(), helpers.toy_repo(), helpers.mkdtemp_nogit()
+starts, real_run, old = [], config.subprocess.run, os.getcwd()
+config.subprocess.run = lambda *a, **k: starts.append(a) or real_run(*a, **k)
+try:
+    s.eq("the first lookup", config.main_checkout(once), once)
+    first = len(starts)
+    s.eq("the second lookup, the folder written another way, answers the same", config.main_checkout(os.path.join(once, ".")), once)
+finally:
+    config.subprocess.run = real_run
+s.ok("the first lookup starts git", first > 0, "started %d" % first)
+s.eq("the second lookup of the same folder starts no git", len(starts) - first, 0)
+try:
+    for d in (once, other):
+        os.chdir(d)
+        s.eq("no folder is the current one", config.main_checkout(), d)
+        s.eq("a relative folder is under the current one", config.main_checkout("."), d)
+    os.chdir(later)
+    s.ok("the refusal names the folder as it was given", "not in a git repository: . (" in found("."), found("."))
+finally:
+    os.chdir(old)
+s.ok("a folder in no repository is refused", "not in a git repository" in found(later), found(later))
+helpers.git(later, "init", "-q")
+s.eq("a folder that became a repository after a refusal is found", found(later), later)
+
 s.done()
