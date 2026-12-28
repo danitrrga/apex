@@ -18,6 +18,7 @@ and nothing run for a refusal. A second `start` of a part and round keeps fix.js
 rechecked-* and findings-* to earlier/ and removes the rest.
 """
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -69,11 +70,13 @@ def _opts(argv, want):
 def _answers(url):
     """Whether anything answers an http request at url (any status counts)."""
     try:
-        urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, timeout=2).read()
+        urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, timeout=2).close()  # the status only: a page may never end
     except urllib.error.HTTPError:
         return True
-    except (OSError, ValueError):
+    except (OSError, ValueError):  # first: a connection closed with no answer is an OSError and an HTTPException
         return False
+    except http.client.HTTPException:
+        return True
     return True
 
 
