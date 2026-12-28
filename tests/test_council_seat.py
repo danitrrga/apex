@@ -64,7 +64,7 @@ def case_config(S):
     except config.ConfigError as e:
         agent, models = "ConfigError: %s" % str(e)[:80], None
     S.eq("defaults: the council seat is antigravity", agent, "antigravity")
-    S.eq("defaults: the council model, at every size", models, {"gemini-4-neon"})
+    S.eq("defaults: the council model, at every size", models, {"gemini-4-neon-high"})
     for label, data in (("haiku on Claude", {"models": {"council": {z: "haiku" for z in config.SIZES}}, "agents": {"council": "claude"}}),
                         ("a Haiku id on agy", {"models": {"council": {z: "claude-haiku-4-5" for z in config.SIZES}}, "agents": {"council": "antigravity"}})):
         put(main, data)
@@ -89,7 +89,7 @@ def case_prepare(R, S):
     sc = wp.Scene()
     a = ok_args(S, "prepare, defaults", sc.prepare(R))
     m = a.get("models") or {}
-    S.eq("prepare, defaults: the council model", m.get("council"), "gemini-4-neon")
+    S.eq("prepare, defaults: the council model", m.get("council"), "gemini-4-neon-high")
     S.eq("prepare, defaults: the council's agent", (a.get("agents") or {}).get("council"), "antigravity")
     both = {"models": {r: {z: "sonnet" for z in config.SIZES} for r in ("executor", "reviewer", "security-reviewer")}}
     _set_scene_cfg(sc, both)
@@ -171,11 +171,11 @@ def case_run(S):
             council = by.get("r1-review") or {}
             S.eq("%s: the reviewer is Claude Opus (the executor is Sonnet)" % label, ((by.get("r1") or {}).get("agent"), (by.get("r1") or {}).get("model")), ("claude", "opus"))
             if not refuse:
-                S.eq("%s: the council seat's agent and model" % label, (council.get("agent"), council.get("model")), ("antigravity", "gemini-4-neon"))
+                S.eq("%s: the council seat's agent and model" % label, (council.get("agent"), council.get("model")), ("antigravity", "gemini-4-neon-high"))
                 S.eq("%s: no fallback is recorded" % label, w.state(m.group(1)).get("fallback") if m else "no run", None)
             else:
                 refused = open(os.path.join(w.dir, "refused.log")).read() if os.path.exists(os.path.join(w.dir, "refused.log")) else ""
-                S.eq("%s: Orca was asked for gemini-4-neon first" % label, refused.split(), ["gemini-4-neon"])
+                S.eq("%s: Orca was asked for gemini-4-neon-high first" % label, refused.split(), ["gemini-4-neon-high"])
                 S.eq("%s: the council falls back to Claude Sonnet beside the Opus reviewer (the pair the record accepts)" % label, (council.get("agent"), council.get("model")), ("claude", "sonnet"))
                 fb = (w.state(m.group(1)).get("fallback") or {}) if m else {}
                 S.ok("%s: the run records why" % label, "antigravity" in str(fb.get("why")) and fb.get("model") == "sonnet", str(fb))
@@ -245,9 +245,9 @@ def case_seat_record(S):
         m = close_all(w)[1]
         S.ok("relaunch: the run is done", bool(m) and m.group(2) == "done", "")
         got = [(x["agent"], x["model"]) for x in w.starts() if x["unit"] == "r1-review"]
-        S.eq("a relaunched council seat starts on antigravity again", got, [("antigravity", "gemini-4-neon")] * 2)
+        S.eq("a relaunched council seat starts on antigravity again", got, [("antigravity", "gemini-4-neon-high")] * 2)
         rec = rec_of(w, m.group(1)) if m else {"reviewers": []}
-        S.eq("relaunch: the record's models are the ones started", sorted(r["model"] for r in rec["reviewers"]), sorted(["opus", "gemini-4-neon", "opus"]))
+        S.eq("relaunch: the record's models are the ones started", sorted(r["model"] for r in rec["reviewers"]), sorted(["opus", "gemini-4-neon-high", "opus"]))
         S.ok("relaunch: no fallback is claimed", "fallback" not in rec, str(rec.get("fallback")))
     finally:
         wr._cleanup_world(w)
