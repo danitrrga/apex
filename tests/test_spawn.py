@@ -133,6 +133,15 @@ s.eq("orca failing: no git worktree was made", worktree_list(repo), before)
 s.ok("orca failing: no folder under .claude/worktrees", not os.path.exists(os.path.join(repo, ".claude", "worktrees")))
 s.eq("orca failing: the state keeps no record of a worktree that was never made", st["worktrees"], [])
 
+repo, d, st = world(worktree_create_fail="runtime_unavailable: Orca is restarting")  # no clear answer: Orca may have made it
+# seen red while every error dropped it: FAIL: orca not answering: the record stays, with no path: got [], want [(None, 'apex-wt/r-1-T1')]
+try:
+    make(repo, d, st)
+    s.ok("orca not answering: raised", False, "no WaveError")
+except WaveError:
+    pass
+s.eq("orca not answering: the record stays, with no path", [(w["path"], w["branch"]) for w in st["worktrees"]], [(None, "apex-wt/r-1-T1")])
+
 # ---- no orca on PATH: a git worktree under the main checkout ---------------------------------------------------------
 repo = real_name(helpers.toy_repo())
 only_git = helpers.mkdtemp("apex-spawn-nogit-")

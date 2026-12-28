@@ -77,22 +77,24 @@ def case_down_retried(root, S):
 
 def case_down_fenced(root, S):
     """Orca stays down past the bound (APEX_ORCA_RETRY_S): the run is fenced, not failed: needs-owner, exit 3, state `active`, the worker kept (not released);
-    after Orca is back `--resume` polls the recorded worker and ends done without starting it again."""
-    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"down_shows": 10 ** 6, "units": {"T1": "ok"}})
-    r = w.run(root=root, APEX_ORCA_RETRY_S="1", **FAST)
-    m = re.search(r"run (\S+) needs-owner: .*--resume ([^`\s]+)", r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "")
-    S.ok("down past the bound: the run is fenced, needs-owner, exit 3", bool(m) and m.group(1) == m.group(2) and r.returncode == 3, "got %d %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-200:]))
-    if not m:
-        return
-    run = m.group(1)
-    st = w.state(run)
-    S.eq("down past the bound: state stays active, the worker is kept", (st["state"], [x["released"] for x in st["workers"].values()]), ("active", [False]))
-    w.behave["down_shows"] = 0
-    w.set_behave()
-    r2 = w.run("--resume", run, root=root, **FAST)
-    m2 = line_of(r2)
-    S.ok("down past the bound: --resume carries on to done", bool(m2) and m2.group(2) == "done", "got %r %r" % (r2.stdout[-300:], r2.stderr[-200:]))
-    S.eq("down past the bound: T1 was not started again", units(w), ["T1"])
+    after Orca is back `--resume` polls the recorded worker and ends done without starting it again. A call asked only once (`worktree create`) pauses the run at its first such answer.
+    Seen red: FAIL: down once: the run is fenced, needs-owner, exit 3: got 1 '... failed: orca: orca worktree create failed (exit 1): internal: runtime_unavailable: Orca is restarting'"""
+    for label, down, kept in (("down past the bound", {"down_shows": 10 ** 6}, [False]), ("down once", {"worktree_create_fail": "runtime_unavailable: Orca is restarting"}, [])):
+        w = world(tasks=[task("T1", 1, ["src/a.py"])], behave=dict(down, units={"T1": "ok"}))
+        r = w.run(root=root, APEX_ORCA_RETRY_S="1", **FAST)
+        m = re.search(r"run (\S+) needs-owner: .*--resume ([^`\s]+)", r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "")
+        S.ok("%s: the run is fenced, needs-owner, exit 3" % label, bool(m) and m.group(1) == m.group(2) and r.returncode == 3, "got %d %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-200:]))
+        if not m:
+            continue
+        run = m.group(1)
+        st = w.state(run)
+        S.eq("%s: state stays active, a started worker is kept" % label, (st["state"], [x["released"] for x in st["workers"].values()]), ("active", kept))
+        w.behave.update(dict.fromkeys(down, 0))
+        w.set_behave()
+        r2 = w.run("--resume", run, root=root, **FAST)
+        m2 = line_of(r2)
+        S.ok("%s: --resume carries on to done" % label, bool(m2) and m2.group(2) == "done", "got %r %r" % (r2.stdout[-300:], r2.stderr[-200:]))
+        S.eq("%s: T1 was started once in all" % label, units(w), ["T1"])
 
 
 def case_repair(root, S):
