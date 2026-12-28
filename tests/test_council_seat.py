@@ -2,7 +2,7 @@
 r"""The council's second seat (12.4 T2): lib/apex/config.py, lib/apex/execute/prepare.py, lib/apex/execute/run.py.
 
 A high or critical parcel owes two model families (core.record). The seat is the role `council`: its worker agent defaults to antigravity and its
-model to gemini-4-neon (Gemini 4 Neon), and `apex wave run` starts it through `orca.start` like any role. When Orca cannot start that agent the seat
+model to gemini-4-neon-high (Gemini 4 Neon), and `apex wave run` starts it through `orca.start` like any role. When Orca cannot start that agent the seat
 becomes the other Claude model of Opus and Sonnet beside the reviewer (core.record's one fallback pair) and the run says why in its state (`fallback`); the
 record of the close carries a fixed sentence. Haiku is never a council seat: config refuses it. A reviewer whose model would be the executor's own is moved up to Opus
 by prepare.py, so a medium record never fails on "every reviewer is the author's own model".
