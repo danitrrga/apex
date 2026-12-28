@@ -96,6 +96,17 @@ STAGES = {"session": sorted(set(SESSION) | {t for v in SESSION.values() for t in
 HAND = {"session": SESSION, "factory": FACTORY}
 
 table = stages.load()
+
+
+def plain(t):
+    """A table with its lists in one order, so that the comparison sees what a table says and not how it is written."""
+    return {m: {"start": v["start"], "terminal": sorted(v["terminal"]), "transitions": {a: sorted(b) for a, b in v["transitions"].items()}}
+            for m, v in t.items()}
+
+
+s.eq("the whole table is the one written by hand", plain(table), plain({
+    "session": {"start": "discuss", "terminal": ["closed", "cancelled"], "transitions": SESSION},
+    "factory": {"start": "claimed", "terminal": ["done"], "transitions": FACTORY}}))
 s.eq("the machines", sorted(table), ["factory", "session"])
 s.eq("session start and terminal", (table["session"]["start"], sorted(table["session"]["terminal"])),
      ("discuss", ["cancelled", "closed"]))
