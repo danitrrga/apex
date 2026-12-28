@@ -29,7 +29,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib"))
-from apex import layout  # noqa: E402
 import test_wave_prepare as wp  # noqa: E402
 
 ROOT = helpers.ROOT
@@ -120,13 +119,6 @@ def case_two_part(wr):
         s.eq("close: one fresh reviewer, a Claude Opus beside the Sonnet author", started, [("r1", "claude", "opus")])
         rec_path = os.path.join(w.part, "research", "close-record.json")
         s.ok("close: the record is in the phase's research folder", os.path.isfile(rec_path), r.stdout)
-        # where close writes it is a path the .apex naming rule of lib/apex/layout.py accepts (it refused `<phase>/close-record.json`:
-        # "close-record.json is not a file of a phase; belongs in research/close-record.json of the phase")
-        apex_root = w.part[:w.part.index(os.sep + ".apex" + os.sep) + len(os.sep + ".apex")]
-        s.eq("close: the .apex layout check accepts the record's path",
-             layout.check(apex_root, [os.path.relpath(rec_path, apex_root)])[0], [])
-        s.eq("close: control, the layout check refuses the old path",
-             len(layout.check(apex_root, [os.path.relpath(os.path.join(w.part, "close-record.json"), apex_root)])[0]), 1)
         if os.path.isfile(rec_path):
             rec = json.load(open(rec_path))
             s.eq("close: the record's reviewer read the files of both parts", rec["reviewers"][0]["looked_at"], ["src/a.py", "src/b.py"])

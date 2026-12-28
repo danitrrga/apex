@@ -15,7 +15,7 @@ the tool that installs the plugin, and each row's cause and fix is in that tool'
 
 ```
 bin/apex           the one entry point; routes a command through lib/apex/routes.py, loads only the module that command needs
-lib/apex/          the engine: routes, config, state, layout, plan; commands/ (one file per object), core/ (the gate's
+lib/apex/          the engine: routes, config, state, plan; commands/ (one file per object), core/ (the gate's
                    logic: tags, record, globs, trusted, evidence, verify, arm, ci_gate, gh), execute/ (waves: prepare, spawn, run,
                    integrate, review, close, cost)
 skills/<name>/     what the owner starts: SKILL.md and the references it loads
@@ -68,8 +68,7 @@ milestones/vN/heal/NN-slug/     plan.md status.md research/   (documents only: n
 factory/<KEY>/                  a working folder of the factory
 ```
 
-`lib/apex/layout.py` is the naming rule: every path under `.apex/` is lower-case with hyphens. No command runs it: `python3 -m apex.layout
-[ROOT]` with `lib/` on `PYTHONPATH` checks a whole tree by hand and says where a bad path belongs. Never write a `.apex/` file by hand: its files come from commands, except the `## Decisions` and
+Never write a `.apex/` file by hand: its files come from commands, except the `## Decisions` and
 `## Assumptions` of `context.md`, and the four documents that `setup-documents` writes (below). A one-use document (a brief, a report) lives in its run's folder, never in a general one.
 
 **The project's documents.** `project.md` and `identity.md`, `value.md` and `philosophy.md` in `durable/` say what the project is for, and

@@ -30,7 +30,7 @@ from apex.core import gh, record, tags, verify
 from apex.execute import orca, prepare, review, run as run_mod
 from apex.execute.base import WaveError, out, require_top
 
-RECORD_FILE = os.path.join("research", "close-record.json")  # where the .apex naming rule of lib/apex/layout.py takes it
+RECORD_FILE = os.path.join("research", "close-record.json")
 WITHHELD = "not fixed: its text is withheld here and kept in the run's files"
 FIXED = "fixed on this branch: its text is withheld here and kept in the run's files"
 UNIT = re.compile(r"r\d+(-review|-council|-sec|-recheck)?\Z")  # `-council` is the second seat's unit in the run folders of an earlier phase
