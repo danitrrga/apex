@@ -30,6 +30,8 @@ counts and the lines of older controls from the longer table and its loop over e
   - the table lets planning go to closed (08.3 T31): `small phase: -> closed: exit` fails
   - the table has a stage this file does not list (or lacks one it lists; seen on the table of two machines, the added stage in the other one):
       FAIL: the whole table is the one written by hand: got {... 'failed': ['claimed', 'extra'], 'extra': ['done'] ...}
+  - data/stages.json has a top-level key this file does not list (`plain` once dropped it and all 52 passed):
+      FAIL: the whole table is the one written by hand: got {'start': 'discuss', 'planted': 1, ...
   - the command names the audit file in its own source (1 failed):
       FAIL: outside state.py, lib/ never names the audit file: got ['lib/apex/commands/stage.py'], want []
 """
@@ -65,7 +67,7 @@ table = stages.load()
 
 def plain(t):
     """A table with its lists in one order, so that the comparison sees what a table says and not how it is written."""
-    return {"start": t["start"], "transitions": {a: sorted(b) for a, b in t["transitions"].items()}}
+    return dict(t, transitions={a: sorted(b) for a, b in t["transitions"].items()})
 
 
 s.eq("the whole table is the one written by hand", plain(table), plain({"start": "discuss", "transitions": SESSION}))
