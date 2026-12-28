@@ -6,8 +6,8 @@ the base fails its own checks, and NotRun (exit 77) when a base check ran out of
 written last, and the evidence row of a base that ran green (below).
 A red base that this part itself made is the exception to RedBase (below, `base_fix`).
 
-The part is `part_dir`: a phase folder, a subphase folder (it uses the `context.md` of the phase that
-holds it) or a job folder. Its `plan.md` and `postmortem.md` must load (`plan.load_plan`, `plan.load_postmortem`); a missing
+The part is `part_dir`: a phase folder or a subphase folder (it uses the `context.md` of the phase that
+holds it). Its `plan.md` and `postmortem.md` must load (`plan.load_plan`, `plan.load_postmortem`); a missing
 `postmortem.md` is accepted only for a `small` plan that says `security_review` (_security_why: the planner's answer and a task on a
 default protected path or a `project.protected_paths` glob stand in for the post-mortem's). Refused with
 exit 2, in this order of cost: no `orca` on PATH (`need_orca`, before anything is read); a plan that does not load; a checkout that is not a worktree of the repository the part works in (the plan's `repo`,

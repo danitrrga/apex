@@ -659,7 +659,7 @@ def case_usage(R, S):
         i = a.index(opt)
         return a[:i] + a[i + 2:]
     cases = [("no --part-dir", without("--part-dir")), ("no --run", without("--run")), ("no --unit", without("--unit")), ("no --line", without("--line")),
-             ("the removed --plane", base + ["--plane", "session"]), ("a unit that is a path", base[:7] + ["../T1"] + base[8:]),
+             ("a unit that is a path", base[:7] + ["../T1"] + base[8:]),
              ("an option nobody knows", base + ["--now"]), ("a stray word", base + ["T1"])]
     for label, argv in cases:
         r = R(W.S.cwd, *argv, env=dict(W.S.env, **IDENT))

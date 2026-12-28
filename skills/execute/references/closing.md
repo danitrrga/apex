@@ -1,5 +1,5 @@
 <!-- referent: pstack plugins/pstack/skills/poteto-mode/playbooks/opening-a-pr.md @36885ea (the pull request body), shipping.md @36885ea (land, then record) and worktree-cleanup.md @36885ea (remove only what is merged and clean; say what is kept) -->
-<!-- copied-from: mattpocock/skills skills/engineering/domain-modeling/SKILL.md @49dd158 (lines 70-72, the three tests of an ADR, word for word; step 3 turns the list into one sentence and adds the rest) -->
+<!-- copied-from: mattpocock/skills skills/engineering/domain-modeling/SKILL.md @49dd158 (lines 70-72, the three tests of an ADR, word for word; step 2 turns the list into one sentence and adds the rest) -->
 <!-- Differs from the referents: the push and the pull request are the only landing, the default branch is never touched, a deploy goes through the consent window, the worktree stays until its pull request is merged and the owner's cleanup automation (Orca's workspace cleanup) removes it, never an agent, and the stage row `closed` comes before the cleanup. -->
 # Closing a phase
 

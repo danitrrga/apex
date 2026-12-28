@@ -1,6 +1,6 @@
 """The stage table of data/stages.json and the one way to change a stage: `advance`.
 
-The table is `{start, terminal, transitions}`, `transitions` being `{from: [to, ...]}`. Only scripts change a stage, and the
+The table is `{start, transitions}`, `transitions` being `{from: [to, ...]}`. Only scripts change a stage, and the
 table is the check. A legal change is recorded through `state.append_audit`, which this module never bypasses; the stage a
 folder is in is `state.last_stage` (the target of its last `stage` row) or, with no row yet, the table's start.
 
@@ -35,33 +35,32 @@ def load():
         raise state.StateError("%s cannot be read (%s)" % (TABLE, e))
 
 
-def allowed(frm, to, table=None):
+def allowed(frm, to):
     """Whether `frm -> to` is in the transitions. An unknown stage is False."""
-    return to in (table or load())["transitions"].get(frm, ())
+    return to in load()["transitions"].get(frm, ())
 
 
-def start_of(dir, table=None):
+def start_of(dir):
     """The stage a folder with no stage row is in: the table's start, but `executing` for a subphase nested in a phase."""
     p = os.path.abspath(str(dir))
     if state._SUBPHASE.match(os.path.basename(p)) and state._PHASE.match(os.path.basename(os.path.dirname(p))):
         return "executing"
-    return (table or load())["start"]
+    return load()["start"]
 
 
-def current(dir, table=None):
+def current(dir):
     """The stage a folder is in: the target of its last `stage` row, else `start_of`."""
-    return state.last_stage(dir) or start_of(dir, table)
+    return state.last_stage(dir) or start_of(dir)
 
 
-def advance(dir, to, why="", cwd=None, table=None):
+def advance(dir, to, why="", cwd=None):
     """Move the folder to stage `to` if the table allows it, and return the stage it left. The row is written by
     `state.append_audit` with the HEAD of `cwd` (default: the folder itself) and the detail `<to> <why>`. A change the
     table does not allow raises Refused (a StateError) `<from> -> <to> is not in data/stages.json` and writes nothing."""
     if not os.path.isdir(str(dir)):
         raise state.StateError("%s is not a folder" % dir)
-    table = table or load()
-    frm = current(dir, table)
-    if not allowed(frm, to, table):
+    frm = current(dir)
+    if not allowed(frm, to):
         raise Refused("%s -> %s is not in data/stages.json" % (frm, to))
     detail = ("%s %s" % (to, why or "")).strip()
     state.append_audit(dir, "stage", detail=detail, cwd=str(dir) if cwd is None else cwd)
@@ -75,7 +74,7 @@ _EXECUTING = SESSION_ORDER.index("executing")
 
 
 def progress(stage, part=None, parts=None):
-    """How far a session phase is, 0.0 to 1.0, for a status bar: the owner's rule. The line is the eight stages of
+    """How far a phase is, 0.0 to 1.0, for a status bar: the owner's rule. The line is the eight stages of
     SESSION_ORDER (the stages of data/stages.json without `cancelled`); each finished stage counts 1, and `executing`
     counts by its parts: the parts finished over `parts`. The result is the units done over 8.
       - a stage before `executing`: its index (`premortem` is 1 of 8).

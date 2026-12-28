@@ -1,6 +1,5 @@
 {
   "start": "discuss",
-  "terminal": ["closed", "cancelled"],
   "transitions": {
     "discuss": ["premortem", "planning", "cancelled"],
     "premortem": ["planning", "discuss"],

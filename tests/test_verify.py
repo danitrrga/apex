@@ -316,7 +316,7 @@ s.eq("a red check from a worktree: exit 1", run(wt_red).returncode, 1)
 s.eq("and its row is in the main checkout's phase", [x["rc"] for x in rows(phase_red)], ["1"])
 
 repo, phase = make(["true"])
-job = os.path.join(repo, ".apex", "factory", "KEY-1")
+job = os.path.join(repo, ".apex", "milestones", "v1", "phases", "09-other")
 os.makedirs(job)
 r = run(repo, "--dir", job)
 s.eq("--dir: exit 0", r.returncode, 0)

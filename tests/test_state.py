@@ -181,10 +181,10 @@ s.eq("plan_root from the worktree root", str(state.plan_root(cwd=wt)), os.path.j
 # and, with the check in plan_root instead of the dispatcher:
 #   FAIL: verify runs in a project still on .fwx/: got True, want False
 #   FAIL: plan status in a project still on .fwx/: got (1, False, False), want (1, True, False)   (a traceback)
-def late_cli(at, *args):
+def late_cli(at, *args, **env):
     entry = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "apex")
     r = subprocess.run([sys.executable, entry] + list(args), cwd=at, capture_output=True, text=True, encoding="utf-8",
-                       env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", CLAUDE_CODE_SESSION_ID="late-1"))
+                       env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", CLAUDE_CODE_SESSION_ID="late-1", **env))
     return r.returncode, r.stderr
 
 
@@ -326,9 +326,11 @@ names = helpers.toy_repo({".claude/apex.json": json.dumps({"schema": 1})})
 mk(names, ".apex", "subprojects", "my app")
 part = mk(names, ".apex", phases, "01-ok", "01.1-ok")
 mk(names, ".apex", phases, "01-ok", "01.2-not ok")
+stubs = helpers.mkdtemp("apex-orca-stub-")
+helpers.stub(stubs, "orca", "")  # `wave new` asks first that `orca` is on PATH, which a runner has not
 for words, code, name in ((("session",), 1, "01.2-not ok"), (("discuss", "--json"), 2, "my app"), (("panel",), 2, "01.2-not ok"),
                           (("wave", "new", "--part-dir", part, "--branch", "b"), 2, "01.2-not ok")):
-    got, err = late_cli(names, *words)
+    got, err = late_cli(names, *words, PATH=stubs + os.pathsep + os.environ["PATH"])
     s.ok("apex %s: exit %d and the one line that names %r" % (words[0], code, name), got == code and repr(name) in err and len(err.splitlines()) == 1, "exit %d: %s" % (got, err[-300:]))
 # A ready command names a folder so that a shell reads it back as one word. Seen red while the path was printed as it is:
 #   FAIL: the printed `apex stage` gives the folder back: got ['apex', 'stage', '<toy>/my', 'checkout/.apex/milestones/v1/phases/01-ok', 'planning']

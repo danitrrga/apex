@@ -397,8 +397,6 @@ def case_plan(R, S):
     nm = Scene()
     os.remove(os.path.join(nm.part, "postmortem.md"))
     refused(S, "no postmortem", nm, nm.prepare(R), "postmortem.md")
-    bad = Scene()
-    refused(S, "the removed --plane is an unknown option", bad, bad.prepare(R, "--plane", "session"), "usage: apex wave new")
 
 
 def case_cap(R, S):

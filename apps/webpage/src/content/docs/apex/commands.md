@@ -337,7 +337,7 @@ apex rounds .apex/milestones/v1/phases/01-checkout-page
 
 ### `apex stage`
 
-Move a phase to the next allowed stage (`discuss`, `premortem`, `planning`, `postmortem`, `executing`, `reviewing`, `phase-review`, `closed`, or `cancelled`). Refuses disallowed transitions such as `apex stage: discuss -> closed is not in data/stages.json (session)`, where retrying changes nothing.
+Move a phase to the next allowed stage (`discuss`, `premortem`, `planning`, `postmortem`, `executing`, `reviewing`, `phase-review`, `closed`, or `cancelled`). Refuses disallowed transitions such as `apex stage: discuss -> closed is not in data/stages.json`, where retrying changes nothing.
 
 ```sh
 apex stage .apex/milestones/v1/phases/01-checkout-page premortem
@@ -609,7 +609,7 @@ apex wave merge --part-dir .apex/milestones/v1/phases/01-checkout-page --run 01-
 Parse an agent's report and determine the next step in the run.
 
 ```sh
-apex wave report --part-dir .apex/milestones/v1/phases/01-checkout-page --run 01-checkout-page-1a2b3c4-1 --unit T1 --line "done report.json"
+apex wave report --part-dir .apex/milestones/v1/phases/01-checkout-page --run 01-checkout-page-1a2b3c4-1 --unit T1 --line "done .apex-agent/01-checkout-page-1a2b3c4-1/T1/report.json commits=1"
 ```
 
 | Flag | What it does |

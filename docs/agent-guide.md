@@ -445,7 +445,7 @@ Every agent's brief is a file the launch gives by path. The roles:
 | --- | --- | --- |
 | `planner` | `premortem` | the phase folder: `context.md` (its `## Decisions` and `## Assumptions`) and any critique, via `apex plan brief` |
 | `pre-mortem` | `premortem` | `context.md`, `project.md`, the milestone, the open phases (`apex phase list --json`) and the open issues (`gh issue list --state open --limit 200`) |
-| `post-mortem` | `premortem` | the plan, `context.md`; on a returned job also `git diff` of the branch |
+| `post-mortem` | `premortem` | the plan, `context.md` |
 | `executor` | `apex wave run` | one task of the plan: its files, tests and limits, with `context.md` and `plan.md` |
 | fixer (an `executor` mode) | `apex wave run` | the findings to fix (one commit each) or the red check or gate, with the plan's files as scope and, when one was kept, the report of the newest earlier fixer of the same kind of failure (its `red`, `assumptions` and `outside`), as data |
 | resolver (an `executor` mode) | `apex wave run` | the branch to merge in, the quick checks and the task trailers |

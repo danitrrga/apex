@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """data/stages.json, core.stages and `apex stage`.
 
-The table is checked against transitions listed by hand in this file (the allowed ones) and against the cartesian
-product of every stage pair (everything else is forbidden), the shape of marshal's stages-regressions.ts.
+The whole table is compared with the one written by hand in this file, and `allowed` is asked for one pair of each kind.
 The wiring goes through `bin/apex stage` on a toy repo; the rows are read back with state.read_rows.
 
 Seen red before the code existed (lib/apex/core/stages.py and data/stages.json absent; the test stops at the import):
   FAIL: cannot import apex.core.stages: No module named 'apex.core'
 
-Controls, each seen red on a copy of the repo with one thing changed (351 checks on the good code; first FAIL line shown):
-  - `allowed` always says yes (250 failed):
-      FAIL: session: cancelled -> cancelled is forbidden: got True
+Controls, each seen red on a copy of the repo with one thing changed (52 checks on the good code; first FAIL lines shown, the
+counts and the lines of older controls from the longer table and its loop over every pair):
+  - `allowed` always says yes (18 failed):
+      FAIL: one pair outside it is forbidden: got True, want False
   - `advance` writes the stage it leaves, not the one it goes to (10 failed):
       FAIL: read back with state.last_stage: got 'discuss', want 'premortem'
   - `advance` writes the row before it checks the table (10 failed):
@@ -22,20 +22,17 @@ Controls, each seen red on a copy of the repo with one thing changed (351 checks
       FAIL: a NN.M folder directly under phases/ starts in discuss: got 'executing', want 'discuss'
   - `apex stage` exits 0 on a refusal (1 failed):
       FAIL: discuss -> executing: exit 1: got 0, want 1
-  - the table lets premortem go to executing (6 failed):
-      FAIL: session: premortem -> executing is forbidden: got True
+  - the table lets premortem go to executing (7 failed):
+      FAIL: the whole table is the one written by hand: got {'start': 'discuss', ...
+      FAIL: one pair outside it is forbidden: got True, want False
   - the table lacks discuss -> planning, planning -> executing and planning -> discuss (08.3 T31):
-      FAIL: session: discuss -> planning is allowed: got False
       FAIL: small phase: -> planning: exit: got 1, want 0
-  - the table lets planning go to closed (08.3 T31): `session: planning -> closed is forbidden` and `small phase: -> closed: exit` fail
-  - the table lacks executing -> phase-review (an executor's question goes to the owner's review of the part; seen red on master, 1 failed):
-      FAIL: session: executing -> phase-review is allowed: got False
-  - the table has a stage this file does not list (seen on the table of two machines, the added stage in the other one):
+  - the table lets planning go to closed (08.3 T31): `small phase: -> closed: exit` fails
+  - the table has a stage this file does not list (or lacks one it lists; seen on the table of two machines, the added stage in the other one):
       FAIL: the whole table is the one written by hand: got {... 'failed': ['claimed', 'extra'], 'extra': ['done'] ...}
   - the command names the audit file in its own source (1 failed):
       FAIL: outside state.py, lib/ never names the audit file: got ['lib/apex/commands/stage.py'], want []
 """
-import itertools
 import os
 import sys
 
@@ -63,33 +60,18 @@ SESSION = {
     "reviewing": ["executing", "phase-review"],
     "phase-review": ["executing", "closed", "discuss", "planning"],
 }
-STAGES = sorted(set(SESSION) | {t for v in SESSION.values() for t in v})
-
 table = stages.load()
 
 
 def plain(t):
     """A table with its lists in one order, so that the comparison sees what a table says and not how it is written."""
-    return {"start": t["start"], "terminal": sorted(t["terminal"]), "transitions": {a: sorted(b) for a, b in t["transitions"].items()}}
+    return {"start": t["start"], "transitions": {a: sorted(b) for a, b in t["transitions"].items()}}
 
 
-s.eq("the whole table is the one written by hand", plain(table),
-     plain({"start": "discuss", "terminal": ["closed", "cancelled"], "transitions": SESSION}))
-
-pairs = {(a, b) for a, tos in SESSION.items() for b in tos}
-n_allowed = n_forbidden = 0
-for a, b in itertools.product(STAGES, repeat=2):
-    got = stages.allowed(a, b)
-    if (a, b) in pairs:
-        n_allowed += 1
-        s.ok("%s -> %s is allowed" % (a, b), got is True, "got %r" % (got,))
-    else:
-        n_forbidden += 1
-        s.ok("%s -> %s is forbidden" % (a, b), got is False, "got %r" % (got,))
-s.eq("looked at every listed transition", n_allowed, len(pairs))
-s.ok("looked at forbidden pairs", n_forbidden > 20, "only %d" % n_forbidden)
+s.eq("the whole table is the one written by hand", plain(table), plain({"start": "discuss", "transitions": SESSION}))
+s.eq("one pair of the table is allowed", stages.allowed("discuss", "premortem"), True)
+s.eq("one pair outside it is forbidden", stages.allowed("premortem", "executing"), False)
 s.ok("an unknown stage is not allowed", not stages.allowed("discuss", "nope") and not stages.allowed("nope", "discuss"))
-s.ok("a terminal stage leads nowhere", not any(stages.allowed(t, x) for t in ("closed", "cancelled") for x in STAGES))
 
 # ---- advance and current -------------------------------------------------------------------------------------------
 

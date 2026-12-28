@@ -78,7 +78,7 @@ s.eq("stage --why-file of a missing file: exit 2", r.returncode, 2)
 s.ok("stage --why-file of a missing file: one line", len(r.stderr.strip().splitlines()) == 1 and "cannot read" in r.stderr, repr(r.stderr))
 
 # ---- apex rounds --use-file / --reset-file -----------------------------------------------------------------------------
-job = os.path.join(repo, ".apex", "factory", "KEY-1")
+job = os.path.join(repo, ".apex", "milestones", "v1", "phases", "09-rounds")
 os.makedirs(job)
 r = helpers.apex(repo, "rounds", job, "--use-file", tmpfile(TEXT + "\n"))
 s.eq("rounds --use-file FILE: exit 0", (r.returncode, r.stdout.strip(), r.stderr), (0, "rounds 1/3", ""))

@@ -570,8 +570,6 @@ s.ok("brief plan unattended after a clean premortem: nothing to address", plan_s
 t = brief("postmortem", repo, ph, "postmortem").stdout
 s.ok("brief postmortem: carries the checker's count line", "checked 1 plan file(s): 1 tasks, 1 waves, 1 parts; 0 errors, " in t, t)
 s.ok("brief postmortem: tells it not to repeat the checker", "do not repeat" in t, t)
-s.eq("brief: the removed --diff is an unknown option", run(repo, "brief", ph, "postmortem", "--diff", "a..b").returncode, 2)
-
 # the round
 repo4, ph4 = world({"premortem.md": premortem("ok")})
 rows(repo4, ph4, "premortem", "planning", "postmortem", "planning", "postmortem")

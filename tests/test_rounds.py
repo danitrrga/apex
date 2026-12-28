@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""core.rounds and `apex rounds`: the per-job round counter, read from the job folder's audit rows.
+"""core.rounds and `apex rounds`: the round counter of a phase folder, read from its audit rows.
 
 A round is a `round` row whose detail starts with the word `use`, since the last `round` row whose detail starts with
 `reset`. An `evidence` row, red or green, does not count; a `round` row with any other detail does not count. The cap is the configuration's `rounds` (default 3), never a constant in the code. Rows are written with
@@ -52,9 +52,9 @@ _n = [0]
 
 
 def job():
-    """A new job folder with no rows."""
+    """A new phase folder with no rows."""
     _n[0] += 1
-    d = os.path.join(repo, ".apex", "factory", "KEY-%d" % _n[0])
+    d = os.path.join(repo, ".apex", "milestones", "v1", "phases", "%02d-x" % _n[0])
     os.makedirs(d)
     return d
 
