@@ -1352,10 +1352,9 @@ def case_record_rows(R, S):
 
 
 def case_critical_done(R, S):
-    """Critical work ends `done` with its parcel in the result, so `wave run` goes on to the close and the PR the gate holds for the owner; the factory is not limited to low-risk work.
+    """Critical work ends `done` with its parcel in the result, so `wave run` goes on to the close and the PR the gate holds for the owner.
     Seen red on the code before it:
-      FAIL: critical, nothing to fix, a protected path named by the last final merge -> next owner: want next 'done', got 'owner' (protected path: hooks/a.py)
-      FAIL: factory-issue: the offer line no longer limits the factory to low risk -> still says `low risk`"""
+      FAIL: critical, nothing to fix, a protected path named by the last final merge -> next owner: want next 'done', got 'owner' (protected path: hooks/a.py)"""
     W = parcel_world(["hooks/a.py"], config={"project": {"protected_paths": ["hooks/**"]}})
     W.final_merge(["hooks/a.py"])
     W.review(R)
@@ -1369,9 +1368,6 @@ def case_critical_done(R, S):
     ex = read(os.path.join(ROOT, "skills", "execute", "references", "executing.md"))
     S.ok("executing.md no longer tells the orchestrator to ask the owner on a protected path (council fix O8): the run ends done, its PR waits for him",
          "`protected path`: always ask" not in ex and "protected path" in ex and "waits for the owner" in ex, "still asks")
-    text = read(os.path.join(ROOT, "skills", "factory-issue", "SKILL.md"))
-    S.ok("factory-issue: the offer line no longer limits the factory to low risk", "low risk" not in text, "still says `low risk`")
-    S.ok("factory-issue: says a critical PR waits for the owner's merge", "critical" in text and "owner's merge" in text, text[600:1400])
 
 
 def case_default_protected(R, S):

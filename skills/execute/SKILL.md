@@ -1,7 +1,7 @@
 ---
 name: execute
-description: "Carries one phase from execution by parts through review to its close. Use only when the owner says 'execute' or 'retake <KEY>', after the premortem stop."
-argument-hint: "[v1 --phase 8.1 | retake <KEY>]"
+description: "Carries one phase from execution by parts through review to its close. Use only when the owner says 'execute', after the premortem stop."
+argument-hint: "[v1 --phase 8.1]"
 ---
 <!-- referent: pstack plugins/pstack/skills/poteto-mode/playbooks/session-pickup.md @36885ea (step 0: read the trail, redo nothing) and pause-safely.md @36885ea (the cut: nothing irreversible, all on disk, the first action on resuming) -->
 <!-- referent: pstack plugins/pstack/skills/poteto-mode/playbooks/multi-phase-plan.md @36885ea and orchestrate.md @36885ea (the walk through parts; one writer per file) -->
@@ -9,7 +9,7 @@ argument-hint: "[v1 --phase 8.1 | retake <KEY>]"
 
 The owner asked for this (asked for `execute`, typed or said it in his own message), so the stop of `premortem` is passed. You carry one phase from here to its close, alone: no agent reads a playbook, and the owner is asked only at the gates below. Read `$(apex path playbooks/orchestrating.md)` first: its rules (Who speaks, Agents, Stages, Questions, Ownership and Back to the discuss) are cited by name below.
 
-Your argument is `$ARGUMENTS`: nothing ("continue"), a phase (`v1 --phase 8`, or `v1 --phase 8.1` for a part) or `retake <KEY>`. Started from his words rather than typed, the argument is the phase he named or nothing, never one he did not name; a bare number ("phase 8") takes the milestone that the refusal of `apex phase find 8` names (`v1 --phase 8`).
+Your argument is `$ARGUMENTS`: nothing ("continue") or a phase (`v1 --phase 8`, or `v1 --phase 8.1` for a part). Started from his words rather than typed, the argument is the phase he named or nothing, never one he did not name; a bare number ("phase 8") takes the milestone that the refusal of `apex phase find 8` names (`v1 --phase 8`).
 
 ## Rules
 
@@ -21,7 +21,7 @@ Each stage's reference below says what to do there; these three hold in all of t
   2. Choose the repository. A defect or an idea about a public repository goes to that repository. Anything about one machine, a person, a credential, another project or a security weakness not fixed on the default branch yet is private, and so is what you doubt: it goes to the private repository that the project's `AGENTS.md` names; with none named, tell the owner and file nothing.
   3. List what is open there first, `gh issue list --state open --limit 200` (`--repo <owner/repo>` when it is not this repository, here and in step 4). An issue that already says it is not filed again: its number is the item's key.
   4. Write the title on the first line of a new file in your scratch folder and the body (what is wrong, where, the evidence, the fix) under it, and run on it the check that the project's `AGENTS.md` names. A hit is reworded and checked again; with no check named, or one that could not run, tell the owner that the text was not checked. Publish that same file, in Bash: `tail -n +2 <file> | gh issue create --title "$(head -n 1 <file>)" --body-file -`.
-  5. Set no label, because the label `factory` would hand the issue to the factory. What waits for a phase says so in its title, `[v2/14]` or `[to place]`. When the owner says the repo is a test repo, the title starts `[test] `.
+  5. Set no label. What waits for a phase says so in its title, `[v2/14]` or `[to place]`. When the owner says the repo is a test repo, the title starts `[test] `.
   6. In the body of a public pull request and in a stage row a private finding, one that this pull request fixes included, is only counted, with no place, text, fix or key. The report you give in the chat is whole.
 
   A project whose issues are elsewhere, or that has no GitHub, files as its own instructions say, else the item stays in the report as `not filed`.
@@ -29,7 +29,7 @@ Each stage's reference below says what to do there; these three hold in all of t
 
 ## Where you are
 
-With `retake <KEY>`, follow `$(apex path skills/execute/references/factory-return.md)` and stop here. Run `apex phase find <the rest of $ARGUMENTS>`: the folder it prints is the phase. Exit 1 (no such phase, or none bound and several open): ask the numbered question of the Questions rule from the open phases it lists on stderr. When `phase find` or `session attach` refuses, show its refusal line to the person as it is and do what it names (never add `--take` unless the person asked). Then bind it: `apex session attach <that folder>`; when the folder is a part (`.../phases/NN-slug/N.K-slug`, the `v1 --phase 8.1` form), `attach` refuses it, so attach its parent phase (the folder above) and resume at that part (it describes the phase and its parts only once bound; with several open phases and none bound, or another bound, `apex session --json` shows nothing or the wrong parts), and run `apex session --json`. You own the resume point: read the trail, redo nothing. Read the last `stage` rows of the phase's `audit.tsv` and of each subphase's (`apex audit <folder> --kind stage --last 4`; `part_stages` of `apex session --json` names each part's last), then `context.md` and the frontmatter of `plan.md` if it exists; with a branch in the last `executing` row, also `git log <default_branch>..<branch>` and `git worktree list` (paths read from it, never typed). Go by the last stage, and read only the file its row names (the files of `skills/execute/references/` in the plugin, each found with `apex path`):
+Run `apex phase find $ARGUMENTS`: the folder it prints is the phase. Exit 1 (no such phase, or none bound and several open): ask the numbered question of the Questions rule from the open phases it lists on stderr. When `phase find` or `session attach` refuses, show its refusal line to the person as it is and do what it names (never add `--take` unless the person asked). Then bind it: `apex session attach <that folder>`; when the folder is a part (`.../phases/NN-slug/N.K-slug`, the `v1 --phase 8.1` form), `attach` refuses it, so attach its parent phase (the folder above) and resume at that part (it describes the phase and its parts only once bound; with several open phases and none bound, or another bound, `apex session --json` shows nothing or the wrong parts), and run `apex session --json`. You own the resume point: read the trail, redo nothing. Read the last `stage` rows of the phase's `audit.tsv` and of each subphase's (`apex audit <folder> --kind stage --last 4`; `part_stages` of `apex session --json` names each part's last), then `context.md` and the frontmatter of `plan.md` if it exists; with a branch in the last `executing` row, also `git log <default_branch>..<branch>` and `git worktree list` (paths read from it, never typed). Go by the last stage, and read only the file its row names (the files of `skills/execute/references/` in the plugin, each found with `apex path`):
 
 | Last stage | Read | Notes |
 |---|---|---|

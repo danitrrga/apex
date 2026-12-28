@@ -57,7 +57,7 @@ EveryInc/compound-engineering-plugin, https://github.com/EveryInc/compound-engin
   mechanisms), in words of its own.
 
 mattpocock/skills, https://github.com/mattpocock/skills, commit 49dd158 (MIT).
-  skills/engineering/domain-modeling/SKILL.md: the three ADR criteria. Text copied by skills/execute/references/closing.md step 3: lines
+  skills/engineering/domain-modeling/SKILL.md: the three ADR criteria. Text copied by skills/execute/references/closing.md step 2: lines
   70-72 (the three tests of an ADR), word for word. Read for the same criteria by skills/discuss/SKILL.md step 5, in words of its own.
 
 pstack, https://github.com/michael-denyer/pstack-claude, commit 36885ea (MIT).
@@ -87,7 +87,7 @@ pstack, https://github.com/michael-denyer/pstack-claude, commit 36885ea (MIT).
   Read for the shape of skills/execute/SKILL.md and playbooks/orchestrating.md: playbooks/session-pickup.md (step 0: read the trail, redo nothing), playbooks/pause-safely.md
   (the cut), playbooks/multi-phase-plan.md and playbooks/orchestrate.md (the walk through parts, one writer per file), in words of its own.
   Read for skills/execute/references/closing.md: playbooks/opening-a-pr.md, playbooks/shipping.md and playbooks/worktree-cleanup.md, in
-  words of its own. Read for skills/execute/references/factory-return.md: playbooks/session-pickup.md, in words of its own. No text is copied.
+  words of its own. No text is copied.
 
 open-gsd/gsd-core, https://github.com/open-gsd/gsd-core, commit 35f5a452239b897b8d6352c973e1e4efd683370f (tag v1.18.0, the version
 of the npm package it was read from; MIT).

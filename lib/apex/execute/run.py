@@ -77,7 +77,7 @@ worker that cannot be released after RELEASE_TRIES keeps its slot: the run ends 
 every worktree it made that holds no unmerged or uncommitted work and whose worker was released (execute/cleanup.py, which never forces) and names the
 rest in `kept` with the reason; each worker's report.json was copied into the run's folder (`reports/<unit>/report.json`, `reports/<unit>-<k>/` for its k-th attempt) as it was released, so a failed or
 cut run keeps its reviewers' evidence. A run that ends failed or needs-owner (not a fenced one, which resumes) also writes its reason as a `stage` row of the part's audit log
-(`record_end`; the stage stays the part's own), because state.json is not committed and a retake elsewhere reads the branch. It ends with one line, `run <R> <done|failed|needs-owner>: <why>`; the details are
+(`record_end`; the stage stays the part's own), because state.json is not committed and another machine reads only the branch. It ends with one line, `run <R> <done|failed|needs-owner>: <why>`; the details are
 `apex wave --run R --json`.
 
 Progress: the run prints one plain line per step to stdout as it happens, flushed (`progress`: the base check, each worker started, done or failed, each wave merged,
@@ -1836,7 +1836,7 @@ def drive(args, top, flags, state=None):
 
 def record_end(r, st, why):
     """A run that ends failed or needs-owner (not a fenced one, which resumes) leaves its reason in the part's audit log as a `stage` row that keeps the stage the part is in,
-    so a retake on another machine reads it from the branch: the run's state.json is not committed. The row is, so each worktree of the run and the project's checkout is named in it
+    so another machine reads it from the branch: the run's state.json is not committed. The row is, so each worktree of the run and the project's checkout is named in it
     by its folder, however its path is written. A row that cannot be written is recorded in the state, never raised."""
     try:  # the stage is the row's first word (`state.last_stage` reads it): with none known, no row is written
         why = " ".join(str(why).split())
