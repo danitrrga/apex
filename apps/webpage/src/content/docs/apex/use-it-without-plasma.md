@@ -1,6 +1,6 @@
 ---
 title: Use it without Plasma
-description: Run Apex on its own by writing its configuration files and handling git cleanup and GitHub setup by hand.
+description: Run Apex on its own by writing its configuration file and handling git cleanup and GitHub setup by hand.
 ---
 
 Apex is a plugin of its own. Plasma does not change how Apex works; it writes the settings and handles the chores around it. Every command and every file in `.apex/` stays the same.

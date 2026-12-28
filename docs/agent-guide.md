@@ -734,8 +734,8 @@ the project's `worktree_setup` failed in it.
 ## 8. Setup and recovery recipes
 
 **Enable apex in a project.** With plasma: list `apex` in the project's `plugins` and run `plasma sync --apply NAME`; it writes
-`.claude/apex.json`, the permission rules and the ignore block. By hand: write `.claude/apex.json` (section 3) and put `Bash(apex:*)` and
-the rules of `permissions.json` in `.claude/settings.local.json`. Check with `apex discuss --json`
+`.claude/apex.json`, the permission rules and the ignore block. By hand: write `.claude/apex.json` (section 3); `Bash(apex:*)` and
+the rules of `permissions.json` in `.claude/settings.local.json` are optional and spare questions. Check with `apex discuss --json`
 (the configuration and the models it resolves) and `apex model executor normal`.
 
 **Set the checks.** `project.checks` are what gates a wave and must pass at the exact commit; put what CI cannot run in
