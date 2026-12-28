@@ -20,8 +20,10 @@ import os
 import re
 import shlex
 import signal
+import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -369,6 +371,32 @@ finally:
     if squat.poll() is None:
         squat.kill()
     squat.wait()
+
+# something at the url that is no http server, or whose page never ends, answers too: exit 2 and `up` never runs. Red before:
+#   FAIL: a port that answers with no http: exit 2 and no traceback: got (1, True), want (2, False)
+#   FAIL: a page that never ends: exit 2 and no traceback: got (1, False), want (2, False)
+for label, reply, hold in (("a port that answers with no http", b"hello\r\n\r\n", False), ("a page that never ends", b"HTTP/1.1 200 OK\r\n\r\n", True)):
+    with World(app_run={"ready_timeout_s": 4 * SCALE}) as w:
+        srv = socket.create_server(("127.0.0.1", w.port))
+        held = []
+
+        def serve(srv=srv, reply=reply, hold=hold, held=held):
+            while True:
+                try:
+                    c = srv.accept()[0]
+                except OSError:
+                    return
+                c.recv(65536)
+                c.sendall(reply)
+                held.append(c) if hold else c.close()
+
+        threading.Thread(target=serve, daemon=True).start()
+        r = w.start()
+        s.eq("%s: exit 2 and no traceback" % label, (r.returncode, "Traceback" in r.stderr), (2, False))
+        s.eq("%s: up never ran" % label, w.count("up-count"), 0)
+        srv.close()
+        for c in held:
+            c.close()
 
 # a start that gives up while `up` still works ends it, so nothing brings the app up after `down`. Red before:
 #   FAIL: `up` is still running after the start gave up: got True, want False
