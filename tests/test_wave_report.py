@@ -719,6 +719,17 @@ def case_branch(R, S):
     r, v = W.judge(R, "T2", run="r-b-other", branch=other)
     nxt(S, "a done report that names another branch than the recorded one", v, "relaunch")
     S.ok("another branch: the note names the recorded one", "`%s`" % own in v.get("note", "") and v.get("branch") is None, repr(v.get("note")))
+    # a record with no path (its worktree was never made) before the worker's own is skipped. Seen red:
+    #   FAIL: another branch, a record with no path before the worker's own -> next merge: want next 'relaunch', got 'merge'
+    W.record("T2", branch=own, run="r-b-nopath")
+    file = os.path.join(W.S.repo, ".git", "apex", "runs", "r-b-nopath", "state.json")
+    with open(file, encoding="utf-8") as f:
+        st = json.load(f)
+    st["worktrees"].insert(0, {"path": None, "branch": "apex-wt/cut", "unit": "T2"})
+    helpers.write(os.path.dirname(file), "state.json", json.dumps(st))
+    r, v = W.judge(R, "T2", run="r-b-nopath", branch=other)
+    nxt(S, "another branch, a record with no path before the worker's own", v, "relaunch")
+    S.ok("a record with no path: the note names the worker's own branch", "`%s`" % own in v.get("note", ""), repr(v.get("note")))
     W.record("T2", branch=own, run="r-b-own")
     r, v = W.judge(R, "T2", run="r-b-own", branch=own)
     nxt(S, "a done report that names the recorded branch", v, "merge")
