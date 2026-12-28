@@ -36,6 +36,7 @@ AUDIT_KINDS = ("evidence", "stage", "round", "author")
 CLOSED_STAGES = ("closed", "cancelled")
 
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
+_PLAIN = re.compile(r"[A-Za-z0-9._-]+\Z")  # what every folder name of `.apex/` holds
 _MILESTONE = re.compile(r"v\d+(\.\d+)?\Z")  # v1, or a version with a dot: v1.102
 _PHASE = re.compile(r"\d+(\.\d+)*-.+\Z")  # NN-slug, NN.M-slug, NN.M.K-slug
 _SUBPHASE = re.compile(r"\d+\.\d+-.+\Z")  # NN.M-slug inside a phase
@@ -74,11 +75,16 @@ def _num_key(name):
 
 
 def _dirs(parent, pattern):
+    """The folders of `parent` whose name `pattern` takes; one whose name is not `_PLAIN` is refused, not left out."""
     try:
         names = os.listdir(parent)
     except (FileNotFoundError, NotADirectoryError):
         return []
-    return [n for n in names if pattern.match(n) and os.path.isdir(os.path.join(parent, n))]
+    found = [n for n in names if pattern.match(n) and os.path.isdir(os.path.join(parent, n))]
+    for n in found:
+        if not _PLAIN.match(n):
+            raise StateError("the folder %r in %s has a name apex does not take: a name holds only A-Z a-z 0-9 . _ - (rename the folder)" % (n, parent))
+    return found
 
 
 # ---- where things are ---------------------------------------------------------------------------------------------

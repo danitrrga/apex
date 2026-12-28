@@ -20,7 +20,7 @@ step's word, the size and the parts. `status <dir> <step> [--unattended]` prints
 import json
 import sys
 
-from apex import plan, plan_step
+from apex import plan, plan_step, state
 
 USAGE = "usage: apex plan lint <dir> [--json]\n"
 
@@ -83,7 +83,7 @@ def _run(call):
     except plan_step.Missing as e:
         sys.stderr.write("apex plan: %s\n" % e)
         return 1
-    except plan_step.CannotRun as e:
+    except (plan_step.CannotRun, state.StateError) as e:
         sys.stderr.write("apex plan: %s\n" % e)
         return 2
 
