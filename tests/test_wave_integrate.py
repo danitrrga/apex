@@ -1316,7 +1316,7 @@ def case_summary(R, S):
     S.eq("summary, a run with no recorded branch: the cwd's HEAD decides", ((J(r) or {}).get("gate"), r.returncode), ("fail", 1))
     sv = Scene()  # a run that merged nothing is left to the evidence of the head
     sv.evidence(0)
-    r = summ(R, sv)
+    r = summ(R, sv, "--part-dir", sv.part)
     S.eq("summary, a run with no merge: the evidence of the head decides, gate got %r" % (J(r) or {}).get("gate"), ((J(r) or {}).get("gate"), r.returncode), ("pass", 0))
 
 
