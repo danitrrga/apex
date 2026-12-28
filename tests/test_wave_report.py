@@ -712,6 +712,29 @@ def case_branch(R, S):
         nxt(S, "a done report with a branch that is %s is rejected" % label, v, "relaunch")
         S.ok("branch %s: the note names `branch` and the branch the run made for the worker" % label,
              "`branch`" in v.get("note", "") and "apex-wt/%s-T1" % run in v.get("note", "") and v.get("rejected") and v.get("branch") is None, repr(v.get("note")))
+    # a done report names the branch the run recorded for its worker, not another one git has. Seen red:
+    #   FAIL: a done report that names another branch than the recorded one -> next merge: want next 'relaunch', got 'merge'
+    own, other = W.agent("T2", {"src/b.py": "b2\n"}), W.agent("T9", {"src/b.py": "b9\n"})
+    W.record("T2", branch=own, run="r-b-other")
+    r, v = W.judge(R, "T2", run="r-b-other", branch=other)
+    nxt(S, "a done report that names another branch than the recorded one", v, "relaunch")
+    S.ok("another branch: the note names the recorded one", "`%s`" % own in v.get("note", "") and v.get("branch") is None, repr(v.get("note")))
+    #   FAIL: another branch: the note says that the commits go onto the recorded one
+    S.ok("another branch: the note says that the commits go onto the recorded one", "commits on another branch go onto it first" in v.get("note", ""), repr(v.get("note")))
+    # a record with no path (its worktree was never made) before the worker's own is skipped. Seen red:
+    #   FAIL: another branch, a record with no path before the worker's own -> next merge: want next 'relaunch', got 'merge'
+    W.record("T2", branch=own, run="r-b-nopath")
+    file = os.path.join(W.S.repo, ".git", "apex", "runs", "r-b-nopath", "state.json")
+    with open(file, encoding="utf-8") as f:
+        st = json.load(f)
+    st["worktrees"].insert(0, {"path": None, "branch": "apex-wt/cut", "unit": "T2"})
+    helpers.write(os.path.dirname(file), "state.json", json.dumps(st))
+    r, v = W.judge(R, "T2", run="r-b-nopath", branch=other)
+    nxt(S, "another branch, a record with no path before the worker's own", v, "relaunch")
+    S.ok("a record with no path: the note names the worker's own branch", "`%s`" % own in v.get("note", ""), repr(v.get("note")))
+    W.record("T2", branch=own, run="r-b-own")
+    r, v = W.judge(R, "T2", run="r-b-own", branch=own)
+    nxt(S, "a done report that names the recorded branch", v, "merge")
     W2 = World()
     r, v = W2.judge(R, "T1", run="r-b-norec", branch="no-such-branch")
     S.ok("branch: with no record of the worker the note still names `branch`", v.get("next") == "relaunch" and "`branch`" in v.get("note", "") and "no such branch" in v.get("note", ""), repr(v))
