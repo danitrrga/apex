@@ -3,7 +3,7 @@ title: Install Apex
 description: Install the Apex plugin for Claude Code, configure a project with or without Plasma, and verify the setup.
 ---
 
-Installing Apex has two parts: you add the plugin on your machine once, then add its settings in each project that uses it. You can do this with Plasma, which writes the settings for you, or without Plasma using two small files of your own.
+Installing Apex has two parts: you add the plugin on your machine once, then add its settings in each project that uses it. You can do this with Plasma, which writes the settings for you, or without Plasma using one small file of your own.
 
 ## Before you start
 
@@ -95,7 +95,7 @@ Create the project config inside `shop`:
 
 If a fresh copy needs packages installed, also add `"worktree_setup": ["npm ci"]` inside `project`.
 
-Create the local Claude Code settings inside `shop`:
+You can also create the local Claude Code settings inside `shop`, so that Claude Code asks you less:
 
 `.claude/settings.local.json`
 
@@ -112,7 +112,7 @@ Create the local Claude Code settings inside `shop`:
 }
 ```
 
-The permission rules only spare you questions. To set up GitHub by hand, see [Use it without Plasma](/docs/use-it-without-plasma/).
+To set up GitHub by hand, see [Use it without Plasma](/docs/use-it-without-plasma/).
 
 Tell git to leave out what belongs to your computer:
 

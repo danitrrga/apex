@@ -77,7 +77,6 @@ Controls, each seen red on a copy with state.py (or a template) changed in one p
 """
 import json
 import os
-import re
 from pathlib import Path
 import subprocess
 import sys

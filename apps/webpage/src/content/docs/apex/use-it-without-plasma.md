@@ -5,9 +5,9 @@ description: Run Apex on its own by writing its configuration files and handling
 
 Apex is a plugin of its own. Plasma does not change how Apex works; it writes the settings and handles the chores around it. Every command and every file in `.apex/` stays the same.
 
-Running Apex alone is enough for one project on one computer with one coding agent. Across several projects, you write and maintain each file by hand in every repository. Install Apex and create the two configuration files first; see [Install Apex](/docs/install/).
+Running Apex alone is enough for one project on one computer with one coding agent. Across several projects, you write and maintain each file by hand in every repository. Install Apex and create the configuration file first; see [Install Apex](/docs/install/).
 
-## What the two files are for
+## What the files are for
 
 `.claude/apex.json` sits in the main folder of the repository and holds your project settings:
 
@@ -15,7 +15,7 @@ Running Apex alone is enough for one project on one computer with one coding age
 - Your `checks` setting can be left out when `package.json` already has a `test`, `lint`, `typecheck`, or `build` script.
 - Your `worktree_setup` setting runs commands to install packages in each new build folder.
 
-`.claude/settings.local.json` holds your permission rules, which only spare you questions.
+`.claude/settings.local.json` is optional. It holds your permission rules, which only spare you questions.
 
 ## What goes into git
 
