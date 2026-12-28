@@ -245,7 +245,6 @@ apex wave run --part-dir .apex/milestones/v1/phases/01-checkout-page --plane ses
 | `--plane` | Always `session`. |
 | `--branch` | Branch for the phase. |
 | `--fix` | Findings file to repair, such as `fix.json` from a UI walk. |
-| `--revert` | Finding IDs whose commits should be undone. |
 | `--from` | Pass `gate` to rerun the final test gate. |
 | `--orchestrator` | Orca chat session ID (`orca_session_id:...`) that receives agent questions. |
 | `--resume` | Resume an interrupted or paused run by its ID; finished runs cannot be resumed and print `there is nothing to resume` (see [Pick up stopped work](/docs/pick-up-stopped-work/)). |
@@ -589,7 +588,6 @@ apex wave new --part-dir .apex/milestones/v1/phases/01-checkout-page --plane ses
 | `--plane` | Always `session`. |
 | `--branch` | Phase branch; the folder must already be on it. |
 | `--fix` | Findings file to repair instead of running plan tasks. |
-| `--revert` | Comma-separated finding IDs whose commits should be undone. |
 | `--from` | Pass `gate` to start at the final test gate when all work is already on the branch. |
 
 ### `apex wave merge`
@@ -670,20 +668,6 @@ apex wave fix --part-dir .apex/milestones/v1/phases/01-checkout-page --why "the 
 | `--why-file` | Read the failure reason from a file. |
 | `--run` | Run ID whose record logs the attempt. |
 | `--mechanical` | Count against the separate limit of two mechanical repairs per failure. |
-
-### `apex wave revert`
-
-Undo commits tied to specific findings, newest first. Exits `1` on conflict while keeping any earlier commits already undone.
-
-```sh
-apex wave revert --part-dir .apex/milestones/v1/phases/01-checkout-page --run 01-checkout-page-1a2b3c4-1 --findings r1-F1,r1-F2
-```
-
-| Flag | What it does |
-|---|---|
-| `--part-dir` | Part folder for the revert. |
-| `--run` | Run ID for the revert. |
-| `--findings` | Comma-separated finding IDs to revert. |
 
 ### `apex wave setup`
 
