@@ -41,7 +41,7 @@ Orca faults: the poll loop's calls (`show`, `last_text`, `peek_questions`, `send
 (`runtime_unavailable`, a refused or reset connection, a CLI time-out), for APEX_ORCA_RETRY_S in all (300 s). Past it `orca.OrcaDown` ends the run as `Fenced` does: needs-owner, state
 `active`, workers kept, `--resume` re-polls the recorded workers by dispatch (`worker-show` by dispatch); a recorded dispatch that Orca no longer knows ends the resumed run needs-owner naming it; the fence is never `failed`. A run that is ending (`finish`) asks once.
 Starting calls (`worker-start`, `run-create`) are never repeated: a `worker-start` with no clear answer (a time-out, `outcome_unknown`) may have taken effect, so it pauses the run the same way and
-the resume asks Orca (`Run.cut_start`). One that failed and left something open is taken from Orca's list at once as a failed worker; not listed, it pauses the run too, as a transient fault of any call asked only once does. Any other OrcaError still ends the run failed.
+the resume asks Orca (`Run.cut_start`). One that failed and left something open is taken from Orca's list at once as a failed worker; not listed, it pauses the run too, as a transient fault of any call asked only once does, but for a follow-up to a worker, which ends it (`Run.send_on`). Any other OrcaError still ends the run failed.
 
 A rejected executor report (`wave report` says `relaunch` with a note naming what is broken: no JSON, no branch on `done`, a status that is not its line's; a done report whose
 only problem is its `outside` list is kept, each bad item recorded as unreadable) is sent back to the same worker (`repair`):
