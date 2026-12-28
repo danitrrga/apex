@@ -88,7 +88,7 @@ fails("medium: a binary file (no patch) not read", rec(reviewers=[seat("claude-s
 fails("medium: a file whose patch is None not read", rec(reviewers=[seat("claude-sonnet-5-5", "s-1", looked=["lib/a.py", "README.md", "logo.png"])]),
       "medium", "did not read big.lock")
 fails("medium: version 2", rec(version=2), "medium", "version")
-# model_id: one parser, one table. A new id is one row here and, when it is a new kind, one row of record.MODELS.
+# model_id: one parser, one table. A new model of a known maker needs no change; a new maker is one row of record.MODELS.
 # Red on 8764441 (stem and family by prefix), among 25 such lines:
 #   FAIL: model_id('claude-3-5-haiku-20241022'): got 'claude-3-5-haiku-20241022', want ('anthropic', 'claude', 'haiku')
 #   FAIL: model_id('claudehaiku'): got 'claudehaiku', want None
@@ -99,18 +99,22 @@ MODEL_ROWS = [
     ("claude-3-5-haiku-20241022", CLAUDE + ("haiku",)), ("claude-3-opus-20240229", CLAUDE + ("opus",)),
     ("claude-3-5-sonnet-20241022", CLAUDE + ("sonnet",)), ("claude-sonnet-4-5@20250929", CLAUDE + ("sonnet",)),
     ("claude-fable-5-2", CLAUDE + ("fable",)), ("claudehaiku", None), ("claude-3", None), ("claude", None),
-    ("gemini-4-neon", ("google", "gemini", "4-neon")), ("gemini-4-neon-0520", ("google", "gemini", "4-neon")),
-    ("gemini-4-neon-high", ("google", "gemini", "4-neon")), ("Gemini-2.5-Pro", ("google", "gemini", "2.5-pro")),
-    ("gemini-2.5-flash-preview-05-20", ("google", "gemini", "2.5-flash")),
-    # Red on the table with carbon and without Helium: FAIL: model_id('gemini-4-carbon-high'): got ('google', 'gemini', '4-carbon'), want None
-    #   FAIL: model_id('gemini-helium-high'): got None, want ('google', 'gemini', 'helium')
-    #   FAIL: model_id('gemini-4-neon-xhigh'): got None, want ('google', 'gemini', '4-neon')
-    ("gemini-helium", ("google", "gemini", "helium")), ("gemini-helium-high", ("google", "gemini", "helium")),
-    ("gemini-helium-xhigh", ("google", "gemini", "helium")), ("gemini-4-neon-xhigh", ("google", "gemini", "4-neon")),
-    ("gemini-4-carbon", None), ("gemini-4-carbon-high", None), ("gemini-4-helium", None),  # a name no row reads never counts
-    ("gpt-5", ("openai", "openai", "gpt-5")), ("gpt-5-codex", ("openai", "openai", "gpt-5-codex")),
+    ("gemini-4-neon", ("google", "gemini", "neon")), ("gemini-4-neon-0520", ("google", "gemini", "neon")),
+    ("gemini-4-neon-high", ("google", "gemini", "neon")), ("Gemini-2.5-Pro", ("google", "gemini", "pro")),
+    ("gemini-2.5-flash-preview-05-20", ("google", "gemini", "flash")),
+    # a name nobody listed counts. Red on the table of listed names: FAIL: model_id('gemini-5-example-high'): got None, want
+    #   ('google', 'gemini', 'example')
+    ("gemini-5-example-high", ("google", "gemini", "example")), ("claude-example-6", CLAUDE + ("example",)),
+    ("gemini-4", None),
+    ("gpt-5", ("openai", "openai", "gpt-5")), ("gpt-5-codex", ("openai", "openai", "codex")),
     ("gpt-5.1-20011101", ("openai", "openai", "gpt-5.1")), ("codex", ("openai", "openai", "codex")),
-    ("o3", ("openai", "openai", "o3")), ("o4-mini", ("openai", "openai", "o4-mini")),
+    ("o3", ("openai", "openai", "o3")), ("o4-mini", ("openai", "openai", "o4")),
+    # OpenAI names with a word of their own. Red on the row that read the version alone:
+    #   FAIL: model_id('gpt-6.2-sol'): got ('openai', 'openai', 'gpt-6.2'), want ('openai', 'openai', 'sol')
+    #   FAIL: model_id('gpt-daybreak-red-latest'): got None, want ('openai', 'openai', 'daybreak')
+    ("gpt-6.2-sol", ("openai", "openai", "sol")), ("gpt-6.2-astra", ("openai", "openai", "astra")),
+    ("gpt-daybreak-red-latest", ("openai", "openai", "daybreak")),
+    ("gpt-5-high", ("openai", "openai", "gpt-5")), ("gpt-4o", ("openai", "openai", "gpt-4o")), ("o10", ("openai", "openai", "o10")),
     ("mystery-1", None), ("", None), (None, None), (3, None),
 ]
 for given, want in MODEL_ROWS:
@@ -235,6 +239,18 @@ fails("medium: a versioned id of the author's Gemini model",
       "author's own model")
 fails("high: two Gemini versions are one model", rec("high", [seat("gemini-4-neon", "s-1"), seat("gemini-4-neon-high", "s-2")]), "high",
       "two models")
+# Red on the table of listed names: FAIL: medium: a variant of the author's model fails: got [], want a problem naming
+# "author's own model"
+fails("medium: a variant of the author's model (flash, flash-lite)",
+      rec(author={"model": "gemini-2.5-flash", "session": "s-author"}, reviewers=[seat("gemini-2.5-flash-lite", "s-1")]), "medium",
+      "author's own model")
+# Red on the row that read any word as the model: FAIL: medium: gpt-5-high reviewing gpt-5 fails: got [], want a problem naming
+# "author's own model"
+fails("medium: gpt-5-high reviewing gpt-5",
+      rec(author={"model": "gpt-5", "session": "s-author"}, reviewers=[seat("gpt-5-high", "s-1")]), "medium", "author's own model")
+for model in ("haiku", "claude-haiku-5-5", "claude-3-5-haiku-20241022", "claude-haiku@20251001", "claude-3.5-haiku-latest[1m]"):
+    fails("high: %s is no seat of a council" % model, rec("high", [seat(model, "s-1"), seat("gemini-4-neon", "s-2")]), "high",
+          "two models")
 fails("medium: a blank reviewer session", rec(reviewers=[seat("claude-sonnet-5-5", "  ")]), "medium", "session")
 fails("medium: a padded copy of the author's session", rec(reviewers=[seat("claude-sonnet-5-5", " s-author ")]), "medium", "session")
 fails("medium: a session that is not a string", rec(reviewers=[seat("claude-sonnet-5-5", 7)]), "medium", "session")
@@ -250,14 +266,14 @@ fails("severity not a string", rec(severity=["high"]), "medium", "the record say
 #   FAIL: medium: an author model no row reads ('unknown') fails: got [], want a problem naming 'author'
 #   FAIL: model_id('claude-opus-4-6[1m]'): got None, want ('anthropic', 'claude', 'opus')
 #   FAIL: a dismissal whose why is true fails: got [], want a problem naming 'no why'
-for model in ("unknown", "claude-opus-9-thinking-x", "gpt", ""):
+for model in ("unknown", "gpt", ""):
     fails("medium: an author model no row reads (%r)" % model, rec(author={"model": model, "session": "s-author"}), "medium", "author")
     fails("critical: an author model no row reads (%r)" % model,
           rec("critical", [seat("claude-opus-5-5", "s-1", "security"), seat("gemini-4-neon", "s-2")],
               author={"model": model, "session": "s-author"}), "critical", "author")
 for given, want in (("claude-opus-4-6[1m]", CLAUDE + ("opus",)), ("claude-opus-5-5-thinking", CLAUDE + ("opus",)),
                     ("claude-sonnet-4-5-20250929-thinking", CLAUDE + ("sonnet",)), ("opus[1m]", CLAUDE + ("opus",)),
-                    ("claude-3-7-sonnet-20250219-thinking", CLAUDE + ("sonnet",)), ("gemini-4-neon[1m]", ("google", "gemini", "4-neon"))):
+                    ("claude-3-7-sonnet-20250219-thinking", CLAUDE + ("sonnet",)), ("gemini-4-neon[1m]", ("google", "gemini", "neon"))):
     s.eq("model_id(%r)" % given, record.model_id(given), want)
 fails("medium: the author's [1m] id and the reviewer's plain id are one model",
       rec(author={"model": "claude-opus-5-5[1m]", "session": "s-author"}, reviewers=[seat("claude-opus-5-5", "s-1")]), "medium",

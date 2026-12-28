@@ -27,15 +27,14 @@ FILE = os.path.join(".claude", "apex.json")
 ROLES = ("orchestrator", "researcher", "demo", "pre-mortem", "planner", "post-mortem",
          "executor", "reviewer", "council", "review-verifier", "security-reviewer", "skill-proposer", "runner")
 SIZES = ("small", "normal", "big")
-COUNCIL_MODEL = "gemini-4-neon-high"  # the Gemini that reviews
+COUNCIL_MODEL = "gemini-4-neon-high"
 ALIASES = ("sonnet", "opus", "haiku", "fable")  # a Claude Code model is one of these, never a full id
 # The agent `orca worker-start --agent` launches for a role (`agents`, default claude), and the names a model of each may have: Claude
 # Code takes an alias; agy a model id of `agy models` (gemini-... or claude-...); Codex an OpenAI id (gpt-..., o<N>..., codex-...). A
 # model of another agent is refused by name: an alias handed to agy, or a gemini id to Codex, would start a worker that cannot run.
 AGENTS = {"claude": ("an alias (%s)" % ", ".join(ALIASES), lambda n: n in ALIASES),
-          "antigravity": ("an agy model id (%s to review, gemini-helium-high for a light helper, or claude-..., as `agy models` lists; "
-                          "never Gemini 4 Carbon)" % COUNCIL_MODEL,
-                          lambda n: bool(re.match(r"(?!.*carbon)(gemini|claude)-[a-z0-9][a-z0-9.-]*\Z", n))),
+          "antigravity": ("an agy model id (gemini-... or claude-..., as `agy models` lists)",
+                          lambda n: bool(re.match(r"(gemini|claude)-[a-z0-9][a-z0-9.-]*\Z", n))),
           "codex": ("a Codex model id (gpt-..., o<N>... or codex-...)",
                     lambda n: bool(re.match(r"(?:(?:gpt-|codex-)[a-z0-9]|o[0-9])[a-z0-9.-]*\Z", n)))}
 LIST_KEYS = ("checks", "checks_quick", "worktree_setup", "protected_paths")

@@ -26,9 +26,10 @@ only beside `"recheck": true` reviewers—at least one at the head (`read_at == 
 author's, not another reviewer's), of a known family, not Haiku, not the author's model, and counts toward neither the two families,
 nor the security lens, nor the "one reviewer" owed. `version` stays 1: a record with no `read_at` and no `recheck` is judged as before.
 
-Models are named by id and read by one parser, model_id, through the table MODELS: an alias, a dated or versioned id, or a
-provider's variant suffix (`claude-3-5-haiku-20241022`, `gemini-4-neon-0520`) gives (provider, family, tier), and an id no row
-reads has no family and cannot count. Two ids of one (provider, tier) are one model; a new id is one row of the table. The newest collaborator record at the head decides (judge), malformed or not: a malformed
+Models are named by id and read by one parser, model_id, through the table MODELS, as (provider, family, tier): the maker from the
+front of the id, the model from the first word after it, or the version where there is no word; versions, dates, efforts and
+variants are not read. Two ids of one (provider, tier) are one model; an id of no known maker cannot count. The newest collaborator
+record at the head decides (judge), malformed or not: a malformed
 record cannot show it is for another head, so it counts as one at the head, and an older passing record does not stand behind it.
 
 Moved from the stopped PR B (commit 20f9bdf, .github/scripts/review_gate.py), with severities for its classes and the fixes above.
@@ -43,20 +44,16 @@ MARKER = "<!-- apex:review-record -->"
 HUMAN = ("OWNER", "MEMBER", "COLLABORATOR")
 FINDING_SEVERITIES = ("blocker", "should", "nit")
 DISPOSITIONS = ("fix", "consider", "dismiss")
-_TIERS = "opus|sonnet|haiku|fable"
-_DATE = r"(?:[-@]\d{4}-?\d{2}-?\d{2}|-\d{4}|-\d{2}-\d{2}|-latest|-preview(?:-[\d-]+)?|-exp(?:-[\d-]+)?|-thinking)*"
 _CONTEXT = re.compile(r"\[\d+[km]\]\Z")  # a context-window suffix (`[1m]`): the same model
-# (pattern over the whole lower-case id, provider, family, the group that names the tier). One row per kind of id.
+# (pattern over the whole lower-case id, provider, family). The one group is the tier. One row per kind of id.
 MODELS = [
-    (r"(%s)" % _TIERS, "anthropic", "claude", 1),
-    (r"claude-(%s)(?:-\d+(?:[-.]\d+)*)?%s" % (_TIERS, _DATE), "anthropic", "claude", 1),
-    (r"claude-\d+(?:[-.]\d+)*-(%s)%s" % (_TIERS, _DATE), "anthropic", "claude", 1),
-    (r"gemini-(helium|\d+(?:\.\d+)?-(?:neon|pro|flash|flash-lite|ultra))(?:-(?:x?high|low|medium|thinking))?%s" % _DATE, "google", "gemini", 1),
-    (r"(gpt-\d+(?:\.\d+)?(?:-codex|-mini|-nano|-pro)?)%s" % _DATE, "openai", "openai", 1),
-    (r"(codex(?:-mini)?)%s" % _DATE, "openai", "openai", 1),
-    (r"(o[134](?:-mini|-pro)?)%s" % _DATE, "openai", "openai", 1),
+    (r"(opus|sonnet|haiku|fable)", "anthropic", "claude"),  # an alias of Claude Code
+    (r"claude-(?:[\d.]+-)*([a-z]+)(?:[-@].*)?", "anthropic", "claude"),
+    (r"gemini-(?:[\d.]+-)*([a-z]+)(?:[-@].*)?", "google", "gemini"),
+    (r"gpt-(?:[\d.]+-)*(?!(?:x?high|low|medium|max|latest|preview|thinking)\b)([a-z]+)(?:[-@].*)?", "openai", "openai"),
+    (r"(gpt-[\d.]+[a-z]?|codex|o\d+)(?:[-@].*)?", "openai", "openai"),
 ]
-_MODELS = [(re.compile(rx + r"\Z"), prov, fam, grp) for rx, prov, fam, grp in MODELS]
+_MODELS = [(re.compile(rx + r"\Z"), prov, fam) for rx, prov, fam in MODELS]
 FALLBACK = (("anthropic", "opus"), ("anthropic", "sonnet"))  # the one pair that stands for a two-family council
 NEVER_SEAT = (("anthropic", "haiku"),)  # never counts toward a high or critical council
 DEPENDABOT, DEPENDABOT_ID, WEB_FLOW_ID = "dependabot", 49699333, 19864447  # GitHub's user ids: a login is only a name
@@ -69,10 +66,10 @@ def model_id(model):
     if not isinstance(model, str):
         return None
     m = _CONTEXT.sub("", model.strip().lower())
-    for rx, prov, fam, grp in _MODELS:
+    for rx, prov, fam in _MODELS:
         hit = rx.match(m)
         if hit:
-            return prov, fam, hit.group(grp)
+            return prov, fam, hit.group(1)
     return None
 
 
