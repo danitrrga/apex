@@ -23,8 +23,8 @@ to the result however `do_run` ends. The first process waits (every POLL_S; APEX
 with the code, so the chat's background command ends with the run's last line and exit code; the progress, stderr and a red base's JSON stay in the
 terminal. Orca present and the terminal not made is exit 2 naming the error, never a run in the chat's process (with Orca there, apex does not fall back
 silently). No start marker within START_S (APEX_TERMINAL_START_S) is exit 2 naming the terminal, and a run that starts after that, its folder gone,
-runs nothing. Two polls in a row with no result where the terminal is said closed, or the marked pid is gone (once the run marked its start, its pid
-decides; before, a terminal no longer connected after a live answer counts), is exit 3 naming the run to resume; an Orca that does not answer is never
+runs nothing. Two polls in a row with no result where the marked pid is gone or, before the run marked its start (Orca is asked only then), the terminal is
+said closed or is no longer connected after a live answer, is exit 3 naming the run to resume; an Orca that does not answer is never
 taken for a closed terminal. launch.json is removed as soon as the run read it. Imports the standard library, apex.sysutil, apex.util and execute.orca and run.
 """
 import functools
@@ -155,10 +155,12 @@ def run_in_terminal(top, argv, got, verb="run", branch=None):
             done = _read(res)
             if done is None:
                 pid = pid or _pid(folder)
-                state = orca.terminal_state(handle)
-                seen = seen or state == "alive"
-                # once the run marked its start, its pid decides (a pane that lets the terminal go on an Orca reload is no end); before, a detach after a live answer
-                ended = state == "closed" or (not sysutil.pid_alive(pid) if pid is not None else seen and state == "detached")
+                if pid is None:
+                    state = orca.terminal_state(handle)
+                    seen = seen or state == "alive"
+                    ended = state == "closed" or seen and state == "detached"
+                else:  # the run outlives its terminal: a pane lets it go on an Orca reload, and a run whose terminal was closed still stops its workers
+                    ended = not sysutil.pid_alive(pid)
                 gone = gone + 1 if ended else 0
                 done = _read(res)  # the run may have ended between the two reads
             if done is not None:
