@@ -712,6 +712,16 @@ def case_branch(R, S):
         nxt(S, "a done report with a branch that is %s is rejected" % label, v, "relaunch")
         S.ok("branch %s: the note names `branch` and the branch the run made for the worker" % label,
              "`branch`" in v.get("note", "") and "apex-wt/%s-T1" % run in v.get("note", "") and v.get("rejected") and v.get("branch") is None, repr(v.get("note")))
+    # a done report names the branch the run recorded for its worker, not another one git has. Seen red:
+    #   FAIL: a done report that names another branch than the recorded one -> next merge: want next 'relaunch', got 'merge'
+    own, other = W.agent("T2", {"src/b.py": "b2\n"}), W.agent("T9", {"src/b.py": "b9\n"})
+    W.record("T2", branch=own, run="r-b-other")
+    r, v = W.judge(R, "T2", run="r-b-other", branch=other)
+    nxt(S, "a done report that names another branch than the recorded one", v, "relaunch")
+    S.ok("another branch: the note names the recorded one", "`%s`" % own in v.get("note", "") and v.get("branch") is None, repr(v.get("note")))
+    W.record("T2", branch=own, run="r-b-own")
+    r, v = W.judge(R, "T2", run="r-b-own", branch=own)
+    nxt(S, "a done report that names the recorded branch", v, "merge")
     W2 = World()
     r, v = W2.judge(R, "T1", run="r-b-norec", branch="no-such-branch")
     S.ok("branch: with no record of the worker the note still names `branch`", v.get("next") == "relaunch" and "`branch`" in v.get("note", "") and "no such branch" in v.get("note", ""), repr(v))
