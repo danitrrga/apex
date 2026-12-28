@@ -571,7 +571,7 @@ names both shas), and when HEAD moved while it ran. With no CI the checks run he
 ### apex discuss
 
 `apex discuss [--json] [--phase PHASE]` is what the discuss opens with, read-only: the configuration, the phases and the
-models. `--phase` takes the same forms as `apex phase find`.
+models, as one JSON with or without `--json`. `--phase` takes the same forms as `apex phase find`.
 
 ### apex panel
 

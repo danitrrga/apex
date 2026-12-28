@@ -130,7 +130,7 @@ Then commit `.gitignore` and `.claude/apex.json`, because Apex tests only what i
 
 Open a new Claude Code session in `shop`. Type `/apex:` and check that Claude Code lists `discuss`, `premortem`, `execute`, `heal`, `recap`, `catch-up`, `gather-context`, `wayfinder`, and `setup-documents`. See [Skills](/docs/skills/) for what each one does.
 
-Ask the agent to run `apex discuss`, which reads only. Its `config:` line must name your file; `none, defaults` means Apex did not find it.
+Ask the agent to run `apex discuss`, which reads only. Its `config` value must name your file; `null` means Apex did not find it.
 
 Ask the agent to run `apex verify`:
 

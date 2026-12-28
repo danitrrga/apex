@@ -1,4 +1,4 @@
-"""What the discuss opens with, as one JSON: apex discuss [--json] [--phase PHASE]
+"""What the discuss opens with, as one JSON: apex discuss [--json] [--phase PHASE] (`--json` changes nothing)
 
 Read-only: it binds no session and creates nothing. It gives the orchestrator, before its first word to the owner, the
 configuration (`config.load`, no other way in), the subprojects, the phase the session is bound to (or `--phase`) with its
@@ -72,29 +72,16 @@ def build(cfg, cwd=None, session=None, phase=None):
                        "demo": {"normal": m("demo", "normal")}}}
 
 
-def text(d):
-    b = d["bound"]
-    lines = ["project: %s (%s)" % (d["project"], d["main_checkout"]),
-             "config: %s" % (d["config"] or "none, defaults"),
-             "ui: %s, verdict_command: %s, verdict_tool: %s, factory_ui_bugs: %s"
-             % (d["ui"], d["verdict_command"], d["verdict_tool"], d["factory_ui_bugs"]),
-             "subprojects: %s" % (", ".join(d["subprojects"]) or "none"),
-             "bound: %s (stage %s, subproject %s, reentry %s)" % (b["phase_dir"] or "no phase", b["stage"], b["subproject"], b["reentry"]),
-             "open phases: %s" % (", ".join("%s [%s]" % (p["dir"], p["stage"]) for p in d["open_phases"]) or "none"),
-             "models: %s" % ", ".join("%s.%s=%s" % (r, z, n) for r, sizes in d["models"].items() for z, n in sizes.items())]
-    return "\n".join(lines) + "\n"
-
-
 def main(argv):
     args = list(argv)
-    as_json, words = False, []
+    words = []
     if not args or args.pop(0) != "start":
         sys.stderr.write(USAGE)
         return 2
     while args:
         a = args.pop(0)
         if a == "--json":
-            as_json = True
+            continue
         elif a == "--phase" and args:
             phase = [args.pop(0)]
             while args and not args[0].startswith("--"):
@@ -114,5 +101,5 @@ def main(argv):
     except (config.ConfigError, state.StateError, Refused) as e:
         sys.stderr.write("apex discuss: %s\n" % e)
         return 2
-    sys.stdout.write(json.dumps(d, indent=2) + "\n" if as_json else text(d))
+    sys.stdout.write(json.dumps(d, indent=2) + "\n")
     return 0

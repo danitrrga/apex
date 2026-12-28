@@ -65,7 +65,7 @@ build the plan in .apex/milestones/v1/phases/01-customer-address/plan.md, one ta
 
 Follow the other half of the message and edit the file directly. Some messages name only Plasma's files; change the same setting in `.claude/apex.json` instead.
 
-### `config: none, defaults` when the file exists
+### `"config": null` when the file exists
 
 Move `.claude/apex.json` to the main folder of the repository. Apex does not read it from a worktree or a subfolder.
 

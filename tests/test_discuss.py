@@ -143,8 +143,9 @@ r = helpers.apex(on, "discuss", "--json")
 j = json.loads(r.stdout) if r.returncode == 0 else {}
 s.eq("--json: exit 0 and no key `waiting`", (r.returncode, "waiting" in j), (0, False))
 s.eq("--json: framework true, no phase bound", (j.get("framework"), j.get("bound", {}).get("phase_dir")), (True, None))
-r = helpers.apex(on, "discuss")
-s.ok("without --json: lines to read", r.returncode == 0 and r.stdout.startswith("project: ") and "\nwaiting:" not in r.stdout, r.stdout)
+plain = helpers.apex(on, "discuss")
+# Seen red while a text form existed: FAIL: without --json: the same JSON
+s.ok("without --json: the same JSON", (plain.returncode, plain.stdout) == (0, r.stdout), plain.stdout)
 r = helpers.apex(repo, "discuss", "--json", env={"CLAUDE_CODE_SESSION_ID": "sess-1"})
 j = json.loads(r.stdout)
 s.eq("the session of the environment is the bound one", (j["bound"]["phase_dir"], j["bound"]["reentry"]), (phase, True))
