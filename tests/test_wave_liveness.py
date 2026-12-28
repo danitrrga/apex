@@ -91,7 +91,6 @@ def write_active_state(run_dir, run_id, branch, part, wt, head, pid, include_bra
             "waves": [{"n": 1, "tasks": [], "serial": False}],
             "done": [],
             "fix": None,
-            "revert": None,
             "from": None,
             "unattended": False,
             "security": {"needed": False},

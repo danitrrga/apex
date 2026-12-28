@@ -1,6 +1,6 @@
 """The only path that writes the phase branch, and the one place that spends a round (3.4 U3; shapes in C.2 of the plan).
 
-Only this module runs `git merge` and `git revert`; nothing in lib/apex/ runs `git rebase` or `git reset --hard`, and the only `git push`
+Only this module runs `git merge`; nothing in lib/apex/ runs `git revert`, `git rebase` or `git reset --hard`, and the only `git push`
 (never forced) is core/ci_gate.py's (tests/test_single_writer.py reads the code to check it). No function here writes a `stage` row, and only `fix_round` writes a
 round.
 
@@ -25,8 +25,7 @@ context file) makes the next step `owner` and says why. The session spends the r
 `fix_round(cwd, part_dir, why)` decides whether a failure may be fixed and spends the round for it. A failure is
 allowed only when fewer than `rounds` were spent before it: the third round is fixed, only the failure after it ends the job.
 
-`revert(cwd, part_dir, finding_ids)` reverts the commits of each finding (one or more), the newest first, and then runs the setup again like `integrate`
-(`setup` in the result on a failure). `summary(...)` says whether the gate
+`summary(...)` says whether the gate
 of the run passes, and carries what the part report reads, from the run's own recorded calls (`_kept`; 09.5 T54): `findings` ({reported, fix, consider, note, dismissed, fixed: [{id, commit, severity}], outside}: the passes `wave findings` ended,
 and the commits of the `Apex-Finding` trailers of the findings a `wave merge --findings` merged), `criteria`, `outside` (the items of every
 report that was read, merged or not), `tried` (one line per round spent), `gaps` and `protected`. Imports the standard library, apex.state, apex.config, apex.plan, apex.plan_form, apex.plan_step, apex.core and execute.base, brief, cleanup and worktree_setup.
@@ -85,7 +84,7 @@ def named(ident, text):
 
 def _findings_check(top, phase, branches, wanted, why, merged=None):
     """{ok, problems, open, why}: no commit for two findings, and at least one finding with a commit. `open` are the findings no commit carries and `why`, the fixer's reason,
-    names (one it does not name is a problem: its trailer was forgotten or mistyped): they do not hold the others back, the re-check of a close judges them and a part's `--fix` run ends naming them. A finding fixed in two commits is sound; `revert` takes them all. `merged` ({branch: merge commit}) names the branches a resumed merge found already merged
+    names (one it does not name is a problem: its trailer was forgotten or mistyped): they do not hold the others back, the re-check of a close judges them and a part's `--fix` run ends naming them. A finding fixed in two commits is sound. `merged` ({branch: merge commit}) names the branches a resumed merge found already merged
     and deleted: their commits are the ones that merge brought, `M^2 --not M^1`."""
     merged = merged or {}
     seen = {}
@@ -98,7 +97,7 @@ def _findings_check(top, phase, branches, wanted, why, merged=None):
         ids = sorted(set(found))
         if len(ids) > 1:
             problems.append("commit %s carries %s: one commit per finding" % (sha[:8], " and ".join(ids)))
-        if ids and not runs:  # `revert` and the part report find a finding's commit by its run
+        if ids and not runs:  # the part report finds a finding's commit by its run
             problems.append("commit %s carries Apex-Finding: %s and no Apex-Run" % (sha[:8], ids[0]))
     bare = [i for i in wanted if not any(i in found for found, _runs in seen.values())]
     left = [i for i in bare if named(i, why)]
@@ -123,7 +122,7 @@ def _merged_before(top, run, branch):
 
 
 def _setup_again(top, commands, result, say):
-    """The setup of the worktree after the branch changed under it (a merge, a revert): installed again when a dependency file moved
+    """The setup of the worktree after a merge changed the branch under it: installed again when a dependency file moved
     (a no-op otherwise). True when it failed: `setup` of the result then holds the line, which starts `worktree setup failed:`. The
     main checkout is the owner's own and is left alone."""
     if not commands or not linked(top):
@@ -191,7 +190,7 @@ def _diff_names(top, *rng):
 
 
 def _unmerged(top):
-    """The paths a conflicted merge or revert left unmerged, unquoted."""
+    """The paths a conflicted merge left unmerged, unquoted."""
     r = git(top, "diff", "--name-only", "--diff-filter=U", "-z")
     return [p for p in r.stdout.split("\0") if p] if r.returncode == 0 else []
 
@@ -635,65 +634,12 @@ def fix_round(cwd, part_dir, why, steps=None, mechanical=False):
     return (0 if ok else 1), {"ok": ok, "rounds": "%d/%d" % (used + ok, cap), "why": why}
 
 
-def revert(cwd, part_dir, ids, say=lambda line: None):
-    """(exit code, result): {ok, head, reverted: [{id, commit, revert}], failed}. The commits of each finding (those of the part's newest
-    run that fixed it) are reverted, newest first, with no round spent; a revert that conflicts is aborted (the earlier ones stay) and exits 1. As after a merge, the
-    worktree's setup runs again when a dependency file moved; a failure is exit 1 with `setup` in the result."""
-    top = _top(cwd)
-    _branch(top)
-    if not os.path.isdir(part_dir):
-        raise WaveError("--part-dir %s is not a folder" % part_dir)
-    _clean(top)
-    history = _commits(top, "HEAD")
-    order = [sha for sha, _, _ in history]
-    carried = {sha: found for sha, found, _ in history}
-    # An id such as `r1-F1` comes back in every run and part: a finding's commits are those of the part's newest run that fixed it
-    # (`Apex-Run: <part>-<sha>-<n>`, as prepare names a run), all of them, since a finding may be fixed in several commits. A commit of
-    # the id with no `Apex-Run` since the part's first commit belongs to no run that can be told, so the revert is refused.
-    part = os.path.basename(os.path.normpath(part_dir))
-    ours = re.compile(re.escape(part) + r"-[0-9a-f]{7,40}-\d+\Z")
-    first = max((n for n, (_, _, runs) in enumerate(history) if any(ours.match(x) for x in runs)), default=-1)
-    chosen = []
-    for i in ids:
-        loose = [sha for sha, found, runs in history[:first + 1] if i in found and not runs]
-        if loose:
-            raise WaveError("%s: commit %s carries Apex-Finding: %s and no Apex-Run, so which run it fixed cannot be told: revert by hand"
-                            % (i, loose[0][:8], i))
-        mine = [(sha, {x for x in runs if ours.match(x)}) for sha, found, runs in history if i in found]
-        mine = [(sha, runs) for sha, runs in mine if runs]
-        shas = {sha for sha, runs in mine if runs & mine[0][1]}
-        if not shas:
-            raise WaveError("%s: no commit of part %s carries Apex-Finding: %s" % (i, part, i))
-        for sha in shas:
-            mixed = sorted(set(carried[sha]))
-            if len(mixed) > 1:
-                raise WaveError("%s: its commit %s also carries %s, so it cannot be reverted alone"
-                                % (i, sha[:8], ", ".join(m for m in mixed if m != i)))
-            chosen.append((order.index(sha), i, sha))
-    result = {"ok": True, "head": verify.head(top), "reverted": [], "failed": None}
-    for _pos, i, sha in sorted(set(chosen)):
-        r = git(top, "revert", "--no-edit", sha)
-        if r.returncode:
-            files = _unmerged(top)
-            git(top, "revert", "--abort")
-            result.update(ok=False, failed={"id": i, "commit": sha, "files": files})
-            break
-        result["reverted"].append({"id": i, "commit": sha, "revert": verify.head(top)})
-    result["head"] = verify.head(top)
-    if result["ok"] and result["reverted"] and _setup_again(top, config.setup_commands(top), result, say):
-        result["ok"] = False
-    return (0 if result["ok"] else 1), result
-
-
 def _own_gate(run, steps, ended=""):
     """None when the run's own calls allow a pass, else why not. A run that merged branches passes only through its own gate: its
     last `integrate --final` is green. The evidence row of the part is shared by every run, so without this an earlier run that
     stopped short (a wave failed, the rounds ran out) reported `pass` as soon as a later run, or a hand fix, made the head green.
-    One that merged no worker's branch (a closing run cut short in its review) does not pass either, and the reason is how it `ended`.
-    A run with no `integrate` (a `--revert` run, whose gate is `apex verify` on the head) is left to the evidence row."""
+    One that merged no worker's branch (a run that ended before its first merge, a closing run cut short in its review) does not pass either, and the reason is how it `ended`."""
     merges = [r for r in steps if r.get("step") == "integrate"]
-    if not merges:
-        return None
     finals = [r for r in merges if r.get("args", {}).get("final")]
     if not finals and not any(r.get("result", {}).get("merged") for r in merges):
         return "run %s has not run its gate and merged no worker's branch%s" % (run, ": " + ended if ended else "")

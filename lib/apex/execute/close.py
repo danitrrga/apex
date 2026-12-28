@@ -240,7 +240,7 @@ def _fresh(top, cfg, phase, data, tasks, criteria, base, head, say, orchestrator
                    "review_verifier": prepare._model(cfg, "review-verifier", "small"), "security_reviewer": prepare._apart(cfg, "security-reviewer", size, tasks)},
         "agents": {r: config.agent(cfg, r) for r in ("executor", "reviewer", "council", "review-verifier", "security-reviewer")},
         "waves": [], "done": [], "security": {"needed": bool(asked), "why": " and ".join(asked) or "not asked for"},
-        "criteria": criteria, "fix": None, "revert": [], "from": "close",
+        "criteria": criteria, "fix": None, "from": "close",
     }
     lock = run_mod.lock_branch(top, branch)  # held to the end of the process, as `wave run` holds it
     try:

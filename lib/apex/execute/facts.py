@@ -7,8 +7,8 @@ is nothing to say (no run of the part, or no evidence row).
 The lines, always all of them (`none` when empty):
   part <folder>: <state of the newest run> (run <R>), rounds <used>/<cap>
   gate: <pass|fail|none>[: <why>]: <the evidence line>
-  runs: each counted run with its counts of findings, or `review: not run` when no review pass of it ended; the runs that only reverted are named and skipped (they carry no review)
-  criteria: how many were checked, and each one not met or unproven with its evidence (`not run (no review)` when no counted run was reviewed;
+  runs: each run with its counts of findings, or `review: not run` when no review pass of it ended
+  criteria: how many were checked, and each one not met or unproven with its evidence (`not run (no review)` when no run was reviewed;
       the same for `consider` and `to file`, and `not run (no executor report)` for `outside` when no executor's report was read: a count taken
       from nothing is never printed as zero)
   consider: the reviewer's items that were not fixed
@@ -84,28 +84,26 @@ def build(top, part_dir, states, steps_of):
     if not mine:
         raise WaveError("no run of %s (`apex wave list`): there is nothing a part left" % part_dir)
     newest = mine[-1]
-    counted = [st for st in mine if not (st.get("args") or {}).get("revert")]
     code, gate = integrate.run_summary(part_dir, newest["run"], steps_of(newest["run"]), newest)
     rows = state.read_rows(state.phase_paths(part_dir)["audit"])
     filed = _filed(rows)
-    steps = {st["run"]: steps_of(st["run"]) for st in counted}
-    kept = {st["run"]: integrate._kept(top, steps[st["run"]], gate["head"], st["run"]) for st in counted}
+    steps = {st["run"]: steps_of(st["run"]) for st in mine}
+    kept = {st["run"]: integrate._kept(top, steps[st["run"]], gate["head"], st["run"]) for st in mine}
     result = newest.get("result") if isinstance(newest.get("result"), dict) else {}
     state_word = "running" if newest.get("state") == "active" else newest.get("state")
     out = ["part %s: %s (run %s), rounds %s" % (os.path.basename(os.path.normpath(part_dir)), state_word, newest["run"], gate["rounds"] or "unknown")]
     if newest.get("state") not in ("active", "done") and result.get("why"):
         out[0] += ": " + _line(result["why"])
     out.append("gate: %s%s: %s" % (gate["gate"], ": " + _line(gate["why"]) if gate["why"] else "", gate["evidence_line"] or "no evidence row"))
-    reviewed = [st for st in counted if any(r.get("step") == "findings" and (r.get("result") or {}).get("next") in REVIEWED for r in steps[st["run"]])]
+    reviewed = [st for st in mine if any(r.get("step") == "findings" and (r.get("result") or {}).get("next") in REVIEWED for r in steps[st["run"]])]
     merged = {run: list(dict.fromkeys((r.get("args") or {}).get("unit") for r in calls if r.get("step") == "report" and (r.get("result") or {}).get("next") == "merge"))
               for run, calls in steps.items()}
     read = any(r.get("step") == "report" and isinstance((r.get("result") or {}).get("outside"), list) for calls in steps.values() for r in calls)
     runs = ["%s (%s)" % (st["run"], ", ".join("%s %d" % (g, _count(kept[st["run"]]["findings"], g)) for g in GROUPS) if st in reviewed else "review: not run")
-            for st in counted]
-    skipped = [st["run"] for st in mine if st not in counted]
-    out.append("runs: %s%s" % ("; ".join(runs) or "none", "; skipped, revert only: " + ", ".join(skipped) if skipped else ""))
+            for st in mine]
+    out.append("runs: %s" % "; ".join(runs))
     criteria, consider, outside, to_file, gaps, tried, protected = {}, [], [], [], [], [], []
-    for st in counted:
+    for st in mine:
         k = kept[st["run"]]
         criteria.update({c["id"]: c for c in k["criteria"]})
         consider += k["findings"]["consider"]

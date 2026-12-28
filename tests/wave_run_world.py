@@ -195,7 +195,7 @@ class World:
             finally:
                 sysutil.unlock(lock_f)
 
-    def put_done(self, tasks=("T1", "T2", "T3"), findings=()):
+    def put_done(self, tasks=("T1", "T2", "T3")):
         """Tasks already on the phase branch, committed as an executor's merge leaves them (`Apex-Task` and `Apex-Run`)."""
         base = helpers.git(self.cwd, "rev-parse", "HEAD").strip()
         run = "01-alpha-%s-1" % base[:7]
@@ -204,10 +204,6 @@ class World:
                 helpers.write(self.cwd, rel, text)
             helpers.git(self.cwd, "add", "-A")
             helpers.git(self.cwd, "commit", "-q", "-m", "work %s\n\nApex-Task: 01-alpha/%s\nApex-Run: %s" % (t, t, run))
-        for f in findings:
-            helpers.write(self.cwd, "src/f-%s.txt" % f, "x\n")
-            helpers.git(self.cwd, "add", "-A")
-            helpers.git(self.cwd, "commit", "-q", "-m", "fix %s\n\nApex-Finding: %s\nApex-Run: %s" % (f, f, run))
 
     def stop(self):
         with self._lock:

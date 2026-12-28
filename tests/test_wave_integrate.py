@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`apex wave merge|fix|revert|remove` and `apex wave` alone (3.4 U3): lib/apex/commands/wave.py, execute/integrate.py, execute/cleanup.py.
+"""`apex wave merge|fix|remove` and `apex wave` alone (3.4 U3): lib/apex/commands/wave.py, execute/integrate.py, execute/cleanup.py.
 
 The run builds toy repos (tests/helpers.py `toy_repo`, with a linked worktree on the phase branch as the session has and one
 linked worktree per fake executor, on `worktree-agent-<name>` as Claude Code names them) and asks the command through `bin/apex`.
@@ -63,7 +63,7 @@ def stop_scenes():
 
 
 # A step keeps its internal name (it is the `step` of the run's files); the words after `apex` that run it are the grammar's.
-STEP_WORDS = {"integrate": ("wave", "merge"), "fix-round": ("wave", "fix"), "revert": ("wave", "revert"), "cleanup": ("wave", "remove"),
+STEP_WORDS = {"integrate": ("wave", "merge"), "fix-round": ("wave", "fix"), "cleanup": ("wave", "remove"),
               "summary": ("wave",), "scratch": ("scratch", "new")}
 
 
@@ -408,22 +408,6 @@ def case_integrate_findings(R, S):
     b = s2.agent("fix", [("src/a.py", "a1\n", ["F1"]), ("src/b.py", "b2\n", ["F2"])])
     v = ok_json(S, "integrate, one commit per finding", s2.integrate(R, b, extra=("--findings", "F1,F2")))
     S.eq("one commit per finding: ok", (v.get("ok"), (v.get("findings_check") or {}).get("ok")), (True, True))
-    # revert: F1 only leaves F2's change
-    r = s2.call(R, "revert", "--part-dir", s2.part, "--run", s2.run, "--findings", "F1")
-    v = ok_json(S, "revert F1", r)
-    S.eq("revert F1: F1's change is gone, F2's stays", (open(os.path.join(s2.cwd, "src/a.py")).read(), open(os.path.join(s2.cwd, "src/b.py")).read()), ("a\n", "b2\n"))
-    S.eq("revert: head, no round spent, no row", (v.get("head"), s2.rounds(), s2.audit()), (s2.head(), "rounds 0/3", []))
-    S.eq("revert: names the finding it reverted", [x.get("id") for x in v.get("reverted") or []], ["F1"])
-    S.ok("revert: a clean tree", s2.clean())
-    # both, newest first: the history is reverted from the end
-    s3 = Scene()
-    b = s3.agent("fix", [("src/a.py", "a1\n", ["F1"]), ("src/a.py", "a2\n", ["F2"])])
-    ok_json(S, "integrate, two findings on one file", s3.integrate(R, b, extra=("--findings", "F1,F2")))
-    v = ok_json(S, "revert F1,F2 on one file", s3.call(R, "revert", "--part-dir", s3.part, "--run", s3.run, "--findings", "F1,F2"))
-    S.eq("revert F1,F2: newest first, so no conflict and the file is back", (open(os.path.join(s3.cwd, "src/a.py")).read(), [x.get("id") for x in v.get("reverted") or []]), ("a\n", ["F2", "F1"]))
-    before = s3.head()
-    r = s3.call(R, "revert", "--part-dir", s3.part, "--run", s3.run, "--findings", "F7")
-    S.eq("revert, an id no commit carries: exit 2 and nothing changed", (r.returncode, s3.head()), (2, before))
     sc.stop()
 
 
@@ -501,37 +485,18 @@ def case_integrate_resume(R, S):
 
 def case_findings_two_commits(R, S):
     """DTC-140 (i): one finding fixed in two sound commits was refused ("o1: 2 commits carry Apex-Finding: o1, want one") and burned a round.
-    Red before the fix: FAIL: two commits for one finding: ok: got (2, False), want (0, True)
-    FAIL: revert, a duplicate trailer: exit: got (2, 'apex wave revert: F1: 2 commits carry Apex-Finding: F1, want one'), want (0, '')"""
+    Red before the fix: FAIL: two commits for one finding: ok: got (2, False), want (0, True)"""
     sc = Scene()
     b = sc.agent("fix", [("src/a.py", "a1\n", ["F1"]), ("src/b.py", "b2\n", ["F1"]), ("src/c.py", "c3\n", ["F2"])])
     r = sc.integrate(R, b, extra=("--findings", "F1,F2"))
     v = J(r) or {}
     S.eq("two commits for one finding: ok", (r.returncode, (v.get("findings_check") or {}).get("ok")), (0, True))
-    r = sc.call(R, "revert", "--part-dir", sc.part, "--run", sc.run, "--findings", "F1")
-    v = ok_json(S, "revert, one finding in two commits", r)
-    S.eq("revert, one finding in two commits: both are gone, F2's stays",
-         tuple(open(os.path.join(sc.cwd, f)).read() if exists(os.path.join(sc.cwd, f)) else None for f in ("src/a.py", "src/b.py", "src/c.py")), ("a\n", "b\n", "c3\n"))
-    S.eq("revert: one entry per commit", [x.get("id") for x in v.get("reverted") or []], ["F1", "F1"])
-    S.ok("revert: a clean tree", sc.clean())
     sc.stop()
 
-    # two trailers of one id on one commit revert it once; a commit of the id that also carries another finding still refuses the whole revert
-    s2 = Scene()
+    s2 = Scene()  # two trailers of one id on one commit are one finding
     b = s2.agent("fix", [("src/a.py", "a1\n", ["F1", "F1"])])
     ok_json(S, "integrate, a duplicate trailer", s2.integrate(R, b, extra=("--findings", "F1")))
-    v = ok_json(S, "revert, a duplicate trailer", s2.call(R, "revert", "--part-dir", s2.part, "--run", s2.run, "--findings", "F1"))
-    S.eq("revert, a duplicate trailer: the commit is reverted once", (len(v.get("reverted") or []), open(os.path.join(s2.cwd, "src/a.py")).read()), (1, "a\n"))
-    s3 = Scene()
-    b = s3.agent("fix", [("src/a.py", "a1\n", ["F1"]), ("src/b.py", "b2\n", ["F1", "F2"])])
-    before = s3.head()
-    ok_json(S, "integrate, a mixed commit", s3.integrate(R, b))
-    mid = s3.head()
-    r = s3.call(R, "revert", "--part-dir", s3.part, "--run", s3.run, "--findings", "F1")
-    S.eq("revert, one of the commits also carries F2: exit 2, nothing reverted", (r.returncode, s3.head()), (2, mid))
-    S.ok("revert, a mixed commit: the message names the other finding", "also carries F2" in r.stderr, r.stderr[-200:])
-    for x in (s2, s3):
-        x.stop()
+    s2.stop()
 
 
 def case_integrate_final(R, S):
@@ -615,8 +580,7 @@ def case_integrate_paths(R, S):
     Seen red before `_diff_names` and the conflict lists ran with --no-renames and -z:
       FAIL: rename out of CI and a protected file: protected: got [], want ['.github/workflows/ci.yml', 'src/secret/k.py']
       FAIL: a non-ASCII workflow: protected: got [], want ['.github/workflows/é.yml']
-      FAIL: a conflict on a non-ASCII path: files: got ['"src/\\303\\251.py"'], want ['src/é.py']
-      FAIL: a revert conflict on a non-ASCII path: files: got ['"src/\\303\\251.py"'], want ['src/é.py']"""
+      FAIL: a conflict on a non-ASCII path: files: got ['"src/\\303\\251.py"'], want ['src/é.py']"""
     sc = Scene(protected=["src/secret/**"])
     rebase_scene(sc, {".github/workflows/ci.yml": "name: ci\non: push\n", "src/secret/k.py": "k = 1\n"})
     b = sc.agent("one", [])
@@ -640,57 +604,13 @@ def case_integrate_paths(R, S):
     v = ok_json(S, "a conflict on a non-ASCII path", sk.integrate(R, b), code=1)
     S.eq("a conflict on a non-ASCII path: files", (v.get("conflict") or {}).get("files"), ["src/é.py"])
     sk.stop()
-    sr = Scene()
-    rebase_scene(sr, {"src/é.py": "e\n"})
-    b = sr.agent("one", [("src/é.py", "fixed\n", ["F1"])])
-    ok_json(S, "a revert conflict: the merge", sr.integrate(R, b, extra=("--findings", "F1")))
-    helpers.write(sr.cwd, "src/é.py", "later\n")
-    helpers.git(sr.cwd, "commit", "-q", "-am", "later edit")
-    v = ok_json(S, "a revert conflict on a non-ASCII path", sr.call(R, "revert", "--part-dir", sr.part, "--run", sr.run, "--findings", "F1"), code=1)
-    S.eq("a revert conflict on a non-ASCII path: files", (v.get("failed") or {}).get("files"), ["src/é.py"])
-    sr.stop()
-
-
-def commit_on(sc, rel, text, trailers):
-    helpers.write(sc.cwd, rel, text)
-    helpers.git(sc.cwd, "commit", "-q", "-am", "fix %s\n\n%s" % (rel, trailers))
-    return sc.head()
 
 
 def case_finding_scope(R, S):
-    """A finding id (`r1-F1`) repeats across runs and parts: a revert takes the commits of the part's newest run that fixed it (the run
-    `wave revert --run` names is the revert's own, so it does not decide), a commit of the id with no `Apex-Run` in the part's range is
-    refused rather than guessed at, and the part report names the commit of its own run. Seen red before:
-      FAIL: revert r1-F1: an earlier run's fix stays: got ('a\\n', 'b\\n'), want ('a-old\\n', 'b\\n')
+    """A finding id (`r1-F1`) repeats across runs and parts: the part report names the commit of its own run, so a finding commit with no
+    `Apex-Run` is not merged. Seen red before:
       FAIL: summary of the earlier run: the commit of its own fix: got [{'id': 'r1-F1', 'commit': <the later run's>, ...}]
-    and, after the first fix took the newest run on the whole branch (review of PR 327):
-      FAIL: revert alpha's r1-F1, beta's newer: alpha's fix is reverted, beta's stays: got ('a1\\n', 'b\\n'), want ('a\\n', 'b2\\n')
-      FAIL: revert r1-F1, a commit with no Apex-Run in the part: refused: got 0, want 2
       FAIL: merge, a finding commit with no Apex-Run: refused: got 0, want 2"""
-    sc = Scene()
-    commit_on(sc, "src/a.py", "a-old\n", "Apex-Finding: r1-F1\nApex-Run: 01-alpha-%s-0" % sc.base[:7])
-    commit_on(sc, "src/b.py", "b-new\n", "Apex-Finding: r1-F1\nApex-Run: %s" % sc.run)
-    v = ok_json(S, "revert r1-F1", sc.call(R, "revert", "--part-dir", sc.part, "--run", "01-alpha-%s-2" % sc.base[:7], "--findings", "r1-F1"))
-    S.eq("revert r1-F1: an earlier run's fix stays", (open(os.path.join(sc.cwd, "src/a.py")).read(), open(os.path.join(sc.cwd, "src/b.py")).read()),
-         ("a-old\n", "b\n"))
-    S.eq("revert r1-F1: one commit reverted", len(v.get("reverted") or []), 1)
-    sc.stop()
-    sp = Scene()  # another part of the phase fixed its own r1-F1 later
-    commit_on(sp, "src/a.py", "a1\n", "Apex-Finding: r1-F1\nApex-Run: %s" % sp.run)
-    commit_on(sp, "src/b.py", "b2\n", "Apex-Finding: r1-F1\nApex-Run: 02-beta-%s-1" % sp.base[:7])
-    v = ok_json(S, "revert alpha's r1-F1, beta's newer", sp.call(R, "revert", "--part-dir", sp.part, "--run", sp.run, "--findings", "r1-F1"))
-    S.eq("revert alpha's r1-F1, beta's newer: alpha's fix is reverted, beta's stays",
-         (open(os.path.join(sp.cwd, "src/a.py")).read(), open(os.path.join(sp.cwd, "src/b.py")).read()), ("a\n", "b2\n"))
-    sp.stop()
-    sl = Scene()  # a commit of the id with no Apex-Run after the part's first commit: which run it belongs to cannot be told
-    commit_on(sl, "src/a.py", "a1\n", "Apex-Finding: r1-F1\nApex-Run: %s" % sl.run)
-    loose = commit_on(sl, "src/b.py", "b2\n", "Apex-Finding: r1-F1")
-    before = sl.head()
-    r = sl.call(R, "revert", "--part-dir", sl.part, "--run", sl.run, "--findings", "r1-F1")
-    S.eq("revert r1-F1, a commit with no Apex-Run in the part: refused", r.returncode, 2)
-    S.eq("revert, a commit with no Apex-Run: nothing reverted", sl.head(), before)
-    S.ok("revert, a commit with no Apex-Run: the message names it", loose[:8] in r.stderr and "Apex-Run" in r.stderr, r.stderr[-200:])
-    sl.stop()
     sm = Scene()  # so a merged finding always has a run's commit for the part report
     b = sm.agent("one", [])
     helpers.write(sm.trees[b], "src/a.py", "a1\n")
@@ -1295,6 +1215,7 @@ def case_orca_removal(R, S):
 
 def case_summary(R, S):
     sc = Scene()
+    plant(sc, "integrate", {"final": True}, {"ok": True, "merged": [], "verify": {"rc": 0}})  # the run's own gate
     sc.evidence(0, cmds=(("true", 0), ("python3 t.py", 0)))
     v = ok_json(S, "summary, green evidence of HEAD", summ(R, sc, "--part-dir", sc.part))
     S.eq("summary, green evidence of HEAD: gate", v.get("gate"), "pass")
@@ -1394,14 +1315,12 @@ def case_summary(R, S):
     os.remove(os.path.join(d, "state.json"))  # a run that records no branch: today's behaviour, the cwd's HEAD
     r = summ(R, sm, "--part-dir", sm.part, cwd=sm.repo)
     S.eq("summary, a run with no recorded branch: the cwd's HEAD decides", ((J(r) or {}).get("gate"), r.returncode), ("fail", 1))
-    sv = Scene()  # a run of `--revert` merges nothing: the gate is `apex verify` on the head the revert made
-    helpers.write(sv.cwd, "src/a.py", "a1\n")
-    helpers.git(sv.cwd, "add", "-A")
-    helpers.git(sv.cwd, "commit", "-q", "-m", "fix a\n\nApex-Finding: F1\nApex-Run: %s-%s-0" % ("01-alpha", sv.base[:7]))
-    ok_json(S, "summary, a revert-only run: its revert", sv.call(R, "revert", "--part-dir", sv.part, "--run", sv.run, "--findings", "F1"))
+    # a run that ended before its first merge: green evidence of the head is not its gate. Seen red:
+    #   FAIL: summary, a run with no merge call: no pass, gate got 'pass': got ('pass', 0), want ('fail', 1)
+    sv = Scene()
     sv.evidence(0)
-    r = summ(R, sv)
-    S.eq("summary, a run that only reverted: the evidence of the head decides, gate got %r" % (J(r) or {}).get("gate"), ((J(r) or {}).get("gate"), r.returncode), ("pass", 0))
+    r = summ(R, sv, "--part-dir", sv.part)
+    S.eq("summary, a run with no merge call: no pass, gate got %r" % (J(r) or {}).get("gate"), ((J(r) or {}).get("gate"), r.returncode), ("fail", 1))
 
 
 def plant(sc, step, args, result, code=0):
@@ -1429,9 +1348,9 @@ def case_step_files(R, S):
     b = sc.agent("one", [("src/a.py", "a1\n", ["F1"])])
     r1 = sc.integrate(R, b, extra=("--findings", "F1"))
     r2 = fix(R, sc)
-    r3 = sc.call(R, "revert", "--part-dir", sc.part, "--run", sc.run, "--findings", "F1")
+    r3 = sc.call(R, "cleanup", "--run", sc.run)
     S.eq("step files: the three calls ran", (r1.returncode, r2.returncode, r3.returncode), (0, 0, 0))
-    S.eq("step files: one per call, numbered", sc.step_files(), ["1-integrate.json", "2-fix-round.json", "3-revert.json"])
+    S.eq("step files: one per call, numbered", sc.step_files(), ["1-integrate.json", "2-fix-round.json", "3-cleanup.json"])
     d = os.path.join(sc.common, "apex", "runs", sc.run)
     try:
         rec = json.load(open(os.path.join(d, "2-fix-round.json")))
@@ -1439,10 +1358,10 @@ def case_step_files(R, S):
         rec = {}
     S.eq("step file: step, exit and the printed result", (rec.get("step"), rec.get("exit"), rec.get("result")), ("fix-round", 0, J(r2)))
     S.ok("step file: keeps the part, for `summary`", rec.get("args", {}).get("part_dir") == sc.part, repr(rec.get("args")))
-    for bad in (("fix-round", "--part-dir", sc.part), ("integrate", "--run", "../x", "--part-dir", sc.part, "--branches", b), ("cleanup",), ("summary",), ("revert",)):
+    for bad in (("fix-round", "--part-dir", sc.part), ("integrate", "--run", "../x", "--part-dir", sc.part, "--branches", b), ("cleanup",), ("summary",)):
         r = sc.call(R, *bad)
         S.eq("usage error %s: exit 2, nothing printed on stdout" % (bad[0],), (r.returncode, r.stdout), (2, ""))
-    S.eq("usage errors write no step file", sc.step_files(), ["1-integrate.json", "2-fix-round.json", "3-revert.json"])
+    S.eq("usage errors write no step file", sc.step_files(), ["1-integrate.json", "2-fix-round.json", "3-cleanup.json"])
     sc.stop()
 
 

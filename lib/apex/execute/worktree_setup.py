@@ -38,7 +38,7 @@ a no-op, and `force` runs it regardless. What it does not see: a dependency file
 a folder that was already there before the first run (it is not in the made list), a made folder that was replaced by another with
 something in it, and a change to the dependency file made after the setup in a worktree nobody calls this in again (an executor's own
 `npm install` is its own business). The phase worktree is covered: `prepare` calls this once at the start of a run and `integrate`
-and `revert` after the branch changed under it, before their checks, and `apex wave setup` is the call anywhere else.
+after the branch changed under it, before its checks, and `apex wave setup` is the call anywhere else.
 
 When `apex base` ends 43 it also leaves the line in `.apex-agent/worktree-setup-failed.json` (`record_failure`), the fact that ends
 a job (`apex wave report` reads it, report.py `SETUP_RECORD`).

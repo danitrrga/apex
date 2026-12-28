@@ -9,7 +9,7 @@ once, and the `pull_request` runs of `.github/workflows/ci.yml` on that exact sh
 least one ran and all succeeded, red when one failed (naming its failed jobs and URL), and in every other case (offline, no GitHub
 origin, no CI file at the head) the local gate runs with one line saying why; with CI, a gh that does not answer, a rejected push, a cancelled run, no
 run or no result in `project.check_timeout_s` is verify exit 2 (`owner`) and a conflicting draft is answered by merging the default branch in (DTC-324).
-`apex verify` by hand and the revert keep the local gate.
+`apex verify` by hand keeps the local gate.
 
 A toy world, no network: the repo's `origin` URL is a GitHub one (so the regex matches) and its `pushurl` a local bare repository (so a
 push lands there and nowhere else); `gh` is a script that answers from a scenario file and logs every call; PATH holds git, bash, sh and

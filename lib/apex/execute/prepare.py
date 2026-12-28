@@ -11,9 +11,9 @@ holds it) or a job folder. Its `plan.md` and `postmortem.md` must load (`plan.lo
 `postmortem.md` is accepted only for a `small` plan that says `security_review` (_security_why: the planner's answer and a task on a
 default protected path or a `project.protected_paths` glob stand in for the post-mortem's). Refused with
 exit 2, in this order of cost: no `orca` on PATH on the session plane (`need_orca`, before anything is read); a plan that does not load; a checkout that is not a worktree of the repository the part works in (the plan's `repo`,
-else the workspace: nested repos, `project.repos`); the requested branch is a default branch, or is not the one the checkout is on; the checkout holds uncommitted work; a `--fix` or
-`--revert` that cannot be read; a task file that git ignores (the executor could not commit it; of `--fix` only the files of its findings, the fixer's, and one
-outside the checkout is refused with its id; not of `--revert`, which launches no executor, nor of a path whose every listing task is already done, nor of `--from gate`,
+else the workspace: nested repos, `project.repos`); the requested branch is a default branch, or is not the one the checkout is on; the checkout holds uncommitted work; a `--fix`
+that cannot be read; a task file that git ignores (the executor could not commit it; of `--fix` only the files of its findings, the fixer's, and one
+outside the checkout is refused with its id; not of a path whose every listing task is already done, nor of `--from gate`,
 which refuses a task not done itself); the project has no checks.
 
 Then, in a linked worktree, `project.worktree_setup` runs (execute/worktree_setup.py; a no-op when it already ran against the same
@@ -36,7 +36,7 @@ or green: it is NotRun, a machine condition with its own exit and no row, unless
 A red base is RedBase unless the part made it: red here (a check) or in CI (a run that completed red; `ci_gate.CiStop.red`, never a missing, unanswered or running one) and a commit of the
 phase branch that is not on the default branch carries this part's `Apex-Task: <part>/` trailer. Then nothing stops: the args hold `base_fix` ({unit, brief, why, head}), the brief of a fixer for the red
 checks or CI jobs (`brief.fixer_facts`, as for a red gate, in the run's `briefs/_fix-<n>.md`), and `wave run` makes that fixer its first step, as a mechanical round, before the first wave. A run that launches
-no task executor (`--fix` launches the fixer, `--revert` and `--from gate` nothing) never gets `base_fix`: its red base stops as before.
+no task executor (`--fix` launches the fixer, `--from gate` nothing) never gets `base_fix`: its red base stops as before.
 
 What else it works out: the run id `<part>-<sha7>-<n>` (n is the first number of that base whose folder is free in the git common
 dir: the folder is made at once, so two runs never share one, and a refused run removes it); the tasks already done (a commit reachable from the phase branch whose trailer says `Apex-Task: <part>/<task>`); each
@@ -45,7 +45,7 @@ which `load_plan` leaves to its caller); and a model for every role, from the co
 
 `--from gate` (3.4 align) is the way back into the checks once every task is on the phase branch: the tree's n_C7F, where the
 owner fixed what kept the gate from running, loops to n_C7 and then to the review. Refused (exit 2) unless every task is done,
-and with `--fix` or `--revert`. It launches nothing, so it writes no brief and does not run the base (the gate judges the head,
+and with `--fix`. It launches nothing, so it writes no brief and does not run the base (the gate judges the head,
 red or not), and `base` is where the part's first run started (the oldest `Apex-Run: <part>-<sha7>-<n>` of the phase branch), not
 the head: the review and the trusted-edit report diff from it. The run id continues that numbering. The result has `from: "gate"`.
 
@@ -54,8 +54,8 @@ The briefs (3.4 U9, execute/brief.py): one file per task in `<apex folder>/runs/
 no path for a report: an agent writes in the folder `apex scratch new` makes in its own worktree. They are built, and checked, before the base is run: a field that
 is empty stops the run with exit 2, naming task and field, before any file exists; the files are written once the base is green,
 so a refusal and a red base leave nothing behind. With `--fix` the one brief is the fixer's (`fix.brief`) and the tasks of the
-plan get none; with `--revert` nothing is launched, so there is none. `--fix` is a list of findings in the
-shape of plan C.5 (execute/brief.py `finding_problems`), `--revert` a list of finding ids; anything else is refused.
+plan get none. `--fix` is a list of findings in the
+shape of plan C.5 (execute/brief.py `finding_problems`); anything else is refused.
 
 Imports the standard library, apex.plan, plan_form, plan_step, state, config, sysutil, core.ci_gate, core.evidence, core.rounds, core.verify and execute.base, execute.brief and execute.worktree_setup.
 """
@@ -278,22 +278,10 @@ def _findings(path):
     return data
 
 
-def _revert_ids(ids):
-    """The finding ids `--revert` names, or None; an empty list or an id that cannot be a trailer value is refused."""
-    if ids is None:
-        return None
-    bad = [i for i in ids if not brief.ID.match(i)]
-    if not ids or bad:
-        raise WaveError("--revert %s: %s" % (",".join(ids), "no finding named" if not ids else "%s cannot be a finding id" % ", ".join(map(repr, bad))))
-    return ids
-
-
-def _briefs(data, ctx, fix, size, quick, launching):
-    """{task id or brief.FIX: (facts, text)} for what the run launches, or {} when it launches no executor (`--revert`). Every
+def _briefs(data, ctx, fix, size, quick):
+    """{task id or brief.FIX: (facts, text)} for what the run launches. Every
     task of the part is checked, so one with an empty field stops the run before any file is written (WaveError, exit 2)."""
     found, problems = {}, []
-    if not launching:
-        return found
     if fix:
         facts = brief.fix_facts(fix["findings"], fix["source"], data["tasks"], quick, size, ctx)
         found[brief.FIX] = facts
@@ -434,15 +422,15 @@ def prepare(*args, **kw):
         raise
 
 
-def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None, revert=None,
+def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None,
              start=None, say=lambda line: None, claimed=None):
     if plane not in PLANES:
         raise WaveError("--plane is %r, not one of %s" % (plane, ", ".join(PLANES)))
     need_orca(plane)
     if start is not None and start not in STARTS:
         raise WaveError("--from is %r, not one of %s" % (start, ", ".join(STARTS)))
-    if start and (fix or revert is not None):
-        raise WaveError("--from %s runs no fixer and reverts nothing: it cannot go with --fix or --revert" % start)
+    if start and fix:
+        raise WaveError("--from %s runs no fixer: it cannot go with --fix" % start)
     top = require_top(cwd)
     main = config.main_checkout(top)
     cfg = _config(top)
@@ -469,9 +457,8 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None, revert=No
         raise WaveError(str(e))
     if dirty:
         raise WaveError("the integration checkout %s has uncommitted changes: commit or stash them first" % top)
-    revert = _revert_ids(revert)
     fixing = {"source": fix, "findings": _findings(fix)} if fix else None
-    if revert is None and start != "gate":  # `--revert` launches nothing; `--from gate` needs every task done (refused below), so no path is left to ask
+    if start != "gate":  # `--from gate` needs every task done (refused below), so no path is left to ask
         # `--fix` launches the fixer, whose files are the findings'; a run of the plan, the tasks'
         launched = [{"id": brief.FIX, "wave": 1, "files": _fix_files(top, fixing["findings"])}] if fixing else tasks
         ignored = _ignored(top, launched, [] if fixing else _done(top, branch, os.path.basename(part), tasks))
@@ -501,7 +488,7 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None, revert=No
            "paths": {"context": str(owner["context"]),
                      "plan": str(paths["plan"])}}
     quick = integrate.fill_base(top, cfg, base, evidence.project_commands(cfg["project"]["checks_quick"]))  # the briefs show `{base}` as the commit it stands for
-    made = _briefs(data, ctx, fixing, size, quick, revert is None and not gating)
+    made = {} if gating else _briefs(data, ctx, fixing, size, quick)
     _setup(top, cfg, say)
     stopped = None  # (reason, shown) of a red base: the part's own goes to a fixer (`base_fix`), any other is RedBase
     try:
@@ -514,7 +501,7 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None, revert=No
     base_fix = None
     if stopped:
         reason, shown, is_red = stopped
-        if is_red and not gating and not revert and not fixing and _made_by_part(top, branch, name, cfg):
+        if is_red and not gating and not fixing and _made_by_part(top, branch, name, cfg):
             unit, path = brief.next_unit(folder, "fix")
             facts = brief.fixer_facts("%s\n%s" % (reason, shown), base, tasks, unit, dict(ctx, quick=quick, paths=dict(ctx["paths"], config=os.path.join(main, config.FILE))))
             problems = brief.agent_missing(facts)
@@ -535,7 +522,7 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None, revert=No
             brief.put(base_fix["brief"], base_fix.pop("text"))
         except OSError as e:
             raise WaveError("cannot write the fixer's brief %s: %s" % (base_fix["brief"], e))
-    if not gating and not revert and not fixing and tasks and len(_done(top, branch, name, tasks)) == len(tasks):
+    if not gating and not fixing and tasks and len(_done(top, branch, name, tasks)) == len(tasks):
         say("every task is already on %s: `execute` has nothing to run; to run the gate and the review on it: "
             "apex wave new --part-dir %s --plane %s --branch %s --from gate" % (branch, shlex.quote(part_dir), plane, shlex.quote(branch)))
     clashes = plan._clashes("plan.md", data)
@@ -559,8 +546,7 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None, revert=No
         "waves": waves, "done": _done(top, branch, name, tasks),
         "security": {"needed": bool(why), "why": " and ".join(why) or "not asked for"},
         "criteria": data["criteria"],
-        "fix": dict(fixing, brief=made[brief.FIX][0]["brief"] if brief.FIX in made else None) if fixing else None,
-        "revert": revert or [],
+        "fix": dict(fixing, brief=made[brief.FIX][0]["brief"]) if fixing else None,
         "base_fix": base_fix,  # a red base the part made: {unit, brief, why, head}, the fixer `wave run` starts first; None otherwise
         "from": start,
     }
