@@ -81,6 +81,7 @@ Controls, each seen red on a copy with state.py (or a template) changed in one p
 import json
 import os
 import re
+import shlex
 from pathlib import Path
 import subprocess
 import sys
@@ -90,7 +91,8 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from apex import config, state  # noqa: E402
+from apex import config, plan_step, state  # noqa: E402
+from apex.execute import run as run_mod  # noqa: E402
 
 for k in [k for k in os.environ if k.startswith("GIT_")]:  # a hook run exports GIT_DIR: not for these toy repos
     del os.environ[k]
@@ -337,6 +339,42 @@ for name, folder in (("02-a b", os.path.join(names, ".apex", os.path.dirname(one
         got, err = late_cli(names, *words, folder, *(("x",) if words[0] == "subphase" else ()))
         s.ok("apex %s of the path of %r: exit 1 and the one line that names it" % (" ".join(words), name),
              got == 1 and repr(name) in err and "A-Z a-z 0-9 . _ -" in err and len(err.splitlines()) == 1 and os.path.isdir(folder), "exit %d: %s" % (got, err[-300:]))
+
+# ---- printed commands ------------------------------------------------------------------------------------------------
+# A ready command names a folder so that a shell reads it back as one word, in a checkout whose own name has a space too. Seen red while the path was
+# printed as it is: FAIL: the printed `apex stage` gives the folder back: got ['apex', 'stage', '<toy>/my', 'checkout/.apex/milestones/v1/phases/01-ok', 'planning']
+spaced = mk(helpers.mkdtemp("apex-quote-"), "my checkout")
+helpers.git(spaced, "init", "-q", "-b", "master")
+ready = mk(spaced, ".apex", one)
+helpers.write(ready, "context.md", "# context\n")
+
+
+def printed(fn):
+    """The text of what `fn` returns or raises."""
+    try:
+        return str(fn())
+    except (plan_step.Missing, run_mod.Stop) as e:
+        return str(e)
+
+
+def gives_back(label, text, start, want):
+    """The command of `text` that begins with `start`, up to a backtick or the end, splits into `want`."""
+    s.eq("the printed `%s` gives the folder back" % label, shlex.split(text[text.index(start):].split("`")[0]) if start in text else text, want)
+
+
+gives_back("apex session attach", state._refusal(ready, "a@example.test"), "apex session attach", ["apex", "session", "attach", "--take", ready])
+gives_back("apex stage", printed(lambda: plan_step.head(ready, "plan")), "apex stage", ["apex", "stage", ready, "planning"])
+state.append_audit(ready, "stage", "planning", cwd=spaced, sha="abc1234")
+gives_back("apex plan brief", printed(lambda: plan_step.head(ready, "plan")["launch"]), "apex plan brief", ["apex", "plan", "brief", ready, "plan"])
+ended = object.__new__(run_mod.Run)  # a run with no wave left, up to the line it stops with
+ended.part, ended.plane, ended.run, ended.save, ended.sender = ready, "session", "r-1", lambda: None, lambda: "term_1"
+ended.st, ended.args = {"repo_added": True}, {"revert": None, "done": [], "from": None, "fix": None, "waves": [], "branch": "apex/a&b"}
+real_create, run_mod.orca.run_create = run_mod.orca.run_create, lambda *_: "run_1"
+try:
+    gives_back("apex wave run", printed(ended.execute), "apex wave run",
+               ["apex", "wave", "run", "--part-dir", ready, "--plane", "session", "--branch", "apex/a&b", "--from", "gate"])
+finally:
+    run_mod.orca.run_create = real_create
 
 # ---- milestones -------------------------------------------------------------------------------------------------------
 scope = mk(sp, "ms")

@@ -94,6 +94,7 @@ Imports the standard library, apex.config, apex.state, apex.sysutil, core.stages
 import json
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -1764,7 +1765,7 @@ class Run:
             todo = [w for w in args["waves"] if any(t["id"] not in done for t in w["tasks"])]
             if not todo:
                 raise Stop("needs-owner", "every task of the part is already on the phase branch: nothing to execute; to run the gate and the review on it: "
-                           "apex wave run --part-dir %s --plane %s --branch %s --from gate" % (self.part, self.plane, args["branch"]))
+                           "apex wave run --part-dir %s --plane %s --branch %s --from gate" % (shlex.quote(self.part), self.plane, shlex.quote(args["branch"])))
             if args.get("base_fix"):
                 self.fix_base(args["base_fix"])
             self.at("update")

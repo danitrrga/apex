@@ -19,6 +19,7 @@ configuration) raises CannotRun (exit 2). Imports the standard library, config, 
 import json
 import os
 import re
+import shlex
 import subprocess
 
 from apex import config, plan, state
@@ -128,7 +129,7 @@ def _facts(d, step):
     stage = STAGE[step]
     n = critique_round(d, stage)
     if n < 1:
-        raise Missing("the phase has no `%s` stage row since its last discuss: run `apex stage %s %s` first" % (stage, d, stage))
+        raise Missing("the phase has no `%s` stage row since its last discuss: run `apex stage %s %s` first" % (stage, shlex.quote(d), stage))
     size = "normal" if step == "premortem" else (premortem["size_tag"] if premortem else "small")
     cfg = _config(d)
     try:
@@ -156,7 +157,7 @@ def head(dir, step):
         launch = "the Agent tool, subagent_type %s, model %s" % (AGENT[step], f["model"])
     else:
         launch = ("apex agent start %s --size %s --brief FILE, FILE being the output of `apex plan brief %s %s`; then apex agent wait DISPATCH"
-                  % (ROLE[step], f["size"], d, step))
+                  % (ROLE[step], f["size"], shlex.quote(d), step))
     return {"agent": AGENT[step], "model": f["model"], "round": f["round"], "launch": launch}
 
 
