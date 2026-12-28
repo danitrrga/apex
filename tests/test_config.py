@@ -623,6 +623,9 @@ for project, want in (({}, False), ({"team": True}, True), ({"docs_branch": True
 
 # --- where the repository is, asked of git once per folder and process; a refusal is not kept, and a relative folder follows the current one
 # Seen red while nothing was kept: FAIL: the second lookup of the same folder starts no git: got 2, want 0
+# Controls, each on config.py changed in one place:
+#   - the refusal is kept too:          FAIL: a folder that became a repository after a refusal is found: got "not in a git repository: ...
+#   - the key is the folder as given:   FAIL: a relative folder is under the current one: got '<once>', want '<other>'
 def found(cwd):
     try:
         return config.main_checkout(cwd)
