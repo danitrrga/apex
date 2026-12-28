@@ -388,6 +388,14 @@ os.mkdir(os.path.join(ph, "01.3-a b"))
 r = helpers.apex(repo, "plan", "status", ph)
 s.ok("plan status, a part named '01.3-a b': exit 2 and one line that names it",
      r.returncode == 2 and "'01.3-a b'" in r.stderr and len(r.stderr.splitlines()) == 1, "exit %d: %s" % (r.returncode, r.stderr))
+# the folder given by its path is judged the same. Seen red while plan_step.resolve took any name:
+#   FAIL: plan brief of the path of '02-a b': exit 2 and one line that names it: exit 1: apex plan: the phase has no `planning` stage row
+odd = os.path.join(os.path.dirname(ph), "02-a b")
+helpers.write(odd, "context.md", CONTEXT)
+for words in (("brief", odd, "plan"), ("status", odd)):
+    r = helpers.apex(repo, "plan", *words)
+    s.ok("plan %s of the path of '02-a b': exit 2 and one line that names it" % words[0],
+         r.returncode == 2 and "'02-a b'" in r.stderr and "A-Z a-z 0-9 . _ -" in r.stderr and len(r.stderr.splitlines()) == 1, "exit %d: %s" % (r.returncode, r.stderr))
 
 # the parcel of the planned files (12.4 T4): the highest floor of the files, the tasks' tags and ui, in the default catalogue; the repository's own when it has one on
 # the configured default branch. Seen red on the code before it: FAIL: chain, parcel of a hooks file: stdout has no `parcel:` line

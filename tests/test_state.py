@@ -317,6 +317,15 @@ for words, code, name in ((("discuss", "--json"), 2, "my app"), (("session",), 1
     got, err = late_cli(names, *words)
     s.ok("apex %s: exit %d and the one line that names %r" % (" ".join(words[:2]), code, name),
          got == code and repr(name) in err and "A-Z a-z 0-9 . _ -" in err and len(err.splitlines()) == 1, "exit %d: %s" % (got, err[-300:]))
+# The same line for a folder given by its path, the subproject above it included. Seen red while only a listing judged the names:
+#   FAIL: apex phase find of the path of '02-a b': exit 1 and the one line that names it: exit 0:
+web = os.path.join(names, ".apex", "subprojects", "a+b", "milestones", "v1", "phases", "01-ok")
+for name, folder in (("02-a b", os.path.join(names, ".apex", os.path.dirname(one), "02-a b")), ("01.2-not ok", os.path.join(names, ".apex", one, "01.2-not ok")), ("a+b", web)):
+    mk(folder)
+    for words in (("phase", "find"),) + ((("session", "attach"), ("subphase", "new"), ("phase", "remove")) if name != "01.2-not ok" else ()):
+        got, err = late_cli(names, *words, folder, *(("x",) if words[0] == "subphase" else ()))
+        s.ok("apex %s of the path of %r: exit 1 and the one line that names it" % (" ".join(words), name),
+             got == 1 and repr(name) in err and "A-Z a-z 0-9 . _ -" in err and len(err.splitlines()) == 1 and os.path.isdir(folder), "exit %d: %s" % (got, err[-300:]))
 
 # ---- milestones -------------------------------------------------------------------------------------------------------
 scope = mk(sp, "ms")

@@ -74,6 +74,19 @@ def _num_key(name):
     return (tuple(int(n) for n in re.match(r"\d+(\.\d+)*", name).group(0).split(".")), name)
 
 
+def _plain(name, parent):
+    """StateError, one line, when the folder `name` of `parent` is not `_PLAIN`."""
+    if not _PLAIN.match(name):
+        raise StateError("the folder %r in %s has a name apex does not take: a name holds only A-Z a-z 0-9 . _ - (rename the folder)" % (name, parent))
+
+
+def check_names(path):
+    """`_plain` of every folder of `path` below its last `.apex`: a path somebody gives is judged as `_dirs` judges what it lists."""
+    parts = os.path.abspath(str(path)).split(os.sep)
+    for i in range(len(parts) - parts[::-1].index(PLAN_DIR), len(parts)) if PLAN_DIR in parts else ():
+        _plain(parts[i], os.sep.join(parts[:i]))
+
+
 def _dirs(parent, pattern):
     """The folders of `parent` whose name `pattern` takes; one whose name is not `_PLAIN` is refused, not left out."""
     try:
@@ -82,8 +95,7 @@ def _dirs(parent, pattern):
         return []
     found = [n for n in names if pattern.match(n) and os.path.isdir(os.path.join(parent, n))]
     for n in found:
-        if not _PLAIN.match(n):
-            raise StateError("the folder %r in %s has a name apex does not take: a name holds only A-Z a-z 0-9 . _ - (rename the folder)" % (n, parent))
+        _plain(n, parent)
     return found
 
 
@@ -468,6 +480,7 @@ def find_phase(query, cwd=None, session=None):
         rel = os.path.relpath(p, str(root)).replace(os.sep, "/")
         if rel.startswith("..") or not _FOLDER.match(rel) or not os.path.isdir(p):
             raise StateError("%s is not a phase or part folder of %s (%s)" % (p, root, FIND_FORMS))
+        check_names(p)
         team_gate(cwd, "find", _owner(Path(p)))
         return [Path(p)]
     words = [w for w in " ".join(query).split() if w != "--phase"]  # `v1 --phase 8` is the form shown; `v1 8` is read too
@@ -722,6 +735,7 @@ def _check_phase_dir(phase_dir, what):
     p = os.path.abspath(str(phase_dir))
     if not _PHASE_PATH.search(p.replace(os.sep, "/")):
         raise StateError("%s is not a phase folder (.apex/milestones/vN/phases/NN-slug): %s refused" % (phase_dir, what))
+    check_names(p)
     if os.path.islink(p) or getattr(os.path, "isjunction", lambda _: False)(p) or not os.path.isdir(p):
         raise StateError("%s is not an existing phase folder: %s refused" % (phase_dir, what))
     expected = os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))

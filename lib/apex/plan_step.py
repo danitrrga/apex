@@ -57,8 +57,9 @@ def resolve(dir):
         return d
     i = len(parts) - 1 - parts[::-1].index(state.PLAN_DIR)
     try:
+        state.check_names(d)
         moved = os.path.join(str(state.plan_root(d)), *parts[i + 1:])
-    except config.ConfigError as e:
+    except (config.ConfigError, state.StateError) as e:
         raise CannotRun(str(e))
     if not os.path.isdir(moved):
         raise CannotRun("%s is not a folder (the place of %s in the main checkout)" % (moved, d))
