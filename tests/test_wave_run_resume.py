@@ -274,9 +274,12 @@ def case_resume_cut_start_branch(root, S):
 
 def case_resume_cut_start_closed(root, S):
     """What Orca does not say for sure fails closed, with the reason: no second worktree and no second worker beside one that may live (`start_lost`: it does).
+    An Orca that is restarting when asked to remove the worktree pauses the run again.
+    Seen red while it was refused too: FAIL: closed (rm_fail): needs-owner, and why: got ('failed', '... no second worktree is made ... runtime_unavailable: Orca is restarting')
     Seen red while the refusal gave no reason: FAIL: closed (list_fail): failed, and why: got ('failed', '... then start the part again)')
     and with the list of the new Orca run believed: FAIL: closed (run_use_fail): workers started, and the worktrees they got: got (2, 1), want (1, 1)"""
-    for cut, behave, reason in (("start_lost", {"list_fail": "the list broke"}, "the list broke"), ("start_lost", {"list_next": True}, "more than one page"),
+    for cut, behave, reason in (("start_hang", {"rm_fail": "runtime_unavailable: Orca is restarting"}, "--resume"),
+                                ("start_lost", {"list_fail": "the list broke"}, "the list broke"), ("start_lost", {"list_next": True}, "more than one page"),
                                 ("start_lost", {"list_bare": True}, "does not say its worktree"), ("start_lost", {"run_use_fail": True}, "could not be bound again"),
                                 ("start_hang", {"rm_fail": "a session is live there"}, "a session is live there")):
         label = "closed (%s)" % list(behave)[0]
@@ -284,7 +287,8 @@ def case_resume_cut_start_closed(root, S):
         w.behave.update(behave)
         w.set_behave()
         status, why, _ = resumed(w, root, S, label, run, 1 if cut == "start_lost" else 0)
-        S.ok("%s: failed, and why" % label, status == "failed" and "no worker is" in why and reason in why, "got %r" % ((status, why),))
+        end = ("needs-owner", False) if reason == "--resume" else ("failed", True)
+        S.ok("%s: %s, and why" % (label, end[0]), (status, "no worker is" in why) == end and reason in why, "got %r" % ((status, why),))
         S.eq("%s: no second worktree" % label, len([c for c in w.calls() if c.get("created")]), 1)
 
 

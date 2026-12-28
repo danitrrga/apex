@@ -6,7 +6,7 @@ back to git would leave a worktree Orca does not know under a run that expects O
 `<main>/.claude/worktrees/<run>-<name>`, as it was before Orca made them.
 
 A record `{path, branch, id, role, unit}` goes into the run's state (`st["worktrees"]`, saved through `save`) before Orca is asked, with no path
-yet, so a run cut inside the call leaves a trace and a resume says which stray worktree may be left (`Run.cut_start`); the path and the id
+yet, so a run cut inside the call, or one Orca gave no clear answer, leaves a trace and a resume says which stray worktree may be left (`Run.cut_start`); the path and the id
 are written once Orca answered. `id` is Orca's, None for a git worktree, and decides how `remove` removes it.
 
 Imports execute.orca and execute.base.
@@ -40,7 +40,9 @@ def create(st, save, *, main, repo, run, name, sha, branch, role, unit, comment=
     save()
     try:
         row = orca.worktree_create(repo, name, full, comment, branch, parent)
-    except orca.OrcaError:
+    except orca.OrcaError as e:
+        if not orca.answered_no(e):  # Orca may have made it: the record stays, with no path, and a run pauses
+            raise orca.OrcaDown("Orca gave no clear answer to the making of the worktree %s, which may be there (%s)" % (name, " ".join(str(e).split())[:200]))
         _drop(st, save, rec)
         raise
     rec["path"], rec["id"] = os.path.realpath(row["path"]), row["id"]

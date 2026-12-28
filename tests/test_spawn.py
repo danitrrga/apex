@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
-from apex.execute import spawn  # noqa: E402
+from apex.execute import orca, spawn  # noqa: E402
 from apex.execute.base import WaveError  # noqa: E402
 
 FAKE = os.path.join(helpers.ROOT, "tests", "fake_orca.py")
@@ -132,6 +132,21 @@ except WaveError as e:
 s.eq("orca failing: no git worktree was made", worktree_list(repo), before)
 s.ok("orca failing: no folder under .claude/worktrees", not os.path.exists(os.path.join(repo, ".claude", "worktrees")))
 s.eq("orca failing: the state keeps no record of a worktree that was never made", st["worktrees"], [])
+
+# no clear answer: Orca may have made it, so the record stays, with no path, and the error is the one that pauses a run. Seen red:
+#   while every error dropped the record: FAIL: orca not answering: the record stays, with no path: got [], want [(None, 'apex-wt/r-1-T1')]
+#   while Orca's own error went through: FAIL: orca unclear (died): an OrcaDown naming the worktree and the answer: OrcaError: orca worktree create failed (exit 1): the CLI died
+for how, code, said in (("restarting", "print('{\"ok\": false, \"error\": {\"code\": \"runtime_unavailable\", \"message\": \"Orca is restarting\"}}')", "Orca is restarting"),
+                        ("died", "import sys\nsys.exit('the CLI died')", "the CLI died"),
+                        ("named none", "print('{\"ok\": true, \"result\": {}}')", "named no worktree")):
+    repo, d, st = world()
+    helpers.stub(os.path.join(d, "bin"), "orca", code + "\n")
+    try:
+        make(repo, d, st)
+        s.ok("orca unclear (%s): raised" % how, False, "no WaveError")
+    except WaveError as e:
+        s.ok("orca unclear (%s): an OrcaDown naming the worktree and the answer" % how, isinstance(e, orca.OrcaDown) and "T1" in str(e) and said in str(e), "%s: %s" % (type(e).__name__, e))
+    s.eq("orca unclear (%s): the record stays, with no path" % how, [(w["path"], w["branch"]) for w in st["worktrees"]], [(None, "apex-wt/r-1-T1")])
 
 # ---- no orca on PATH: a git worktree under the main checkout ---------------------------------------------------------
 repo = real_name(helpers.toy_repo())
