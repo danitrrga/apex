@@ -81,7 +81,7 @@ def need_orca(plane):
     behind: refuse first, naming what to install. The factory plane has its own seam."""
     if plane == "session":
         try:
-            sysutil.program("orca", path=os.environ.get("PATH", os.defpath))
+            sysutil.program("orca")
         except FileNotFoundError:
             raise WaveError("orca is not on PATH: `wave run` drives each agent as an Orca worker, so install Orca (the desktop app) and its CLI "
                             "(Settings in Orca) first; discuss, plan and the mortems do not need it")

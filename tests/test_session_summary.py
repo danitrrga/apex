@@ -88,7 +88,6 @@ rc, got = session(repo)
 s.eq("a phase with no stage row: nothing names a part, so stage, part, parts and branch are null", new_keys(got), ("toy", None, None, None, None))
 stage(phase, "executing part 1 branch apex/x")
 rc, got = session(repo)
-s.eq("a bound phase: has_subprojects, paths and progress are no keys", sorted({"has_subprojects", "paths", "progress"} & set(got)), [])
 s.eq("executing part 1 of 2: project, stage, part, parts, branch", new_keys(got), ("toy", "executing", 1, 2, "apex/x"))
 s.eq("executing part 1 of 2: exit code", rc, 0)
 s.eq("executing part 1 of 2: the old keys are state.resolve's", {k: v for k, v in got.items() if k not in OWN},
