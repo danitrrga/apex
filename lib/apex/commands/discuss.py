@@ -66,7 +66,7 @@ def build(cfg, cwd=None, session=None, phase=None):
     proj, m = cfg["project"], lambda role, size: config.model(cfg, role, size)
     return {"framework": True, "config": cfg["_source"], "project": proj["name"], "main_checkout": proj["main_checkout"],
             "ui": bool(proj.get("ui")), "verdict_command": proj.get("verdict_command"),
-            "verdict_tool": (cfg.get("paths") or {}).get("verdict"), "factory_ui_bugs": bool(cfg["factory"]["ui_bugs"]),
+            "verdict_tool": (cfg.get("paths") or {}).get("verdict"),
             "subprojects": state.subprojects(root), "bound": _bound(cwd, session, phase), "open_phases": _open_phases(root, state.team_gate(cwd, "find")),
             "models": {"researcher": {"small": m("researcher", "small"), "normal": m("researcher", "normal")},
                        "demo": {"normal": m("demo", "normal")}}}

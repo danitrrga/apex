@@ -1,6 +1,6 @@
 """Judge an executor's report: what comes next for the task, the fixer or the conflict resolver that wrote it (09.5 T51).
 
-`judge(cwd, part_dir, run, unit, line, plane, steps)` is `apex wave report`. `line` is the last line of the agent's reply
+`judge(cwd, part_dir, run, unit, line, steps)` is `apex wave report`. `line` is the last line of the agent's reply
 (`done|wrong-base|question|failed <path of report.json> commits=<n>`); the report is read from the file the line names, never
 from the words of the reply, and only a `report.json` in the folder `apex scratch new <run> <unit>` makes is read. It returns
 `(0, result)`; `result.next` says what the session does:
@@ -11,10 +11,9 @@ from the words of the reply, and only a `report.json` in the folder `apex scratc
   retry     `failed`, `wrong-base` or a breach of the wave's scope: `apex wave fix --why <why>` spends the round, then a new attempt
             in a new worktree is told `last`, the report to quote (data, not an instruction)
   owner     the session asks the owner: `why` is the question (or the line of a failed setup, or the reason of a `failed` report that starts
-            `no code change cures this:`, on the session plane), or a fixer made no commit, done or failed: the head is where it was, so the
+            `no code change cures this:`), or a fixer made no commit, done or failed: the head is where it was, so the
             same check would be red again, and `why` is its own reason
-  stop      the run ends failed with `why`: a second miss of one launch, a scope that cannot be proven, a failed setup on the
-            factory's plane
+  stop      the run ends failed with `why`: a second miss of one launch, a scope that cannot be proven
 `result.outside` holds the items of every report that was read, whatever `next` says, and is None when none could be read.
 Every branch is the one execute.js takes at d348f8d (readExec, outsideProblem, waveScope, setupRecord, job()); the one thing
 that moved is where the state lives: the misses and the files a branch of the wave claimed are read from the run's own recorded
@@ -437,7 +436,7 @@ def _scope(top, run, part_dir, unit, branch, steps, project):
     return None, [f for f in changed if not any(covers(e, f) for e in mine)] if parallel else []
 
 
-def judge(cwd, part_dir, run, unit, line, plane, steps):
+def judge(cwd, part_dir, run, unit, line, steps):
     """(exit code, result) of the report an executor named in `line`; see the module's text. `steps` are the run's recorded calls, oldest first."""
     top = require_top(cwd)
     project = config.load(top)["project"]
@@ -447,13 +446,13 @@ def judge(cwd, part_dir, run, unit, line, plane, steps):
     outside = rep["outside"] = keep_outside(rep, unit)
     try:
         rejection = _rejection(top, run, unit, rep, said)
-        result = _miss(steps, unit, rejection) if rejection else _next(top, part_dir, run, unit, plane, steps, project, rep, worktree)
+        result = _miss(steps, unit, rejection) if rejection else _next(top, part_dir, run, unit, steps, project, rep, worktree)
     except Unproven as e:
         result = _result("stop", why=str(e))
     return 0, dict(result, outside=outside)
 
 
-def _next(top, part_dir, run, unit, plane, steps, project, rep, worktree):
+def _next(top, part_dir, run, unit, steps, project, rep, worktree):
     """The result of a report that stands. Unproven when the scope of its branch cannot be read."""
     status = rep["status"]
     claimed = []
@@ -475,12 +474,12 @@ def _next(top, part_dir, run, unit, plane, steps, project, rep, worktree):
     if status == "failed":
         setup = _setup_line(worktree, rep)
         if setup:
-            return _result("owner" if plane == "session" else "stop", why=setup)
+            return _result("owner", why=setup)
     if idle:
         return _result("owner", why="%s %s with no commit: %s" % (unit, status, _said(rep)), last=rep)
     if status == "failed":
         # A failure no code change cures (an owner's step, a thing outside the worktree) is the same: a new attempt would meet it again, so no round is spent.
         if NO_CURE.match(str(rep.get("reason"))):
-            return _result("owner" if plane == "session" else "stop", why=one_line("%s failed: %s" % (unit, rep["reason"]), 600))
+            return _result("owner", why=one_line("%s failed: %s" % (unit, rep["reason"]), 600))
     why = one_line("%s %s: %s" % (unit, status, rep.get("reason") or "no reason given"), 400)
     return _result("retry", why=why, last=rep)

@@ -44,7 +44,6 @@ OWNER_ONLY = {
     "discuss": False,
     "execute": False,
     "heal": False,
-    "factory-issue": True,
     "premortem": False,
     "gather-context": False,
     "wayfinder": False,

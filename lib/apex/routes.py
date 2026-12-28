@@ -15,8 +15,8 @@ ROWS = [
     # one word
     ("model", None, "model", [], "the model for a role and size: <role> <size>"),
     ("path", None, "model", ["path"], "where a file of the plugin is, on any harness: <file relative to the plugin's folder>"),
-    ("rounds", None, "rounds", [], "count a job's implement-verify rounds against the cap: <dir> [--use MOTIVE | --reset MOTIVE] (or --use-file, --reset-file: PATH, - for stdin)"),
-    ("stage", None, "stage", [], "change the stage of a phase or a job, only where data/stages.json allows it: <dir> <stage> [--why TEXT | --why-file PATH]"),
+    ("rounds", None, "rounds", [], "count a phase's implement-verify rounds against the cap: <dir> [--use MOTIVE | --reset MOTIVE] (or --use-file, --reset-file: PATH, - for stdin)"),
+    ("stage", None, "stage", [], "change the stage of a phase, only where data/stages.json allows it: <dir> <stage> [--why TEXT | --why-file PATH]"),
     ("verify", None, "verify", [], "run the project's checks on a clean tree at the exact commit and record the evidence: [--json] [--pr N] [--dir PATH]"),
     ("discuss", "discuss start", "discuss", ["start"], "what the discuss opens with, as one JSON: [--json] [--phase PHASE]"),
     ("panel", None, "panel", [], "what the Orca sidebar shows for this workspace's phase, as one JSON: [--cost] [--prs]"),
@@ -39,7 +39,7 @@ ROWS = [
     ("docs branch", None, "docs_branch", [], "set this clone up to keep .apex/ on origin's apex-docs branch (project.docs_branch), once per clone"),
     # the plan
     ("plan lint", "plan check", "plan", ["check"], "lint the plan files of a phase: <dir> [--json]"),
-    ("plan brief", None, "plan", ["brief"], "the brief the agent of a step runs: <dir> <premortem|plan|postmortem> [--unattended] [--diff BASE..BRANCH] [--head]"),
+    ("plan brief", None, "plan", ["brief"], "the brief the agent of a step runs: <dir> <premortem|plan|postmortem> [--unattended] [--head]"),
     ("plan status", None, "plan", ["status"], "the status line of a step once it has run: <dir> <premortem|plan|postmortem> [--unattended]; <dir> alone: where the whole chain stands"),
     # the parcel of a change: its tags and severity, and its review record
     ("tags list", None, "tags", ["list"], "the tag catalogue in force and where it came from: [--base REF] [--json]"),
@@ -59,13 +59,13 @@ ROWS = [
     ("pr wait", None, "pr", ["wait"], "wait on a PR and print that line with its outcome: exit 0 merged, 1 failed or conflicting or closed, 3 the owner's move, 124 still waiting at --timeout (1500 s), 77 no gh: N [--timeout S]"),
     # the waves of a part and the checkout an agent writes in
     ("wave", "wave summary", "wave", ["summary"], "did a run's gate pass (the default of `wave`): --run R [--part-dir D]; --part-dir D --facts: what a finished part left"),
-    ("wave new", "wave prepare", "wave", ["prepare"], "prepare a part for `execute`: --part-dir D --plane session|factory --branch W [...]"),
-    ("wave run", None, "wave", ["run"], "run a whole part as Orca workers, with the flags of `wave new`, or resume one: --part-dir D --plane session|factory --branch W [...] | --resume R"),
+    ("wave new", "wave prepare", "wave", ["prepare"], "prepare a part for `execute`: --part-dir D --branch W [...]"),
+    ("wave run", None, "wave", ["run"], "run a whole part as Orca workers, with the flags of `wave new`, or resume one: --part-dir D --branch W [...] | --resume R"),
     ("wave close", None, "wave", ["close"], "close a phase: its parcel, and the one review record at the PR's head the gate accepts, posted with the labels: --phase D [--pr N]"),
     ("wave cost", None, "wave", ["cost"], "what a phase cost, per role, both budgets (the block `wave close` ends with): --phase D [--json]"),
     ("wave list", None, "wave", ["list"], "one line per run: id, part, branch, state, pid, open workers of the total, last step; `--json`: the same with the planned waves, the workers and the last events; `--open`: only the runs an update must wait for"),
     ("wave merge", "wave integrate", "wave", ["integrate"], "join the branches of a wave and run the gate: --part-dir D --run R (--branches B... | --final)"),
-    ("wave report", None, "wave", ["report"], "judge an executor's report and say what comes next: --part-dir D --run R --unit U --line \"<last line>\" --plane session|factory"),
+    ("wave report", None, "wave", ["report"], "judge an executor's report and say what comes next: --part-dir D --run R --unit U --line \"<last line>\""),
     ("wave review", None, "wave", ["review"], "write the briefs of a review pass: --part-dir D --run R --from A --to B [--security]"),
     ("wave findings", None, "wave", ["findings"], "read a review pass and say what comes next: --run R (--report \"<last line>\"... | --verdicts \"<last line>\")"),
     ("wave fix", "wave fix-round", "wave", ["fix-round"], "decide whether a failure may be fixed, spending a round: --part-dir D --why TEXT | --why-file PATH [--run R]"),

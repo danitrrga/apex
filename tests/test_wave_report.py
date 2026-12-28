@@ -98,14 +98,14 @@ class World:
     def line(self, unit, status="done", run=RUN):
         return "%s %s commits=2" % (status, os.path.join(self.dir(unit), ".apex-agent", run, unit, "report.json"))
 
-    def say(self, R, unit, line, plane="session", run=RUN):
-        r = R(self.S.cwd, "wave", "report", "--part-dir", self.S.part, "--run", run, "--unit", unit, "--line", line, "--plane", plane, env=dict(self.S.env, **IDENT))
+    def say(self, R, unit, line, run=RUN):
+        r = R(self.S.cwd, "wave", "report", "--part-dir", self.S.part, "--run", run, "--unit", unit, "--line", line, env=dict(self.S.env, **IDENT))
         return r, J(r) or {}
 
-    def judge(self, R, unit, status="done", plane="session", run=RUN, **fields):
+    def judge(self, R, unit, status="done", run=RUN, **fields):
         """Write the unit's report and judge it: (result, what it printed)."""
         self.write(unit, status, run, **fields)
-        return self.say(R, unit, self.line(unit, status, run), plane, run)
+        return self.say(R, unit, self.line(unit, status, run), run)
 
     def files(self, run=RUN):
         d = os.path.join(self.S.repo, ".git", "apex", "runs", run)
@@ -322,7 +322,7 @@ def case_outside_carried(R, S):
             ("wrong base", "T1", "retry", dict(status="wrong-base", reason="HEAD x")),
             ("a question", "T1", "owner", dict(status="question", question="Which one?")),
             ("no code change cures it", "T1", "owner", dict(status="failed", reason="no code change cures this: the disk is full")),
-            ("a setup that failed", "T1", "stop", dict(status="failed", reason="worktree setup failed: npm ci", plane="factory")),
+            ("a setup that failed", "T1", "owner", dict(status="failed", reason="worktree setup failed: npm ci")),
             ("a scope breach", "T1", "retry", dict(branch=W.agent("breach", {"src/b.py": "b2\n"}))),
             ("an unproven scope", "T1", "stop", dict(branch=W.orphan("orphan"))),
             ("a branch git lacks", "T1", "relaunch", dict(branch="no-such-branch")),
@@ -357,23 +357,20 @@ def case_branching(R, S):
     r, v = W.judge(R, "T1", "question", question="Which of the two APIs wins?")
     nxt(S, "question asks the owner", v, "owner")
     S.eq("question: the question is the reason, no branch", (v.get("why"), v.get("branch")), ("Which of the two APIs wins?", None))
-    r, v = W.judge(R, "T2", "question", plane="factory", question="Which of the two APIs wins?")
-    nxt(S, "question asks the owner on the factory's plane too (the job ends needs-owner)", v, "owner")
 
 
 # ---------------------------------------------------------------------------------------------------- setup
 
 def case_setup(R, S):
     """check_setup_failed: a setup that failed (exit 43 of `apex base`) fails the same way in every new worktree: the job ends with its own line,
-    no round, no new attempt; needs-owner on the session plane, failed (stop) on the factory's. The signal is the record `apex base` leaves in the
+    no round, no new attempt; needs-owner. The signal is the record `apex base` leaves in the
     worktree; the start of the reason is only the second net."""
     line = "worktree setup failed: npm ci (exit 1, log /w/.apex-agent/worktree-setup.log)"
     W = World()
     helpers.write(W.dir("T1"), ".apex-agent/worktree-setup-failed.json", json.dumps({"setup_failed": line}))
-    for plane, want in (("session", "owner"), ("factory", "stop")):
-        r, v = W.judge(R, "T1", "failed", plane=plane, run="r-s-" + plane, reason="check-base exit 43")
-        nxt(S, "a setup record in the worktree (%s)" % plane, v, want)
-        S.eq("a setup record (%s): the line is the reason, there is nothing to quote" % plane, (v.get("why"), v.get("last")), (line, None))
+    r, v = W.judge(R, "T1", "failed", run="r-s", reason="check-base exit 43")
+    nxt(S, "a setup record in the worktree", v, "owner")
+    S.eq("a setup record: the line is the reason, there is nothing to quote", (v.get("why"), v.get("last")), (line, None))
     for i, (label, reason) in enumerate((("'Worktree setup failed: ...'", "Worktree setup failed: npm ci (exit 1)"), ("'npm could not install'", "npm could not install"))):
         r, v = W.judge(R, "T1", "failed", run="r-s-w%d" % i, reason=reason)
         nxt(S, "a setup record beats the words of the reason, reason %s" % label, v, "owner")
@@ -384,8 +381,6 @@ def case_setup(R, S):
         r, v = W2.judge(R, "T1", "failed", run="r-n-" + str(len(reason)), reason=reason)
         nxt(S, "no record, reason %r: the start of the reason is the second net" % reason, v, "owner")
         S.eq("the second net: the line is the reason, one line of at most 600 characters", v.get("why"), reason.strip())
-    r, v = W2.judge(R, "T1", "failed", plane="factory", run="r-n-f", reason="worktree setup failed: npm ci")
-    nxt(S, "no record, the factory's plane", v, "stop")
     # a failure that is not the setup's: no record, another reason: a round, a new attempt
     r, v = W2.judge(R, "T2", "failed", run="r-n-x", reason="check-base exit 43: worktree setup failed: npm ci (exit 1)")
     nxt(S, "the phrase inside other words is an ordinary failure", v, "retry")
@@ -431,17 +426,14 @@ def case_no_commit(R, S):
 
 
 def case_no_cure(R, S):
-    """DTC-415 (cause 2a), no new status word: `failed` whose reason starts `no code change cures this:` is the owner's to read on the session plane, as a failed
-    setup is (a stop on the factory's), with no round spent and no new attempt, since another worktree fails the same way.
+    """DTC-415 (cause 2a), no new status word: `failed` whose reason starts `no code change cures this:` is the owner's to read, as a failed
+    setup is, with no round spent and no new attempt, since another worktree fails the same way.
     Seen red before the fix: FAIL: no code change cures this -> next retry: want next 'owner', got 'retry' ..."""
     W = World()
     reason = "no code change cures this: the deploy key is the owner's step"
     r, v = W.judge(R, "T1", "failed", run="r-nc-s", reason=reason)
     nxt(S, "no code change cures this", v, "owner")
     S.eq("no code change cures this: the unit and the reason are the question, nothing to quote", (v.get("why"), v.get("last"), v.get("branch")), ("T1 failed: " + reason, None, None))
-    r, v = W.judge(R, "T2", "failed", plane="factory", run="r-nc-f", reason=reason)
-    nxt(S, "no code change cures this (factory plane)", v, "stop")
-    S.eq("no code change cures this (factory plane): the same reason", v.get("why"), "T2 failed: " + reason)
     for label, text in (("any case", "No Code Change Cures This: x"), ("padding", "  no code change cures this: x"), ("two lines", "no code change cures this: a\n  b")):
         r, v = W.judge(R, "T3", "failed", run="r-nc-" + str(len(text)), reason=text)
         nxt(S, "no code change cures this (%s)" % label, v, "owner")
@@ -660,14 +652,14 @@ def case_tag_floor(R, S):
 
 def case_usage(R, S):
     W = World()
-    base = ["wave", "report", "--part-dir", W.S.part, "--run", RUN, "--unit", "T1", "--line", "x", "--plane", "session"]
+    base = ["wave", "report", "--part-dir", W.S.part, "--run", RUN, "--unit", "T1", "--line", "x"]
 
     def without(opt):
         a = list(base)
         i = a.index(opt)
         return a[:i] + a[i + 2:]
     cases = [("no --part-dir", without("--part-dir")), ("no --run", without("--run")), ("no --unit", without("--unit")), ("no --line", without("--line")),
-             ("no --plane", without("--plane")), ("a plane that is neither", base[:-1] + ["both"]), ("a unit that is a path", base[:7] + ["../T1"] + base[8:]),
+             ("a unit that is a path", base[:7] + ["../T1"] + base[8:]),
              ("an option nobody knows", base + ["--now"]), ("a stray word", base + ["T1"])]
     for label, argv in cases:
         r = R(W.S.cwd, *argv, env=dict(W.S.env, **IDENT))

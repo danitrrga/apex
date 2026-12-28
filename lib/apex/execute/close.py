@@ -224,7 +224,7 @@ def _fresh(top, cfg, phase, data, tasks, criteria, base, head, say, orchestrator
     branch = out(top, "symbolic-ref", "--short", "-q", "HEAD")
     if not branch:
         raise WaveError("the checkout %s is on no branch (detached HEAD): the closing review runs on the phase branch" % top)
-    prepare.need_orca("session")
+    prepare.need_orca()
     size = data["size"]["tag"]
     try:
         asked = prepare._security_why(data, paths["postmortem"], cfg)
@@ -232,7 +232,7 @@ def _fresh(top, cfg, phase, data, tasks, criteria, base, head, say, orchestrator
         asked = []
     run = prepare._run_id(top, phase, head, "-close")
     args = {
-        "run": run, "plane": "session", "unattended": False, "cap": prepare._cap(cfg, False), "part_dir": phase, "phase_dir": phase,
+        "run": run, "cap": prepare._cap(cfg), "part_dir": phase, "phase_dir": phase,
         "checkout": top, "branch": branch, "base": base,
         "paths": {"context": str(paths["context"]), "plan": str(paths["plan"]), "postmortem": str(paths["postmortem"]), "config": os.path.join(config.main_checkout(top), config.FILE)},
         "models": {"executor": {}, "fixer": prepare._model(cfg, "executor", size),

@@ -49,7 +49,7 @@ polls it as before and `wave report` judges its next `done` line. One repair per
 too, the unit starts again as a new worker in a new worktree (attempt 2) with the note, as before this existed, and a third rejection ends the run (report._chain counts the stop). The review
 seats' relaunch (`wave findings` says `relaunch`) does not use it: a seat reads the diff fresh and holds no work a rewrite would keep, so a new seat costs minutes, not the 20-45 of an executor.
 
-With an orchestrator (`--orchestrator orca_session_id:<uuid>`, the Claude session that started the run; the session plane only) the run also steers
+With an orchestrator (`--orchestrator orca_session_id:<uuid>`, the Claude session that started the run) the run also steers
 through it. Every poll tick it peeks the run's inbox for `question` and `escalation` mail (execute/orca.py `peek_questions`: routine `worker_done` is never
 read; `state.json["forwarded"]` holds the ids already handled). An escalation of Orca's own (its word on a worker: a usage limit, a prompt a person must answer, no progress) is told to the
 orchestrator once, with no reply asked for, and the worker's limits go on; the council seat at its usage limit is stopped, so that it falls back to Claude (any other worker waits: Orca may continue it). Each new
@@ -77,7 +77,7 @@ worker that cannot be released after RELEASE_TRIES keeps its slot: the run ends 
 every worktree it made that holds no unmerged or uncommitted work and whose worker was released (execute/cleanup.py, which never forces) and names the
 rest in `kept` with the reason; each worker's report.json was copied into the run's folder (`reports/<unit>/report.json`, `reports/<unit>-<k>/` for its k-th attempt) as it was released, so a failed or
 cut run keeps its reviewers' evidence. A run that ends failed or needs-owner (not a fenced one, which resumes) also writes its reason as a `stage` row of the part's audit log
-(`record_end`; the stage stays the part's own), because state.json is not committed and a retake elsewhere reads the branch. It ends with one line, `run <R> <done|failed|needs-owner>: <why>`; the details are
+(`record_end`; the stage stays the part's own), because state.json is not committed and another machine reads only the branch. It ends with one line, `run <R> <done|failed|needs-owner>: <why>`; the details are
 `apex wave --run R --json`.
 
 Progress: the run prints one plain line per step to stdout as it happens, flushed (`progress`: the base check, each worker started, done or failed, each wave merged,
@@ -406,7 +406,6 @@ class Run:
         self.orchestrator = flags.get("orchestrator")
         self.run = args["run"]
         self.part = args["part_dir"]
-        self.plane = args["plane"]
         self.cap = args["cap"]
         self.head = args["base"]
         self.seq, self.counts = 0, {}
@@ -1351,7 +1350,7 @@ class Run:
         job.best_effort = best_effort
 
         def on_line(line):
-            rc, r = self.step("wave", "report", "--part-dir", self.part, "--run", self.run, "--unit", unit, "--line", line, "--plane", self.plane)
+            rc, r = self.step("wave", "report", "--part-dir", self.part, "--run", self.run, "--unit", unit, "--line", line)
             nxt = r.get("next")
             if nxt == "stop" and (job.rec or {}).get("start_failed"):
                 r = dict(r, why="%s (%s)" % (r.get("why"), job.rec["start_failed"]))
@@ -1378,7 +1377,7 @@ class Run:
                 job.prev, job.prev_kept, job.note = r.get("last"), (job.rec or {}).get("report"), ""
                 return False
             if nxt == "owner":
-                raise Stop(self.owner_status(), self.still_open(ids) + (r.get("why") or "the executor asked a question"))
+                raise Stop("needs-owner", self.still_open(ids) + (r.get("why") or "the executor asked a question"))
             raise Stop("failed", r.get("why") or "%s returned nothing usable" % unit)
         job.on_line = on_line
         return job
@@ -1532,9 +1531,6 @@ class Run:
             self.save()
 
     # ---- the join and the gate -----------------------------------------------------------------------------------------------
-    def owner_status(self):
-        return "needs-owner" if self.plane == "session" else "failed"
-
     def fix_base(self, fix):
         """The base was red and this part made it (`prepare`'s `base_fix`): a fixer on the brief it wrote, as a red gate gets one: a mechanical round spent, the fixer's branch merged
         (`merge`: a conflict or a red quick check goes to its own round), then the waves from the head that holds the fix."""
@@ -1570,7 +1566,7 @@ class Run:
             if r.get("ok") is True:
                 return r
             if nxt == "owner":
-                raise Stop(self.owner_status(), self.still_open(findings or ()) + (r.get("why") or "the merge failed and says why in no field"))
+                raise Stop("needs-owner", self.still_open(findings or ()) + (r.get("why") or "the merge failed and says why in no field"))
             if nxt not in ("fix", "resolve"):
                 raise Stop("failed", "wave merge was not ok and said so in no field: %s" % r.get("why"))
             # A conflict or a red check or gate is mechanical, after a finding's fix too: only commits the findings check refused spend a review round.
@@ -1736,12 +1732,12 @@ class Run:
             self.run_jobs([job])
             self.merge([job.result], final=True, findings=ids)
             if self.left.get("open"):  # a part has no re-check to judge the fixer's reason
-                raise Stop(self.owner_status(), "the gate passed on %s, and the fixer left findings unchanged, %s: %s" % (str(self.head)[:8], ", ".join(self.left["open"]), self.left["why"]))
+                raise Stop("needs-owner", "the gate passed on %s, and the fixer left findings unchanged, %s: %s" % (str(self.head)[:8], ", ".join(self.left["open"]), self.left["why"]))
         else:
             todo = [w for w in args["waves"] if any(t["id"] not in done for t in w["tasks"])]
             if not todo:
                 raise Stop("needs-owner", "every task of the part is already on the phase branch: nothing to execute; to run the gate and the review on it: "
-                           "apex wave run --part-dir %s --plane %s --branch %s --from gate" % (shlex.quote(self.part), self.plane, shlex.quote(args["branch"])))
+                           "apex wave run --part-dir %s --branch %s --from gate" % (shlex.quote(self.part), shlex.quote(args["branch"])))
             if args.get("base_fix"):
                 self.fix_base(args["base_fix"])
             self.at("update")
@@ -1761,7 +1757,7 @@ class Run:
 
 
 def spawn_state(args, top, branch, flags):
-    return {"run": args["run"], "branch": branch, "part_dir": args["part_dir"], "plane": args["plane"], "pid": os.getpid(), "state": "active", "step": "start",
+    return {"run": args["run"], "branch": branch, "part_dir": args["part_dir"], "pid": os.getpid(), "state": "active", "step": "start",
             "orca_run": None, "workers": {}, "worktrees": [], "steps": [], "args": args, "flags": flags, "forwarded": {}, "announced": [], "result": None, "started": time.time()}
 
 
@@ -1840,7 +1836,7 @@ def drive(args, top, flags, state=None):
 
 def record_end(r, st, why):
     """A run that ends failed or needs-owner (not a fenced one, which resumes) leaves its reason in the part's audit log as a `stage` row that keeps the stage the part is in,
-    so a retake on another machine reads it from the branch: the run's state.json is not committed. The row is, so each worktree of the run and the project's checkout is named in it
+    so another machine reads it from the branch: the run's state.json is not committed. The row is, so each worktree of the run and the project's checkout is named in it
     by its folder, however its path is written. A row that cannot be written is recorded in the state, never raised."""
     try:  # the stage is the row's first word (`state.last_stage` reads it): with none known, no row is written
         why = " ".join(str(why).split())

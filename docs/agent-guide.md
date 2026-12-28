@@ -33,11 +33,11 @@ tests/             plain scripts, one file each, run one by one or all with the 
 
 The pieces and who uses them:
 
-- **Skills** (`catch-up`, `discuss`, `execute`, `factory-issue`, `gather-context`, `heal`, `premortem`, `recap`, `setup-documents`,
+- **Skills** (`catch-up`, `discuss`, `execute`, `gather-context`, `heal`, `premortem`, `recap`, `setup-documents`,
   `wayfinder`) are the
   owner's commands. A skill is a runbook for the orchestrating session; it calls `apex` commands and launches agents. In Claude
   Code the owner types `/apex:<skill>`; Codex and Antigravity have no plugin commands, so the owner asks for the skill by name.
-  `factory-issue` stays typed-only, because the factory it feeds is paused. `setup-documents` is typed-only too: it writes down
+  `setup-documents` is typed-only: it writes down
   what the person thinks of their project, so no agent and no skill may start it. `premortem` and `execute` start only on the owner's
   words (premortem is his sign-off, execute starts the code).
 - **Playbooks** are read by path from the skills and agents, never injected into every agent: `orchestrating` (what a session does
@@ -65,7 +65,6 @@ milestones/vN/milestone.md
 milestones/vN/phases/NN-slug/   context.md premortem.md plan.md postmortem.md audit.tsv research/ demo/
 milestones/vN/phases/NN-slug/<NN.K-slug>/    a subphase (a part of the phase), the same files
 milestones/vN/heal/NN-slug/     plan.md status.md research/   (documents only: no audit file, no stage)
-factory/<KEY>/                  a working folder of the factory
 ```
 
 Never write a `.apex/` file by hand: its files come from commands, except the `## Decisions` and
@@ -76,12 +75,11 @@ Never write a `.apex/` file by hand: its files come from commands, except the `#
 commits them with `apex docs commit`. `apex phase new`, `apex heal new` and `apex milestone new` make a blank `project.md` only when
 there is no `.apex/` yet; `discuss` says in one line when one of the four is missing or `project.md` is still blank. `brand.md` and `design-contract.md` are not made by this skill.
 
-**Stages.** `data/stages.json` is the machine. A phase (the `session` table) starts at `discuss` and moves
+**Stages.** `data/stages.json` is the machine. A phase starts at `discuss` and moves
 `discuss` → `premortem` → `planning` → `postmortem` → `executing` ⇄ `reviewing` → `phase-review` → `closed`; `cancelled` ends a
-discuss. A factory job (the `factory` table) starts at `claimed` and moves through `intake`, `discuss`, `premortem`, `planning`,
-`postmortem`, `executing`, `pr`, `babysit`, `deciding`, `handover` to `done`; `failed` and `needs-owner` return to `claimed`.
+discuss.
 Only the orchestrating session writes a stage, only with `apex stage <folder> <stage> --why-file -`; a refusal exits 1 with
-`<a> -> <b> is not in data/stages.json (session)` and writes nothing, and retrying changes nothing. From the execution on the stage
+`<a> -> <b> is not in data/stages.json` and writes nothing, and retrying changes nothing. From the execution on the stage
 is written on the part's folder (its subphase folder, or the phase folder when there are none).
 
 **One writer per file.** `audit.tsv` gains a row only through `state.append_audit`, in a single write. A command that takes free text
@@ -129,14 +127,13 @@ Every top-level key of `DEFAULTS`, with what it changes:
 - `models`: the model alias for each role and size, seeded by `_seed()` (the planner on `opus`, the runner on `haiku`, the rest
   `sonnet` with the exceptions that function lists); `apex model <role> <size>` prints one and exits 2 on an unknown role or size.
 - `agents`: the agent a role's worker runs (above); default `{"council": "antigravity"}`.
-- `limits`: the most agents at once, a fixed number that nothing measures: `default_cap` is `{"supervised": 3, "unattended": 4}` and
+- `limits`: the most agents at once, a fixed number that nothing measures: `default_cap` is `{"supervised": 3}` (`default_cap.unattended`, which setup tools write, is taken and read by nobody) and
   `per_project` maps a role to its own number. Two roles are read: `executor`, by `apex wave run` and `wave new` as `cap` of the part's
   `args`, and `reviewer`, by `apex walk start` as `capacity`, the most walkers at once; a number for any other role
   does nothing. A value that is not a positive whole number is an error that names the key, never "no limit". The agents of other sessions
   are not counted; the older keys `on`, `ram_min_free_gb` and `ram_per_agent_mb` are ignored.
 - `rounds` (default `3`): the cap of rounds a job may use; `apex rounds <dir>` counts against it.
 - `critique_rounds_unattended` (default `2`): the cap of critique rounds of a plan when nobody is present.
-- `factory`: `ui_bugs` (`false`) sends mechanical UI fixes to the factory, and `apex discuss` reads it. Any other key is ignored.
 - `paths` (default `{}`): where a project's own tools are; `paths.verdict` is the verdict tool `apex discuss` reports to the demo agent.
 
 The `project` table:
@@ -144,7 +141,7 @@ The `project` table:
 - `project.name`, `project.main_checkout`: the project's name and main checkout; plasma writes them, and without a file they are the
   folder's name and path.
 - `project.default_branch`: the branch pull requests go to, which `apex verify` treats as the default branch (plasma reads it from
-  git; unset, the phase's worktree, the base check in CI, `apex verify` and the documents take the branch `origin/HEAD` names); `project.factory_branch` (default `"factory"`) is where factory work lands.
+  git; unset, the phase's worktree, the base check in CI, `apex verify` and the documents take the branch `origin/HEAD` names).
 - `project.checks` (default `[]`): the commands that gate a wave; `project.checks_quick` (`[]`) are the quick ones `apex wave` runs in
   each worktree. At the end of a part the gate is GitHub CI when it can answer: with a GitHub origin, `gh` signed in and a workflow
   file named `ci.yml` in the repository's `.github/workflows`, apex pushes the phase branch (`apex/<milestone>-<phase>`, never forced)
@@ -196,9 +193,8 @@ The `project` table:
 
 The file is generated, so change its source and not the file. For plasma that is the project file's field (`config/projects/<name>.claude.json`
 for a `project` key) or `plugin_settings.apex` of `config/plasma.json` for any other, then `plasma sync --apply NAME` (plain `plasma
-sync` shows what would change). Not every key reads from there: `factory.ui_bugs` is the project file's `factory_ui_bugs`;
-`project.name` is the project file's `project`; `project.default_branch` is read from git; `project.factory_branch` is fixed at
-`"factory"`. Where no setup tool writes the file, edit
+sync` shows what would change). Not every key reads from there:
+`project.name` is the project file's `project`; `project.default_branch` is read from git. It also writes `factory.ui_bugs` and `project.factory_branch`, which nothing reads. Where no setup tool writes the file, edit
 `.claude/apex.json` by hand. Either way, end a model change with `apex model <role> <size>` to show the new value is the one in force; no
 command reads the other keys back, so re-read the file.
 
@@ -240,8 +236,8 @@ A project runs on five team rules when `team: true` is set, in the project file 
    document names as mergers.
 
 A project may keep a shared file in its checkout (plasma: `.claude/plasma-project.json`) that the whole team gets by `git pull`. It sets
-the project's shape and its checks only: `plugins`, `factory`, `factory_ui_bugs`, `checks`, `checks_quick`, `worktree_setup`,
-`protected_paths`, `linear_project` (accepted and ignored), `check_timeout_s`, `default_branch_protected`, `skills_keep`, `team` and
+the project's shape and its checks only: `plugins`, `checks`, `checks_quick`, `worktree_setup`,
+`protected_paths`, `factory`, `factory_ui_bugs` and `linear_project` (accepted and ignored), `check_timeout_s`, `default_branch_protected`, `skills_keep`, `team` and
 `docs_branch`. It never names MCP servers, and nothing in it adds a hook, a permission or an environment variable, with one exception: a
 shared `plugins` that lists `apex`, on a machine where the plugin is installed, brings apex's permission rules. `framework: true`, the old
 form, is refused.
@@ -449,7 +445,7 @@ Every agent's brief is a file the launch gives by path. The roles:
 | --- | --- | --- |
 | `planner` | `premortem` | the phase folder: `context.md` (its `## Decisions` and `## Assumptions`) and any critique, via `apex plan brief` |
 | `pre-mortem` | `premortem` | `context.md`, `project.md`, the milestone, the open phases (`apex phase list --json`) and the open issues (`gh issue list --state open --limit 200`) |
-| `post-mortem` | `premortem` | the plan, `context.md`; on a returned job also `git diff` of the branch |
+| `post-mortem` | `premortem` | the plan, `context.md` |
 | `executor` | `apex wave run` | one task of the plan: its files, tests and limits, with `context.md` and `plan.md` |
 | fixer (an `executor` mode) | `apex wave run` | the findings to fix (one commit each) or the red check or gate, with the plan's files as scope and, when one was kept, the report of the newest earlier fixer of the same kind of failure (its `red`, `assumptions` and `outside`), as data |
 | resolver (an `executor` mode) | `apex wave run` | the branch to merge in, the quick checks and the task trailers |
@@ -478,7 +474,7 @@ review-verifier); none writes and runs a script of its own.
 wait again), then release the worker with `orca orchestration worker-release`. `apex plan brief <dir> <step> --head` prints a `launch`
 line that says which applies.
 
-**A part's run.** `apex wave run --part-dir <dir> --plane session --branch <phase branch>` validates the part, checks its base, then
+**A part's run.** `apex wave run --part-dir <dir> --branch <phase branch>` validates the part, checks its base, then
 runs every wave and the gate, each agent an Orca worker; it prints `run <R> <done|failed|needs-owner>: <why>` and exits 0, 1 or 3
 (before any worker: 1 a red base the part did not make; 77 a base check out of time; 2 a refusal). `--fix F`, `--from
 gate` and `--resume R` take a correction, the gate again and a cut run up. `--orchestrator orca_session_id:<uuid>` sends
@@ -495,7 +491,7 @@ An executor whose report is read but broken (not JSON, a `status` that is not it
 another than the run recorded for the worker, a `question` with no text) gets a repair note back as a follow-up to its own dispatch; one repair per task. A done report whose only
 fault is an `outside` item is kept: each bad item is recorded as unreadable, with the item and the shape wanted, so it reaches the
 owner. A `failed` report whose reason starts `no code change cures this:` goes to the owner without spending a round (the run stops
-needs-owner, on the factory's plane it ends) and stops every task beside it, so a worker uses it only when stopping the part is right;
+needs-owner) and stops every task beside it, so a worker uses it only when stopping the part is right;
 the report of a wave-CI fixer, which is best effort, stops nothing. A fixer that ends with no commit, done or failed, ends the run
 needs-owner with its own reason: the head did not move, so it is not gated again and no other fixer starts. A finding with no commit that its fixer's `reason` names by id stays open with that reason while the others merge (one it does not name goes to a repair fixer): the close's
 re-check judges it, and a `--fix` run, which has none, ends needs-owner naming it after the gate. A task whose branch changed a file outside its own list whose floor
@@ -549,12 +545,12 @@ plugin has no such file, 2 for an absolute path or one that leaves the folder.
 
 ### apex rounds
 
-`apex rounds <dir>` counts a job's implement-verify rounds against the cap (`rounds`). `--use "<why>"` (or `--use-file F`) spends one,
+`apex rounds <dir>` counts a phase's implement-verify rounds against the cap (`rounds`). `--use "<why>"` (or `--use-file F`) spends one,
 `--reset "<why>"` (or `--reset-file F`) restarts the count. A red `apex verify` alone spends none.
 
 ### apex stage
 
-`apex stage <dir> <stage> [--why TEXT | --why-file PATH]` changes the stage of a phase or a job only where `data/stages.json` allows
+`apex stage <dir> <stage> [--why TEXT | --why-file PATH]` changes the stage of a phase only where `data/stages.json` allows
 it, writing one row of `audit.tsv`. A refusal is exit 1 and a row never written.
 
 ### apex verify
@@ -643,7 +639,7 @@ save is pushed there, where everyone can read it if the repository is public.
 
 `apex plan lint <dir> [--json]` checks the structure of a phase's `plan.md` (and each subphase's), `premortem.md` and `postmortem.md`:
 a task lists at most 12 files (warning), 15 (error unless `## Size` says why), 25 (error); exit 1 on an error. `apex plan brief <dir>
-<premortem|plan|postmortem> [--unattended] [--diff BASE..BRANCH] [--head]` prints the brief the step's agent runs; `--head` prints the
+<premortem|plan|postmortem> [--unattended] [--head]` prints the brief the step's agent runs; `--head` prints the
 `launch` line. `apex plan status <dir> <step>` is the status line of a step once it ran; `<dir>` alone says where the whole chain stands.
 
 ### apex tags
@@ -696,7 +692,7 @@ writes none. A comment that cannot be written is a line on stderr and never chan
 ### apex wave
 
 `apex wave --run R [--part-dir D]` says whether a run's gate passed (`--part-dir D --facts` says what a finished part left). `wave new
---part-dir D --plane session|factory --branch W` only validates and checks the base, printing the part's args. `wave run` runs a
+--part-dir D --branch W` only validates and checks the base, printing the part's args. `wave run` runs a
 whole part (section 6). `wave close --phase D [--pr N] [--orchestrator ID]` is the one review of a phase and its record,
 then labels, post and arm; with `--orchestrator` it moves into an `apex close <phase>` terminal and sends that chat one status,
 `[<phase>] close <done|failed|needs-owner>`. `wave cost --phase D [--json]` prints what a phase cost per role for both budgets (the

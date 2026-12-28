@@ -236,13 +236,12 @@ apex pr wait 7 --timeout 600
 Execute a part by launching builders in waves inside Orca, joining their branches, and running your checks (`execute` starts this for you). Prints `run <R> <done|failed|needs-owner>: <why>` with exit codes `0`, `1`, or `3`; interrupt its terminal to pause and continue with `--resume`.
 
 ```sh
-apex wave run --part-dir .apex/milestones/v1/phases/01-checkout-page --plane session --branch apex/v1-01-checkout-page
+apex wave run --part-dir .apex/milestones/v1/phases/01-checkout-page --branch apex/v1-01-checkout-page
 ```
 
 | Flag | What it does |
 |---|---|
 | `--part-dir` | Phase or part folder; required unless `--resume` is used. |
-| `--plane` | Always `session`. |
 | `--branch` | Branch for the phase. |
 | `--fix` | Findings file to repair, such as `fix.json` from a UI walk. |
 | `--from` | Pass `gate` to rerun the final test gate. |
@@ -338,7 +337,7 @@ apex rounds .apex/milestones/v1/phases/01-checkout-page
 
 ### `apex stage`
 
-Move a phase to the next allowed stage (`discuss`, `premortem`, `planning`, `postmortem`, `executing`, `reviewing`, `phase-review`, `closed`, or `cancelled`). Refuses disallowed transitions such as `apex stage: discuss -> closed is not in data/stages.json (session)`, where retrying changes nothing.
+Move a phase to the next allowed stage (`discuss`, `premortem`, `planning`, `postmortem`, `executing`, `reviewing`, `phase-review`, `closed`, or `cancelled`). Refuses disallowed transitions such as `apex stage: discuss -> closed is not in data/stages.json`, where retrying changes nothing.
 
 ```sh
 apex stage .apex/milestones/v1/phases/01-checkout-page premortem
@@ -464,7 +463,6 @@ apex plan brief .apex/milestones/v1/phases/01-checkout-page premortem
 
 | Flag | What it does |
 |---|---|
-| `--diff` | Include the branch diff range, such as `main..apex/v1-01-checkout-page`; used only for `postmortem`. |
 | `--head` | Print only the header line naming which agent and model to launch. |
 
 ### `apex plan status`
@@ -579,13 +577,12 @@ apex wave --run 01-checkout-page-1a2b3c4-1
 Validate a part's plan, branch, and baseline tests before launching any agents (`apex wave run` runs this automatically). Exits `1` if baseline tests already fail or `77` if they time out.
 
 ```sh
-apex wave new --part-dir .apex/milestones/v1/phases/01-checkout-page --plane session --branch apex/v1-01-checkout-page
+apex wave new --part-dir .apex/milestones/v1/phases/01-checkout-page --branch apex/v1-01-checkout-page
 ```
 
 | Flag | What it does |
 |---|---|
 | `--part-dir` | Phase or part folder; required. |
-| `--plane` | Always `session`. |
 | `--branch` | Phase branch; the folder must already be on it. |
 | `--fix` | Findings file to repair instead of running plan tasks. |
 | `--from` | Pass `gate` to start at the final test gate when all work is already on the branch. |
@@ -612,7 +609,7 @@ apex wave merge --part-dir .apex/milestones/v1/phases/01-checkout-page --run 01-
 Parse an agent's report and determine the next step in the run.
 
 ```sh
-apex wave report --part-dir .apex/milestones/v1/phases/01-checkout-page --run 01-checkout-page-1a2b3c4-1 --unit T1 --line "done report.json" --plane session
+apex wave report --part-dir .apex/milestones/v1/phases/01-checkout-page --run 01-checkout-page-1a2b3c4-1 --unit T1 --line "done .apex-agent/01-checkout-page-1a2b3c4-1/T1/report.json commits=1"
 ```
 
 | Flag | What it does |
@@ -621,7 +618,6 @@ apex wave report --part-dir .apex/milestones/v1/phases/01-checkout-page --run 01
 | `--run` | Run ID for the report. |
 | `--unit` | Task identifier such as `T1`. |
 | `--line` | Exact last line of the agent's answer. |
-| `--plane` | Always `session`. |
 
 ### `apex wave review`
 

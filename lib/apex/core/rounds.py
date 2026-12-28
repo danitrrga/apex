@@ -1,4 +1,4 @@
-"""The round counter of a job: how many implement-verify rounds it has used, against the configured cap.
+"""The round counter of a phase folder: how many implement-verify rounds it has used, against the configured cap.
 
 A round is a `round` row whose detail starts with the word `use`, counted since the last `round` row whose detail starts
 with the word `reset`; any other row is none, a red `evidence` row included: whoever starts a fixer spends the round.
@@ -30,20 +30,20 @@ def count(rows):
 
 
 def cap(cwd=None):
-    """The configured cap, found from `cwd` (a job folder works: the main checkout is found through git). Raises
+    """The configured cap, found from `cwd` (a phase folder works: the main checkout is found through git). Raises
     config.ConfigError for a cap that is not a positive integer."""
     value = config.load(cwd)["rounds"]
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise config.ConfigError("rounds is %r in the configuration: it must be a positive integer (the cap of rounds per job)"
+        raise config.ConfigError("rounds is %r in the configuration: it must be a positive integer (the cap of rounds per phase)"
                                  % (value,))
     return value
 
 
 def status(folder):
-    """`(used, cap)` of a job folder. state.StateError when the folder has no audit rows to count."""
+    """`(used, cap)` of a phase folder. state.StateError when the folder has no audit rows to count."""
     path = state.phase_paths(folder)["audit"]
     if not os.path.isfile(path):
-        raise state.StateError("%s has no audit rows yet: nothing to count (is it a job folder?)" % folder)
+        raise state.StateError("%s has no audit rows yet: nothing to count (is it a phase folder?)" % folder)
     return count(state.read_rows(path)), cap(str(folder))
 
 

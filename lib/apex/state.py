@@ -196,7 +196,7 @@ def subphases(phase_dir):
 
 
 def phase_paths(dir):
-    """The files of a phase, a subphase or any working folder (also `factory/<KEY>/`), as Paths. Nothing is created."""
+    """The files of a phase, a subphase or any working folder as Paths. Nothing is created."""
     d = Path(dir)
     return {"context": d / "context.md", "research": d / "research", "demo": d / "demo",
             "premortem": d / "premortem.md", "plan": d / "plan.md", "postmortem": d / "postmortem.md",

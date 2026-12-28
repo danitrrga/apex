@@ -46,8 +46,6 @@ Controls, each seen red on a copy of the repo with one thing changed (FAIL lines
       FAIL: head premortem: keys: got [], want ['agent', 'model', 'round']
   - a brief launched in a phase that never entered the step's stage (round 0):
       FAIL: brief postmortem in a phase that is not at that stage: exit: got 0, want 1
-  - a `--diff` value that is not checked:
-      FAIL: brief --diff 'main': exit: got 0, want 2
 """
 import json
 import os
@@ -572,15 +570,6 @@ s.ok("brief plan unattended after a clean premortem: nothing to address", plan_s
 t = brief("postmortem", repo, ph, "postmortem").stdout
 s.ok("brief postmortem: carries the checker's count line", "checked 1 plan file(s): 1 tasks, 1 waves, 1 parts; 0 errors, " in t, t)
 s.ok("brief postmortem: tells it not to repeat the checker", "do not repeat" in t, t)
-s.ok("brief postmortem: no diff without --diff", "git diff" not in t, t)
-t = brief("postmortem --diff", repo, ph, "postmortem", "--diff", "main..job/x").stdout
-s.ok("brief postmortem --diff: names the diff to review against", "git diff main..job/x" in t, t)
-for bad_diff in ("main", "-x..y", "a..b;rm", "a b..c"):
-    r = run(repo, "brief", ph, "postmortem", "--diff", bad_diff)
-    s.eq("brief --diff %r: exit" % bad_diff, r.returncode, 2)
-s.eq("brief --diff on another step: exit", run(repo, "brief", ph, "plan", "--diff", "a..b").returncode, 2)
-s.eq("brief --diff without a value: exit", run(repo, "brief", ph, "postmortem", "--diff").returncode, 2)
-
 # the round
 repo4, ph4 = world({"premortem.md": premortem("ok")})
 rows(repo4, ph4, "premortem", "planning", "postmortem", "planning", "postmortem")

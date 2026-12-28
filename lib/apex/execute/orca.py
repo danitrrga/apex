@@ -1,6 +1,6 @@
 """Every call `apex wave run` makes to Orca, and what a worker's worktree holds before Orca starts a session in it (09.6 T66).
 
-This is the one module that starts a worker, the seam 01-factory adds `claude -p` beside. What it does that a caller cannot forget:
+This is the one module that starts a worker. What it does that a caller cannot forget:
   - every `orca` call loses ORCA_AGENT_SESSION_ID, ORCA_AGENT_SESSION_SPAWN_TOKEN and ORCA_STRUCTURED_SESSION, else Orca binds the launching
     session's run and sends every completion into the orchestrator's chat;
   - `worker-start` is always `--worktree path:<an existing worktree>` with no creation flag (`--name`, `--repo`, `--base-branch`,

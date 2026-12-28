@@ -198,7 +198,7 @@ class World:
             return subprocess.CompletedProcess(argv, None, "TIMEOUT", "TIMEOUT")
 
     def new_run(self, *flags, **env):
-        return self.run("--part-dir", self.part, "--plane", "session", "--branch", "master", *flags, **env)
+        return self.run("--part-dir", self.part, "--branch", "master", *flags, **env)
 
     def phase(self):
         """A phase folder holding a plan of one task on README.md: its close is a low parcel, which needs no review and no GitHub."""
@@ -304,7 +304,7 @@ def case_relaunch(w):
         launch = {"unreadable": str(e)}
     env = launch.get("env") or {}
     S.eq("relaunch: launch.json holds the run's arguments and folder", (launch.get("argv"), same_path(launch.get("cwd"), w.repo)),
-         (["--part-dir", w.part, "--plane", "session", "--branch", "master", "--orchestrator", ORCH], True))
+         (["--part-dir", w.part, "--branch", "master", "--orchestrator", ORCH], True))
     S.ok("relaunch: launch.json forwards the chat's APEX_* settings and PATH, and nothing else -> %r" % sorted(env),
          env.get("APEX_PROBE") == "forwarded" and env.get("APEX_TERMINAL_POLL_S") == "0.2" and "PATH" in {k.upper() for k in env}
          and all(k.upper().startswith("APEX_") or k.upper() in ("PATH", "CLAUDE_CONFIG_DIR", "GH_TOKEN", "GITHUB_TOKEN") for k in env) and "APEX_WAVE_RUN_RESULT" not in env)
@@ -541,7 +541,7 @@ def case_reporter():
 
     def nested(argv):
         seen["env"] = "APEX_WAVE_RUN_RESULT" in os.environ
-        sub = subprocess.run([sys.executable, APEX, "wave", "run", "--part-dir", os.path.join(d, "missing"), "--plane", "session", "--branch", "master"],
+        sub = subprocess.run([sys.executable, APEX, "wave", "run", "--part-dir", os.path.join(d, "missing"), "--branch", "master"],
                              cwd=repo, env=dict(os.environ), capture_output=True, text=True, timeout=60)
         seen["sub"] = (sub.returncode, os.path.exists(res))
         relaunch.reporting(lambda a: 2)([])

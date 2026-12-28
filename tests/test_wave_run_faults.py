@@ -14,6 +14,7 @@ D2 (a report rejected for being broken is rewritten by the same worker; heal 16 
 import json
 import os
 import re
+import shlex
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -259,10 +260,10 @@ def case_end_closed(root, S):
     kept = {"worktree": "w", "why": "unmerged"}
     patched = [(cmd, "prepared", lambda got, say: (0, {"from": "x"})), (cmd.base, "require_top", lambda cwd: cwd), (run_mod, "lock_branch", lambda top, branch: None)]
     for label, rows in (("nothing kept", []), ("a worktree kept", [kept])):
-        got = closed_result(cmd.do_run, ["--part-dir", "p", "--plane", "session", "--branch", "b"],
+        got = closed_result(cmd.do_run, ["--part-dir", "p", "--branch", "b"],
                             patched + [(run_mod, "drive", lambda *a, rows=rows: ("needs-owner", "run r-1 needs-owner: a question", rows))])
         S.eq("end, closed terminal, %s: the result" % label, got, {"code": 3, "line": "run r-1 needs-owner: a question"})
-    got = closed_result(cmd.do_run, ["--part-dir", "p", "--plane", "session", "--branch", "b"], patched + [(run_mod, "drive", raising(cmd.base.WaveError("the branch moved")))])
+    got = closed_result(cmd.do_run, ["--part-dir", "p", "--branch", "b"], patched + [(run_mod, "drive", raising(cmd.base.WaveError("the branch moved")))])
     S.eq("end, closed terminal, a refusal: the result", got, {"code": 2, "line": "apex wave run: the branch moved"})
 
 
@@ -431,7 +432,29 @@ def case_start_left_open(root, S):
     S.ok("left open twice: the end of the run says why: %r" % (m and m.group(3)), bool(m) and m.group(2) == "failed" and "the agent never got ready" in m.group(3), r.stdout[-300:])
 
 
-CASES = [case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+def case_gate_command_quoted(root, S):
+    """A run with every task already on the branch names the command that runs the gate, and a shell reads the part folder and the branch back whole. Seen red with the
+    two `shlex.quote` of the line taken out:
+      FAIL: gate command: read back: got [... '--part-dir', '...apex-quote-...a', 'b01-x', '--branch', 'apex/a&b', '--from', 'gate']"""
+    from apex.execute import orca, run as run_mod
+    part = os.path.join(helpers.mkdtemp("apex-quote-"), "a b", "01-x")
+    r = run_mod.Run.__new__(run_mod.Run)
+    r.part, r.run, r.repo, r.st = part, "r-1", part, {"repo_added": True}
+    r.args = {"done": ["T1"], "from": None, "fix": None, "waves": [{"n": 1, "tasks": [{"id": "T1"}]}], "branch": "apex/a&b"}
+    r.sender, r.save = lambda: "term", lambda: None
+    made, orca.run_create = orca.run_create, lambda *a: "orca-run"
+    try:
+        r.execute()
+        why = "no stop"
+    except run_mod.Stop as e:
+        why = e.reason
+    finally:
+        orca.run_create = made
+    S.eq("gate command: read back", shlex.split(why.partition("review on it: ")[2]),
+         ["apex", "wave", "run", "--part-dir", part, "--branch", "apex/a&b", "--from", "gate"])
+
+
+CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:

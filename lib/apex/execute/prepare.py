@@ -6,11 +6,11 @@ the base fails its own checks, and NotRun (exit 77) when a base check ran out of
 written last, and the evidence row of a base that ran green (below).
 A red base that this part itself made is the exception to RedBase (below, `base_fix`).
 
-The part is `part_dir`: a phase folder, a subphase folder (it uses the `context.md` of the phase that
-holds it) or a job folder. Its `plan.md` and `postmortem.md` must load (`plan.load_plan`, `plan.load_postmortem`); a missing
+The part is `part_dir`: a phase folder or a subphase folder (it uses the `context.md` of the phase that
+holds it). Its `plan.md` and `postmortem.md` must load (`plan.load_plan`, `plan.load_postmortem`); a missing
 `postmortem.md` is accepted only for a `small` plan that says `security_review` (_security_why: the planner's answer and a task on a
 default protected path or a `project.protected_paths` glob stand in for the post-mortem's). Refused with
-exit 2, in this order of cost: no `orca` on PATH on the session plane (`need_orca`, before anything is read); a plan that does not load; a checkout that is not a worktree of the repository the part works in (the plan's `repo`,
+exit 2, in this order of cost: no `orca` on PATH (`need_orca`, before anything is read); a plan that does not load; a checkout that is not a worktree of the repository the part works in (the plan's `repo`,
 else the workspace: nested repos, `project.repos`); the requested branch is a default branch, or is not the one the checkout is on; the checkout holds uncommitted work; a `--fix`
 that cannot be read; a task file that git ignores (the executor could not commit it; of `--fix` only the files of its findings, the fixer's, and one
 outside the checkout is refused with its id; not of a path whose every listing task is already done, nor of `--from gate`,
@@ -71,20 +71,18 @@ from apex.core import ci_gate, evidence, rounds, verify
 from apex.execute import brief, integrate, worktree_setup
 from apex.execute.base import WaveError, git, linked, out, require_top
 
-PLANES = ("session", "factory")
 STARTS = ("gate",)
 _PHASE_NAME = re.compile(r"\d+(\.\d+)*-.+\Z")
 
 
-def need_orca(plane):
-    """The session plane drives every agent as an Orca worker (execute/orca.py), so without `orca` on PATH a run would fail late and leave a failed run
-    behind: refuse first, naming what to install. The factory plane has its own seam."""
-    if plane == "session":
-        try:
-            sysutil.program("orca")
-        except FileNotFoundError:
-            raise WaveError("orca is not on PATH: `wave run` drives each agent as an Orca worker, so install Orca (the desktop app) and its CLI "
-                            "(Settings in Orca) first; discuss, plan and the mortems do not need it")
+def need_orca():
+    """`wave run` drives every agent as an Orca worker (execute/orca.py), so without `orca` on PATH a run would fail late and leave a failed run
+    behind: refuse first, naming what to install."""
+    try:
+        sysutil.program("orca")
+    except FileNotFoundError:
+        raise WaveError("orca is not on PATH: `wave run` drives each agent as an Orca worker, so install Orca (the desktop app) and its CLI "
+                        "(Settings in Orca) first; discuss, plan and the mortems do not need it")
 
 
 class NotRun(Exception):
@@ -318,11 +316,11 @@ def _apart(cfg, role, size, tasks=()):
     return free[0] if free else name
 
 
-def _cap(cfg, unattended):
+def _cap(cfg):
     """The most executors at once, from the configuration (`limits.per_project.executor`, else `limits.default_cap`): the workflow reads
     it from the args and asks no command. A value that is no positive whole number refuses the run before anything is written."""
     try:
-        return config.cap(cfg, "executor", unattended)
+        return config.cap(cfg, "executor")
     except config.ConfigError as e:
         raise WaveError(str(e))
 
@@ -422,11 +420,8 @@ def prepare(*args, **kw):
         raise
 
 
-def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None,
-             start=None, say=lambda line: None, claimed=None):
-    if plane not in PLANES:
-        raise WaveError("--plane is %r, not one of %s" % (plane, ", ".join(PLANES)))
-    need_orca(plane)
+def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None, claimed=None):
+    need_orca()
     if start is not None and start not in STARTS:
         raise WaveError("--from is %r, not one of %s" % (start, ", ".join(STARTS)))
     if start and fix:
@@ -434,7 +429,7 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None,
     top = require_top(cwd)
     main = config.main_checkout(top)
     cfg = _config(top)
-    cap = _cap(cfg, plane == "factory" or unattended)
+    cap = _cap(cfg)
     try:
         part = plan_step.resolve(part_dir)
     except plan_step.CannotRun as e:
@@ -524,7 +519,7 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None,
             raise WaveError("cannot write the fixer's brief %s: %s" % (base_fix["brief"], e))
     if not gating and not fixing and tasks and len(_done(top, branch, name, tasks)) == len(tasks):
         say("every task is already on %s: `execute` has nothing to run; to run the gate and the review on it: "
-            "apex wave new --part-dir %s --plane %s --branch %s --from gate" % (branch, shlex.quote(part_dir), plane, shlex.quote(branch)))
+            "apex wave new --part-dir %s --branch %s --from gate" % (branch, shlex.quote(part_dir), shlex.quote(branch)))
     clashes = plan._clashes("plan.md", data)
     waves = []
     for n in sorted({t["wave"] for t in tasks}):
@@ -534,7 +529,7 @@ def _prepare(cwd, part_dir, plane, branch, unattended=False, fix=None,
                                  "brief": made[t["id"]][0]["brief"] if t["id"] in made else None,
                                  "trailer": "%s/%s" % (name, t["id"])} for t in tasks if t["wave"] == n]})
     return {
-        "run": run, "plane": plane, "unattended": plane == "factory" or unattended, "cap": cap,
+        "run": run, "cap": cap,
         "part_dir": part, "phase_dir": phase, "checkout": top, "branch": branch, "base": base,
         "paths": {"context": str(owner["context"]),
                   "plan": str(paths["plan"]), "postmortem": str(owner["postmortem"]), "config": os.path.join(main, config.FILE)},

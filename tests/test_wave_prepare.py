@@ -72,7 +72,7 @@ def front(obj):
 
 
 def orca_dir():
-    """A folder holding an `orca` that does nothing: `wave new` on the session plane only asks that `orca` is on PATH, so a case that is not about
+    """A folder holding an `orca` that does nothing: `wave new` only asks that `orca` is on PATH, so a case that is not about
     Orca gets one and passes on a machine that has none (CI)."""
     d = helpers.mkdtemp("apex-orca-stub-")
     helpers.stub(d, "orca", "import sys\nsys.exit(0)\n")
@@ -165,10 +165,10 @@ class Scene:
         helpers.git(cwd or self.cwd, "add", "-A")
         helpers.git(cwd or self.cwd, "commit", "-q", "-m", message)
 
-    def prepare(self, R, *extra, plane="session", branch="phase", cwd=None, env=None):
+    def prepare(self, R, *extra, branch="phase", cwd=None, env=None):
         e = dict(self.env)
         e.update(env or {})
-        return R(cwd or self.cwd, "wave", "new", "--part-dir", self.part, "--plane", plane, "--branch", branch, *extra, env=e)
+        return R(cwd or self.cwd, "wave", "new", "--part-dir", self.part, "--branch", branch, *extra, env=e)
 
     def audit_exists(self):
         return os.path.exists(os.path.join(self.part, "audit.tsv"))
@@ -205,7 +205,6 @@ def case_base(R, S):
     a = ok_args(S, "prepare, the base case", r)
     base = sc.head()
     S.eq("args: run", a.get("run"), "%s-%s-1" % (PHASE, base[:7]))
-    S.eq("args: plane, unattended", (a.get("plane"), a.get("unattended")), ("session", False))
     S.eq("args: branch, base", (a.get("branch"), a.get("base")), ("phase", base))
     S.eq("args: checkout is the worktree", a.get("checkout"), sc.cwd)
     S.eq("args: part_dir and phase_dir", (a.get("part_dir"), a.get("phase_dir")), (sc.part, sc.phase))
@@ -398,35 +397,20 @@ def case_plan(R, S):
     nm = Scene()
     os.remove(os.path.join(nm.part, "postmortem.md"))
     refused(S, "no postmortem", nm, nm.prepare(R), "postmortem.md")
-    bad = Scene()
-    refused(S, "a plane that is neither", bad, bad.prepare(R, plane="both"), "plane")
-
-
-def case_unattended(R, S):
-    sc = Scene()
-    S.eq("unattended: a session plane", ok_args(S, "session", sc.prepare(R)).get("unattended"), False)
-    f = ok_args(S, "factory", sc.prepare(R, plane="factory"))
-    S.eq("unattended: factory args.unattended %s, want True" % f.get("unattended"), f.get("unattended"), True)
-    S.eq("unattended: --unattended on a session", ok_args(S, "flag", sc.prepare(R, "--unattended")).get("unattended"), True)
-    S.eq("unattended: the plane stays", f.get("plane"), "factory")
 
 
 def case_cap(R, S):
-    """`args.cap` is the most executors at once, read from the configuration (D90): `limits.per_project.executor`, else `limits.default_cap`
-    of the run's kind (`supervised` 3, `unattended` 4: --unattended and the factory plane). Nothing measured. The execute workflow reads
-    only this number.
+    """`args.cap` is the most executors at once, read from the configuration (D90): `limits.per_project.executor`, else
+    `limits.default_cap.supervised` (3). Nothing measured. `default_cap.unattended`, which setup tools write, is read by nobody.
 
     Red on master (no `cap` in the args: the workflow asked `apex capacity`):
-      FAIL: cap: no limits in the file: 3 with the owner present, 4 with nobody: got (None, None, None), want (3, 4, 4)
+      FAIL: cap: no limits in the file: got None, want 3
     """
-    sc = Scene()
-    got = (ok_args(S, "cap default", sc.prepare(R)).get("cap"), ok_args(S, "cap default unattended", sc.prepare(R, "--unattended")).get("cap"),
-           ok_args(S, "cap default factory", sc.prepare(R, plane="factory")).get("cap"))
-    S.eq("cap: no limits in the file: 3 with the owner present, 4 with nobody", got, (3, 4, 4))
+    S.eq("cap: no limits in the file", ok_args(S, "cap default", Scene().prepare(R)).get("cap"), 3)
     sc = Scene(config={"limits": {"default_cap": {"supervised": 5, "unattended": 7}}})
-    S.eq("cap: default_cap of the file", (ok_args(S, "cap file", sc.prepare(R)).get("cap"), ok_args(S, "cap file u", sc.prepare(R, "--unattended")).get("cap")), (5, 7))
-    sc = Scene(config={"limits": {"per_project": {"executor": 2}, "default_cap": {"supervised": 5, "unattended": 7}}})
-    S.eq("cap: per_project.executor wins in both kinds", (ok_args(S, "cap per", sc.prepare(R)).get("cap"), ok_args(S, "cap per u", sc.prepare(R, "--unattended")).get("cap")), (2, 2))
+    S.eq("cap: default_cap of the file", ok_args(S, "cap file", sc.prepare(R)).get("cap"), 5)
+    sc = Scene(config={"limits": {"per_project": {"executor": 2}, "default_cap": {"supervised": 5}}})
+    S.eq("cap: per_project.executor wins", ok_args(S, "cap per", sc.prepare(R)).get("cap"), 2)
     sc = Scene(config={"limits": {"on": False, "ram_min_free_gb": 3, "ram_per_agent_mb": 512}})
     S.eq("cap: the removed keys are ignored and `on: false` is no \"unlimited\"", ok_args(S, "cap old keys", sc.prepare(R)).get("cap"), 3)
     for what, limits, needle in (("per_project.executor 0", {"per_project": {"executor": 0}}, "limits.per_project.executor"),
@@ -556,7 +540,7 @@ def case_from_gate(R, S):
     alld.commit("one.txt", "feat: one\n\nApex-Task: %s/T1\nApex-Run: %s-%s-1" % (PHASE, PHASE, alld.head()[:7]))
     r = alld.prepare(R)
     S.ok("all done without --from: prepare still exits 0 and says on stderr what goes on (the orchestrator loads no playbook): exit %d, stderr %r" % (r.returncode, r.stderr[:200]),
-         r.returncode == 0 and "wave new --part-dir %s --plane session --branch phase --from gate" % shlex.quote(alld.part) in r.stderr)
+         r.returncode == 0 and "wave new --part-dir %s --branch phase --from gate" % shlex.quote(alld.part) in r.stderr)
     nrun = Scene(tasks=[task("T1", 1, ["src/a.py"])])
     nrun.commit("one.txt", "feat: one\n\nApex-Task: %s/T1" % PHASE)
     refused(S, "from gate, no Apex-Run on the branch", nrun, nrun.prepare(R, "--from", "gate"), "Apex-Run")
@@ -1145,9 +1129,9 @@ def case_nested(R, S):
 
 
 def case_orca_missing(R, S):
-    """`wave run` drives every agent as an Orca worker, so a session-plane `wave new` (and the `wave run` that starts with it) on a machine with no `orca` on PATH
+    """`wave run` drives every agent as an Orca worker, so a `wave new` (and the `wave run` that starts with it) on a machine with no `orca` on PATH
     refuses before the base checks (exit 2, one line naming what to install) instead of letting the run fail late with `orca: orca repo list: [Errno 2] No such
-    file or directory: 'orca'` and a failed run left behind. The factory plane has its own seam and is not asked. PATH here is the shells and the VCS only.
+    file or directory: 'orca'` and a failed run left behind. PATH here is the shells and the VCS only.
     Seen failing on the code before the preflight:
       FAIL: orca missing: exit: got 0, want 2
       FAIL: orca missing: the base checks did not run: got 1, want 0
@@ -1161,13 +1145,11 @@ def case_orca_missing(R, S):
     S.ok("orca missing: the refusal names orca and what to install", "orca" in r.stderr and "install Orca" in r.stderr and len(r.stderr.strip().splitlines()) == 1,
          "stderr %r" % r.stderr[:300])
     S.ok("orca missing: nothing written", not sc.audit_exists())
-    r = sc.prepare(R, plane="factory", env={"PATH": tool_dir(orca=False)})
-    S.eq("orca missing: the factory plane does not need it", (r.returncode, ran(runs)), (0, 1))
 
 
 def start(R, sc):
     """`wave new` of `sc` started and not waited for: a Popen with both pipes, in the toy's environment."""
-    return subprocess.Popen([sys.executable, os.path.join(R.root, "bin", "apex"), "wave", "new", "--part-dir", sc.part, "--plane", "session",
+    return subprocess.Popen([sys.executable, os.path.join(R.root, "bin", "apex"), "wave", "new", "--part-dir", sc.part,
                              "--branch", "phase"], cwd=sc.cwd, env=helpers.clean_env(**sc.env), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
 
@@ -1229,7 +1211,7 @@ def case_part_name(R, S):
 
 
 CASES = [case_base, case_models, case_clash, case_red_base, case_ignored, case_ignored_not_launching, case_default_branch, case_plan,
-         case_unattended, case_cap, case_security, case_small_plan, case_done, case_worktree_checks, case_subphase, case_fix_options, case_from_gate, case_check_base,
+         case_cap, case_security, case_small_plan, case_done, case_worktree_checks, case_subphase, case_fix_options, case_from_gate, case_check_base,
          case_check_base_moves_fresh, case_scratch, case_dispatch, case_base_reuse, case_base_reuse_sibling, case_base_reuse_sibling_edges, case_base_moved, case_base_ci, case_base_ci_retry, case_base_ci_stops, case_quick_base, case_nested, case_run_id_claimed, case_part_name, case_orca_missing]
 
 

@@ -49,11 +49,8 @@ def names(folder, suffix=".md"):
 
 def stages():
     """Every stage that data/stages.json names, as a key or in a transition."""
-    out = set()
-    for table in json.loads(read("data/stages.json")).values():
-        out.update(table["transitions"])
-        out.update(s for to in table["transitions"].values() for s in to)
-    return sorted(out)
+    table = json.loads(read("data/stages.json"))["transitions"]
+    return sorted(set(table).union(*table.values()))
 
 
 def route_objects(rows):
@@ -192,7 +189,7 @@ for label, text, want in (
     ("a long Use block", ok_readme.replace("apex help\n", "apex help\n" * 40), "over %d" % USE_MAX),
     ("no Use section", ok_readme.replace("## Use", "## Using"), "no '## Use' section"),
     ("no config example", ok_readme.replace("\"schema\"", "\"other\""), "no minimal .claude/apex.json"),
-    ("a config example of many keys", ok_readme.replace("\"rounds\": 3 }", "\"rounds\": 3, \"limits\": {}, \"paths\": {}, \"factory\": {}, \"agents\": {} }"), "minimal is at most 4"),
+    ("a config example of many keys", ok_readme.replace("\"rounds\": 3 }", "\"rounds\": 3, \"limits\": {}, \"paths\": {}, \"framework\": true, \"agents\": {} }"), "minimal is at most 4"),
     ("no pointer to the guide", ok_readme.replace("docs/agent-guide.md", "elsewhere"), "does not point at"),
 ):
     probs = check_readme(text)

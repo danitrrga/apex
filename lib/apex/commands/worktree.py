@@ -3,7 +3,7 @@ apex worktree seat --phase DIR --step premortem|postmortem, apex worktree remove
 
 One worktree per distinct repository the phase's parts work in (`part_repos` of `apex session --json`; the workspace itself when the project has no
 `project.repos`), each on the phase branch `apex/[<subproject>/]<milestone>-<phase>` from the repository's default branch, or on `--branch B` when that
-branch exists already (a factory job's). With `orca` on PATH Orca makes the worktree (on `--branch B` it checks the existing branch out) (`--name`, `--branch`, `--base-branch`, `--no-parent`, `--setup skip`),
+branch exists already. With `orca` on PATH Orca makes the worktree (on `--branch B` it checks the existing branch out) (`--name`, `--branch`, `--base-branch`, `--no-parent`, `--setup skip`),
 and its answer is the truth: path and id are Orca's, and an answer on another branch than the one asked (a taken branch comes back renamed) is removed
 and refused. Without `orca` it is the git worktree under `<main>/.claude/worktrees/`. A repository whose branch is already checked out somewhere is
 left as it is and reported, so a second call makes nothing; a repository that fails stops the command and leaves the ones already made, which the

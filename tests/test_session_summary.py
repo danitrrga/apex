@@ -118,10 +118,10 @@ s.eq("progress: no part named is part 1 of 1", (stages.progress("executing"), st
 s.eq("progress: a part past the last is held at the last", stages.progress("executing", 9, 2), 0.562)
 s.eq("progress: never goes down as the stage advances on a one-part phase",
      [stages.progress(k, 1, 1) for k in stages.SESSION_ORDER] == sorted(stages.progress(k, 1, 1) for k in stages.SESSION_ORDER), True)
-s.eq("progress: cancelled, a factory stage and an unknown stage have no place", [stages.progress(k, 1, 1) for k in ("cancelled", "claimed", "nope")],
-     [None, None, None])
+s.eq("progress: cancelled and an unknown stage have no place", [stages.progress(k, 1, 1) for k in ("cancelled", "nope")],
+     [None, None])
 # the table's own session stages: a stage added to data/stages.json without a place on the line fails here
-table = stages.load()["session"]
+table = stages.load()
 all_stages = set(table["transitions"]) | {t for to in table["transitions"].values() for t in to}
 s.ok("progress: looked at %d session stages of data/stages.json" % len(all_stages), len(all_stages) >= 8, str(sorted(all_stages)))
 s.eq("progress: SESSION_ORDER holds every session stage of data/stages.json but the terminal `cancelled`",

@@ -2,8 +2,7 @@
 apex wave [new|run|close|cost|list|merge|fix|remove|setup] ..., `apex base`, `apex scratch new`. `apex wave` alone is the summary.
 The steps keep their old names inside: in the run's files (`<n>-<step>.json`), in the `step` of a call, in this file's functions.
 
-`wave new --part-dir D --plane session|factory --branch W [--unattended] [--fix F]
-[--from gate]` validates the part `D` from the integration checkout (the current folder, on branch `W`) and prints
+`wave new --part-dir D --branch W [--fix F] [--from gate]` validates the part `D` from the integration checkout (the current folder, on branch `W`) and prints
 the `args` of `execute` as one JSON object (execute/prepare.py says what it checks and what it leaves out). Exit 0, 1 when
 the base fails its own checks (a needs-owner JSON line on stdout, `rounds <used>/<cap>` on stderr, no round spent), 77 when a
 base check ran out of time and none is red (`NOT RUN: ...` on stderr, nothing on stdout, no round spent: the machine was too slow,
@@ -15,7 +14,7 @@ into the checks once every task is on the phase branch (the tree's n_C7F loops t
 `wave run` takes the flags of `wave new` (or `--resume R`) and `--orchestrator orca_session_id:<uuid>` (the chat that started it: the run sends it each worker's question
 and escalation, a stall notice and one line at the end, and the chat answers a worker with a reply to the run's message, `orca orchestration reply --id <its id> --body-file -`,
 which the run gives to the worker; saved with the run, accepted again
-on `--resume` to refresh it, refused with `--plane factory` and `--unattended`; execute/run.py says how), prepares the part in process, exits as `wave new` does (1, 77, 2) before it
+on `--resume` to refresh it; execute/run.py says how), prepares the part in process, exits as `wave new` does (1, 77, 2) before it
 starts anyone, then drives the part to its end with every agent an Orca worker (execute/run.py says how, execute/orca.py is the one module that
 talks to Orca) and prints one line, `run <R> <done|failed|needs-owner>: <why>`, exit 0, 1 and 3 for the three; it exits 2 when a live run already
 holds the branch (naming it and `--resume`). `wave list` prints one line per run (id, part,
@@ -53,12 +52,12 @@ something that must stop it before it starts, exit 2 with a reason on stderr):
   wave merge --part-dir D --run R --update
       merges only the default branch, when the phase branch is behind it (the run does this once before the work, so a conflict shows first);
       a branch that is not behind, or an unknown default branch, is exit 0 with nothing merged
-  wave fix --part-dir D --why TEXT [--run R] [--mechanical]     (a file in the run only with --run; the factory's job has none)
+  wave fix --part-dir D --why TEXT [--run R] [--mechanical]     (a file in the run only with --run)
       exit 0 the failure may be fixed (a round spent), 1 the
       rounds are spent and nothing was spent now, 2 usage
   wave remove --run R     exit 0. It takes the worktrees the run's files record, by path and branch (`wave run` made them or `wave merge` left them),
       and works in the checkout the run's `state.json` names (`args.checkout`: a nested repo's phase worktree), else the current folder
-  wave report --part-dir D --run R --unit U --line "<last line of the reply>" --plane session|factory
+  wave report --part-dir D --run R --unit U --line "<last line of the reply>"
       exit 0 with `next` merge|relaunch|retry|owner|stop (execute/report.py says what each means and what it reads); a miss is
       counted from the run's own files, so each call is recorded; 2 a usage error, an unreadable plan or configuration
   wave review --part-dir D --run R --from A --to B [--security]
@@ -81,9 +80,8 @@ import sys
 from apex import config, plan_step, routes, state, textopts
 from apex.execute import base, cleanup, close, cost, facts, integrate, prepare as prep, relaunch, report, review, run as run_mod, worktree_setup
 
-PREPARE_USAGE = ("usage: apex wave new --part-dir D --plane session|factory --branch W [--unattended] "
-                 "[--fix F] [--from gate]\n")
-RUN_USAGE = ("usage: apex wave run --part-dir D --plane session|factory --branch W [--unattended] [--fix F] "
+PREPARE_USAGE = "usage: apex wave new --part-dir D --branch W [--fix F] [--from gate]\n"
+RUN_USAGE = ("usage: apex wave run --part-dir D --branch W [--fix F] "
              "[--from gate] [--orchestrator orca_session_id:<uuid>]   |   apex wave run --resume R [--orchestrator orca_session_id:<uuid>]\n")
 LIST_USAGE = "usage: apex wave list [--json]   |   apex wave list --open\n"
 CLOSE_USAGE = "usage: apex wave close --phase D [--pr N] [--orchestrator orca_session_id:<uuid>]\n"
@@ -96,7 +94,7 @@ USAGES = {
     "fix-round": "usage: apex wave fix --part-dir D (--why TEXT | --why-file PATH|-) [--run R] [--mechanical]\n",
     "cleanup": "usage: apex wave remove --run R\n",
     "summary": "usage: apex wave --run R [--part-dir D] [--json]   |   apex wave --part-dir D --facts\n",
-    "report": "usage: apex wave report --part-dir D --run R --unit U --line \"<last line of the reply>\" --plane session|factory\n",
+    "report": "usage: apex wave report --part-dir D --run R --unit U --line \"<last line of the reply>\"\n",
     "review": "usage: apex wave review --part-dir D --run R --from A --to B [--security]\n",
     "findings": "usage: apex wave findings --run R (--report \"<last line of a reviewer's reply>\"... | --verdicts \"<last line of the verifier's reply>\")\n",
 }
@@ -149,8 +147,7 @@ def prepared(got, say):
     """(exit code, args) for the flags of `wave new`: the args of the part, or the code `wave new` exits with and nothing else (the
     reason is on stderr, a red base's JSON on stdout)."""
     try:
-        args = prep.prepare(".", got["--part-dir"], got["--plane"], got["--branch"], "--unattended" in got,
-                            got.get("--fix"), got.get("--from"), say=say)
+        args = prep.prepare(".", got["--part-dir"], got["--branch"], got.get("--fix"), got.get("--from"), say=say)
     except prep.RedBase as e:
         print(json.dumps(e.status))
         sys.stderr.write("apex wave new: %s\n%s\nrounds %s\n" % (e, e.shown, e.status["rounds"]))
@@ -165,8 +162,8 @@ def prepared(got, say):
 
 
 def do_prepare(argv):
-    parsed = _parse(argv, ("--unattended",), ("--part-dir", "--plane", "--branch", "--fix", "--from"))
-    if parsed is None or parsed[1] or any(k not in parsed[0] for k in ("--part-dir", "--plane", "--branch")):
+    parsed = _parse(argv, (), ("--part-dir", "--branch", "--fix", "--from"))
+    if parsed is None or parsed[1] or any(k not in parsed[0] for k in ("--part-dir", "--branch")):
         sys.stderr.write(PREPARE_USAGE)
         return 2
 
@@ -196,17 +193,14 @@ def _say_cut(top, part_dir):
 def do_run(argv):
     """`wave run`: the flags of `wave new`, or `--resume R`. Exit 0 a run that ended done, 1 failed, 3 needs-owner (its line on stdout);
     before any worker: what `wave new` exits with (1 a red base, 77 a base check out of time, 2 a refusal), and 2 for a live run on the branch."""
-    parsed = _parse(argv, ("--unattended",), ("--part-dir", "--plane", "--branch", "--fix", "--from", "--resume", "--orchestrator"))
-    if parsed is None or parsed[1] or ("--resume" not in parsed[0] and any(k not in parsed[0] for k in ("--part-dir", "--plane", "--branch"))):
+    parsed = _parse(argv, (), ("--part-dir", "--branch", "--fix", "--from", "--resume", "--orchestrator"))
+    if parsed is None or parsed[1] or ("--resume" not in parsed[0] and any(k not in parsed[0] for k in ("--part-dir", "--branch"))):
         sys.stderr.write(RUN_USAGE)
         return 2
     got = parsed[0]
     orch = got.get("--orchestrator")
     if orch is not None and not _ORCHESTRATOR.match(orch):
         sys.stderr.write("apex wave run: --orchestrator takes orca_session_id:<uuid> (the address of the chat that starts the run), not %r\n" % orch)
-        return 2
-    if orch and ("--unattended" in got or got.get("--plane") == "factory"):
-        sys.stderr.write("apex wave run: --orchestrator is for the session plane with its owner present: a factory or unattended run has nobody to steer it\n")
         return 2
     try:
         top = base.require_top(os.getcwd())
@@ -221,9 +215,7 @@ def do_run(argv):
             saved = run_mod.load_state(top, got["--resume"])
             if not run_mod.resumable(saved):
                 raise base.WaveError("run %s ended %s: there is nothing to resume" % (saved["run"], saved.get("state")))
-            prep.need_orca(saved["args"].get("plane"))
-            if orch and (saved["args"].get("plane") == "factory" or saved["args"].get("unattended")):
-                raise base.WaveError("--orchestrator: run %s is a factory or unattended run, which has nobody to steer it" % saved["run"])
+            prep.need_orca()
         branch = saved["branch"] if saved else got["--branch"]
         if saved:  # `prepare` refuses a checkout that is not on the branch for a new run; a resumed run merges into whatever is checked out
             on = base.out(top, "symbolic-ref", "--short", "-q", "HEAD")
@@ -491,17 +483,17 @@ def do_step(step, argv):
     flags = {"integrate": ("--final", "--update"), "fix-round": ("--mechanical",), "review": ("--security",), "summary": ("--json",)}.get(step, ())  # summary: JSON is its only output
     valued = {"integrate": ("--part-dir", "--run", "--findings"), "fix-round": ("--part-dir", "--why", "--run"),
               "cleanup": ("--run",), "summary": ("--run", "--part-dir"),
-              "report": ("--part-dir", "--run", "--unit", "--line", "--plane"), "review": ("--part-dir", "--run", "--from", "--to"),
+              "report": ("--part-dir", "--run", "--unit", "--line"), "review": ("--part-dir", "--run", "--from", "--to"),
               "findings": ("--run", "--verdicts")}[step]
     parsed = _parse(argv, flags, valued, many={"integrate": ("--branches",), "findings": ("--report",)}.get(step, ()))
     need = {"integrate": ("--part-dir", "--run") + (() if parsed and ("--final" in parsed[0] or "--update" in parsed[0]) else ("--branches",)), "fix-round": ("--part-dir", "--why"),
             "cleanup": ("--run",), "summary": ("--run",),
-            "report": ("--part-dir", "--run", "--unit", "--line", "--plane"), "review": ("--part-dir", "--run", "--from", "--to"), "findings": ("--run",)}[step]
+            "report": ("--part-dir", "--run", "--unit", "--line"), "review": ("--part-dir", "--run", "--from", "--to"), "findings": ("--run",)}[step]
     if parsed is None or parsed[1] or any(k not in parsed[0] for k in need) \
             or (step == "findings" and (("--report" in parsed[0]) == ("--verdicts" in parsed[0]))) \
             or ("--run" in parsed[0] and not _RUN_NAME.match(parsed[0]["--run"])) \
             or ("--findings" in parsed[0] and not _ids(parsed[0]["--findings"])) \
-            or (step == "report" and (not base.NAME.match(parsed[0]["--unit"]) or parsed[0]["--plane"] not in ("session", "factory"))):
+            or (step == "report" and not base.NAME.match(parsed[0]["--unit"])):
         sys.stderr.write(USAGES[step])
         return 2
     got = parsed[0]
@@ -522,8 +514,8 @@ def do_step(step, argv):
             code, result = integrate.fix_round(".", part, got["--why"], run_mod.steps(top, run) if closing or "--mechanical" in got else None, "--mechanical" in got)
             sys.stderr.write("rounds %s\n" % result["rounds"])
         elif step == "report":
-            args = {"part_dir": part, "run": run, "unit": got["--unit"], "line": got["--line"], "plane": got["--plane"]}
-            code, result = report.judge(".", part, run, got["--unit"], got["--line"], got["--plane"], run_mod.steps(top, run))
+            args = {"part_dir": part, "run": run, "unit": got["--unit"], "line": got["--line"]}
+            code, result = report.judge(".", part, run, got["--unit"], got["--line"], run_mod.steps(top, run))
         elif step == "review":
             args = {"part_dir": part, "run": run, "from": got["--from"], "to": got["--to"], "security": "--security" in got}
             code, result = review.review(".", part, run, got["--from"], got["--to"], "--security" in got, run_mod.steps(top, run))

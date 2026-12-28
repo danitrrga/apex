@@ -30,7 +30,7 @@ Other agents do not review the code during `reviewing` or `phase-review`. That r
 
 A phase can return to `discuss` from `premortem`, `planning`, `postmortem`, or `phase-review`. You can ask for a new plan from `postmortem` or `phase-review`, or go back from `phase-review` to `executing` for a correction after you inspect the result.
 
-Nothing moves out of `closed` or `cancelled`. Any further work starts a new phase. If you hit a refused step such as `closed -> discuss is not in data/stages.json (session)`, nothing was written and trying again changes nothing.
+Nothing moves out of `closed` or `cancelled`. Any further work starts a new phase. If you hit a refused step such as `closed -> discuss is not in data/stages.json`, nothing was written and trying again changes nothing.
 
 ## Waves, parts, and heals
 

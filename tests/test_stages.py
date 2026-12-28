@@ -1,51 +1,41 @@
 #!/usr/bin/env python3
-"""data/stages.json, its validator, core.stages and `apex stage`.
+"""data/stages.json, core.stages and `apex stage`.
 
-The table is checked against transitions listed by hand in this file (the allowed ones) and against the cartesian
-product of every stage pair of a machine (everything else is forbidden), the shape of marshal's stages-regressions.ts.
+The whole table is compared with the one written by hand in this file, and `allowed` is asked for one pair of each kind.
 The wiring goes through `bin/apex stage` on a toy repo; the rows are read back with state.read_rows.
 
 Seen red before the code existed (lib/apex/core/stages.py and data/stages.json absent; the test stops at the import):
   FAIL: cannot import apex.core.stages: No module named 'apex.core'
 
-Controls, each seen red on a copy of the repo with one thing changed (351 checks on the good code; first FAIL line shown):
-  - `allowed` always says yes (250 failed):
-      FAIL: session: cancelled -> cancelled is forbidden: got True
+Controls, each seen red on a copy of the repo with one thing changed (52 checks on the good code; first FAIL lines shown, the
+counts and the lines of older controls from the longer table and its loop over every pair):
+  - `allowed` always says yes (18 failed):
+      FAIL: one pair outside it is forbidden: got True, want False
   - `advance` writes the stage it leaves, not the one it goes to (10 failed):
       FAIL: read back with state.last_stage: got 'discuss', want 'premortem'
   - `advance` writes the row before it checks the table (10 failed):
       FAIL: one row: got 2, want 1
   - a nested subphase starts in discuss (3 failed):
       FAIL: a nested subphase with no rows starts in executing: got 'discuss', want 'executing'
-      FAIL: legal advance ('reviewing',): discuss -> reviewing is not in data/stages.json (session)
+      FAIL: legal advance ('reviewing',): discuss -> reviewing is not in data/stages.json
   - `current` decides by the NN.M name alone, not by the parent (2 failed):
       FAIL: a NN.M folder directly under phases/ starts in discuss: got 'executing', want 'discuss'
-  - the machine is always `session` (6 failed):
-      FAIL: a factory job starts in claimed: got 'discuss', want 'claimed'
   - `apex stage` exits 0 on a refusal (1 failed):
       FAIL: discuss -> executing: exit 1: got 0, want 1
-  - the table lets premortem go to executing (6 failed):
-      FAIL: session: premortem -> executing is forbidden: got True
+  - the table lets premortem go to executing (7 failed):
+      FAIL: the whole table is the one written by hand: got {'start': 'discuss', ...
+      FAIL: one pair outside it is forbidden: got True, want False
   - the table lacks discuss -> planning, planning -> executing and planning -> discuss (08.3 T31):
-      FAIL: session: discuss -> planning is allowed: got False
       FAIL: small phase: -> planning: exit: got 1, want 0
-  - the factory table lacks planning -> executing and planning -> discuss (DTC-116: a small job skips the post-mortem like a small phase; seen red on master, 2 failed):
-      FAIL: factory: planning -> discuss is allowed: got False
-      FAIL: factory: planning -> executing is allowed: got False
-  - the table lets planning go to closed (08.3 T31): `session: planning -> closed is forbidden` and `small phase: -> closed: exit` fail
-  - the table lacks executing -> phase-review (an executor's question goes to the owner's review of the part; seen red on master, 1 failed):
-      FAIL: session: executing -> phase-review is allowed: got False
-  - the validator returns no problem for anything (12 failed):
-      FAIL: validator: a machine missing: wanted 'factory' in []
-  - the validator does not look for unreachable stages (1 failed):
-      FAIL: validator: a stage nobody reaches: wanted 'island' in []
+  - the table lets planning go to closed (08.3 T31): `small phase: -> closed: exit` fails
+  - the table has a stage this file does not list (or lacks one it lists; seen on the table of two machines, the added stage in the other one):
+      FAIL: the whole table is the one written by hand: got {... 'failed': ['claimed', 'extra'], 'extra': ['done'] ...}
+  - data/stages.json has a top-level key this file does not list (`plain` once dropped it and all 52 passed):
+      FAIL: the whole table is the one written by hand: got {'start': 'discuss', 'planted': 1, ...
   - the command names the audit file in its own source (1 failed):
       FAIL: outside state.py, lib/ never names the audit file: got ['lib/apex/commands/stage.py'], want []
 """
-import itertools
-import json
 import os
-import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -72,88 +62,18 @@ SESSION = {
     "reviewing": ["executing", "phase-review"],
     "phase-review": ["executing", "closed", "discuss", "planning"],
 }
-FACTORY = {
-    "claimed": ["intake"],
-    "intake": ["discuss", "needs-owner"],
-    "discuss": ["premortem", "planning", "needs-owner"],
-    "premortem": ["planning", "discuss"],
-    "planning": ["postmortem", "executing", "discuss"],
-    "postmortem": ["planning", "executing", "discuss"],
-    "executing": ["pr"],
-    "pr": ["babysit"],
-    "babysit": ["deciding", "executing"],
-    "deciding": ["handover", "babysit"],
-    "handover": ["done", "executing"],
-    "failed": ["claimed"],
-    "needs-owner": ["claimed"],
-}
-FAILURES = ["failed", "needs-owner"]
-for _from in ("claimed", "intake", "discuss", "premortem", "planning", "postmortem", "executing", "pr", "babysit",
-              "deciding", "handover"):  # from every stage that is not terminal and not itself a failure stage
-    FACTORY[_from] = FACTORY[_from] + [t for t in FAILURES if t not in FACTORY[_from]]
-STAGES = {"session": sorted(set(SESSION) | {t for v in SESSION.values() for t in v}),
-          "factory": sorted(set(FACTORY) | {t for v in FACTORY.values() for t in v})}
-HAND = {"session": SESSION, "factory": FACTORY}
-
 table = stages.load()
-s.eq("the machines", sorted(table), ["factory", "session"])
-s.eq("session start and terminal", (table["session"]["start"], sorted(table["session"]["terminal"])),
-     ("discuss", ["cancelled", "closed"]))
-s.eq("factory start and terminal", (table["factory"]["start"], table["factory"]["terminal"]), ("claimed", ["done"]))
-
-for machine in ("session", "factory"):
-    allowed = {(a, b) for a, tos in HAND[machine].items() for b in tos}
-    n_allowed = n_forbidden = 0
-    for a, b in itertools.product(STAGES[machine], repeat=2):
-        got = stages.allowed(machine, a, b)
-        if (a, b) in allowed:
-            n_allowed += 1
-            s.ok("%s: %s -> %s is allowed" % (machine, a, b), got is True, "got %r" % (got,))
-        else:
-            n_forbidden += 1
-            s.ok("%s: %s -> %s is forbidden" % (machine, a, b), got is False, "got %r" % (got,))
-    s.eq("%s: looked at every listed transition" % machine, n_allowed, len(allowed))
-    s.ok("%s: looked at forbidden pairs" % machine, n_forbidden > 20, "only %d" % n_forbidden)
-s.ok("an unknown stage is not allowed", not stages.allowed("session", "discuss", "nope")
-     and not stages.allowed("session", "nope", "discuss") and not stages.allowed("nomachine", "a", "b"))
-s.ok("a terminal stage leads nowhere", not any(stages.allowed("session", t, x) for t in ("closed", "cancelled")
-                                              for x in STAGES["session"]) and
-     not any(stages.allowed("factory", "done", x) for x in STAGES["factory"]))
-
-# ---- the validator -------------------------------------------------------------------------------------------------
 
 
-def good():
-    return json.loads(json.dumps({
-        "session": {"start": "a", "terminal": ["c"], "transitions": {"a": ["b"], "b": ["c", "a"]}},
-        "factory": {"start": "x", "terminal": ["z"], "transitions": {"x": ["y"], "y": ["z"]}}}))
+def plain(t):
+    """A table with its lists in one order, so that the comparison sees what a table says and not how it is written."""
+    return dict(t, transitions={a: sorted(b) for a, b in t["transitions"].items()})
 
 
-s.eq("the shipped table has no problem", stages.validate(table), [])
-s.eq("a small good table has no problem", stages.validate(good()), [])
-
-
-def broken(label, mutate, want):
-    t = good()
-    mutate(t)
-    problems = stages.validate(t)
-    s.ok("validator: %s" % label, any(want in p for p in problems), "wanted %r in %r" % (want, problems))
-
-
-broken("a machine missing", lambda t: t.pop("factory"), "factory")
-broken("an unknown machine", lambda t: t.update(extra=t["session"]), "extra")
-broken("no start", lambda t: t["session"].pop("start"), "start")
-broken("a start that is no stage", lambda t: t["session"].update(start="ghost"), "ghost")
-broken("a transition to a stage that has no row and is not terminal",
-       lambda t: t["session"]["transitions"]["b"].append("dead"), "dead")
-broken("a terminal stage that has transitions", lambda t: t["session"]["transitions"].update(c=["a"]), "terminal")
-broken("a stage nobody reaches", lambda t: t["session"]["transitions"].update(island=["c"]), "island")
-broken("a stage name the audit rows cannot carry", lambda t: t["session"]["transitions"]["b"].append("Bad Name"),
-       "Bad Name")
-broken("no terminal stage", lambda t: t["session"].update(terminal=[]), "terminal")
-broken("a duplicated target", lambda t: t["session"]["transitions"].update(a=["b", "b"]), "twice")
-broken("transitions that are not lists", lambda t: t["session"]["transitions"].update(a="b"), "list")
-s.ok("validator: a table that is not an object", bool(stages.validate([])))
+s.eq("the whole table is the one written by hand", plain(table), plain({"start": "discuss", "transitions": SESSION}))
+s.eq("one pair of the table is allowed", stages.allowed("discuss", "premortem"), True)
+s.eq("one pair outside it is forbidden", stages.allowed("premortem", "executing"), False)
+s.ok("an unknown stage is not allowed", not stages.allowed("discuss", "nope") and not stages.allowed("nope", "discuss"))
 
 # ---- advance and current -------------------------------------------------------------------------------------------
 
@@ -184,8 +104,8 @@ try:
     stages.advance(phase, "executing", cwd=repo)
     s.ok("advance premortem -> executing is refused", False, "no error")
 except state.StateError as e:
-    s.eq("the refusal names both stages, the table and the machine", str(e),
-         "premortem -> executing is not in data/stages.json (session)")
+    s.eq("the refusal names both stages and the table", str(e),
+         "premortem -> executing is not in data/stages.json")
 s.eq("a refused advance adds no row", len(state.read_rows(state.phase_paths(phase)["audit"])), 1)
 s.eq("a refused advance leaves the stage", state.last_stage(phase), "premortem")
 step(phase, "discuss", cwd=repo)  # no why: the detail is the stage alone
@@ -208,20 +128,7 @@ try:
     stages.advance(direct, "reviewing", cwd=repo)
     s.ok("discuss -> reviewing in 02.5-x is refused", False, "no error")
 except state.StateError as e:
-    s.eq("the refusal", str(e), "discuss -> reviewing is not in data/stages.json (session)")
-
-job = os.path.join(repo, ".apex", "factory", "KEY-1")
-os.makedirs(job)
-s.eq("a factory job starts in claimed", stages.current(job), "claimed")
-step(job, "intake", cwd=repo)
-step(job, "failed", "tests", cwd=repo)
-step(job, "claimed", "retry a2", cwd=repo)
-s.eq("a factory job walks claimed, intake, failed, claimed", state.last_stage(job), "claimed")
-try:
-    stages.advance(job, "pr", cwd=repo)
-    s.ok("claimed -> pr in a factory job is refused", False, "no error")
-except state.StateError as e:
-    s.eq("the refusal names the factory machine", str(e), "claimed -> pr is not in data/stages.json (factory)")
+    s.eq("the refusal", str(e), "discuss -> reviewing is not in data/stages.json")
 
 # ---- apex stage -----------------------------------------------------------------------------------------------------
 
@@ -229,7 +136,7 @@ cli = os.path.join(repo, ".apex", "milestones", "v1", "phases", "04-cli")
 os.makedirs(cli)
 r = helpers.apex(repo, "stage", cli, "executing")
 s.eq("discuss -> executing: exit 1", r.returncode, 1)
-s.ok("discuss -> executing: the refusal on stderr", "discuss -> executing is not in data/stages.json (session)" in r.stderr,
+s.ok("discuss -> executing: the refusal on stderr", "discuss -> executing is not in data/stages.json" in r.stderr,
      r.stderr)
 s.eq("discuss -> executing: no row", state.read_rows(state.phase_paths(cli)["audit"]), [])
 s.ok("discuss -> executing: no file made", not os.path.exists(state.phase_paths(cli)["audit"]))
@@ -247,7 +154,7 @@ for code, to in ((0, "planning"), (0, "discuss"), (0, "planning"), (1, "closed")
     s.eq("small phase: -> %s: exit" % to, r.returncode, code)
     if code:
         s.ok("small phase: -> %s: the refusal names the table" % to,
-             "planning -> closed is not in data/stages.json (session)" in r.stderr, r.stderr)
+             "planning -> closed is not in data/stages.json" in r.stderr, r.stderr)
 s.eq("small phase: the stage is executing and the refused move left no row", state.last_stage(small), "executing")
 s.eq("small phase: four moves, four rows", len(state.read_rows(state.phase_paths(small)["audit"])), 4)
 # `--why=TEXT` is `--why TEXT`, as `apex rounds --use=TEXT` takes it (a why that starts with `-` is still a why). Seen red on master:
@@ -282,7 +189,7 @@ s.eq("phase-review -> ui-walk: no row written", len(state.read_rows(state.phase_
 # a decision of the owner's review that changes a fact the plan states sends the phase back to planning (the way the post-mortem's
 # replan goes), and the amended plan passes the post-mortem again before anything executes.
 # Seen red on master: FAIL: session: phase-review -> planning is allowed: got False
-#                     FAIL: phase-review -> planning: exit 0: got (1, 'apex stage: phase-review -> planning is not in data/stages.json (session)\n'), want (0, '')
+#                     FAIL: phase-review -> planning: exit 0: got (1, 'apex stage: phase-review -> planning is not in data/stages.json\n'), want (0, '')
 amend = os.path.join(repo, ".apex", "milestones", "v1", "phases", "07-amend")
 os.makedirs(amend)
 for to in ("premortem", "planning", "postmortem", "executing", "phase-review"):
