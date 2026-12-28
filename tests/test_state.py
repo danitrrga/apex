@@ -311,6 +311,13 @@ for kind, parent, number, reader in READERS:
             s.ok("a %s named %r is refused with one line that names it and says to rename it" % (kind, number + slug),
                  not fits and repr(number + slug) in str(e) and "A-Z a-z 0-9 . _ -" in str(e) and "rename" in str(e) and len(str(e).splitlines()) == 1, str(e))
         os.rmdir(folder)
+# The folder above is spelled as the name is, so the refusal stays one line whatever the checkout is called. Seen red while it was printed as it is:
+#   FAIL: the refusal is one line under a checkout with a line break in its name: got 2, want 1
+try:
+    state.check_names(os.path.join(os.sep, "a\nb", ".apex", "milestones", "v 1"))
+    s.ok("check_names refuses 'v 1'", False, "returned")
+except state.StateError as e:
+    s.eq("the refusal is one line under a checkout with a line break in its name", len(str(e).splitlines()), 1)
 # The commands show that line, each with its own exit code of a refusal.
 names = os.path.dirname(names)
 mk(names, ".apex", "subprojects", "my app")

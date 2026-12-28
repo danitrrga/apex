@@ -77,7 +77,7 @@ def _num_key(name):
 def _plain(name, parent):
     """StateError, one line, when the folder `name` of `parent` is not `_PLAIN`."""
     if not _PLAIN.match(name):
-        raise StateError("the folder %r in %s has a name apex does not take: a name holds only A-Z a-z 0-9 . _ - (rename the folder)" % (name, parent))
+        raise StateError("the folder %r in %r has a name apex does not take: a name holds only A-Z a-z 0-9 . _ - (rename the folder)" % (name, Path(parent).as_posix()))
 
 
 def check_names(path):
