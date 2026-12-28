@@ -292,13 +292,17 @@ refuses("scope_root refuses a slash in the subproject name", lambda: state.scope
 # Seen red before the check of the name (a phase, and the same for a part, a heal and a subproject; then a command):
 #   FAIL: a phase named '02-a b' is listed: listed ['02-a b']
 #   FAIL: apex session: exit 1 and the one line that names 'my app': exit 0:
+# A line break in the name, while a phase's and a part's pattern stopped at one, with a listing that stood in for the system's: listed []
 names = os.path.join(helpers.toy_repo({".claude/apex.json": json.dumps({"schema": 1})}), ".apex")
 one = os.path.join("milestones", "v1", "phases", "01-ok")
 READERS = (("phase", os.path.dirname(one), "02-", lambda: state.phases(names, "v1")), ("part", one, "01.1-", lambda: state.subphases(os.path.join(names, one))),
            ("heal", os.path.join("milestones", "v1", "heal"), "01-", lambda: state.heals(names, "v1")),
            ("subproject", "subprojects", "", lambda: state.subprojects(names)))
 for kind, parent, number, reader in READERS:
-    for slug, fits in (("aZ09._-b", True), ("a b", False), ("caf\u00e9", False), ("a+b", False)):
+    for slug, fits in (("aZ09._-b", True), ("a b", False), ("caf\u00e9", False), ("a+b", False), ("a\nb", False)):
+        if helpers.WINDOWS and "\n" in slug:
+            helpers.not_run_case("a %s named %r" % (kind, number + slug), "Windows makes no such folder")
+            continue
         folder = mk(names, parent, number + slug)
         try:
             said = [os.path.basename(str(p)) for p in reader()]

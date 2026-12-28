@@ -38,8 +38,8 @@ CLOSED_STAGES = ("closed", "cancelled")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 _PLAIN = re.compile(r"[A-Za-z0-9._-]+\Z")  # what every folder name of `.apex/` holds
 _MILESTONE = re.compile(r"v\d+(\.\d+)?\Z")  # v1, or a version with a dot: v1.102
-_PHASE = re.compile(r"\d+(\.\d+)*-.+\Z")  # NN-slug, NN.M-slug, NN.M.K-slug
-_SUBPHASE = re.compile(r"\d+\.\d+-.+\Z")  # NN.M-slug inside a phase
+_PHASE = re.compile(r"\d+(\.\d+)*-.+\Z", re.S)  # NN-slug, NN.M-slug, NN.M.K-slug
+_SUBPHASE = re.compile(r"\d+\.\d+-.+\Z", re.S)  # NN.M-slug inside a phase
 _STAGE_WORD = re.compile(r"[a-z][a-z-]*(\s|\Z)")
 _SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 _FORMULA = "=+-@\""
