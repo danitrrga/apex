@@ -458,6 +458,25 @@ def case_interrupted(R, S):
         S.ok("interrupted by %s: no process is left (pid %s)" % (name, pid), gone)
 
 
+def case_left_running(R, S):
+    """On POSIX the group is not touched once the command was reaped (its id may by then be another process's): what a command that
+    ended well left running stays.
+
+    Negative control: the group killed after every command, `sysutil.WINDOWS or` turned into `True or` (not run on Windows).
+    """
+    if os.name == "nt":
+        return helpers.not_run_case("a process left running by a setup", "Windows ends the job after every command")
+    pidfile = os.path.join(helpers.mkdtemp("apex-pids-"), "l.pid")
+    sc = Scene(setup=["sleep 300 >/dev/null 2>&1 & echo $! > %s" % pidfile])
+    r = R(sc.wt, "wave", "setup", env=sc.env)
+    pid = int(slurp(pidfile).strip() or 0)
+    alive = pid > 0 and not _gone(pid, tries=5)
+    S.ok("left running: the command ended well and its sleep is still alive (pid %s)" % pid, r.returncode == 0 and alive, r.stderr)
+    if alive:
+        helpers.deliberate_kill("test_worktree_setup")
+        os.kill(pid, 9)
+
+
 def case_marker_validity(R, S):
     """The marker vouches for what the setup made and for the dependency files that were there.
 
@@ -726,7 +745,7 @@ def case_gaps(R, S):
 
 
 CASES = [case_run, case_none, case_second_call, case_failing, case_dirty, case_main_checkout, case_config, case_timeout, case_check_base,
-         case_prepare, case_unrelated_config, case_integrate_setup, case_io_errors, case_interrupted, case_marker_validity, case_toolchain_files, case_revert_setup,
+         case_prepare, case_unrelated_config, case_integrate_setup, case_io_errors, case_interrupted, case_left_running, case_marker_validity, case_toolchain_files, case_revert_setup,
          case_failure_record, case_marker_after_failure, case_symlink_root, case_gaps]
 
 if __name__ == "__main__":
