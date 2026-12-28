@@ -37,12 +37,10 @@ AUDIT_KINDS = ("evidence", "stage", "round", "author")
 CLOSED_STAGES = ("closed", "cancelled")
 
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
-_PLAIN = re.compile(r"[A-Za-z0-9._-]+\Z")  # what every folder name of `.apex/` holds
 _MILESTONE = re.compile(r"v\d+(\.\d+)?\Z")  # v1, or a version with a dot: v1.102
 _PHASE = re.compile(r"\d+(\.\d+)*-.+\Z", re.S)  # NN-slug, NN.M-slug, NN.M.K-slug
 _SUBPHASE = re.compile(r"\d+\.\d+-.+\Z", re.S)  # NN.M-slug inside a phase
 _STAGE_WORD = re.compile(r"[a-z][a-z-]*(\s|\Z)")
-_SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 _FORMULA = "=+-@\""
 _ISSUE = re.compile(r"(?:#|[A-Z][A-Z0-9]*-)?([1-9][0-9]*)\Z")  # group 1 is the folder number
 ISSUE_FORMS = "42, '#42' in quotes, or VIT-42"  # 42 first: bash and PowerShell read an unquoted #42 as a comment
@@ -76,9 +74,9 @@ def _num_key(name):
 
 
 def _plain(name, parent):
-    """StateError, one line, when the folder `name` of `parent` is not `_PLAIN`."""
-    if not _PLAIN.match(name):
-        raise StateError("the folder %r in %r has a name apex does not take: a name holds only A-Z a-z 0-9 . _ - (rename the folder)" % (name, Path(parent).as_posix()))
+    """StateError, one line, when the folder `name` of `parent` is not a `_NAME`."""
+    if not _NAME.match(name):
+        raise StateError("the folder %r in %r has a name apex does not take: a name starts with a letter or a digit and holds only A-Z a-z 0-9 . _ - (rename the folder)" % (name, Path(parent).as_posix()))
 
 
 def check_names(path):
@@ -89,7 +87,7 @@ def check_names(path):
 
 
 def _dirs(parent, pattern):
-    """The folders of `parent` whose name `pattern` takes; one whose name is not `_PLAIN` is refused, not left out."""
+    """The folders of `parent` whose name `pattern` takes; one whose name is not a `_NAME` is refused, not left out."""
     try:
         names = os.listdir(parent)
     except (FileNotFoundError, NotADirectoryError):
@@ -359,7 +357,7 @@ def session_id(explicit=None):
     """`explicit`, else the first harness variable of SESSION_VARS that is set, else None. It becomes a file name, so a path-like id
     is refused."""
     sid = explicit if explicit is not None else next((os.environ[v] for _, v in SESSION_VARS if os.environ.get(v)), None)
-    if sid is not None and not _SESSION.match(sid):
+    if sid is not None and not _NAME.match(sid):
         raise StateError("bad session id %r: letters, digits, . _ - only" % (sid,))
     return sid
 
