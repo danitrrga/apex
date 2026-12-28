@@ -488,6 +488,29 @@ def case_left_running(R, S):
     S.ok("left running: its late line is at the end of the next log, with no zero bytes before it", "late-line" in text and "\0" not in text, repr(text))
 
 
+def case_job_ended(R, S):
+    """On Windows the job is ended after a command that ended well: a child it left would hold the log open, and the worktree could
+    not be deleted. The sleep is short, so that one that is left ends by itself.
+
+    Seen red with `sysutil.WINDOWS` taken out of the condition:
+      FAIL: job ended: the log can be removed after a command that left a child: PermissionError
+    """
+    if not helpers.WINDOWS:
+        return helpers.not_run_case("a child that holds the log open", "POSIX removes an open file")
+    sc = Scene(setup=["sleep 30 &"])
+    r = R(sc.wt, "wave", "setup", env=sc.env)
+    held = None
+    for _ in range(40):  # the end of a job is not waited for
+        try:
+            os.remove(os.path.join(sc.wt, ".apex-agent", "worktree-setup.log"))
+            held = None
+            break
+        except OSError as e:
+            held = type(e).__name__
+            time.sleep(0.05)
+    S.ok("job ended: the log can be removed after a command that left a child: %s" % held, r.returncode == 0 and held is None, r.stderr)
+
+
 def case_marker_validity(R, S):
     """The marker vouches for what the setup made and for the dependency files that were there.
 
@@ -756,7 +779,7 @@ def case_gaps(R, S):
 
 
 CASES = [case_run, case_none, case_second_call, case_failing, case_dirty, case_main_checkout, case_config, case_timeout, case_check_base,
-         case_prepare, case_unrelated_config, case_integrate_setup, case_io_errors, case_interrupted, case_left_running, case_marker_validity, case_toolchain_files, case_revert_setup,
+         case_prepare, case_unrelated_config, case_integrate_setup, case_io_errors, case_interrupted, case_left_running, case_job_ended, case_marker_validity, case_toolchain_files, case_revert_setup,
          case_failure_record, case_marker_after_failure, case_symlink_root, case_gaps]
 
 if __name__ == "__main__":
