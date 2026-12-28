@@ -73,7 +73,7 @@ This runs both checks on Opus:
 /apex:premortem model: opus
 ```
 
-That override applies to the two checks only; the planner keeps its configured model. Write a Claude model by its short name: `opus`, `sonnet`, `haiku`, or `fable`. A model from another provider, such as `gemini-4-neon`, runs in its own program through Orca, so both must be available. To change a model permanently, edit [Settings](/docs/settings/).
+That override applies to the two checks only; the planner keeps its configured model. Write a Claude model by its short name: `opus`, `sonnet`, `haiku`, or `fable`. A model from another provider, such as `gemini-4-neon-high`, runs in its own program through Orca, so both must be available. To change a model permanently, edit [Settings](/docs/settings/).
 
 If you run `/apex:premortem` again while the phase is waiting for your decision, Apex prints the same summary again.
 

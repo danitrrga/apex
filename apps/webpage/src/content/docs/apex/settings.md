@@ -225,7 +225,7 @@ Screen-walk agents also use this role: `small` for the agent that exercises ever
 
 ## `models.council`
 
-Default: `gemini-4-neon` for every size.
+Default: `gemini-4-neon-high` for every size.
 
 Second reviewer from another model maker for high or critical changes, running in Antigravity by default (Haiku is refused). When it cannot run, a Claude model reads instead.
 

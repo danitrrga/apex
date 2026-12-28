@@ -27,14 +27,15 @@ FILE = os.path.join(".claude", "apex.json")
 ROLES = ("orchestrator", "researcher", "demo", "pre-mortem", "planner", "post-mortem",
          "executor", "reviewer", "council", "review-verifier", "security-reviewer", "skill-proposer", "runner")
 SIZES = ("small", "normal", "big")
-COUNCIL_MODEL = "gemini-4-neon"
+COUNCIL_MODEL = "gemini-4-neon-high"  # the Gemini that reviews
 ALIASES = ("sonnet", "opus", "haiku", "fable")  # a Claude Code model is one of these, never a full id
 # The agent `orca worker-start --agent` launches for a role (`agents`, default claude), and the names a model of each may have: Claude
 # Code takes an alias; agy a model id of `agy models` (gemini-... or claude-...); Codex an OpenAI id (gpt-..., o<N>..., codex-...). A
 # model of another agent is refused by name: an alias handed to agy, or a gemini id to Codex, would start a worker that cannot run.
 AGENTS = {"claude": ("an alias (%s)" % ", ".join(ALIASES), lambda n: n in ALIASES),
-          "antigravity": ("an agy model id (gemini-... or claude-..., as `agy models` lists)",
-                          lambda n: bool(re.match(r"(gemini|claude)-[a-z0-9][a-z0-9.-]*\Z", n))),
+          "antigravity": ("an agy model id (%s to review, gemini-helium-high for a light helper, or claude-..., as `agy models` lists; "
+                          "never Gemini 4 Carbon)" % COUNCIL_MODEL,
+                          lambda n: bool(re.match(r"(?!.*carbon)(gemini|claude)-[a-z0-9][a-z0-9.-]*\Z", n))),
           "codex": ("a Codex model id (gpt-..., o<N>... or codex-...)",
                     lambda n: bool(re.match(r"(?:(?:gpt-|codex-)[a-z0-9]|o[0-9])[a-z0-9.-]*\Z", n)))}
 LIST_KEYS = ("checks", "checks_quick", "worktree_setup", "protected_paths")
@@ -48,7 +49,7 @@ def _seed():
     models = {r: {z: "sonnet" for z in SIZES} for r in ROLES}
     models["planner"] = {z: "opus" for z in SIZES}
     models["runner"] = {z: "haiku" for z in SIZES}
-    models["council"] = {z: COUNCIL_MODEL for z in SIZES}  # the second family of a high or critical parcel (12.4): Gemini 4 Neon through antigravity
+    models["council"] = {z: COUNCIL_MODEL for z in SIZES}  # the second family of a high or critical parcel (12.4), through antigravity
     return models
 
 
@@ -284,7 +285,7 @@ def _check_models(cfg, path):
             if not isinstance(name, str) or not ok(name):
                 raise _bad(path, "models.%s.%s is %r, not %s, the model of agent %s" % (role, size, name, what, agent))
             if role == "council" and "haiku" in name.lower():  # a high or critical parcel owes two real reviewers: core.record never counts a Haiku seat
-                raise _bad(path, "models.council.%s is %r: a Haiku model is never a seat of the council (use gemini-4-neon on antigravity, or opus)" % (size, name))
+                raise _bad(path, "models.council.%s is %r: a Haiku model is never a seat of the council (use %s on antigravity, or opus)" % (size, name, COUNCIL_MODEL))
 
 
 def _setup_list(project, path):
