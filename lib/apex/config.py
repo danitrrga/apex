@@ -16,7 +16,6 @@ own `checks`, `checks_quick`, `worktree_setup`, `protected_paths` and `default_b
 Imports only the standard library.
 """
 import copy
-import functools
 import json
 import os
 import re
@@ -70,6 +69,7 @@ DEFAULTS = {
 }
 
 _warned = False  # the missing-file line is printed once per process
+_repos = {}  # what `_repo` answered, by folder: a repository does not move while a command runs, and one command asks many times
 
 
 class ConfigError(Exception):
@@ -97,24 +97,24 @@ def _repo(cwd):
     called `.git`. ConfigError outside a git repository, and for a layout git does not record (a bare repository, a git dir
     kept elsewhere)."""
     cwd = os.getcwd() if cwd is None else cwd
-    return _repo_at(os.path.abspath(cwd), cwd)
-
-
-@functools.lru_cache(maxsize=None)  # a repository does not move while a command runs, and one command asks many times
-def _repo_at(folder, named):
-    """`_repo` of the absolute path `folder`; `named` is how the caller wrote it, for the message."""
-    r = _git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    folder = os.path.abspath(cwd)
+    if folder in _repos:
+        return _repos[folder]
+    r = _git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
     common = r.stdout.strip()
     if common:
         common = os.path.normpath(common)  # git on Windows answers C:/x/.git: the system's own form, as every other path here
     if r.returncode or not common:
-        raise NoRepository("not in a git repository: %s (run apex inside the project's checkout)" % named)
-    wt = _git(folder, "config", "--file", os.path.join(common, "config"), "--get", "core.worktree")
+        raise NoRepository("not in a git repository: %s (run apex inside the project's checkout)" % cwd)
+    wt = _git(cwd, "config", "--file", os.path.join(common, "config"), "--get", "core.worktree")
     if wt.returncode == 0 and wt.stdout.strip():
-        return os.path.abspath(os.path.join(common, wt.stdout.strip())), common
-    if os.path.basename(common) == ".git":
-        return os.path.dirname(common), common
-    raise NoRepository("cannot find the main checkout: the git dir %s is not a .git folder and names no work tree" % common)
+        main = os.path.abspath(os.path.join(common, wt.stdout.strip()))
+    elif os.path.basename(common) == ".git":
+        main = os.path.dirname(common)
+    else:
+        raise NoRepository("cannot find the main checkout: the git dir %s is not a .git folder and names no work tree" % common)
+    _repos[folder] = main, common
+    return main, common
 
 
 def repo_checkout(cwd=None):

@@ -396,7 +396,7 @@ class Suite:
 
 def inproc_runner(root=ROOT):
     """In-process equivalent of `runner(root)` for tests against `ROOT`: switches cwd and env cleanly,
-    calls bin/apex's own main(argv) (with text_streams neutralised and config._warned reset), and returns
+    calls bin/apex's own main(argv) (with text_streams neutralised and config._warned and config._repos reset), and returns
     subprocess.CompletedProcess. With `replace_env=True`, `env` is used verbatim instead of merging into clean_env()."""
     import contextlib
     import importlib.machinery
@@ -430,6 +430,7 @@ def inproc_runner(root=ROOT):
             cfg = sys.modules.get("apex.config")
             if cfg is not None:
                 cfg._warned = False
+                cfg._repos.clear()
             with contextlib.redirect_stdout(so), contextlib.redirect_stderr(se):
                 try:
                     rc = apex_bin.main(argv) or 0

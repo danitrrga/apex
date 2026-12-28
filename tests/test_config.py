@@ -639,7 +639,7 @@ config.subprocess.run = lambda *a, **k: starts.append(a) or real_run(*a, **k)
 try:
     s.eq("the first lookup", config.main_checkout(once), once)
     first = len(starts)
-    s.eq("the second lookup answers the same", config.main_checkout(once), once)
+    s.eq("the second lookup, the folder written another way, answers the same", config.main_checkout(os.path.join(once, ".")), once)
 finally:
     config.subprocess.run = real_run
 s.ok("the first lookup starts git", first > 0, "started %d" % first)
