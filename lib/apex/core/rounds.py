@@ -34,7 +34,7 @@ def cap(cwd=None):
     config.ConfigError for a cap that is not a positive integer."""
     value = config.load(cwd)["rounds"]
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise config.ConfigError("rounds is %r in the configuration: it must be a positive integer (the cap of rounds per job)"
+        raise config.ConfigError("rounds is %r in the configuration: it must be a positive integer (the cap of rounds per phase)"
                                  % (value,))
     return value
 

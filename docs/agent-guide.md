@@ -545,7 +545,7 @@ plugin has no such file, 2 for an absolute path or one that leaves the folder.
 
 ### apex rounds
 
-`apex rounds <dir>` counts a job's implement-verify rounds against the cap (`rounds`). `--use "<why>"` (or `--use-file F`) spends one,
+`apex rounds <dir>` counts a phase's implement-verify rounds against the cap (`rounds`). `--use "<why>"` (or `--use-file F`) spends one,
 `--reset "<why>"` (or `--reset-file F`) restarts the count. A red `apex verify` alone spends none.
 
 ### apex stage

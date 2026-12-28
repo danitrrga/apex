@@ -1,4 +1,4 @@
-"""Count a job's implement-verify rounds against the cap: apex rounds <dir> [--use MOTIVE | --reset MOTIVE].
+"""Count a phase's implement-verify rounds against the cap: apex rounds <dir> [--use MOTIVE | --reset MOTIVE].
 
 `<dir>` is a phase folder; the rounds come from its audit rows (core.rounds says
 what a round is). The cap is `rounds` in the configuration (default 3).
