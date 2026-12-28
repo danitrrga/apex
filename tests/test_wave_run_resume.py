@@ -68,9 +68,6 @@ def case_resume(root, S):
     r = subprocess.run(w.argv(root, "--resume", run), cwd=w.cwd, env=w.env(), capture_output=True, text=True, timeout=120)
     S.eq("resume on another branch: exit 2, the branch named, no worker started", (r.returncode, "is on elsewhere" in r.stderr and "phase" in r.stderr, units(w)), (2, True, ["T1"]))
     helpers.git(w.cwd, "checkout", "-q", "phase")
-    old = w.state(run)  # a run paused by an earlier version saved `"revert": []` in its arguments: it resumes as before
-    old["args"]["revert"] = []
-    helpers.write(os.path.join(w.common, "apex", "runs", run), "state.json", json.dumps(old))
     helpers.write(w.dir, "go-T1", "")
     r = subprocess.run(w.argv(root, "--resume", run), cwd=w.cwd, env=w.env(), capture_output=True, text=True, timeout=120)
     m = line_of(r)

@@ -638,11 +638,8 @@ def _own_gate(run, steps, ended=""):
     """None when the run's own calls allow a pass, else why not. A run that merged branches passes only through its own gate: its
     last `integrate --final` is green. The evidence row of the part is shared by every run, so without this an earlier run that
     stopped short (a wave failed, the rounds ran out) reported `pass` as soon as a later run, or a hand fix, made the head green.
-    One that merged no worker's branch (a closing run cut short in its review) does not pass either, and the reason is how it `ended`.
-    A run with no `integrate` is left to the evidence row."""
+    One that merged no worker's branch (a run that ended before its first merge, a closing run cut short in its review) does not pass either, and the reason is how it `ended`."""
     merges = [r for r in steps if r.get("step") == "integrate"]
-    if not merges:
-        return None
     finals = [r for r in merges if r.get("args", {}).get("final")]
     if not finals and not any(r.get("result", {}).get("merged") for r in merges):
         return "run %s has not run its gate and merged no worker's branch%s" % (run, ": " + ended if ended else "")

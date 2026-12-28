@@ -80,6 +80,9 @@ def full_scene():
     sc.call(r1, "fix-round", {"ok": True, "rounds": "1/3", "why": "fixed the cap"})
     sc.call(r1, "integrate", {"ok": True}, {"findings": ["r1-F1"]})
     sc.call(r1, "integrate", {"ok": True, "verify": {"rc": 0}, "protected": ["hooks/x.sh"]}, {"final": True})
+    r2 = sc.run("01-alpha-aaaaaaa-2", 2)  # a later run of the part: the earlier one's items are still listed beside its own
+    sc.call(r2, "report", {"next": "merge", "outside": [item("src/later.py:1", "from the later run")]}, {"unit": "fix"})
+    sc.call(r2, "integrate", {"ok": True, "verify": {"rc": 0}}, {"final": True})
     sc.evidence(0)
     state.append_audit(sc.part, "round", detail="use earlier", cwd=sc.repo)
     state.append_audit(sc.part, "stage", detail="reviewing part 1 filed: src/z.py:9 - TOY-7", cwd=sc.repo)
@@ -92,7 +95,10 @@ s.eq("facts, the whole output: exit", r.returncode, 0)
 s.eq("facts, the whole output: stderr", r.stderr, "")
 s.ok("facts: short (D35)", len(r.stdout.splitlines()) <= 20, "%d lines" % len(r.stdout.splitlines()))
 
-s.ok("facts: an item of an attempt that did not merge is listed", "\noutside (3):\n" in r.stdout and "  src/retry.py:1 - from a retried attempt - the fix [not filed]\n" in r.stdout, r.stdout)
+s.ok("facts: an item of an attempt that did not merge is listed", "\noutside (4):\n" in r.stdout and "  src/retry.py:1 - from a retried attempt - the fix [not filed]\n" in r.stdout, r.stdout)
+# Seen red with facts.py reading the newest run only:
+#   FAIL: facts: the items of the earlier run and of the newer one are listed
+s.ok("facts: the items of the earlier run and of the newer one are listed", "  src/b.py:4 - a small defect" in r.stdout and "  src/later.py:1 - from the later run" in r.stdout, r.stdout)
 s.ok("facts: a large item shows the key it was filed under", "\nto file (1):\n  src/z.py:9 - a large defect - the fix [TOY-7]\n" in r.stdout, r.stdout)
 
 # a run whose only attempt failed lists what it saw, and a second attempt that saw it in the same words adds no line; `not run` is for a run that read no report. Seen red:
@@ -137,7 +143,8 @@ s.ok("facts, a merged unit with no kept report: `not run` says so, never `none`"
 
 # the gate: red evidence, and a run that merged and never ran its gate (green evidence of the head from elsewhere)
 sr = Scene()
-sr.run("01-alpha-ccccccc-1", 1, run_state="failed", why="rounds ran out")
+rr = sr.run("01-alpha-ccccccc-1", 1, run_state="failed", why="rounds ran out")
+sr.call(rr, "integrate", {"ok": True, "verify": {"rc": 0}}, {"final": True})  # its own gate passed: the red is the evidence row's
 sr.evidence(1)
 r = sr.facts()
 s.eq("facts, red evidence: exit", r.returncode, 1)

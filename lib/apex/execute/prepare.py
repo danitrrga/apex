@@ -276,12 +276,10 @@ def _findings(path):
     return data
 
 
-def _briefs(data, ctx, fix, size, quick, launching):
-    """{task id or brief.FIX: (facts, text)} for what the run launches, or {} when it launches no executor. Every
+def _briefs(data, ctx, fix, size, quick):
+    """{task id or brief.FIX: (facts, text)} for what the run launches. Every
     task of the part is checked, so one with an empty field stops the run before any file is written (WaveError, exit 2)."""
     found, problems = {}, []
-    if not launching:
-        return found
     if fix:
         facts = brief.fix_facts(fix["findings"], fix["source"], data["tasks"], quick, size, ctx)
         found[brief.FIX] = facts
@@ -485,7 +483,7 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
            "paths": {"context": str(owner["context"]),
                      "plan": str(paths["plan"])}}
     quick = integrate.fill_base(top, cfg, base, evidence.project_commands(cfg["project"]["checks_quick"]))  # the briefs show `{base}` as the commit it stands for
-    made = _briefs(data, ctx, fixing, size, quick, not gating)
+    made = {} if gating else _briefs(data, ctx, fixing, size, quick)
     _setup(top, cfg, say)
     stopped = None  # (reason, shown) of a red base: the part's own goes to a fixer (`base_fix`), any other is RedBase
     try:
@@ -543,7 +541,7 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
         "waves": waves, "done": _done(top, branch, name, tasks),
         "security": {"needed": bool(why), "why": " and ".join(why) or "not asked for"},
         "criteria": data["criteria"],
-        "fix": dict(fixing, brief=made[brief.FIX][0]["brief"] if brief.FIX in made else None) if fixing else None,
+        "fix": dict(fixing, brief=made[brief.FIX][0]["brief"]) if fixing else None,
         "base_fix": base_fix,  # a red base the part made: {unit, brief, why, head}, the fixer `wave run` starts first; None otherwise
         "from": start,
     }

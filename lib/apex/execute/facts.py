@@ -101,7 +101,7 @@ def build(top, part_dir, states, steps_of):
     read = any(r.get("step") == "report" and isinstance((r.get("result") or {}).get("outside"), list) for calls in steps.values() for r in calls)
     runs = ["%s (%s)" % (st["run"], ", ".join("%s %d" % (g, _count(kept[st["run"]]["findings"], g)) for g in GROUPS) if st in reviewed else "review: not run")
             for st in mine]
-    out.append("runs: %s" % ("; ".join(runs) or "none"))
+    out.append("runs: %s" % "; ".join(runs))
     criteria, consider, outside, to_file, gaps, tried, protected = {}, [], [], [], [], [], []
     for st in mine:
         k = kept[st["run"]]
