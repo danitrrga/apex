@@ -287,6 +287,38 @@ s.eq("scope_root of a subproject", str(state.scope_root(root, "web")), os.path.j
 refuses("scope_root refuses a path in the subproject name", lambda: state.scope_root(root, "../x"))
 refuses("scope_root refuses a slash in the subproject name", lambda: state.scope_root(root, "a/b"))
 
+# ---- folder names ----------------------------------------------------------------------------------------------------
+# A folder's name holds A-Z a-z 0-9 . _ - and nothing else; another name is refused with one line that names the folder.
+# Seen red before the check of the name (a phase, and the same for a part, a heal and a subproject; then a command):
+#   FAIL: a phase named '02-a b' is listed: listed ['02-a b']
+#   FAIL: apex session: exit 1 and the one line that names 'my app': exit 0:
+names = os.path.join(helpers.toy_repo({".claude/apex.json": json.dumps({"schema": 1})}), ".apex")
+one = os.path.join("milestones", "v1", "phases", "01-ok")
+READERS = (("phase", os.path.dirname(one), "02-", lambda: state.phases(names, "v1")), ("part", one, "01.1-", lambda: state.subphases(os.path.join(names, one))),
+           ("heal", os.path.join("milestones", "v1", "heal"), "01-", lambda: state.heals(names, "v1")),
+           ("subproject", "subprojects", "", lambda: state.subprojects(names)))
+for kind, parent, number, reader in READERS:
+    for slug, fits in (("aZ09._-b", True), ("a b", False), ("caf\u00e9", False), ("a+b", False)):
+        folder = mk(names, parent, number + slug)
+        try:
+            said = [os.path.basename(str(p)) for p in reader()]
+            s.ok("a %s named %r is listed" % (kind, number + slug), fits and number + slug in said, "listed %r" % said)
+        except state.StateError as e:
+            s.ok("a %s named %r is refused with one line that names it and says to rename it" % (kind, number + slug),
+                 not fits and repr(number + slug) in str(e) and "A-Z a-z 0-9 . _ -" in str(e) and "rename" in str(e) and len(str(e).splitlines()) == 1, str(e))
+        os.rmdir(folder)
+# The commands show that line, each with its own exit code of a refusal.
+names = os.path.dirname(names)
+mk(names, ".apex", "subprojects", "my app")
+part = mk(names, ".apex", one, "01.1-ok")
+mk(names, ".apex", one, "01.2-not ok")
+for words, code, name in ((("discuss", "--json"), 2, "my app"), (("session",), 1, "my app"), (("phase", "list"), 1, "my app"), (("phase", "find"), 1, "my app"),
+                          (("panel",), 2, "my app"), (("plan", "status", os.path.dirname(part)), 2, "01.2-not ok"),
+                          (("wave", "new", "--part-dir", part, "--plane", "factory", "--branch", "b"), 2, "01.2-not ok")):
+    got, err = late_cli(names, *words)
+    s.ok("apex %s: exit %d and the one line that names %r" % (" ".join(words[:2]), code, name),
+         got == code and repr(name) in err and "A-Z a-z 0-9 . _ -" in err and len(err.splitlines()) == 1, "exit %d: %s" % (got, err[-300:]))
+
 # ---- milestones -------------------------------------------------------------------------------------------------------
 scope = mk(sp, "ms")
 s.eq("milestones of a scope with none", state.milestones(scope), [])
