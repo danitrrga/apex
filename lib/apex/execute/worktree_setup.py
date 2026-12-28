@@ -45,6 +45,7 @@ a job (`apex wave report` reads it, report.py `SETUP_RECORD`).
 
 Imports only the standard library, apex.sysutil and execute.base.
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -191,15 +192,16 @@ def _run_one(command, cwd, log, timeout):
         return "could not start: %s" % e
     try:
         rc = proc.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
+    except BaseException as e:  # not by `returncode`: after an interrupt `wait` may have reaped the shell and left its children
+        with contextlib.suppress(OSError):
+            sysutil.kill_group(proc)
+        proc.wait()
+        if not isinstance(e, subprocess.TimeoutExpired):
+            raise
         return "timed out after %d s" % timeout
-    finally:
-        if sysutil.WINDOWS or proc.returncode is None:  # Windows: after a normal end too, a child left in the job holds the log open
-            try:
-                sysutil.kill_group(proc)
-            except OSError:
-                pass
-            proc.wait()
+    if sysutil.WINDOWS:  # a child left in the job holds the log open
+        with contextlib.suppress(OSError):
+            sysutil.kill_group(proc)
     return "exit %d" % rc if rc else None
 
 

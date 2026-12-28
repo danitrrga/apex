@@ -413,16 +413,23 @@ def case_interrupted(R, S):
     keep their default action: Python dies on the spot, and the command's process group (a session of its own) runs on with no one waiting
     for it. The setup turns them into KeyboardInterrupt while its commands run, so its cleanup kills the group.
 
+    The whole-tree stop signals the shell too: it ends at once, while a child ignores the signal. `Popen.wait` then reaps the shell
+    before it raises, and the group is killed all the same.
+
     Red on the first fix (a `finally` in `_run_one`, no handler; the signal killed apex before it ran):
       FAIL: interrupted by SIGTERM: no process is left (pid N)
     """
     import signal
     if os.name == "nt":
         return helpers.not_run_case("a setup cut by SIGTERM or SIGHUP", "Windows has no SIGHUP and its SIGTERM runs no handler")
-    for sig in (signal.SIGTERM, signal.SIGHUP):
-        name = signal.Signals(sig).name
-        pidfile = os.path.join(helpers.mkdtemp("apex-pids-"), "s.pid")
-        sc = Scene(setup=["sleep 300 & echo $! > %s; wait" % pidfile])
+    for sig, tree in ((signal.SIGTERM, False), (signal.SIGHUP, False), (signal.SIGTERM, True)):
+        name = signal.Signals(sig).name + (" to apex and the shell" if tree else "")
+        pids = helpers.mkdtemp("apex-pids-")
+        pidfile, shellfile = os.path.join(pids, "s.pid"), os.path.join(pids, "shell.pid")
+        command = "sleep 300 & echo $! > %s; wait" % pidfile
+        if tree:
+            command = "echo $$ > %s; sh -c 'trap \"\" TERM; echo $$ > %s; exec sleep 300' & wait" % (shellfile, pidfile)
+        sc = Scene(setup=[command])
         p = subprocess.Popen([sys.executable, os.path.join(R.root, "bin", "apex"), "wave", "setup"], cwd=sc.wt, env=helpers.clean_env(**sc.env),
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(200):
@@ -430,6 +437,12 @@ def case_interrupted(R, S):
                 break
             time.sleep(0.05)
         p.send_signal(sig)
+        if tree:
+            time.sleep(0.05)  # apex is then inside the 0.25 s `Popen.wait` gives the child after an interrupt
+            try:
+                os.killpg(int(open(shellfile).read()), sig)
+            except (OSError, ValueError):
+                pass  # already ended by apex
         try:
             p.wait(timeout=30)
         except subprocess.TimeoutExpired:
