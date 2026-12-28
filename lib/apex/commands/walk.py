@@ -377,14 +377,18 @@ def _start(argv):
             _stop_run(run_dir)
             raise
     env = dict(os.environ, APEX_WALK_STATE=os.path.join(run_dir, "login.json"))
-    with open(os.path.join(run_dir, "up.log"), "wb") as log:
-        up = sysutil.spawn_group([sysutil.posix_shell(), "-c", app["up"]], cwd=cwd, env=sysutil.shell_env(env), stdin=subprocess.DEVNULL,
-                                 stdout=log, stderr=subprocess.STDOUT)
+    up = None
     try:
+        with open(os.path.join(run_dir, "up.log"), "wb") as log:
+            up = sysutil.spawn_group([sysutil.posix_shell(), "-c", app["up"]], cwd=cwd, env=sysutil.shell_env(env), stdin=subprocess.DEVNULL,
+                                     stdout=log, stderr=subprocess.STDOUT)
         if not _wait(lambda: _answers(url) or (up.poll() not in (None, 0)), limit) or not _answers(url):
             raise Failed("%s did not answer within %g s (up exited %s; its output is in %s)" % (url, limit, up.poll(), os.path.join(run_dir, "up.log")))
         _probe(run, app, limit)
-    except (NotRun, Failed, Usage):
+    except (NotRun, Failed, Usage, OSError):
+        if up is not None and up.poll() is None:  # still working, it could serve after `down`; one that left the app behind is `down`'s
+            sysutil.kill_group(up)
+            up.wait()
         _stop_run(run_dir)
         raise
     run["armed"] = True
