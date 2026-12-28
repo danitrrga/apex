@@ -9,26 +9,22 @@ dependencies (a task that changes the dependency file would write through the li
 untracked file that makes every clean-tree check refuse) and over a copy (hundreds of megabytes per worktree): a real install
 is correct after a dependency change and shares nothing between concurrent tasks.
 
-`run(cwd, commands, force=False, timeout=TIMEOUT_S, log_cap=LOG_CAP)` works in the linked worktree `cwd` is in (WaveError for the main checkout:
+`run(cwd, commands, force=False, timeout=TIMEOUT_S)` works in the linked worktree `cwd` is in (WaveError for the main checkout:
 a command like `npm ci` there would replace the owner's own dependencies) and returns `{state, ran, log}`:
   none  no command is configured; nothing is touched
   noop  the marker says this worktree was set up against this list and these dependency files; nothing ran
-  ran   every command ran, in order, each with a time limit of `timeout` seconds and an output limit of `log_cap` bytes
-A command that fails, runs past either limit or leaves files behind raises SetupFailed, whose text is the one line a report quotes:
+  ran   every command ran, in order, each with a time limit of `timeout` seconds
+A command that fails, runs past the limit or leaves files behind raises SetupFailed, whose text is the one line a report quotes:
 `worktree setup failed: <command> (exit N, log PATH)`. The commands after a failing one do not run, and no marker is written, so
 the next call runs everything again. Another failure (the log or the marker cannot be written) is a WaveError, one line too.
 
-At a limit the command's process group is killed (on Windows its job, `sysutil.spawn_group`), and so is every descendant found
-through the process table (`/proc`, Linux only): a child that left the group with `setsid` while its parent, the shell, was still
-running is covered. On Windows the job holds every descendant, a detached one whose parent already exited included, and nothing
-leaves it. What stays uncovered on POSIX, because nothing links it to the command any more: a descendant that detached and whose
-parent had already exited (init's now), anything a command that exited by itself left running (a daemonising tool such as a build
-server is the project's own business), and, on macOS, every child outside the process group. Nothing is ever killed by name.
+At the limit, or on an interrupt, the command's process group is killed (on Windows its job, `sysutil.spawn_group`, which is also
+ended after every command, so that no child holds the log open). On POSIX a child that left the group (`setsid`), and whatever a
+command that exited by itself left running, stay: a daemonising tool such as a build server is the project's own business. Nothing
+is ever killed by name.
 
 The output of every command goes to `<worktree>/.apex-agent/worktree-setup.log` (rewritten by each run; `base.agent_root` makes
-the folder and its `.gitignore`, which hides the log and the marker from git), through a pipe this module drains, so that the log
-holds about `log_cap` bytes at most for the whole run (LOG_CAP, 32 MiB; the lines this module adds itself are not counted): a
-command that writes past it is killed and the setup fails. After the last command `git status --porcelain`
+the folder and its `.gitignore`, which hides the log and the marker from git). After the last command `git status --porcelain`
 (not counting `.apex/`) must show nothing: a file the setup left that git does not ignore (the project's `.gitignore` must cover
 what its setup creates), or a tracked file it changed, would make every later clean-tree check refuse the worktree, so it is named
 and refused here instead. That holds for a tree that was already dirty too: its checks would refuse it all the same.
@@ -49,11 +45,9 @@ a job (`apex wave report` reads it, report.py `SETUP_RECORD`).
 
 Imports only the standard library, apex.sysutil and execute.base.
 """
-import errno
 import hashlib
 import json
 import os
-import select
 import signal
 import subprocess
 import threading
@@ -63,7 +57,6 @@ from apex import sysutil
 from apex.execute.base import AGENT_DIR, WaveError, agent_root, git, linked, require_top, toplevel
 
 TIMEOUT_S = 15 * 60
-LOG_CAP = 32 * 1024 * 1024
 LOG = "worktree-setup.log"
 MARKER = "worktree-setup.json"
 MADE = "worktree-setup-made.json"
@@ -186,183 +179,28 @@ def clear_failure(cwd):
             pass
 
 
-def _descendants(pid):
-    """The pids below `pid` in the process table (Linux `/proc`; empty where there is none)."""
-    kids = {}
-    try:
-        names = os.listdir("/proc")
-    except OSError:
-        return []
-    for name in names:
-        if not name.isdigit():
-            continue
-        try:
-            with open("/proc/%s/stat" % name, "rb") as f:
-                ppid = int(f.read().rsplit(b")", 1)[1].split()[1])
-        except (OSError, ValueError, IndexError):
-            continue
-        kids.setdefault(ppid, []).append(int(name))
-    return _walk(kids, pid)
-
-
-def _walk(kids, pid):
-    """Every pid below `pid` in `kids` ({parent: [children]})."""
-    found, todo, seen = [], [pid], {pid}
-    while todo:
-        for kid in kids.get(todo.pop(), ()):
-            if kid not in seen:  # a table in which two pids name each other (a pid reused during the walk) must not loop
-                seen.add(kid)
-                found.append(kid)
-                todo.append(kid)
-    return found
-
-
-def _kill_tree(proc):
-    """Ends the group of the command (`proc`, from sysutil.spawn_group: its job on Windows) and, on POSIX, every descendant the
-    process table links to it, a child that left the group included (listed before anything dies, while the links are there)."""
-    below = [] if sysutil.WINDOWS else _descendants(proc.pid)
-    try:
-        sysutil.kill_group(proc)
-    except OSError:
-        pass
-    for p in below:
-        try:
-            os.kill(p, signal.SIGKILL)
-        except OSError:
-            pass
-
-
-def _wait_exit(proc, timeout):
-    """Wait up to `timeout` seconds for `proc` to exit. On POSIX, leaves `proc` unreaped when waitid/kqueue is available so
-    `_kill_tree(proc)` in `finally` can end same-group children while `proc`'s PID/PGID cannot yet be reused."""
-    if sysutil.WINDOWS:
-        proc.wait(timeout=timeout)
-        return
-    if hasattr(os, "waitid") and hasattr(os, "WNOWAIT"):
-        deadline = None if timeout is None else time.monotonic() + timeout
-        delay = 0.0005
-        while True:
-            info = os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG)
-            if info is not None and info.si_pid:
-                return
-            if deadline is not None:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise subprocess.TimeoutExpired(proc.args, timeout)
-                delay = min(delay * 2, remaining, 0.05)
-            else:
-                delay = min(delay * 2, 0.05)
-            time.sleep(delay)
-    if hasattr(select, "kqueue") and hasattr(select, "KQ_FILTER_PROC"):
-        kq = select.kqueue()
-        try:
-            kev = select.kevent(proc.pid, filter=select.KQ_FILTER_PROC,
-                                flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT, fflags=select.KQ_NOTE_EXIT)
-            try:
-                kq.control([kev], 0, 0)
-            except OSError as e:
-                if e.errno == errno.ESRCH:
-                    return
-                raise
-            if not kq.control(None, 1, timeout):
-                raise subprocess.TimeoutExpired(proc.args, timeout)
-            return
-        finally:
-            kq.close()
-    proc.wait(timeout=timeout)
-
-
-class _Pump(threading.Thread):
-    """Copies the command's output from the pipe into the log, at most `cap` bytes of it, and says when there was more (it kills
-    the command then). A child that kept the pipe open past the end of the command is let go of: `stop` ends the writing, and the
-    pipe is closed only once this thread is no longer reading from it."""
-
-    def __init__(self, stream, log, cap, written, proc, kill_lock=None):
-        super().__init__(daemon=True)
-        self.stream, self.src, self.log, self.cap, self.written, self.proc = stream, stream.fileno(), log, cap, written, proc
-        self.kill_lock = kill_lock or threading.Lock()
-        self.over = False
-        self.lock = threading.Lock()
-        self.stopped = False
-        self.done = False
-        self._closed = False
-
-    def _close_locked(self):
-        if not self._closed:
-            self._closed = True
-            try:
-                self.stream.close()
-            except OSError:
-                pass
-
-    def run(self):
-        try:
-            while True:
-                chunk = os.read(self.src, 1 << 16)
-                if not chunk:
-                    return
-                with self.lock:
-                    if self.stopped:
-                        return
-                    room = self.cap - self.written
-                    if len(chunk) > room and not self.over:
-                        self.over = True
-                        with self.kill_lock:
-                            if sysutil.WINDOWS or self.proc.returncode is None:
-                                _kill_tree(self.proc)
-                    if room > 0:
-                        self.log.write(chunk[:room])
-                        self.log.flush()
-                        self.written += min(len(chunk), room)
-        except (OSError, ValueError):
-            return
-        finally:
-            with self.lock:
-                self.done = True
-                if self.stopped:
-                    self._close_locked()
-
-    def stop(self):
-        with self.lock:
-            self.stopped = True
-            if self.done:
-                self._close_locked()
-
-
-def _run_one(command, cwd, log, timeout, cap, written):
-    """Run `command` with the shell in `cwd`, its output appended to the open file `log` (the log holds `written` bytes so far and
-    never more than `cap`). Returns (why it failed or None when it exited 0, the bytes of the log). The command and everything it
-    started live in one process group, which is killed at a limit and, on POSIX before reaping `proc` (or via its job on Windows),
-    after a normal exit too; at a limit the descendants outside the group are killed too (`_kill_tree`)."""
+def _run_one(command, cwd, log, timeout):
+    """Run `command` with the shell in `cwd`, its output appended to the open file `log`; why it failed, or None when it exited 0.
+    The command and what it started live in one process group, killed at the limit or on an interrupt (`_interruptible`)."""
     log.write(("$ %s\n" % command).encode("utf-8"))
-    log.flush()
+    log.flush()  # before the command writes to the same file
     try:
-        proc = sysutil.spawn_group([sysutil.posix_shell(), "-c", command], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        proc = sysutil.spawn_group([sysutil.posix_shell(), "-c", command], cwd=cwd, stdin=subprocess.DEVNULL, stdout=log,
                                    stderr=subprocess.STDOUT, env=sysutil.shell_env(dict(os.environ)))
     except OSError as e:
-        return "could not start: %s" % e, written
-    pump, why, kill_lock = None, None, threading.Lock()
-    try:  # from here on an interrupt too (`_interruptible`) kills the group: nothing the command started runs on
-        pump = _Pump(proc.stdout, log, cap, written + len(("$ %s\n" % command).encode("utf-8")), proc, kill_lock)
-        pump.start()
-        _wait_exit(proc, timeout)
+        return "could not start: %s" % e
+    try:
+        rc = proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
-        why = "timed out after %d s" % timeout
+        return "timed out after %d s" % timeout
     finally:
-        with kill_lock:
-            if sysutil.WINDOWS or proc.returncode is None:
-                _kill_tree(proc)
-            rc = proc.wait()
-        if why is None and rc:
-            why = "exit %d" % rc
-        if pump is not None and pump.ident is not None:  # started
-            pump.join(2)  # the pipe closes with the last process that holds it; a child that outlives the group is let go of
-            pump.stop()
-        else:
-            proc.stdout.close()
-    if pump.over:
-        why = "output past %d bytes" % cap
-    return why, pump.written
+        if sysutil.WINDOWS or proc.returncode is None:  # Windows: after a normal end too, a child left in the job holds the log open
+            try:
+                sysutil.kill_group(proc)
+            except OSError:
+                pass
+            proc.wait()
+    return "exit %d" % rc if rc else None
 
 
 def _interrupt(signum, frame):
@@ -380,7 +218,7 @@ def _interruptible():
     return {s: signal.signal(s, _interrupt) for s in sigs if signal.getsignal(s) is signal.SIG_DFL}
 
 
-def run(cwd, commands, force=False, timeout=TIMEOUT_S, log_cap=LOG_CAP):
+def run(cwd, commands, force=False, timeout=TIMEOUT_S):
     top = require_top(cwd)
     if not commands:
         return {"state": "none", "ran": 0, "log": None}
@@ -405,10 +243,9 @@ def run(cwd, commands, force=False, timeout=TIMEOUT_S, log_cap=LOG_CAP):
     swapped = _interruptible()
     try:
         with open(log_path, "wb") as log:
-            written = 0
             for command in commands:
                 started = time.monotonic()
-                why, written = _run_one(command, top, log, timeout, log_cap, written)
+                why = _run_one(command, top, log, timeout)
                 log.write(("# %.1f s\n" % (time.monotonic() - started)).encode("utf-8"))
                 if why:
                     raise SetupFailed("worktree setup failed: %s (%s, log %s)" % (command, why, log_path))
