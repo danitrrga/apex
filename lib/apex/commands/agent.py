@@ -130,16 +130,15 @@ def _sender(task):
     return (orca.result("orchestration", "dispatch-show", "--task", task or "").get("dispatch") or {}).get("creator_handle")
 
 
-def _question(dispatch, shown):
-    """(sender, message) of the oldest open question, or escalation of its own, of the worker `shown`; the message is None when it has none."""
-    sender = _sender(shown.get("taskId"))
+def _question(dispatch, shown, sender):
+    """The oldest open question, or escalation of its own, of the worker `shown` in the mailbox of `sender`; None when it has none."""
     for m in orca.peek_questions(sender, shown.get("runId") or "") if sender else ():
         payload = m.get("payload")
         if not isinstance(payload, dict) or payload.get("dispatchId") != dispatch:
             continue
         if m["type"] == "question" or not set(payload) - {"taskId", "dispatchId"}:  # an escalation of Orca's own adds a fact (`Run.steer`), and no answer clears it
-            return sender, m
-    return sender, None
+            return m
+    return None
 
 
 def _text(m):
@@ -175,6 +174,7 @@ def wait(argv):
         sys.stderr.write(WAIT_USAGE)
         return 2
     pause, deadline = env_seconds("APEX_AGENT_POLL_S", 5.0), None if limit is None else time.monotonic() + limit
+    sender = None
     try:
         while True:
             shown = orca.show(dispatch)
@@ -182,7 +182,8 @@ def wait(argv):
             if state in orca.SETTLED:
                 break
             try:
-                asked = _question(dispatch, shown)[1]
+                sender = sender or _sender(shown.get("taskId"))
+                asked = _question(dispatch, shown, sender)
                 if asked:
                     print(json.dumps({"state": asked["type"], "question": _text(asked), "answer": "apex agent answer %s --body-file -" % dispatch}))
                     return 3
@@ -223,7 +224,8 @@ def answer(argv):
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(got["--body"])
         shown = orca.show(dispatch)
-        sender, asked = (None, None) if shown.get("state") in orca.SETTLED else _question(dispatch, shown)  # a reply must not reopen a worker that ended
+        sender = None if shown.get("state") in orca.SETTLED else _sender(shown.get("taskId"))  # a reply must not reopen a worker that ended
+        asked = _question(dispatch, shown, sender)
         if not asked:
             sys.stderr.write("apex agent: the worker %s has no open question\n" % dispatch)
             return 1
