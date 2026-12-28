@@ -719,6 +719,8 @@ def case_branch(R, S):
     r, v = W.judge(R, "T2", run="r-b-other", branch=other)
     nxt(S, "a done report that names another branch than the recorded one", v, "relaunch")
     S.ok("another branch: the note names the recorded one", "`%s`" % own in v.get("note", "") and v.get("branch") is None, repr(v.get("note")))
+    #   FAIL: another branch: the note says that the commits go onto the recorded one
+    S.ok("another branch: the note says that the commits go onto the recorded one", "commits on another branch go onto it first" in v.get("note", ""), repr(v.get("note")))
     # a record with no path (its worktree was never made) before the worker's own is skipped. Seen red:
     #   FAIL: another branch, a record with no path before the worker's own -> next merge: want next 'relaunch', got 'merge'
     W.record("T2", branch=own, run="r-b-nopath")

@@ -238,7 +238,7 @@ def _branch_problem(top, run, unit, branch):
     """What is wrong with the `branch` of a done report, or None: blank, not text, not the branch the run recorded for the worker (which it names), or no branch git has.
     Unproven when git itself fails."""
     named = recorded_branch(top, run, unit)
-    wanted = "`branch` is the name of the branch your commits are on%s, a non-empty string" % (" (the run made yours `%s`)" % named if named else "")
+    wanted = "`branch` is the name of the branch your commits are on%s, a non-empty string" % (" (the run made yours `%s`; commits on another branch go onto it first)" % named if named else "")
     if not (isinstance(branch, str) and branch.strip()) or "\0" in branch or (named and branch != named):
         return "%s, got %s" % (wanted, one_line(json.dumps(branch), 60))
     r = git(top, "rev-parse", "--verify", "-q", "refs/heads/%s^{commit}" % branch)
