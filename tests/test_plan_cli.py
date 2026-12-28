@@ -382,6 +382,12 @@ rows(repo, ph, "premortem", "planning", "postmortem")
 chain("two parts, post-mortem with objections", repo, ph, ["chain: finished (stage postmortem)", "premortem: done, round 1", "plan: done, 3 tasks",
                                                             "postmortem: objections, round 1", "size: normal, 2 parts", "parcel: medium [surface:ui]: f1.py matches no tag", "parts (2):",
                                                             "  01.1-first: small, 1 task", "  01.2-second: normal, 2 tasks, ui, review blocking"])
+# a part whose folder name does not fit: the state layer's line, exit 2. Seen red while `_run` let it through:
+#   FAIL: plan status, a part named '01.3-a b': exit 2 and one line that names it: exit 1: Traceback (most recent call last):
+os.mkdir(os.path.join(ph, "01.3-a b"))
+r = helpers.apex(repo, "plan", "status", ph)
+s.ok("plan status, a part named '01.3-a b': exit 2 and one line that names it",
+     r.returncode == 2 and "'01.3-a b'" in r.stderr and len(r.stderr.splitlines()) == 1, "exit %d: %s" % (r.returncode, r.stderr))
 
 # the parcel of the planned files (12.4 T4): the highest floor of the files, the tasks' tags and ui, in the default catalogue; the repository's own when it has one on
 # the configured default branch. Seen red on the code before it: FAIL: chain, parcel of a hooks file: stdout has no `parcel:` line

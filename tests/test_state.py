@@ -312,8 +312,7 @@ names = os.path.dirname(names)
 mk(names, ".apex", "subprojects", "my app")
 part = mk(names, ".apex", one, "01.1-ok")
 mk(names, ".apex", one, "01.2-not ok")
-for words, code, name in ((("discuss", "--json"), 2, "my app"), (("session",), 1, "my app"), (("phase", "list"), 1, "my app"), (("phase", "find"), 1, "my app"),
-                          (("panel",), 2, "my app"), (("plan", "status", os.path.dirname(part)), 2, "01.2-not ok"),
+for words, code, name in ((("discuss", "--json"), 2, "my app"), (("session",), 1, "my app"), (("phase", "list"), 1, "my app"), (("phase", "find"), 1, "my app"), (("panel",), 2, "my app"),
                           (("wave", "new", "--part-dir", part, "--plane", "factory", "--branch", "b"), 2, "01.2-not ok")):
     got, err = late_cli(names, *words)
     s.ok("apex %s: exit %d and the one line that names %r" % (" ".join(words[:2]), code, name),
