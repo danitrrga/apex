@@ -31,6 +31,12 @@ The tests (33,000 lines, twice the code) are read with the area they pin.
 4. Each pull request is read by a ponytail reviewer and, near its end, by one reviewer of a second model family, who gets every file it is about in full, the findings and the reason.
 5. What the gate calls critical has a pull request of its own.
 
+## Parts without a known user: what the owner decided (2026-12-28)
+- Improved and used: what each review finds and what of it is worth a fix (`findings_cost`): repaired, counted for each reviewer, one line at the end of a phase. The list of runs for programs (`apex wave list --json`): one shared reader in place of three, an answer for one phase, used by the skills.
+- Improved, then the old part goes: a worker and a reviewer check the form of their own report before they hand it in, and a side note in the wrong form no longer costs a review. The way back of a rejected report to the same worker goes once that check has proved itself in real runs; when it is built, this line says when that is judged.
+- Taken out: `apex wave revert` and `--revert`; `layout.py`; three values of `apex session --json`, the text form of `apex discuss` and the demand for Claude Code's `worktree.baseRef`; the factory's options of the wave commands and its table of stages. The plans and the study of the factory stay; it is built fresh.
+- The stop for the documents' former folder name stays until every machine has moved.
+
 ## Growth
 What would grow the system beyond the problem is not done here: it becomes a new phase, or a milestone if it is big enough, and this heal never takes more work for it.
 
@@ -38,4 +44,4 @@ What would grow the system beyond the problem is not done here: it becomes a new
 - The size was the owner's word ("Treat this as a heal"), so no phase was made to size it.
 - The reviewers read an area as it is on the default branch, not a diff; the old pull requests are only reasons.
 - A finding about security is not described here or in a pull request: the text says only what the code does after the change.
-- The second model family is Gemini 4 Neon, high, for every pull request; Gemini Helium only as a light helper; Gemini 4 Carbon for nothing (the owner's rule of 2026-12-28). The word `carbon` stays in the table of models, so that an older record can still be read.
+- Which model takes which seat is read from the project's settings (`apex model <role> <size>`); each pull request has one review by a second model family near its end.
