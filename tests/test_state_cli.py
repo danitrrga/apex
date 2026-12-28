@@ -202,9 +202,8 @@ got = js(r.stdout)
 s.eq("resolve --json: phase_dir, subproject, milestone", (got.get("phase_dir"), got.get("subproject"), got.get("milestone")),
      (pa, None, "v1"))
 s.ok("resolve --json: the keys of state.resolve",
-     {"main_checkout", "plan_root", "has_subprojects", "subproject", "milestone", "phase_dir", "subphases", "candidates", "paths"} <= set(got),
+     {"main_checkout", "plan_root", "subproject", "milestone", "phase_dir", "subphases", "candidates"} <= set(got),
      str(sorted(got)))
-s.eq("resolve --json: paths are absolute strings", got.get("paths", {}).get("audit"), os.path.join(pa, "audit.tsv"))
 s.eq("resolve binds the session to the only open phase", session_file(rv, "sess-new"),
      {"subproject": None, "phase_dir": ".apex/milestones/v1/phases/01-a"})
 r = st(rv, "session", session="sess-new")

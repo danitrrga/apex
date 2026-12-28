@@ -14,7 +14,6 @@ import sys
 import tempfile
 
 from apex import config, docs_branch, plan_form, routes, state
-from apex.core import stages
 
 PROG = "apex state"  # main() sets it to the name the command ran under (`apex phase new`), for the messages
 SUB_OF_PATH = re.compile(r"/" + re.escape(state.PLAN_DIR) + r"/subprojects/([^/]+)/")
@@ -120,9 +119,6 @@ def cmd_resolve(a):
     if a.json:
         extra = state.summary(r)
         extra["part_repos"] = part_repos(r)
-        # the stage the summary reports (the latest row across the phase and its subphases), so the bar and the chip's stage agree
-        extra["progress"] = (stages.progress(extra["stage"] or stages.current(r["phase_dir"]), extra["part"], extra["parts"])
-                             if r["phase_dir"] else None)
         _dump(dict(r, **extra))
     elif r["phase_dir"]:
         print("phase_dir: %s" % r["phase_dir"])

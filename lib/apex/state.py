@@ -125,11 +125,6 @@ def subprojects(root):
     return sorted(n for n in _dirs(os.path.join(str(root), "subprojects"), re.compile(r"[^.]")))
 
 
-def has_subprojects(root):
-    """A project has subprojects if and only if `subprojects/` has entries: deduced, never declared."""
-    return bool(subprojects(root))
-
-
 def scope_root(root, subproject=None):
     """`root`, or `root/subprojects/<name>`; the name is a single folder name, never a path."""
     if subproject is None:
@@ -407,8 +402,8 @@ def _put_session(d, sid, subproject, stored):
 
 
 def resolve(cwd=None, session=None):
-    """Where the session is: `{main_checkout, apex_dir, plan_root, has_subprojects, subproject, milestone, phase_dir, subphases,
-    candidates, paths}`, every path a string, nothing written. `apex_dir` is where apex keeps its run files (`config.apex_dir`),
+    """Where the session is: `{main_checkout, apex_dir, plan_root, subproject, milestone, phase_dir, subphases,
+    candidates}`, every path a string, nothing written. `apex_dir` is where apex keeps its run files (`config.apex_dir`),
     the same from every worktree and every nested repository of the workspace. The subproject and the phase come from the session file;
     with no phase bound (or a bound one that is gone) the only open phase of the scope's current milestone is the
     phase, and with several or none `phase_dir` is None and `candidates` lists the open ones. Binding is the caller's."""
@@ -426,11 +421,10 @@ def resolve(cwd=None, session=None):
             phase, milestone = p, os.path.basename(os.path.dirname(os.path.dirname(p)))
     if phase is None and len(candidates) == 1:
         phase = candidates[0]
-    return {"main_checkout": main, "apex_dir": config.apex_dir(cwd), "plan_root": str(root), "has_subprojects": has_subprojects(root),
+    return {"main_checkout": main, "apex_dir": config.apex_dir(cwd), "plan_root": str(root),
             "subproject": subproject, "milestone": milestone, "phase_dir": phase,
             "subphases": [str(p) for p in subphases(phase)] if phase else [],
-            "candidates": candidates,
-            "paths": {k: str(v) for k, v in phase_paths(phase).items()} if phase else {}}
+            "candidates": candidates}
 
 
 _FOLDER = re.compile(r"(subprojects/[^/]+/)?milestones/v\d+(\.\d+)?/phases/\d+(\.\d+)*-[^/]+(/\d+\.\d+-[^/]+)?\Z")  # a phase folder or a part folder, under .apex/

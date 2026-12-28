@@ -27,9 +27,6 @@ Controls, each seen red on a copy of the repo with state.py changed in one place
   - phases pattern `^\d+(\.\d+)?-` (NN and NN.M only), and phases in alphabetical order:
       FAIL: phases: numeric tuple order, NN, NN.M and NN.M.K: got ['03-x', '12.2-a', '12.3-c', '12.10-d'], want ['03-x', '12.2-a', '12.2.1-b', ...]
       FAIL: phases: numeric tuple order, NN, NN.M and NN.M.K: got ['03-x', '12.10-d', '12.2-a', '12.2.1-b', '12.3-c'], want [...]
-  - has_subprojects always false, and always true (both directions):
-      FAIL: has_subprojects: true with a subfolder
-      FAIL: has_subprojects: false when subprojects/ is empty
   - open_phases keeps a closed phase, and keeps a cancelled one:
       FAIL: open_phases: not closed, not cancelled, a new phase is open, a reopened one too: got ['01-done', '02-new', ...]
   - the session file in the worktree's own git dir instead of the common dir:
@@ -270,16 +267,13 @@ s.eq("protected, the main checkout has moved", late_cli(omain, "phase", "list")[
 # ---- subprojects, scope_root ----------------------------------------------------------------------------------------
 sp = helpers.toy_repo()
 root = os.path.join(sp, ".apex")
-s.ok("has_subprojects: false when .apex/ is missing", state.has_subprojects(root) is False)
+s.eq("subprojects: none when .apex/ is missing", state.subprojects(root), [])
 mk(root)
-s.ok("has_subprojects: false when subprojects/ is missing", state.has_subprojects(root) is False)
 mk(root, "subprojects")
-s.ok("has_subprojects: false when subprojects/ is empty", state.has_subprojects(root) is False)
 helpers.write(root, "subprojects/README", "a file is not a subproject\n")
-s.ok("has_subprojects: a file in subprojects/ is not an entry", state.has_subprojects(root) is False)
+s.eq("subprojects: a file in subprojects/ is not an entry", state.subprojects(root), [])
 mk(root, "subprojects", "web")
 mk(root, "subprojects", "api")
-s.ok("has_subprojects: true with a subfolder", state.has_subprojects(root) is True)
 s.eq("subprojects lists the subfolders, sorted", state.subprojects(root), ["api", "web"])
 s.eq("subprojects of a root with none", state.subprojects(os.path.join(sp, "nothing")), [])
 s.eq("scope_root without subproject is the root", str(state.scope_root(root)), root)
@@ -499,9 +493,9 @@ refuses("a corrupt session file", lambda: state.read_session(cwd=sm, session="s1
 rm = helpers.toy_repo()
 rw = helpers.add_worktree(rm, "res")
 r0 = state.resolve(cwd=rw, session="r1")
-s.eq("resolve with nothing in .apex", (r0["main_checkout"], r0["plan_root"], r0["has_subprojects"], r0["subproject"],
+s.eq("resolve with nothing in .apex", (r0["main_checkout"], r0["plan_root"], r0["subproject"],
                                        r0["milestone"], r0["phase_dir"], r0["subphases"], r0["candidates"]),
-     (rm, os.path.join(rm, ".apex"), False, None, None, None, [], []))
+     (rm, os.path.join(rm, ".apex"), None, None, None, [], []))
 a = mk(rm, ".apex", "milestones", "v1", "phases", "01-a")
 b = mk(rm, ".apex", "milestones", "v2", "phases", "01-b")
 c = mk(rm, ".apex", "milestones", "v2", "phases", "02-c")
@@ -513,8 +507,6 @@ state.append_audit(b, "stage", "closed", sha="abc1234")
 r2 = state.resolve(cwd=rw, session="r1")
 s.eq("resolve without a binding returns the only open phase", (r2["phase_dir"], r2["candidates"]), (c, [c]))
 s.eq("resolve writes nothing: the session is still unbound", state.read_session(cwd=rm, session="r1"), None)
-s.eq("resolve paths are those of the phase", r2["paths"].get("audit"), os.path.join(c, "audit.tsv"))
-s.ok("resolve paths have no state.md and no next report", not {"state", "next_report"} & set(r2["paths"]), str(sorted(r2["paths"])))
 s.eq("resolve: no subphases yet", r2["subphases"], [])
 mk(c, "02.1-sub")
 s.eq("resolve lists the subphases of the open phase", state.resolve(cwd=rw, session="r1")["subphases"], [os.path.join(c, "02.1-sub")])
@@ -526,8 +518,8 @@ s.eq("resolve lists the subphases of the bound phase", state.resolve(cwd=rm, ses
 mk(rm, ".apex", "subprojects", "web", "milestones", "v1", "phases", "01-w")
 state.write_session(cwd=rw, session="r1", subproject="web", phase_dir=None)
 r4 = state.resolve(cwd=rw, session="r1")
-s.eq("resolve: a bound subproject sets the scope", (r4["has_subprojects"], r4["subproject"], r4["milestone"], r4["phase_dir"]),
-     (True, "web", "v1", os.path.join(rm, ".apex", "subprojects", "web", "milestones", "v1", "phases", "01-w")))
+s.eq("resolve: a bound subproject sets the scope", (r4["subproject"], r4["milestone"], r4["phase_dir"]),
+     ("web", "v1", os.path.join(rm, ".apex", "subprojects", "web", "milestones", "v1", "phases", "01-w")))
 state.write_session(cwd=rw, session="r1", subproject=None, phase_dir=a)
 os.rename(a, a + "-gone")
 r5 = state.resolve(cwd=rw, session="r1")
