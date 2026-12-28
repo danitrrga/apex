@@ -1215,6 +1215,7 @@ def case_orca_removal(R, S):
 
 def case_summary(R, S):
     sc = Scene()
+    plant(sc, "integrate", {"final": True}, {"ok": True, "merged": [], "verify": {"rc": 0}})  # the run's own gate
     sc.evidence(0, cmds=(("true", 0), ("python3 t.py", 0)))
     v = ok_json(S, "summary, green evidence of HEAD", summ(R, sc, "--part-dir", sc.part))
     S.eq("summary, green evidence of HEAD: gate", v.get("gate"), "pass")
@@ -1314,10 +1315,12 @@ def case_summary(R, S):
     os.remove(os.path.join(d, "state.json"))  # a run that records no branch: today's behaviour, the cwd's HEAD
     r = summ(R, sm, "--part-dir", sm.part, cwd=sm.repo)
     S.eq("summary, a run with no recorded branch: the cwd's HEAD decides", ((J(r) or {}).get("gate"), r.returncode), ("fail", 1))
-    sv = Scene()  # a run that merged nothing is left to the evidence of the head
+    # a run that ended before its first merge: green evidence of the head is not its gate. Seen red:
+    #   FAIL: summary, a run with no merge call: no pass, gate got 'pass': got ('pass', 0), want ('fail', 1)
+    sv = Scene()
     sv.evidence(0)
     r = summ(R, sv, "--part-dir", sv.part)
-    S.eq("summary, a run with no merge: the evidence of the head decides, gate got %r" % (J(r) or {}).get("gate"), ((J(r) or {}).get("gate"), r.returncode), ("pass", 0))
+    S.eq("summary, a run with no merge call: no pass, gate got %r" % (J(r) or {}).get("gate"), ((J(r) or {}).get("gate"), r.returncode), ("fail", 1))
 
 
 def plant(sc, step, args, result, code=0):
