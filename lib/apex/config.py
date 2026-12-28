@@ -56,13 +56,12 @@ DEFAULTS = {
     "schema": SCHEMA,
     "framework": True,
     "project": {"name": None, "main_checkout": None, "default_branch": None,
-                "factory_branch": "factory", "checks": [], "protected_paths": [],
+                "checks": [], "protected_paths": [],
                 "production": {"branches": [], "commands": []}, "verdict_command": None, "ui": False,
                 "checks_quick": [], "worktree_setup": [], "check_timeout_s": 20 * 60, "repos": {}, "app_run": None, "team": False, "docs_branch": False, "wave_ci": False},
-    "factory": {"ui_bugs": False},
     "models": _seed(),
     "agents": {"council": "antigravity"},
-    "limits": {"per_project": {}, "default_cap": {"supervised": 3, "unattended": 4}},
+    "limits": {"per_project": {}, "default_cap": {"supervised": 3}},
     "rounds": 3,
     "critique_rounds_unattended": 2,
     "paths": {},
@@ -456,11 +455,10 @@ def _count(v):
     return isinstance(v, int) and not isinstance(v, bool) and v > 0
 
 
-def cap(cfg, role, unattended=False):
+def cap(cfg, role):
     """The most agents of `role` that run at once: a fixed number of the configuration, never measured (nothing reads the free RAM,
-    and the agents of other sessions are not counted). `limits.per_project[role]` when the role has a row, else `limits.default_cap`
-    for a run with the owner present (`supervised`) or with nobody (`unattended`); the defaults are 3 and 4, and a file that
-    says nothing about `limits` gets them. A value that is not a positive whole number is a ConfigError naming the key: a cap that
+    and the agents of other sessions are not counted). `limits.per_project[role]` when the role has a row, else
+    `limits.default_cap.supervised`; the default is 3, and a file that says nothing about `limits` gets it. A value that is not a positive whole number is a ConfigError naming the key: a cap that
     cannot be read is never "no cap". The keys `limits` used to carry (`on`, `ram_min_free_gb`, `ram_per_agent_mb`) are ignored."""
     if role not in ROLES:
         raise ConfigError("unknown role %r (roles: %s)" % (role, ", ".join(ROLES)))
@@ -477,8 +475,7 @@ def cap(cfg, role, unattended=False):
         return per[role]
     caps = lim.get("default_cap")
     if not isinstance(caps, dict):
-        raise _bad(source, "limits.default_cap is %r, not {supervised: N, unattended: N}" % (caps,))
-    kind = "unattended" if unattended else "supervised"
-    if not _count(caps.get(kind)):
-        raise _bad(source, "limits.default_cap.%s is %r, not a positive whole number" % (kind, caps.get(kind)))
-    return caps[kind]
+        raise _bad(source, "limits.default_cap is %r, not {supervised: N}" % (caps,))
+    if not _count(caps.get("supervised")):
+        raise _bad(source, "limits.default_cap.supervised is %r, not a positive whole number" % (caps.get("supervised"),))
+    return caps["supervised"]

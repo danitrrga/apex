@@ -458,7 +458,7 @@ def case_three_part_high(S):
         w.behave["criteria"] += ["%s/%s" % (n, c) for n in ("01.1", "01.2", "01.3") for c in ("C1", "C2")]
         w.set_behave()
         for sub in sub_dirs:
-            r = helpers.apex(w.cwd, "wave", "run", "--part-dir", sub, "--plane", "session", "--branch", "phase", env=w.env())
+            r = helpers.apex(w.cwd, "wave", "run", "--part-dir", sub, "--branch", "phase", env=w.env())
             S.eq("three-part high: part %s done" % os.path.basename(sub), r.returncode, 0)
         part_starts = w.starts()
         S.eq("three-part high: zero reviewers or antigravity seats during parts",

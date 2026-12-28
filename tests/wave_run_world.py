@@ -55,7 +55,7 @@ class World:
 
     def __init__(self, tasks=None, recipe=("true",), cap=1, behave=None, registered=(), nested=None, rounds=None, security=False):
         self.scene = Scene(tasks=tasks or THREE, recipe=recipe, settings={"KEEP": {"me": 1}, "env": {"KEEP_ME": "1"}}, nested=nested, security=security,
-                           config=dict({"limits": {"per_project": {"executor": cap}, "default_cap": {"supervised": 3, "unattended": 4}}}, **({"rounds": rounds} if rounds else {})))
+                           config=dict({"limits": {"per_project": {"executor": cap}, "default_cap": {"supervised": 3}}}, **({"rounds": rounds} if rounds else {})))
         sc = self.scene
         self.repo, self.cwd, self.part = sc.code, sc.cwd, sc.part  # the repository the part works in: the workspace's own, or a nested one
         self.dir = helpers.mkdtemp("apex-orca-")
@@ -96,7 +96,7 @@ class World:
         return env
 
     def argv(self, root, *flags, part=None):
-        return [sys.executable, os.path.join(root, "bin", "apex"), "wave", "run", "--part-dir", part or self.part, "--plane", "session", "--branch", "phase"] + list(flags)
+        return [sys.executable, os.path.join(root, "bin", "apex"), "wave", "run", "--part-dir", part or self.part, "--branch", "phase"] + list(flags)
 
     def run(self, *flags, root=ROOT, cwd=None, part=None, **env):
         p = self._track(sysutil.spawn_group(self.argv(root, *flags, part=part), cwd=cwd or self.cwd, env=self.env(**env),

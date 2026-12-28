@@ -15,8 +15,6 @@ number of checks that failed):
       FAIL: framework off but exit 0
   - a phase with no stage row taken for a re-entry (`last_stage is None` read as `discuss`):
       FAIL: fresh phase reported as reentry
-  - `factory_ui_bugs` the constant False:
-      FAIL: factory_ui_bugs ignored the configuration: got False, want True
 """
 import json
 import os
@@ -117,10 +115,6 @@ state.cancel_phase(fresh)
 s.eq("a cancelled phase is not open", [p["dir"] for p in discuss.build(cfg, cwd=repo, session="x")["open_phases"]], [phase])
 
 # ---- the configuration, and nothing by another road ----
-for want in (True, False):
-    r2 = toy({"factory": {"ui_bugs": want}})
-    d = discuss.build(load(r2), cwd=r2)
-    s.eq("factory_ui_bugs ignored the configuration (set %s)" % want, d["factory_ui_bugs"], want)
 r2 = toy({"models": {"researcher": {"small": "haiku", "normal": "opus"}, "demo": {"normal": "opus"}}, "project": {"linear_project": "toy-project", "ui": True,
                                                                     "verdict_command": "make verdict"},
           "paths": {"verdict": "/tool/design.py"}})
@@ -133,7 +127,7 @@ d = discuss.build(load(on), cwd=on)
 s.eq("defaults: no ui, no verdict, the seed's models", (d["ui"], d["verdict_command"], d["verdict_tool"], d["models"]["demo"]),
      (False, None, None, {"normal": "sonnet"}))
 s.eq("the keys are the ones a discuss opens with", sorted(d), sorted(["framework", "config", "project", "main_checkout", "ui",
-     "verdict_command", "verdict_tool", "factory_ui_bugs", "subprojects", "bound", "open_phases", "models"]))
+     "verdict_command", "verdict_tool", "subprojects", "bound", "open_phases", "models"]))
 s.eq("config is the file read", d["config"], os.path.join(on, ".claude", "apex.json"))
 s.eq("read-only: no session file, no .apex/ made", (os.path.exists(os.path.join(on, ".git", "apex")), os.path.exists(os.path.join(on, ".apex"))),
      (False, False))

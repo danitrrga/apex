@@ -327,7 +327,7 @@ mk(names, ".apex", "subprojects", "my app")
 part = mk(names, ".apex", phases, "01-ok", "01.1-ok")
 mk(names, ".apex", phases, "01-ok", "01.2-not ok")
 for words, code, name in ((("session",), 1, "01.2-not ok"), (("discuss", "--json"), 2, "my app"), (("panel",), 2, "01.2-not ok"),
-                          (("wave", "new", "--part-dir", part, "--plane", "factory", "--branch", "b"), 2, "01.2-not ok")):
+                          (("wave", "new", "--part-dir", part, "--branch", "b"), 2, "01.2-not ok")):
     got, err = late_cli(names, *words)
     s.ok("apex %s: exit %d and the one line that names %r" % (words[0], code, name), got == code and repr(name) in err and len(err.splitlines()) == 1, "exit %d: %s" % (got, err[-300:]))
 # A ready command names a folder so that a shell reads it back as one word. Seen red while the path was printed as it is:

@@ -85,7 +85,7 @@ run.drive = lambda args, top, flags, saved_state: ("failed", FAILED, [])
 wave.prepared = lambda got, say: (0, {"from": "x"})
 code = err = None
 try:
-    code = wave.do_run(["--part-dir", "p", "--plane", "session", "--branch", "b"])
+    code = wave.do_run(["--part-dir", "p", "--branch", "b"])
     got = raw.getvalue()
 except Exception as e:  # noqa: BLE001
     err, got = e, b""

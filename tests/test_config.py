@@ -270,7 +270,6 @@ has_cap = hasattr(config, "cap")
 s.ok("config.cap exists", has_cap, "no such function")
 if has_cap:
     s.eq("no limits in the file: the documented default, 3 with the owner present", config.cap(cfg, "executor"), 3)
-    s.eq("no limits in the file: the documented default, 4 with nobody present", config.cap(cfg, "executor", unattended=True), 4)
     s.eq("a role with no per_project row takes the default", config.cap(cfg, "reviewer"), 3)
     # the old RAM keys, `on` and a key nobody knows are ignored, with no error and no change of the cap
     put(capdir, {"schema": 1, "limits": {"on": False, "ram_min_free_gb": 3, "ram_per_agent_mb": 512, "nosuch": 1,
@@ -278,10 +277,9 @@ if has_cap:
     old, _ = load(capdir)
     s.ok("a file with the removed limits keys loads", isinstance(old, dict), "ConfigError: %s" % old)
     if isinstance(old, dict):
-        s.eq("the removed keys: the cap is read, supervised", config.cap(old, "executor"), 2)
-        s.eq("the removed keys: the cap is read, unattended", config.cap(old, "executor", unattended=True), 6)
+        s.eq("the removed keys: the cap is read", config.cap(old, "executor"), 2)
         s.eq("limits.on false is ignored: never an unlimited run", config.cap(old, "executor"), 2)
-        s.eq("per_project of a role wins over default_cap", (config.cap(old, "reviewer"), config.cap(old, "reviewer", unattended=True)), (5, 5))
+        s.eq("per_project of a role wins over default_cap", config.cap(old, "reviewer"), 5)
     # a value that is no positive whole number is an error that names the key, never "unlimited" (a missing, null, 0, text, float or boolean cap)
     for what, limits, needle in (("default_cap null", {"default_cap": None}, "limits.default_cap"),
                                  ("default_cap a number", {"default_cap": 3}, "limits.default_cap"),
@@ -289,7 +287,6 @@ if has_cap:
                                  ("supervised text", {"default_cap": {"supervised": "3"}}, "limits.default_cap.supervised"),
                                  ("supervised float", {"default_cap": {"supervised": 2.5}}, "limits.default_cap.supervised"),
                                  ("supervised true", {"default_cap": {"supervised": True}}, "limits.default_cap.supervised"),
-                                 ("unattended null", {"default_cap": {"unattended": None}}, "limits.default_cap.unattended"),
                                  ("per_project not a table", {"per_project": [1]}, "limits.per_project"),
                                  ("per_project row 0", {"per_project": {"executor": 0}}, "limits.per_project.executor"),
                                  ("limits not a table", "many", "limits")):
@@ -298,13 +295,17 @@ if has_cap:
         got = None
         if isinstance(c, dict):
             try:
-                got = config.cap(c, "executor", unattended="unattended" in what)
+                got = config.cap(c, "executor")
                 msg = "returned %r" % (got,)
             except config.ConfigError as e:
                 got, msg = e, str(e)
             s.ok("%s: a ConfigError naming %s" % (what, needle), isinstance(got, config.ConfigError) and needle in msg, msg)
         else:
             s.ok("%s: a ConfigError naming %s" % (what, needle), needle in str(c), str(c))
+    # setup tools still write these: the file loads and nobody reads them
+    put(capdir, {"schema": 1, "factory": {"ui_bugs": True}, "project": {"factory_branch": "x"}, "limits": {"default_cap": {"unattended": None}}})
+    c, _ = load(capdir)
+    s.eq("the factory's keys and default_cap.unattended load and change no cap", config.cap(c, "executor") if isinstance(c, dict) else str(c), 3)
     try:
         config.cap(cfg, "nosuch")
         s.ok("an unknown role raises", False, "returned")

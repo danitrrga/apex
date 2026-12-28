@@ -8,7 +8,7 @@
 printed), 1 with errors (a plan with no task is one), 2 when it cannot run: a usage error or `<dir>` not a folder. With
 `--json` the output is one JSON object: check_phase's result and the count line as `summary`.
 
-`brief <dir> <step> [--unattended] [--diff BASE..BRANCH] [--head]` (step: premortem, plan or postmortem) prints the brief the
+`brief <dir> <step> [--unattended] [--head]` (step: premortem, plan or postmortem) prints the brief the
 agent of that step runs as its first action; with `--head` only `{agent, model, round}` as one JSON line, which is what the
 step's skill reads so the brief never passes through the orchestrator. Exit 0, 1 when what the step needs is missing (the
 reason on stderr, nothing on stdout), 2 for a usage error or a folder or configuration that cannot be used.
@@ -48,28 +48,20 @@ def check(argv):
     return 1 if r["errors"] else 0
 
 
-BRIEF_USAGE = "usage: apex plan brief <dir> <premortem|plan|postmortem> [--unattended] [--diff BASE..BRANCH] [--head]\n"
+BRIEF_USAGE = "usage: apex plan brief <dir> <premortem|plan|postmortem> [--unattended] [--head]\n"
 STATUS_USAGE = "usage: apex plan status <dir> [<premortem|plan|postmortem> [--unattended]]\n"
 
 
-def _parse(argv, usage, flags, valued=()):
-    """(positionals, {flag: value or True}) or None after printing the usage."""
-    pos, got, i = [], {}, 0
-    while i < len(argv):
-        a = argv[i]
-        if a in valued:
-            if i + 1 >= len(argv):
-                break
-            got[a] = argv[i + 1]
-            i += 2
-            continue
+def _parse(argv, usage, flags):
+    """(positionals, {flag: True}) or None after printing the usage."""
+    pos, got = [], {}
+    for a in argv:
         if a in flags:
             got[a] = True
         elif a.startswith("-"):
             break
         else:
             pos.append(a)
-        i += 1
     else:
         if len(pos) == 2:
             return pos, got
@@ -89,7 +81,7 @@ def _run(call):
 
 
 def brief(argv):
-    parsed = _parse(argv, BRIEF_USAGE, ("--unattended", "--head"), ("--diff",))
+    parsed = _parse(argv, BRIEF_USAGE, ("--unattended", "--head"))
     if parsed is None:
         return 2
     (folder, step), got = parsed
@@ -98,7 +90,7 @@ def brief(argv):
         if "--head" in got:
             print(json.dumps(plan_step.head(folder, step)))
         else:
-            sys.stdout.write(plan_step.brief(folder, step, "--unattended" in got, got.get("--diff")))
+            sys.stdout.write(plan_step.brief(folder, step, "--unattended" in got))
         return 0
     return _run(go)
 

@@ -34,7 +34,6 @@ REPLAN_UNATTENDED = "Address every blocker in postmortem.md and send every warni
 PREMORTEM_OBJECTIONS = "Address the objections in premortem.md."
 REPLAN = ("The owner's accepted objections and his decisions after the plan are lines of `## Decisions` in context.md. "
           "Amend the plan where one of them states otherwise, the criteria first; keep the rest as it is.")
-_DIFF = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./~^@-]*\.\.\.?[A-Za-z0-9_][A-Za-z0-9_./~^@-]*\Z")
 
 
 class Missing(Exception):
@@ -239,13 +238,10 @@ def _variants(f, step, unattended):
     return out
 
 
-def brief(dir, step, unattended=False, diff=None):
-    """The brief of a step as text. Missing / CannotRun as `_facts` says; `diff` (`BASE..BRANCH`) belongs to the post-mortem
-    of a job that came back."""
+def brief(dir, step, unattended=False):
+    """The brief of a step as text. Missing / CannotRun as `_facts` says."""
     d = resolve(dir)
     step = _step(step)
-    if diff is not None and (step != "postmortem" or not _DIFF.match(diff) or diff.startswith("-")):
-        raise CannotRun("--diff takes BASE..BRANCH and belongs to the postmortem step")
     f = _facts(d, step)
     paths = f["paths"]
     target = paths[step]
@@ -259,9 +255,6 @@ def brief(dir, step, unattended=False, diff=None):
     if step == "postmortem":
         r, lines = _check_output(d)
         extra.append("`apex plan lint` already ran; do not repeat what it checked:\n" + "\n".join("    " + l for l in lines))
-        if diff:
-            extra.append("A job came back: review structurally what is left of the plan against the work. Run `git diff %s` in %s."
-                         % (diff, config.main_checkout(d)))
     if extra:
         out += ["", "## This round"] + extra
     out += ["", "## Write", "%s%s" % (target, ", with `\"round\": %d` in its frontmatter" % f["round"] if step != "plan" else "")]

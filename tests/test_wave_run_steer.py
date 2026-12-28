@@ -460,10 +460,10 @@ def case_steer_lines(root, S):
 
 
 def case_steer_off(root, S):
-    """Without `--orchestrator` nothing is peeked or sent and executors are not told to ask; with `--plane factory`, `--unattended` or a malformed address the flag is refused (exit 2,
-    no Orca call), on a resumed factory run too. The `off:` checks describe today's behaviour and passed on the old code; the refusals passed on exit code alone there (a usage
+    """Without `--orchestrator` nothing is peeked or sent and executors are not told to ask; with a malformed address the flag is refused (exit 2,
+    no Orca call). The `off:` checks describe today's behaviour and passed on the old code; the refusals passed on exit code alone there (a usage
     error is exit 2 too), and went red on what they say, seen on the code before `--orchestrator` existed:
-      FAIL: refusals: --plane factory: stderr names the orchestrator: stderr 'usage: apex wave run --part-dir D --plane session|factory ...'
+      FAIL: refusals: a malformed address: stderr explains the refusal (not usage): stderr 'usage: apex wave run ...'
     Control, seen red when written (its MUTANTS row is cut: only security and data-loss mutants are kept): the ask line is added whether
     or not there is an orchestrator: FAIL: off: no executor is told to ask -> 4 starts"""
     w = world()
@@ -473,23 +473,11 @@ def case_steer_off(root, S):
     S.eq("off: no peek and no send", kinds, [])
     S.ok("off: no executor is told to ask -> %d starts" % len(w.starts()),
          all("This run has an orchestrator" not in x["spec"] and "`ask` command from your Orca preamble" not in x["spec"] for x in w.starts()) and len(w.starts()) == 3)
-    for label, flags, expect in (("--plane factory", [], "factory or unattended"), ("--unattended", ["--unattended"], "factory or unattended"),
-                                 ("a malformed address", [], "orca_session_id:")):
-        w = world()
-        argv = w.argv(root, "--orchestrator", "chat-1" if label == "a malformed address" else ORCH, *flags)
-        if label == "--plane factory":
-            argv[argv.index("session")] = "factory"
-        r = subprocess.run(argv, cwd=w.cwd, env=w.env(), capture_output=True, text=True, timeout=60)
-        S.eq("refusals: %s --orchestrator: exit 2, no Orca call" % label, (r.returncode, w.calls()), (2, []))
-        S.ok("refusals: %s: stderr explains the refusal (not usage)" % label,
-             "usage:" not in r.stderr and "orchestrator" in r.stderr and expect in r.stderr, "stderr %r" % r.stderr[-300:])
     w = world()
-    name = "01-alpha-0000000-8"
-    helpers.write(os.path.join(w.common, "apex", "runs", name), "state.json", json.dumps({
-        "run": name, "branch": "phase", "part_dir": w.part, "pid": 2 ** 22 + 1, "state": "active", "step": "wave 1", "workers": {}, "worktrees": [], "steps": [],
-        "flags": {}, "args": {"plane": "factory", "unattended": True}}))
-    r = subprocess.run(w.argv(root, "--resume", name, "--orchestrator", ORCH), cwd=w.cwd, env=w.env(), capture_output=True, text=True, timeout=60)
-    S.eq("refusals: resuming a factory run with --orchestrator: exit 2, the orchestrator named, no Orca call", (r.returncode, "orchestrator" in r.stderr, w.calls()), (2, True, []))
+    r = subprocess.run(w.argv(root, "--orchestrator", "chat-1"), cwd=w.cwd, env=w.env(), capture_output=True, text=True, timeout=60)
+    S.eq("refusals: a malformed address: exit 2, no Orca call", (r.returncode, w.calls()), (2, []))
+    S.ok("refusals: a malformed address: stderr explains the refusal (not usage)",
+         "usage:" not in r.stderr and "orca_session_id:" in r.stderr, "stderr %r" % r.stderr[-300:])
 
 
 def case_steer_unreachable(root, S):
