@@ -50,8 +50,8 @@ MODELS = [
     (r"(opus|sonnet|haiku|fable)", "anthropic", "claude"),  # an alias of Claude Code
     (r"claude-(?:[\d.]+-)*([a-z]+)(?:[-@].*)?", "anthropic", "claude"),
     (r"gemini-(?:[\d.]+-)*([a-z]+)(?:[-@].*)?", "google", "gemini"),
-    (r"gpt-(?:[\d.]+-)*([a-z]+)(?:[-@].*)?", "openai", "openai"),
-    (r"(gpt-[\d.]+|codex|o\d)(?:[-@].*)?", "openai", "openai"),
+    (r"gpt-(?:[\d.]+-)*(?!(?:x?high|low|medium|max|latest|preview|thinking)\b)([a-z]+)(?:[-@].*)?", "openai", "openai"),
+    (r"(gpt-[\d.]+[a-z]?|codex|o\d+)(?:[-@].*)?", "openai", "openai"),
 ]
 _MODELS = [(re.compile(rx + r"\Z"), prov, fam) for rx, prov, fam in MODELS]
 FALLBACK = (("anthropic", "opus"), ("anthropic", "sonnet"))  # the one pair that stands for a two-family council
