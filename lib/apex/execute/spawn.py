@@ -41,8 +41,9 @@ def create(st, save, *, main, repo, run, name, sha, branch, role, unit, comment=
     try:
         row = orca.worktree_create(repo, name, full, comment, branch, parent)
     except orca.OrcaError as e:
-        if orca.answered_no(e):  # with no clear answer Orca may have made it: the record stays, with no path
-            _drop(st, save, rec)
+        if not orca.answered_no(e):  # Orca may have made it: the record stays, with no path, and a run pauses
+            raise orca.OrcaDown("Orca gave no clear answer to the making of the worktree %s, which may be there (%s)" % (name, " ".join(str(e).split())[:200]))
+        _drop(st, save, rec)
         raise
     rec["path"], rec["id"] = os.path.realpath(row["path"]), row["id"]
     got = row.get("branch")
