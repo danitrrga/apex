@@ -462,7 +462,10 @@ def case_left_running(R, S):
     """On POSIX the group is not touched once the command was reaped (its id may by then be another process's): what a command that
     ended well left running stays.
 
-    Negative control: the group killed after every command, `sysutil.WINDOWS or` turned into `True or` (not run on Windows).
+    What stays still holds the log, and the next run's log must not take its writes at their old place.
+
+    Negative control: the group killed after every command, `if sysutil.WINDOWS` turned into `if True`; and the log opened with "wb",
+    which leaves zero bytes in it (neither run on Windows).
     """
     if os.name == "nt":
         return helpers.not_run_case("a process left running by a setup", "Windows ends the job after every command")
@@ -475,6 +478,14 @@ def case_left_running(R, S):
     if alive:
         helpers.deliberate_kill("test_worktree_setup")
         os.kill(pid, 9)
+    late = "(for i in $(seq 200); do [ -e .apex-agent/go ] && break; sleep 0.05; done; echo late-line; touch .apex-agent/wrote) &"
+    sc = Scene(setup=["printf '%0300d\\n' 0; " + late])  # long, so that the old place is past the end of the next log
+    R(sc.wt, "wave", "setup", env=sc.env)
+    helpers.write(sc.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"worktree_setup": [
+        "touch .apex-agent/go; for i in $(seq 200); do [ -e .apex-agent/wrote ] && break; sleep 0.05; done"]}}))
+    R(sc.wt, "wave", "setup", env=sc.env)
+    text = slurp(os.path.join(sc.wt, ".apex-agent", "worktree-setup.log"))
+    S.ok("left running: its late line is at the end of the next log, with no zero bytes before it", "late-line" in text and "\0" not in text, repr(text))
 
 
 def case_marker_validity(R, S):

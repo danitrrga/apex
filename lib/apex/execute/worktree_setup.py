@@ -244,7 +244,8 @@ def run(cwd, commands, force=False, timeout=TIMEOUT_S):
     before = _ignored(top)
     swapped = _interruptible()
     try:
-        with open(log_path, "wb") as log:
+        with open(log_path, "ab") as log:  # appending: a process an earlier setup left running cannot write over the new text
+            log.truncate(0)
             for command in commands:
                 started = time.monotonic()
                 why = _run_one(command, top, log, timeout)
