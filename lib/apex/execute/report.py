@@ -29,7 +29,7 @@ of one task have no sibling to breach, but their diff is read for the tag floor.
 A task of the plan is also held to the tag floor (Principle 12): a file it changed that is not on its own list, not a sibling's and not claimed, whose floor is above the
 task's own severity (the highest floor of its declared and changed own files, planner tags, `ui`) is a breach too, whatever the wave: alone, serial or parallel. The
 catalogue is read only when such a file exists, at the run's base ref and at HEAD of the integration checkout, the higher floor of the two (a branch cannot lower it), the files the project's checks run counted as the gate counts them (trusted edits).
-A `done` report must name a branch git has: one that is blank or not a branch is a report to write again, not a run stop.
+A `done` report must name a branch git has, the one the run recorded for the worker when it recorded one: any other is a report to write again, not a run stop.
 
 Imports the standard library, apex.config, apex.plan, apex.plan_step, apex.state, apex.core.tags, apex.core.trusted and execute.base.
 """
@@ -235,13 +235,11 @@ def recorded_branch(top, run, unit):
 
 
 def _branch_problem(top, run, unit, branch):
-    """What is wrong with the `branch` of a done report, or None: blank, not text, or no branch git has (naming the branch the run recorded for the worker).
+    """What is wrong with the `branch` of a done report, or None: blank, not text, not the branch the run recorded for the worker (which it names), or no branch git has.
     Unproven when git itself fails."""
     named = recorded_branch(top, run, unit)
     wanted = "`branch` is the name of the branch your commits are on%s, a non-empty string" % (" (the run made yours `%s`)" % named if named else "")
-    if not (isinstance(branch, str) and branch.strip()):
-        return "%s, got %s" % (wanted, one_line(json.dumps(branch), 60))
-    if "\0" in branch:
+    if not (isinstance(branch, str) and branch.strip()) or "\0" in branch or (named and branch != named):
         return "%s, got %s" % (wanted, one_line(json.dumps(branch), 60))
     r = git(top, "rev-parse", "--verify", "-q", "refs/heads/%s^{commit}" % branch)
     if r.returncode == 1 and not r.stderr.strip():
@@ -266,7 +264,7 @@ def _read(top, line, run, unit):
 
 
 def _rejection(top, run, unit, rep, said):
-    """Why a report that was read is one to write again (a `status` that is not `said`, the line's; a `done` with no branch git has; a `question` with no text), or None;
+    """Why a report that was read is one to write again (a `status` that is not `said`, the line's; a `done` whose `branch` is wrong, `_branch_problem`; a `question` with no text), or None;
     Unproven when git cannot look the branch up. The worker that wrote it is told (`run.repair`). A bad `outside` item is not a reason: it is kept (`keep_outside`)."""
     if rep.get("status") != said:
         return ("`status` in report.json is %s, and the last line of your reply says %s: they are the same word (done, wrong-base, question or failed)"
