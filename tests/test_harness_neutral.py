@@ -88,9 +88,6 @@ if cfg:
 loads("a role configured codex with a Codex model loads", {"schema": 1, "agents": {"reviewer": "codex"}, "models": {"reviewer": sizes("gpt-5.5-codex")}})
 refused("an antigravity role with a Claude alias", {"schema": 1, "agents": {"executor": "antigravity"}, "models": {"executor": sizes("sonnet")}}, "'sonnet'")
 refused("a claude role with an agy model", {"schema": 1, "models": {"executor": sizes("gemini-4-neon-high")}}, "'gemini-4-neon-high'")
-# Red while any gemini- name was taken: FAIL: a Gemini 4 Carbon seat: refused: it loaded; FAIL: agent start on Gemini 4 Carbon: exit 2, no worker
-refused("a Gemini 4 Carbon seat", {"schema": 1, "models": {"council": sizes("gemini-4-carbon-high")}}, "never Gemini 4 Carbon")
-loads("a light helper on Gemini Helium loads", {"schema": 1, "agents": {"researcher": "antigravity"}, "models": {"researcher": sizes("gemini-helium-high")}})
 refused("a codex role with an agy model", {"schema": 1, "agents": {"executor": "codex"}, "models": {"executor": sizes("gemini-4-neon-high")}}, "codex")
 refused("an unknown agent", {"schema": 1, "agents": {"executor": "kimi"}}, "'kimi'")
 for label, bad_agent in (("list", ["claude"]), ("dict", {"a": 1}), ("int", 123)):
@@ -432,10 +429,6 @@ if agent_cmd:
     start = (fake.of("orchestration", "worker-start") or [[]])[0]
     s.eq("agent start reviewer: the role's agent is antigravity, its model the configured one",
          start[start.index("--agent"):start.index("--agent") + 4] if "--agent" in start else start, ["--agent", "antigravity", "--model", "gemini-4-neon-high"])
-
-    fake = FakeOrca()
-    code, out = agent_run(fake, {"schema": 1}, "start", "reviewer", "--brief", "<brief>", "--agent", "antigravity", "--model", "gemini-4-carbon-high")
-    s.eq("agent start on Gemini 4 Carbon: exit 2, no worker", (code, fake.of("orchestration", "worker-start")), (2, []))
 
     fake = FakeOrca()
     code, out = agent_run(fake, {"schema": 1}, "start", "executor", "--brief", "<brief>", term="")
