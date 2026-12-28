@@ -7,7 +7,8 @@ converge --run R. ui-walk.md (execute/references) is the user of each.
 login `up` left in `<run>/login.json`, sees the `ready` text, closes it and writes `<D>/ui-walk/<part>-<round>/run.json`. Exit 0 armed; 77 a
 NOT RUN (printed `NOT RUN, NOT ARMED: ...`, never 0); 2 a usage error or an url that is not local or already answers; 1 any other failure,
 with the app brought down. `stop` closes every session with a daemon file in the run's socket folder, ends a daemon pid that outlives `close`
-(only one older than its pid file), removes the socket folder, profiles/ and login.json, runs `down`, writes down.json; exit 1 when a session
+(only one older than its pid file), removes the socket folder (kept while a session
+is left), profiles/ and login.json, runs `down`, writes down.json; exit 1 when a session
 is left or the app still answers. After `down`, `stop` removes the walk's worktree (Orca `worktree rm` and `git branch -d`), and keeps it, saying why in
 down.json's `worktree`, when it holds changes or the app still answers. `converge` turns the CONFIRMED and PLAUSIBLE rows of every verified-*.json into fix.json (the findings
 `apex wave run --fix` takes, a row with `duplicate_of` left out when the row it names is itself one of them and not a duplicate) and the CONTRADICTED rows, whole, into contradicted.json; UNVERIFIED rows are dropped; exit 1, nothing written, for
@@ -325,7 +326,8 @@ def _stop_run(run_dir):
                 pass
             _wait(lambda: not sysutil.pid_alive(pid), 5)
         (left if mine and sysutil.pid_alive(pid) else closed).append(name)
-    _rm(sock)
+    if not left:  # its pid files are how a second `stop` finds what is left
+        _rm(sock)
     _rm(os.path.join(run_dir, "profiles"))
     _rm(os.path.join(run_dir, "login.json"))
     try:
