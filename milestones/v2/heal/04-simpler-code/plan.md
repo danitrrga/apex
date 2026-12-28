@@ -3,6 +3,8 @@
 ## Purpose
 Less code, simpler code, better and faster code, with the same behaviour. Owner (2026-12-28): "I would like to do some reviews of past PRs, trying to simplify and improve the quality of our code." Each change is measured against `philosophy.md` and `value.md` of plasma's durable documents: the minimum for the maximum, delete before simplifying.
 
+Owner (2026-12-28, later): "let's keep the useful ones and the ones that are not being used. We can evaluate if they're needed and may help something and we can force their use. [...] We're not going to simplify for the sake of it. We're just going to simplify what's not needed and not aligned with the main intention of the whole software." So "nobody uses it" is a question and not a reason: why it was built, what it would give, why it is not used. Dead code nothing can reach, copies, and code whose purpose is gone still go. A factory comes later: where code changes anyway, the work goes in a function that a command of today and a factory could both call; nothing is built for it here.
+
 ## Extent
 - In: the code, tests and agent texts of apex as they are today, read area by area with the merged pull requests that explain them. What slows a command, a run or the tests counts too, measured before and after.
 - Out: new features, options and layers; a rewrite for taste; tests for their own sake; everything a person sees (the sidebar, the web page, the look of the docs), the architecture and the vision, where a finding is a proposal for the owner; the study of the agents of 2026-12-24; a rewrite in another language, for which this heal only collects facts.
