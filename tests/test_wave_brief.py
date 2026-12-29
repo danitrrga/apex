@@ -460,6 +460,10 @@ def case_rules_once(R, S):
                  "You file nothing", "`apex verify`", "Your branch is the one your worktree starts on"):
         S.ok("rules once: the standing orders hold the rule on `%s`" % rule, rule in orders)
         S.eq("rules once: no brief repeats the rule on `%s`" % rule, [k for k, x in briefs.items() if rule in x], [])
+    # a text that names the command gives both arguments. Seen red: FAIL: rules once: every agent text gives `apex scratch new` both arguments: got ['review-verifier.md', ...]
+    named = {n: read(os.path.join(ROOT, "agents", n)) for n in sorted(os.listdir(os.path.join(ROOT, "agents"))) if n.endswith(".md")}
+    S.ok("rules once: an agent text names `apex scratch new`", any("apex scratch new" in x for x in named.values()))
+    S.eq("rules once: every agent text gives `apex scratch new` both arguments", [n for n, x in named.items() if re.search(r"apex scratch new(?! <run> <unit>)", x)], [])
     S.ok("rules once: the standing orders hold the rule on `pixel-level`", "pixel-level" in orders)  # no UI brief here: case_ui_reference holds the other half
     # The resolver's brief only names this section and gives its two commands, so the rules must stand here.
     # Seen red with the section taken out of agents/executor.md: FAIL: rules once: the standing orders hold the section `Resolving a conflict`, with `git merge --abort`
