@@ -437,6 +437,7 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
         raise WaveError("the integration checkout %s has uncommitted changes: commit or stash them first" % top)
     fixing = {"source": fix, "findings": _findings(fix)} if fix else None
     name = os.path.basename(part)
+    head = verify.head(top)  # read before the done tasks: a commit that lands after it moves HEAD off the base, which `_unmoved` refuses
     done = _done(top, branch, name, tasks)
     if start != "gate":  # `--from gate` needs every task done (refused below), so no path is left to ask
         # `--fix` launches the fixer, whose files are the findings'; a run of the plan, the tasks'
@@ -458,7 +459,7 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
             raise WaveError("--from gate needs every task on %s, and %s is not: run the waves first" % (branch, ", ".join(todo)))
         base = _part_base(top, branch, name)
     else:
-        base = verify.head(top)
+        base = head
     run = _run_id(top, part, base)
     size = data["size"]["tag"]
     folder = brief.folder_of(config.apex_dir(top), run)
