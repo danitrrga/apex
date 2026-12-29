@@ -122,7 +122,7 @@ if a[:2] == ["api", "--method"] and len(a) > 3 and a[3] != "graphql":
         per, page = int(m.group(3) or 30), int(m.group(4) or 1)
         print(json.dumps(items[(page - 1) * per:page * per]))
     elif method == "POST" and m and m.group(1) == "7" and not m.group(2):
-        items.append({"id": 100 + len(items), "body": json.loads(body)["body"]})
+        items.append({"id": 100 + len(items), "body": json.loads(body)["body"], "author_association": "OWNER"})
         json.dump(items, open(sc["comments"], "w"))
         print(json.dumps(items[-1]))
     elif method == "PATCH" and c:
@@ -465,7 +465,7 @@ text = COMMENTS[0]["body"] if COMMENTS else ""
 for field in ("owner merges", "critical", "area:gate", "area:app", "Still owed", "| All checks | yes |", "| GitGuardian Security Checks | no | failed", "| CodeRabbit | no | running", "| Review gate | yes | pending"):
     s.ok("the comment has %r" % field, field.lower() in text.lower(), text)
 s.eq("wait still prints its one line, and the comment is not on stdout", (len(out.splitlines()), "apex:pr-status" in out), (1, False))
-mine = {"id": 100, "body": text}
+mine = {"id": 100, "body": text, "author_association": "OWNER"}
 other = {"id": 5, "body": "looks good to me"}
 code, out, err, calls = ask("wait", "7", "--timeout", "0", comments=[other, mine], answers=[pull(checks=BUSY, gate_=OWNER, armed=False)])
 s.eq("the same answer again: the comment is read, not written", [r[0] for r in REST], ["GET"])

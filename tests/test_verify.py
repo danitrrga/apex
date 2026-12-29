@@ -130,7 +130,7 @@ if m and method == "GET":
     per, page = int(m.group(3)), int(m.group(4))
     finish(0, json.dumps(mine[(page - 1) * per:page * per]))
 if m and method == "POST":
-    c = {"id": len(st["comments"]) + 1, "pr": int(m.group(1)), "body": body["body"]}
+    c = {"id": len(st["comments"]) + 1, "pr": int(m.group(1)), "body": body["body"], "author_association": "OWNER"}
     st["comments"].append(c)
     finish(0, json.dumps(c))
 m = re.fullmatch(r"repos/\{owner\}/\{repo\}/issues/comments/(\d+)", target)
@@ -554,7 +554,7 @@ os.environ["PATH"], os.environ["FAKE_GH_STATE"] = PATHS[WITH_GH], GH_STATE
 try:
     marker = "<!-- apex:evidence -->"
     fillers = [{"id": n, "pr": 9, "body": "chatter %d" % n} for n in range(1, 101)]
-    gh_reset(comments=fillers + [{"id": 101, "pr": 9, "body": marker + "\nold"}])
+    gh_reset(comments=fillers + [{"id": 101, "pr": 9, "body": marker + "\nold", "author_association": "COLLABORATOR"}])
     s.eq("the marked comment on the second page is edited", gh.upsert_comment(9, marker, marker + "\nnew", cwd=ROOT), "updated")
     st = gh_state()
     s.eq("and no second one is created", ([c["method"] for c in writes(st)], len(st["comments"])), (["PATCH"], 101))
@@ -562,6 +562,10 @@ try:
     s.eq("a comment without the marker is created", gh.upsert_comment(10, marker, marker + "\nx", cwd=ROOT), "created")
     s.eq("a body that already is the one asked for is unchanged", gh.upsert_comment(9, marker, marker + "\nnew", cwd=ROOT),
          "unchanged")
+    theirs = {"id": 1, "pr": 11, "body": marker + "\ntheirs", "author_association": "NONE"}
+    gh_reset(comments=[dict(theirs)])
+    s.eq("a marked comment of someone who is no collaborator is not ours: a new one is created", gh.upsert_comment(11, marker, marker + "\nours", cwd=ROOT), "created")
+    s.eq("and theirs is left as it was", gh_state()["comments"][0], theirs)
     for bad in ((0, marker, marker), (True, marker, marker), (7, marker, "no marker here"), (7, "", "x")):
         try:
             gh.upsert_comment(*bad, cwd=ROOT)
