@@ -237,6 +237,20 @@ def case_small_plan(R, S):
     S.eq("a refused call writes nothing", W.files(), [])
 
 
+def case_part_security(R, S):
+    """A phase with no post-mortem whose small parts have plans of their own: the review of the phase asks each part's plan, and the index's `true` still counts.
+    Red before: FAIL: a normal index with no key, its small part says false: exit: got (2, 'apex wave review: ... postmortem.md is missing: only a small plan may skip the post-mortem, and this one is normal'), want (0, '')"""
+    for label, size, index, part, sec in (("a part says true, the index false", "small", {"security_review": False}, True, True),
+                                          ("a normal index with no key, its small part says false", "normal", {}, False, False),
+                                          ("the index says true, its part false", "small", {"security_review": True}, False, True)):
+        W = World(postmortem=False, size=size, plan_extra=index)
+        helpers.write(os.path.join(W.S.part, "01.1-a"), "plan.md", wp.front({"size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": wp.CRIT,
+                      "tasks": [wp.task("S1", 1, ["src/a.py"])], "not_built": [], "later": [], "security_review": part}))
+        r, v = W.review(R)
+        S.eq("%s: exit" % label, (r.returncode, r.stderr.strip()[-200:]), (0, ""))
+        S.eq(label, [x.get("role") for x in v.get("reviewers") or []], ["reviewer"] + (["security-reviewer"] if sec else []))
+
+
 def case_threshold(R, S):
     """D10: the verifier runs only on a review with more than three items. At d348f8d (execute.js:637) it ran on any."""
     W = World()
@@ -1541,7 +1555,7 @@ def case_closing_seat_kept(R, S):
     S.eq("the executor's and the verifier's limits are unchanged", (run_mod.LIMIT_S["executor"], run_mod.LIMIT_S["review-verifier"]), (5400, 900))
 
 
-CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected, case_other_drive, case_spaced_path, case_gate_line]
+CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_part_security, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected, case_other_drive, case_spaced_path, case_gate_line]
 
 if __name__ == "__main__":
     real = runner(ROOT)
