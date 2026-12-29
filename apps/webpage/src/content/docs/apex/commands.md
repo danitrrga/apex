@@ -715,7 +715,7 @@ apex worktree remove --path ../shop-premortem
 
 ### `apex base`
 
-Check that a builder's folder starts from the right commit, moving a fresh folder there if needed. Exits `42` if it cannot move there, or `43` if the setup commands failed.
+Check that a builder's folder starts from the right commit, without moving it, then run the setup commands. Exits `42` if the folder is not a worktree at that commit, or `43` if the setup commands failed.
 
 ```sh
 apex base 1a2b3c4d
