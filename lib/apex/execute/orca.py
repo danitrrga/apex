@@ -182,16 +182,16 @@ def ensure_repo(path):
 
 
 def own_terminal():
-    """The handle of the live Orca PTY terminal this process runs in (`ORCA_TERMINAL_HANDLE`, ignoring non-PTY `structworker_*` and closed handles), or None."""
+    """The handle of the live Orca PTY terminal this process runs in (`ORCA_TERMINAL_HANDLE`, ignoring non-PTY `structworker_*` handles and ones Orca says are gone), or None."""
     handle = os.environ.get("ORCA_TERMINAL_HANDLE") or ""
-    if not handle or handle.startswith("structworker_") or not terminal_alive(handle):
+    if not handle or handle.startswith("structworker_") or terminal_gone(handle):
         return None
     return handle
 
 
-def terminal_alive(handle):
-    """Whether Orca says the terminal is live: False for one that ended, and also when Orca did not answer."""
-    return terminal_state(handle) == "alive"
+def terminal_gone(handle):
+    """Whether Orca says the terminal is closed or detached: False also when Orca did not answer."""
+    return terminal_state(handle) in ("closed", "detached")
 
 
 def terminal_state(handle):

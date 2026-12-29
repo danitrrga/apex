@@ -376,7 +376,7 @@ def case_terminal_alive(root, S):
              {"terminal": {"handle": "term_1", "title": "apex run r-1"}}, True),
         ):
             payload[0] = resp
-            S.eq("terminal_alive: %s" % label, orca_mod.terminal_alive("term_1"), want)
+            S.eq("terminal_alive: %s" % label, not orca_mod.terminal_gone("term_1"), want)
     finally:
         orca_mod.result = real_result
 

@@ -579,7 +579,7 @@ class Run:
         return Stop("needs-owner", "cannot reach the orchestrator %s (%s), so %s" % (self.orchestrator, e, what))
 
     def _check_sender(self):
-        if orca.terminal_state(self.st["terminal"]) in ("closed", "detached"):  # no answer from Orca is no such word: the call that follows says what it is
+        if orca.terminal_gone(self.st["terminal"]):  # no answer from Orca is no such word: the call that follows says what it is
             raise Fenced("the run's terminal %s was closed; resume with `apex wave run --resume %s`" % (self.st["terminal"], self.run))
 
     def announce(self, key, subject, body, best_effort=False):
@@ -1657,7 +1657,7 @@ class Run:
                 except orca.OrcaError:
                     pass
             self.st["terminal"], self.st["terminal_made"] = own, False
-        elif not (term and self.st.get("terminal_made", True) and orca.terminal_alive(term)):
+        elif not (term and self.st.get("terminal_made", True)) or orca.terminal_gone(term):
             self.st["terminal"], self.st["terminal_made"] = orca.terminal_create(self.top, "apex run %s" % self.run), True
         self.save()
         return self.st["terminal"]
@@ -1836,7 +1836,7 @@ def finish(r, st, folder, status, why):
             orca.terminal_close(st["terminal"])
             st["terminal"] = None
         except orca.OrcaError as e:
-            if orca.terminal_state(st["terminal"]) in ("closed", "detached"):
+            if orca.terminal_gone(st["terminal"]):
                 st["terminal"] = None
             else:
                 st.setdefault("release_errors", []).append("terminal %s: %s" % (st["terminal"], e))

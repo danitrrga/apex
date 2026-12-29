@@ -184,13 +184,12 @@ def case_relay_direct(root, S):
       FAIL: direct: a notice whose send got no answer is not marked sent, so it is tried again -> ['k']
       FAIL: direct: an oversize question keeps its whole answer, the question cut with a marker"""
     from apex.execute import orca as orca_m, run as run_mod
-    saved = {k: getattr(orca_m, k) for k in ("peek_answers", "show", "reply", "send_status", "terminal_alive", "terminal_state")}
+    saved = {k: getattr(orca_m, k) for k in ("peek_answers", "show", "reply", "send_status", "terminal_state")}
     try:
         folder = helpers.mkdtemp("apex-relay-")
         entry = {"question": "q_1", "dispatch": "ctx_1", "unit": "T1", "subject": "[p T1 dispatch:ctx_1] which?", "text": "which?", "answer": None}
         orca_m.peek_answers = lambda term, run: [{"id": "a_1", "type": "status", "subject": "Re: x", "body": "blue", "thread_id": "s_1"}]
         orca_m.show = lambda d, retry=True: {"state": "running"}
-        orca_m.terminal_alive = lambda h: True
         orca_m.terminal_state = lambda h: "alive"
         orca_m.send_status = lambda *a, **k: "msg_x"  # no real Orca is ever asked
 
