@@ -117,6 +117,6 @@ def stray(worktree, head, untracked=False):
     if here != head:
         found.append("HEAD moved from %s to %s" % (str(head)[:8], str(here)[:8]))
     # core.filemode=false: a checkout without an exec bit (Windows) shows every 100755 file as modified, which no seat wrote
-    r = git(worktree, "-c", "core.filemode=false", "status", "--porcelain", "-uall" if untracked else "-uno", "-z")
+    r = git(worktree, "-c", "core.filemode=false", "status", "--porcelain", "-uall" if untracked else "-uno", "--no-renames", "-z")
     found += [item[3:] for item in r.stdout.split("\0") if len(item) > 3] if r.returncode == 0 else ["git status failed: %s" % r.stderr.strip()[:120]]
     return found
