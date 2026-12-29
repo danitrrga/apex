@@ -125,7 +125,11 @@ def run_states(runs_dir, part_dir=None):
         st = st if isinstance(st, dict) else None
         if part_dir is None or (st and isinstance(st.get("part_dir"), str) and part_in(st["part_dir"], part_dir)):
             found.append((name, st))
-    found.sort(key=lambda x: ((x[1] or {}).get("started") or 0, x[0]))
+    def start(x):
+        at = (x[1] or {}).get("started")
+        return (at if isinstance(at, (int, float)) and not isinstance(at, bool) else 0, x[0])
+
+    found.sort(key=start)
     return found
 
 

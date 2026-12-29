@@ -551,6 +551,10 @@ def case_open_runs():
     for state in ("done", "failed", "needs-owner"):
         write_state(repo, run_id, state=state, pid=os.getpid())
         s.eq("--open: a run that ended %s" % state, opened(wt), (0, []))
+    # Seen red: FAIL: --open: a `started` that is no number sorts as 0: got (1, []), want (0, [])
+    write_state(repo, "01-alpha-ccccccc-1", state="done", started=1)
+    write_state(repo, run_id, state="done", started="soon")
+    s.eq("--open: a `started` that is no number sorts as 0", opened(wt), (0, []))
     for text in ("{", "[]", "{}"):
         path = helpers.write(run_dir, "state.json", text)
         code, rows = opened(wt)
