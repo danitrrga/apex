@@ -49,8 +49,8 @@ export function PlanView({ v }: { v: View }) {
             {v.roadmap.map((r) => {
               const state = rowState(r)
               return (
-                <li key={r.name} className={r.current ? 'current' : state === 'done' ? 'done' : ''}>
-                  <StepMark state={state} />
+                <li key={r.name} className={r.current ? 'current' : r.open ? '' : 'done'}>
+                  {state ? <StepMark state={state} /> : <span className="mark" />}
                   <span className="mono name">{r.name}</span>
                   <span className="grow" />
                   <span className="meta">{r.stage ?? '—'}</span>

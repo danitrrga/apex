@@ -252,9 +252,9 @@ export function planStep(stage: string | null): string {
   return `step ${Math.min(at + 1, steps)} of ${steps}`
 }
 
-/** A phase's mark in the milestone's list. A cancelled one, in view or not, takes the only mark that says neither done nor to come. */
-export function rowState(r: RoadmapRow): 'done' | 'current' | 'upcoming' | 'failed' {
-  return r.stage === 'cancelled' ? 'failed' : r.current ? 'current' : r.open ? 'upcoming' : 'done'
+/** A phase's mark in the milestone's list: a cancelled one, in view or not, has none. */
+export function rowState(r: RoadmapRow): 'done' | 'current' | 'upcoming' | null {
+  return r.stage === 'cancelled' ? null : r.current ? 'current' : r.open ? 'upcoming' : 'done'
 }
 
 /** Where part `n` (from 1), at its own `stage`, sits in the phase's plan. A closed phase closes them all, a cancelled one none. */
