@@ -1,10 +1,9 @@
 # Status: 04-simpler-code
 
 ## Now
-- 111 (what the review gate counts, and what it says) is reviewed and green. Its files are critical, so the owner merges it.
 - Being built: a run simpler, with one reader of all runs.
 - From here on one change at a time.
-- Next: the long agent texts shorter, area 8 (the code of the sidebar and the web page), then the improvements (see `plan.md`).
+- Next: a small follow-up of the review gate, the long agent texts shorter, area 8 (the code of the sidebar and the web page), then the improvements (see `plan.md`).
 
 ## Done
 - The order of the areas, in `plan.md`; the map of the code, in `research/context-map.md`, and its history, in `research/context-history.md`.
@@ -40,6 +39,7 @@
 - 126, merged 2026-12-29: the stop before a run shows what the owner has to do first (#116), and an agent is told each thing once (#114): a reviewer's brief is 116 words instead of 260.
 - 127, merged 2026-12-29: the gate on CI is written once; a cancelled run that a later one replaced no longer holds a commit, and `apex pr wait` waits for the check itself, not for one of the same name.
 - 128, merged 2026-12-29: preparing a run asks git less (17 times instead of 77 when a run starts again from its gate); one rule says which phase a part belongs to and which post-mortem counts.
+- 111, merged 2026-12-29 by the owner's yes: the review gate counts what a project protects and says what it owes in full; only a real review record counts as one.
 
 ## Blocked
 Nothing.
