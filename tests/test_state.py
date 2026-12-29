@@ -1044,4 +1044,13 @@ finally:
     state._git = real_git
 s.eq("solo: git config was never read", [a for a in reads if a[:1] == ("config",)], [])
 
+# one byte that is not UTF-8 in a phase's audit.tsv: the row is read, the command lists. Red while the file was opened strictly:
+#   FAIL: phase list with a byte that is not UTF-8 in audit.tsv: got (1, True), want (0, False)
+umain2 = helpers.toy_repo()
+mk(umain2, ".apex/milestones/v1/phases/01-bytes")
+with open(os.path.join(umain2, ".apex", "milestones", "v1", "phases", "01-bytes", "audit.tsv"), "wb") as f:
+    f.write(("\t".join(state.AUDIT_COLUMNS) + "\n2001/01/01 00:00\tnote\t\tcaf").encode() + b"\xe9\t\n")
+code, err = late_cli(umain2, "phase", "list")
+s.eq("phase list with a byte that is not UTF-8 in audit.tsv", (code, "Traceback" in err), (0, False))
+
 s.done()
