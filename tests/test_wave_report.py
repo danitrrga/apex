@@ -28,7 +28,7 @@ from test_wave_prepare import runner  # noqa: E402
 
 ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
-from apex.execute import facts, integrate, report  # noqa: E402
+from apex.execute import facts, integrate, orca, report  # noqa: E402
 
 s = helpers.Suite()
 RUN = "01-alpha-abc1234-1"
@@ -338,6 +338,33 @@ def case_outside_carried(R, S):
 
 # ---------------------------------------------------------------------------------------------------- failed, wrong-base, question
 
+def case_spaced_path(R, S):
+    """A reply's path may hold a space: the executor's report in a folder named `a b` is read, and each of the three reply lines from such a folder is one
+    `orca.REPLY_LINE` knows. Seen red before:
+      FAIL: an executor's reply from a folder with a space -> next relaunch"""
+    W = World()
+    branch = W.agent("T1", {"src/a.py": "a2\n"})
+    W.dirs["T1"] = os.path.join(helpers.mkdtemp("apex-report-"), "a b")
+    r, v = W.judge(R, "T1", branch=branch)
+    nxt(S, "an executor's reply from a folder with a space", v, "merge")
+    path = "D:\\a b\\wt\\.apex-agent\\r\\u\\report.json"
+    for label, line in (("an executor's", "done %s commits=2" % path), ("a reviewer's", "reviewed %s looked_at=1 findings=0 criteria_no=0 criteria_unproven=0" % path),
+                        ("a verifier's", "verdicts %s" % path)):
+        S.ok("%s line with a space in its path is a reply line" % label, orca.REPLY_LINE.match(line), line)
+    S.ok("control: a line whose path is no report of a scratch folder is none", not orca.REPLY_LINE.match("verdicts D:\\a b\\report.json"), "")
+    #   FAIL: closing prose after a verifier's reply: the reply is found: got 'verdicts are not mine; report at C:/wt/.apex-agent/r/r1/report.json', want ...
+    real = orca.result
+    try:
+        for label, true, prose in (
+                ("a verifier's", "verdicts %s" % path, "verdicts are not mine; report at C:/wt/.apex-agent/r/r1/report.json"),
+                ("an executor's", "done %s commits=2" % path, "failed checks fixed; done C:/wt/.apex-agent/r/T1/report.json commits=2")):
+            said = [{"role": "assistant", "blocks": [{"type": "text", "text": t}]} for t in (true, prose)]
+            orca.result = lambda *a, **k: {"transcript": {"messages": said, "limited": False}}
+            S.eq("closing prose after %s reply: the reply is found" % label, orca.last_text("d"), true)
+    finally:
+        orca.result = real
+
+
 def case_branching(R, S):
     """check_executor_misses: `wrong-base` and `failed` spend a round and launch a new attempt told what the last one returned
     (job(): fixRound, then `prev = rep`); `question` ends the job needs-owner with the question; `done` is merged."""
@@ -419,6 +446,10 @@ def case_no_commit(R, S):
     # an id past the length other texts are cut at is still a refusal. Seen red while it was cut: FAIL: a merged fixer's long `reason` keeps its last id
     r, v = W.judge(R, "fix-6", run="r-nm-l", branch=W.agent("fix-6", {"src/a.py": "f6\n"}), reason="r1-F1: " + "x " * 1500 + "r1-F2 is right")
     S.ok("a merged fixer's long `reason` keeps its last id", (v.get("reason") or "").endswith("r1-F2 is right"), repr((v.get("reason") or "")[-40:]))
+    # with no record of the worker there is no branch to look at, whatever a branch is called. Seen red:
+    #   FAIL: a failed fixer with no record of a branch -> next retry: want next 'owner', got 'retry'
+    helpers.git(W.S.repo, "branch", "None", W.agent("named", {"src/a.py": "named\n"}))
+    nxt(S, "a failed fixer with no record of a branch", W.judge(R, "fix-7", "failed", run="r-nm-none", branch="", reason=reason)[1], "owner")
     branch = W.agent("fix-3", {"src/a.py": "half\n"})
     W.record("fix-3", branch, run="r-nm-c")
     nxt(S, "a failed fixer that left a commit is tried again", W.judge(R, "fix-3", "failed", run="r-nm-c", branch=branch, reason=reason)[1], "retry")
@@ -476,6 +507,12 @@ def case_scope(R, S):
     r, v = W.judge(R, "T1", run="r-sc-rename", branch=W.agent("mv", {"lib/b.py": "b\n", "src/b.py": None}))
     nxt(S, "a rename away from a task's file shows both paths, so it is a breach", v, "retry")
     S.ok("a rename: the file left behind is named", "src/b.py is a file of task T2" in v.get("why", ""), v.get("why", ""))
+    # the diff is the branch's, whatever else bears its name. Seen red before:
+    #   FAIL: scope with a tag named like the branch -> next merge: want next 'retry', got 'merge'
+    branch = W.agent("same", {"src/b.py": "b3\n"})
+    helpers.git(W.S.repo, "tag", branch, "phase")
+    r, v = W.judge(R, "T1", run="r-sc-tag", branch=branch)
+    nxt(S, "scope with a tag named like the branch", v, "retry")
     # the same file twice: the first to return keeps it
     run = "r-tw"
     r, v = W.judge(R, "T1", run=run, branch=W.agent("t1", {"src/a.py": "a2\n", "lib/z.py": "1\n"}))
@@ -744,7 +781,7 @@ def case_branch(R, S):
          (None, "the report is JSON null"))
 
 
-CASES = [case_good, case_misses, case_outside, case_outside_carried, case_branching, case_setup, case_no_commit, case_no_cure, case_scope, case_tag_floor, case_branch, case_usage, case_recorded]
+CASES = [case_good, case_misses, case_outside, case_outside_carried, case_spaced_path, case_branching, case_setup, case_no_commit, case_no_cure, case_scope, case_tag_floor, case_branch, case_usage, case_recorded]
 
 if __name__ == "__main__":
     real = runner(ROOT)

@@ -1,6 +1,6 @@
 // The phase's plan rail (its stages, the parts under `executing`) and the milestone's roadmap. referent: marshal-factory-v2
 // apps/web/src/components/job/replay/run-replay.tsx @641b310a (MIT): Plan, StepNode and Stats, in code of its own.
-import { STAGES, stageState, usd, type Stage, type View } from '../../orca/src/model'
+import { partState, STAGES, stageState, usd, type Stage, type View } from '../../orca/src/model'
 import { Section, StepMark } from './parts'
 
 const LABEL: Record<Stage, string> = {
@@ -27,9 +27,8 @@ export function PlanView({ v }: { v: View }) {
                   {s === 'executing' && parts.length > 0 && (
                     <ul className="parts">
                       {parts.map((x, i) => {
-                        const done = x.stage === 'closed' || (p.part !== null && i + 1 < p.part)
-                        const cur = p.part === i + 1 && state === 'current'
-                        return <li key={x.name} className={done ? 'done' : cur ? 'current' : ''}><StepMark state={done ? 'done' : cur ? 'current' : 'upcoming'} /><span className="mono">{x.name}</span></li>
+                        const at = partState(i + 1, x.stage, p)
+                        return <li key={x.name} className={at === 'upcoming' ? '' : at}><StepMark state={at} /><span className="mono">{x.name}</span></li>
                       })}
                     </ul>
                   )}

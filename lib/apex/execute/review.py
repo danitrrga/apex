@@ -1,9 +1,8 @@
 """Read a review pass: `apex wave review` writes its briefs, `apex wave findings` reads what the reviewers and the verifier returned (09.5 T53).
 
 `review(cwd, part_dir, run, frm, to, security, steps)` numbers the pass (`r1`, `r2` ... by the `review` calls the run's own files record) and writes the
-brief of the reviewer, and of the security reviewer when `security` is set, the post-mortem asks for it (`security_review`) or the run's last
-`wave merge --final` named a protected path (execute.js: `A.security.needed || st.protected.length > 0`). `next` is `launch`: the session launches
-each agent of `reviewers` with its brief, then calls `findings`.
+brief of the reviewer, and of the security reviewer when `security` is set, the post-mortem asks for it (`security_review`) or the parcel is critical (a protected
+path makes it so). `next` is `launch`: the session launches each agent of `reviewers` with its brief, then calls `findings`.
 
 `findings(cwd, part_dir, run, lines, verdicts, steps)` is `wave findings`. `lines` are the last lines of the reviewers' replies, every
 reviewer of the pass each time (a reviewer whose line is missing or unusable is a miss); `verdicts` is the last line of the verifier's reply. It
@@ -11,7 +10,7 @@ decides what reviewPass() of execute.js decides at d348f8d (readReview, validFin
 prints `next`:
   relaunch  nothing usable from `relaunch[*].unit`, the first time: launch it again with its brief and `note`, no round spent
   stop      a second miss: the run ends failed with `why` (`gap` is the line for the part report)
-  verify    more than three items: the verifier's brief is `brief`, its unit `unit`; call `findings --verdicts` with its reply
+  verify    more than three items, or any item of a high or critical parcel: the verifier's brief is `brief`, its unit `unit`; call `findings --verdicts` with its reply
   fix       `ids` are to be fixed: `why` is the text of `apex wave fix --why`, `brief` the fixer's, `unit` its unit (what `wave report --unit` takes), `head` the BASE it
             starts from, `ids` the value of `wave merge --findings`
   owner     no brief could be written for the fixer (a protected path or a critical parcel no longer stops the run here: the PR it ends in waits for the owner's merge)
@@ -19,31 +18,31 @@ prints `next`:
 Every result also carries `items` (the pass's findings with their ids), `outside_of` (the outside item each id came from), `reported`, `criteria`
 and the groups `fix`, `consider`, `note`, `dismissed`, `file` with `routes` (id -> group): what the part report reads.
 
-The one behaviour that is not a port is the threshold: the verifier runs only above `THRESHOLD` items (D10), where execute.js ran it on any. Below
-it every item is fixed, a large `outside` item excepted (it is too big for a round: it goes to `file`).
+The one behaviour that is not a port is the threshold: for a parcel below high the verifier runs only above `THRESHOLD` items (D10), where execute.js ran it on any.
+With no verifier every item is fixed, a large `outside` item excepted (it is too big for a round: it goes to `file`).
 D25 (09-trim): an item of severity `low` (the verifier's, else the reviewer's) goes to `consider`, never to `fix`: only medium and high cost a fix
 round and a new gate. So does an item whose file no commit of the worktree can carry (`_uncommittable`: under `.apex/`, outside the worktree, or git-ignored and
 untracked), and it counts nothing towards the threshold.
 
 State is read from the run's own recorded calls (`steps`, oldest first), never from variables of a running script: the pass, its items, and the
 misses of each unit (a unit's name holds its pass, so a miss of one pass never counts in the next). Only a `report.json` inside the folder
-`apex scratch new <run> <unit>` makes is read. Imports the standard library, apex.config, apex.plan, apex.state and execute.base,
+`apex scratch new <run> <unit>` makes is read. Imports the standard library, apex.config, apex.plan, apex.plan_form, apex.state, apex.core and execute.base,
 brief, integrate, prepare and report.
 """
 import json
 import os
 import re
 
-from apex import config, plan, state
-from apex.core import evidence, tags, trusted
+from apex import config, plan, plan_form, state
+from apex.core import ci_gate, evidence, globs, tags, trusted
 from apex.execute import brief, integrate, prepare
-from apex.execute.base import WaveError, git, out, require_top
+from apex.execute.base import REPORT_PATH, WaveError, git, out, require_top
 from apex.execute.report import match_reply, norm_path, outside_problem, read_report, read_report_json
 from apex.util import nonblank
 
 THRESHOLD = 3
-REVIEW_LINE = re.compile(r"reviewed (\S+) looked_at=(\d+) findings=(\d+) criteria_no=(\d+) criteria_unproven=(\d+)\Z")
-VERDICT_LINE = re.compile(r"verdicts (\S+)\Z")
+REVIEW_LINE = re.compile(r"reviewed (%s) looked_at=(\d+) findings=(\d+) criteria_no=(\d+) criteria_unproven=(\d+)\Z" % REPORT_PATH)
+VERDICT_LINE = re.compile(r"verdicts (%s)\Z" % REPORT_PATH)
 VERDICTS = ("fix", "consider", "note", "dismiss")
 SEVERITIES = ("none", "low", "medium", "high")
 CATCHABLE = ("code", "check", "rule", "none")
@@ -54,22 +53,23 @@ MET = ("yes", "no", "unproven")
 OUTSIDE = {"reviewer": "O", "council": "CO"}  # the prefix of the ids of a seat's `outside` items: the security reviewer's are `SO<k>`
 
 
-def _protected(steps):
-    """The protected paths the run's last `wave merge --final` named."""
-    for rec in reversed(steps):
-        if rec.get("step") == "integrate" and (rec.get("args") or {}).get("final"):
-            return [p for p in (rec.get("result") or {}).get("protected") or [] if isinstance(p, str)]
-    return []
+def _from_ci(row):
+    try:
+        return json.loads(row.get("detail", ""))["source"] == evidence.CI_SOURCE
+    except (ValueError, KeyError, TypeError):
+        return False
 
 
-def _evidence(steps, head):
-    """The evidence line of the run's last `wave merge --final` when its gate passed at `head`, else None."""
-    for rec in reversed(steps):
-        if rec.get("step") == "integrate" and (rec.get("args") or {}).get("final"):
-            ran = (rec.get("result") or {}).get("verify") or {}
-            line = ran.get("line") if rec.get("exit") == 0 and ran.get("rc") == 0 else None
-            return line if isinstance(line, str) and line.split()[1:2] == [head] else None
-    return None
+def _gate_line(top, part_dir, head):
+    """The evidence line of the gate that passed at `head`, else None: the newest of that commit's `evidence` rows in the audit of the part and of its subparts,
+    when none of them is red. Where the project has CI (`ci_gate.has_ci`) CI is the gate, and only its rows count."""
+    part = integrate._resolve_part(part_dir)
+    rows = [r for d in [part, *state.subphases(part)] for r in state.read_rows(state.phase_paths(d)["audit"]) if r.get("kind") == "evidence" and r.get("sha") == head]
+    if ci_gate.has_ci(top, head):
+        rows = [r for r in rows if _from_ci(r)]
+    if not rows or any(r.get("rc", "").strip() != "0" for r in rows):
+        return None
+    return integrate.row_line(sorted(rows, key=lambda r: r.get("date", ""))[-1])
 
 
 def _context(top, part_dir, run):
@@ -121,7 +121,7 @@ def parcel(top, data, cfg, base, to):
 
 def seats(severity, security=False):
     """The seats a parcel of `severity` owes, in order: low none; medium one reviewer; high also the council seat (the second family); critical, or `security`
-    (the post-mortem or a protected path asked for it), also the security reviewer."""
+    (`--security`, the post-mortem or the plan asked for it), also the security reviewer."""
     out = ["reviewer"] * (severity != "low") + ["council"] * (tags.rank(severity) >= tags.rank("high"))
     return out + ["security-reviewer"] * (severity == "critical" or bool(security))
 
@@ -167,14 +167,14 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     left = check.get("open") or []
     p = parcel(top, data, cfg, base, to)
     tag = "r%d" % (1 + len(prior))
-    protected = _protected(steps)
-    gate_line = _evidence(steps, out(top, "rev-parse", "--verify", "--quiet", to + "^{commit}"))
-    why = (["--security"] if security else []) + asked + (["the last final merge named a protected path"] if protected else [])
+    gate_line = _gate_line(top, part_dir, out(top, "rev-parse", "--verify", "--quiet", to + "^{commit}"))
+    why = (["--security"] if security else []) + asked
     wants = bool(why)
     why += ["the parcel is critical"] * (p["severity"] == "critical")
     goal = plan.section(owner["context"], "Intent")
     prototypes = plan.section(owner["context"], "Approved UI") if any(x["ui"] for x in data["tasks"]) else None
-    made, seen = [], []
+    made, seen, protected = [], [], set()
+    globbed = plan_form.protected_paths(cfg)
     owed = seats(p["severity"], wants)
     plan_ = []  # (seat, start, whole)
     if fixed:  # on a parcel the fix made low too: the record needs its last fix judged, and a refused finding its answer
@@ -205,14 +205,16 @@ def review(cwd, part_dir, run, frm, to, security, steps):
         own = of_fix((prior[0].get("result") or {}).get("to") or start) if recheck else diff_files
         only = diff_files if diff_files != sorted(integrate._diff_names(top, "%s..%s" % (start, to))) else None
         want_crit = kind == "reviewer" and not recheck
-        facts = brief.review_facts(kind, tag, unit, start, to, ctx, criteria=data["criteria"] if want_crit else (), protected=protected, only=only,
+        guarded = [f for f in diff_files if globs.matches_any(f, globbed, nocase=True)]
+        protected.update(guarded)
+        facts = brief.review_facts(kind, tag, unit, start, to, ctx, criteria=data["criteria"] if want_crit else (), protected=guarded, only=only,
                                    goal=goal if want_crit else None, prototypes=prototypes if want_crit else None, whole=whole, files=own, evidence=gate_line,
                                    fixed=[f for f in last.get("fix") or [] if f["id"] not in left] if fixed and not whole else (),
                                    left=[f for f in last.get("fix") or [] if f["id"] in left] if recheck else (), left_why=check.get("why"))
         row = {"role": kind, "unit": unit, "brief": _write(brief.review_path(ctx["folder"], name % tag), facts, brief.render_review(facts))}
         made.append(dict(row, seat=seat) if seat == "council" else dict(row, recheck=True, left=left) if recheck else dict(row, recheck=True) if fixed and not whole else row)
         seen.append(seat)
-    common = {"pass": tag, "from": frm, "to": to, "reviewers": made, "seats": seen, "security": " and ".join(why) or "not asked for", "protected": protected, "parcel": p}
+    common = {"pass": tag, "from": frm, "to": to, "reviewers": made, "seats": seen, "security": " and ".join(why) or "not asked for", "protected": sorted(protected), "parcel": p}
     if not made:
         return 0, dict(common, next="done", why="the parcel is %s: no review is owed" % p["severity"])
     return 0, dict(common, next="launch", why="launch each reviewer with its brief, then `apex wave findings --run %s --report \"<last line of each reply>\"...`" % run)
@@ -350,11 +352,10 @@ def _uncommittable(top, it, outside_of):
     raw = re.sub(r":\d+\Z", "", o["where"]) if o else it["file"]
     if ".apex" in it["file"].replace("\\", "/").split("/"):
         return True
-    root = os.path.realpath(top)
-    real = os.path.realpath(os.path.join(root, os.path.expanduser(raw.strip())))
-    if os.path.commonpath([root, real]) != root:
+    rel = prepare.inside(top, raw)
+    if rel is None:
         return True
-    r = git(top, "check-ignore", "-z", "--stdin", input=os.path.relpath(real, root) + "\0")  # exit 0: ignored; a tracked file is never reported
+    r = git(top, "check-ignore", "-z", "--stdin", input=rel + "\0")  # exit 0: ignored; a tracked file is never reported
     return r.returncode == 0
 
 
@@ -446,7 +447,7 @@ def _conclude(top, part_dir, run, tag, steps, items, outside_of, criteria, group
             return _result("owner", tag, why="no brief could be written for the fixer (%s): %s" % (e, why), **common)
         # `unit` is the fixer's, which `wave report --unit` reads, and not the verifier's that `common` may carry
         return _result("fix", tag, why=why, ids=ids, brief=path, head=head, **dict(common, unit=unit))
-    protected = _protected(steps)  # a protected path makes the parcel critical (area:protected): the run goes on to the PR the gate holds for the owner, it does not stop here
+    protected = sorted({f for r in steps if r.get("step") == "review" for f in (r.get("result") or {}).get("protected") or []})  # a protected path makes the parcel critical (area:protected): the run goes on to the PR the gate holds for the owner, it does not stop here
     why = "nothing is left to fix" + ("; protected path: %s" % ", ".join(protected) if protected else "")
     return _result("done", tag, why=why, **common)
 
@@ -496,8 +497,8 @@ def findings(cwd, part_dir, run, lines, verdicts, steps):
         unit, ctx = tag + "-verifier", _context(top, part_dir, run)[2]
         facts = brief.review_facts("review-verifier", tag, unit, passed["from"], passed["to"], ctx, items=items, owes_record=_owes(steps))
         path = _write(brief.review_path(ctx["folder"], "verify-%s" % tag), facts, brief.render_review(facts))
-        return 0, _result("verify", tag, why="more than %d items: launch the verifier with its brief, then `apex wave findings --run %s --verdicts \"<last line of its reply>\"`"
-                          % (THRESHOLD, run), unit=unit, brief=path, items=items, outside_of=outside_of, criteria=criteria, reported=len(items), looked_at=looked, seat_of=seat_of, parcel=passed.get("parcel"))
+        return 0, _result("verify", tag, why="launch the verifier with its brief, then `apex wave findings --run %s --verdicts \"<last line of its reply>\"`"
+                          % run, unit=unit, brief=path, items=items, outside_of=outside_of, criteria=criteria, reported=len(items), looked_at=looked, seat_of=seat_of, parcel=passed.get("parcel"))
     groups, routes, severities = _route(top, items, outside_of, None)
     return 0, _conclude(top, part_dir, run, tag, steps, items, outside_of, criteria, groups, routes, severities, looked_at=looked, seat_of=seat_of)
 

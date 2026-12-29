@@ -162,6 +162,27 @@ s.eq("rN-review and rN-council are both council fallback", (k["roles"]["council 
 s.eq("the recheck is billed apart", cost.role_text(k["roles"]["recheck"]), "claude-opus-5-5 1.0M tok $4.00")
 s.eq("a recheck is no review seat of the pass", k["passes"], {"r1": 1, "r2": 1})
 
+# a Gemini seat is one whose model is Google's, whatever agent runs it: a Codex worker and a Claude model on agy are none
+# red: FAIL: gemini seats are counted by the maker of the model: got 3, want 1
+makers = os.path.join(tmp, "phases", "45-makers")
+run("45-makers-aaa-1", makers, 40.0, [worker("T1", "executor", agent="codex", model="gpt-5.5"), worker("r1", "reviewer", agent="antigravity", model="claude-opus-5-5"),
+                                      worker("r1-review", "reviewer", agent="antigravity", model="gemini-4-neon")])
+s.eq("gemini seats are counted by the maker of the model", cost.workers_cost(runs, makers, proj)["gemini"]["seats"], 1)
+
+
+def block_of(phase, readable=True):
+    return cost.block({"wall": 1.0, "orchestrator": None, "sessions_looked": 0, "workers": cost.workers_cost(runs, phase, proj),
+                       "total": {"usd": None, "unread": []}, "readable": readable})
+
+
+# the workers that are neither priced nor Gemini seats are named: the Codex one and the Claude model on agy of the phase above
+# red: FAIL: a phase of only such workers names them: got ['cost: workers none run'], want ['cost: workers 2 by another program, not priced']
+s.eq("a phase of only such workers names them", [x for x in block_of(makers) if x.startswith("cost: workers")], ["cost: workers 2 by another program, not priced"])
+s.ok("with nothing readable they are named too", "2 by another program, not priced" in block_of(makers, readable=False)[0], block_of(makers, readable=False)[0])
+mixed = os.path.join(tmp, "phases", "46-mixed")
+run("46-mixed-aaa-1", mixed, 41.0, [worker("T1", "executor", tokens=("claude-opus-5-5", 1 * M)), worker("T2", "executor", agent="codex", model="gpt-5.5")])
+s.ok("beside a priced role they follow it", any(x.startswith("cost: workers executor ") and x.endswith(", 1 by another program, not priced") for x in block_of(mixed)), str(block_of(mixed)))
+
 
 def step(rn, name, body):
     with open(os.path.join(runs, rn, name), "w", encoding="utf-8") as f:
