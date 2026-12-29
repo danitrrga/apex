@@ -366,7 +366,7 @@ def _start(argv):
     if _answers(url):
         raise Usage("something already answers at %s: stop it before a walk starts one" % url)
     run_dir = os.path.realpath(os.path.join(o["--dir"], "ui-walk", "%s-%s" % (o["--part"], o["--round"])))
-    os.makedirs(run_dir, exist_ok=True)
+    os.makedirs(run_dir, mode=0o700, exist_ok=True)
     _prepare(run_dir)
     sock = _socket_dir(run_dir)
     _rm(sock)
