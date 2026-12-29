@@ -16,7 +16,7 @@ there is one, so a caller can SKIP GitHub for another host.
 A missing `gh` or a missing login is `GhNotArmed` (a `GhError`): the caller says NOT RUN, NOT ARMED instead of answering with an
 empty list.
 
-One retry rule for reads (`retry`, which `api` applies and `ci_gate.base_green` calls around its own `gh` run): a read that fails on
+One retry rule for reads (`_retry`, which `api` applies): a read that fails on
 a transient error (a timeout, an HTTP 5xx, a connection reset, an EOF) is run again, TRIES in all, after a backoff of
 `APEX_GH_BACKOFF_S` seconds (BACKOFF_S) times the number of tries so far. A read is a GET, or a POST to `graphql` whose query, past
 leading whitespace and `#` comments, does not start with `mutation`: `api` decides it from the method, the path and the body. A
@@ -68,7 +68,7 @@ def is_read(path, method="GET", body=None):
     return bool(text) and not text.startswith("mutation")
 
 
-def retry(run):
+def _retry(run):
     """The result of `run()`, a function that runs `gh` once and returns its CompletedProcess or raises TimeoutExpired, run again after a
     transient failure (a timeout, or a non-zero exit whose message `_TRANSIENT` knows) up to TRIES in all. The last try's result is
     handed back, or its TimeoutExpired raised; any other exception (gh not found) ends it at once."""
@@ -86,12 +86,12 @@ def retry(run):
 
 def api(path, method="GET", body=None, cwd=None):
     """The JSON `gh api` answers for `path` (None for an empty answer). `body` (a dict) is sent as the JSON request. A read is retried after
-    a transient failure (see `retry`); a write is called once."""
+    a transient failure (see `_retry`); a write is called once."""
     try:
         cmd = [sysutil.program("gh"), "api", "--method", method, path] + (["--input", "-"] if body is not None else [])
         once = lambda: subprocess.run(cmd, cwd=cwd, input=None if body is None else json.dumps(body), capture_output=True,
                                       text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT_S)
-        r = retry(once) if is_read(path, method, body) else once()
+        r = _retry(once) if is_read(path, method, body) else once()
     except FileNotFoundError:
         raise GhNotArmed("gh is not installed or not on PATH")
     except subprocess.TimeoutExpired:

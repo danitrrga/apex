@@ -24,7 +24,7 @@ with exit 2 before the base is run.
 Then the base is run: the effective recipe (`evidence.plan_checks`) in the checkout, unless the audit rows of the part or its phase
 already hold a green `evidence` row for the base sha whose commands are exactly the recipe (`base checks: reused the passing record
 of <sha7>`), or GitHub CI already passed the base: the workflow `.github/workflows/ci.yml` ran on a push of that exact sha to `project.default_branch`
-and every such run is completed with the conclusion success (`gh api .../actions/runs`, asked for at most `ci_gate.CI_TIMEOUT_S`; `base checks: CI passed
+and every such run is completed with the conclusion success (`gh api .../actions/runs`; `base checks: CI passed
 <sha7> (.github/workflows/ci.yml on <branch>, success)`); no row is written for it, so the next `wave new` asks again. Any other answer,
 or none, is not green. A project without CI (no GitHub origin, or no `.github/workflows/ci.yml` at the base sha) then runs the recipe here, one stderr line
 saying why. A project with CI never does (DTC-324): a run queued or in progress is waited for (`APEX_CI_POLL_S`, at most `project.check_timeout_s`) and judged, and a red

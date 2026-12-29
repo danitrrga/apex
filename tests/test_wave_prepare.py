@@ -770,7 +770,7 @@ def runs_of(rows):
 
 def case_base_ci(R, S):
     """A base sha that GitHub ran the CI workflow on, for a push to the default branch, with every such run completed and successful, is not
-    run again here. The fake `gh` answers what `--jq` would print, one tab-separated `path status conclusion` line per workflow run, and
+    run again here. The fake `gh` answers the run list, and
     only for the exact query wave new must send (`actions/runs?head_sha=<base>&event=push&branch=<default branch>`): any other query
     makes it exit 1, so a return to a query that also sees pull request runs (they may skip suites) runs the checks here and fails the green case.
     A CI answer writes no evidence row (no check ran here); anything but a lone green answer runs the checks as before.
@@ -799,10 +799,9 @@ def case_base_ci(R, S):
 
     def stub(sc, lines, branch="master", tail=""):
         """The fake gh: `lines` is what the push query prints ((path, status, conclusion) rows); any other query is an error."""
-        text = "".join('printf "%s\\t%s\\t%s\\n"' % row + "\n" for row in lines)
         want = "repos/example/toy/actions/runs?head_sha=%s&event=push&branch=%s&per_page=100" % (sc.head(), branch)
-        return ('case "$*" in\n"api %s --jq "*) %s;;\n"api --method GET %s") printf \'%%s\' \'%s\';;\n*) echo "unexpected query: $*" >&2; exit 1;; esac\n'
-                % (want, text.replace("\n", "; ") or ":", want, runs_of(lines))) + tail
+        return ('case "$*" in "api --method GET %s") printf \'%%s\' \'%s\';; *) echo "unexpected query: $*" >&2; exit 1;; esac\n'
+                % (want, runs_of(lines))) + tail
 
     def go(sc, tools):
         before = ran(runs)
@@ -875,7 +874,7 @@ def case_base_ci(R, S):
 
 
 def case_base_ci_retry(R, S):
-    """DTC-337: the base check's own read (`rows_of`, a `gh api --jq` of its own) is tried again on a transient failure, as every `gh` read is
+    """DTC-337: the base check's own read (a run list, through `gh.api`) is tried again on a transient failure, as every `gh` read is
     (core/gh.py): an `HTTP 502` once and then the green run is CI passed, with the checks not run here. The fake counts its tries in a
     file. A gh that fails on every try stops the run after 3 tries, and an HTTP 404 is one try.
     The fake counts its tries with shell builtins: the PATH of a run holds git, bash and sh only (helpers.git_tools), so a `wc` is found on
@@ -897,9 +896,9 @@ def case_base_ci_retry(R, S):
         helpers.git(sc.cwd, "add", "-A")
         helpers.git(sc.cwd, "commit", "-q", "-m", "the CI workflow")
         want = "repos/example/toy/actions/runs?head_sha=%s&event=push&branch=master&per_page=100" % sc.head()
-        gh = ('case "$*" in "api %s --jq "*|"api --method GET %s") ;; *) echo "unexpected query: $*" >&2; exit 1;; esac\n' % (want, want)
+        gh = ('case "$*" in "api --method GET %s") ;; *) echo "unexpected query: $*" >&2; exit 1;; esac\n' % want
               + 'echo x >> %s\nn=0; while read _; do n=$((n+1)); done < %s\nif [ "$n" -le %d ]; then echo "%s" >&2; exit 1; fi\n' % (count, count, fails, msg)
-              + 'case "$*" in *" --jq "*) printf "%%s\\t%%s\\t%%s\\n" %s completed success;; *) printf \'%%s\' \'%s\';; esac\n' % (CI, runs_of([(CI, "completed", "success")])))
+              + 'printf \'%%s\' \'%s\'\n' % runs_of([(CI, "completed", "success")]))
         if os.path.exists(count):
             os.remove(count)
         before = ran(runs)
@@ -955,12 +954,10 @@ def case_base_ci_stops(R, S):
         count = os.path.join(helpers.mkdtemp("apex-count-"), "n").replace("\\", "/")
         text = ""
         for i, row in enumerate(rows, 1):
-            text += 'if [ "$n" -ge %d ]; then out=\'%s\'; js=\'%s\'; fi\n' % (i, "".join("%s\\t%s\\t%s\\t55\\t%s\\n" % (CI, st, co, RUN) for st, co in row),
-                                                                     runs_of([(CI, st, co) for st, co in row]))
-        return ('case "$*" in\n*/actions/runs/55/jobs*) echo \'%s\'; exit 0;;\n"api "*"repos/example/toy/actions/runs?head_sha="*"&event=push&"*) ;;\n"api repos/example/toy/actions/runs?head_sha="*) printf \'%s\'; exit 0;;\n"api --method GET repos/example/toy/actions/runs?head_sha="*) printf \'%%s\' \'%s\'; exit 0;;\n'
+            text += 'if [ "$n" -ge %d ]; then out=\'%s\'; fi\n' % (i, runs_of([(CI, st, co) for st, co in row]))
+        return ('case "$*" in\n*/actions/runs/55/jobs*) echo \'%s\'; exit 0;;\n"api --method GET repos/example/toy/actions/runs?head_sha="*"&event=push&"*) ;;\n"api --method GET repos/example/toy/actions/runs?head_sha="*) printf \'%%s\' \'%s\'; exit 0;;\n'
                 '*) echo "unexpected query: $*" >&2; exit 1;; esac\n'
-                '%sn=0; if [ -f %s ]; then read n < %s; fi; n=$((n+1)); echo $n > %s\nout=\'\'\n%scase "$*" in *" --jq "*) printf "$out";; *) printf \'%%s\' "$js";; esac\n' % (jobs, "".join("%s\\t%s\\t%s\\t56\\t%s\\n" % (CI, st, co, RUN) for st, co in other),
-                runs_of([(CI, st, co) for st, co in other]),
+                '%sn=0; if [ -f %s ]; then read n < %s; fi; n=$((n+1)); echo $n > %s\nout=\'\'\n%sprintf \'%%s\' "$out"\n' % (jobs, runs_of([(CI, st, co) for st, co in other]),
                 "git -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m moved\n" if commit else "", count, count, count, text))  # builtins only: the PATH has no cat
 
     def go(sc, gh, **env):
