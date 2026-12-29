@@ -530,11 +530,11 @@ def do_step(step, argv):
             code, result = review.findings(".", part, run, got.get("--report"), got.get("--verdicts"), run_mod.steps(top, run))
         elif step == "cleanup":
             args = {"run": run}
-            where = ((run_mod.load_state(top, run) or {}).get("args") or {}).get("checkout")  # the run's own checkout: its repo may not be this one's
             def keep(paths):  # the workers' reports go into the run's folder before their worktrees go
                 for why in run_mod.keep_reports(top, run, paths):
                     say("report not kept: " + why)
             st = cleanup._refuse_live(top, run) or {}
+            where = (st.get("args") or {}).get("checkout")  # the run's own checkout: its repo may not be this one's
             # a run that can still be resumed: its branch's lock, held until this call returns, so no resume starts while Orca is asked and the state written
             lock = run_mod.lock_branch(top, st["branch"]) if st.get("state") == "active" and st.get("branch") else None
             hold, release_errors = cleanup.retire(top, run)
