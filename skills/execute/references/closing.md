@@ -44,13 +44,13 @@ No `origin`: the same without the push.
 
 **d. The body** is `$(apex path templates/phase/report.md)`, filled once for the phase as `part-report.md` fills it for a part: `apex wave --part-dir <part folder> --facts` for each part in order (with no subphases the part folder is the phase folder), and the closing run from the JSON of c. Its first line is the last `Parcel:` line the close printed. Evidence is per part: commit, command, exit code; facts that exit 2 are `no evidence row`, never guessed. Goal starts with the problem, not the diff; Done has a line per part; Outside adds `not_built` and `later` of `plan.md`; PR is `this pull request`, or the other repository's. Of a private finding it holds what `Issues` 6 allows. A closing commit's message is the body, checked as `Issues` 4 says. On GitHub, merged already or not: title on line 1 of a new file, body under it, checked the same way, then `tail -n +2 <file> | gh pr edit <number> --title "$(head -n 1 <file>)" --body-file -`.
 
-**e. Wait** (GitHub, after exit 0). On the close's `merge: armed:` line, start `apex pr wait <number>` in the background, with no `gh` poll loop of your own. On a line with `until the gate has run again`, run `apex tags arm --pr <number>` once it has. On any other but `merged:`, tell the owner the line: the move is his.
+**e. Wait** (GitHub, after exit 0). On the close's `merge: armed:` line, start `apex pr wait <number>` in the background, with no `gh` poll loop of your own. On a line with `until the gate has run again`, run `apex tags arm --pr <number>` once after step 5 and go by its line as here. On any other but `merged:`, tell the owner the line: the move is his.
 
 | `apex pr wait` exit | Do |
 |---|---|
 | 124 | start it again |
 | 3 | tell him the line |
-| 1 | mend what its line names, look as in a, push, run the same `apex wave close` again, then d and wait; a closed pull request: tell him |
+| 1 | mend what its line names, look as in a, push, run the same `apex wave close` again and follow b from its exit; a closed pull request: tell him |
 | 2 or 77 | say so (`apex pr status <number>` reads it once) |
 
 Steps 2 to 5 go on meanwhile, merged or not.
