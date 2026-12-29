@@ -549,6 +549,10 @@ def case_verdicts(R, S):
     four(W, R)
     r, v = W.verdicts(R, None, raw={"verdicts": [{"id": i, "verdict": "keep", "severity": "low", "reason": "r"} for i in ("r1-F1", "r1-F2", "r1-F3", "r1-F4")]})
     nxt(S, "a verdict that is none of the four groups relaunches", v, "relaunch")
+    W = World()  # `catchable_by` is a note nothing reads: no word in it costs the report. Seen red:
+    four(W, R)  # FAIL: an unknown word in `catchable_by` does not refuse the report: next fix: got 'relaunch' ...
+    r, v = W.verdicts(R, None, raw={"verdicts": [{"id": i, "verdict": "fix", "severity": "medium", "reason": "r", "catchable_by": "a linter"} for i in ("r1-F1", "r1-F2", "r1-F3", "r1-F4")]})
+    nxt(S, "an unknown word in `catchable_by` does not refuse the report", v, "fix")
     W = World()
     four(W, R)
     r, v = W.say_verdicts(R, "I have my verdicts")
