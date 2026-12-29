@@ -365,7 +365,7 @@ def _dispatch(argv):
         if behave.get("rm_fail"):
             done_log(refused="rm_fail")
             say(rc=1, error={"code": "internal", "message": behave["rm_fail"]})
-        if "--force" not in argv and git(row["path"], "status", "--porcelain").stdout.strip():  # as `git worktree remove` refuses a dirty one
+        if "--force" not in argv and os.path.isdir(row["path"]) and git(row["path"], "status", "--porcelain").stdout.strip():  # as `git worktree remove` refuses a dirty one
             done_log(refused="worktree_dirty")
             say(rc=1, error={"code": "worktree_dirty", "message": "%s has uncommitted changes; pass --force" % row["path"]})
         gone = git(row["repo"], "worktree", "remove", *(["--force"] if "--force" in argv else []), row["path"])
