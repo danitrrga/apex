@@ -166,6 +166,9 @@ PLANTED = [
     ("a shell line that merges", "def f():\n    return \"git merge --no-ff b\"\n", "git merge outside the allowed path: lib/apex/zz_planted.py:2"),
     ("a shell line that merges elsewhere", "def f():\n    return \"git -C x merge b\"\n", "git merge outside the allowed path: lib/apex/zz_planted.py:2"),
     ("a shell line that merges after a merge-base", "def f():\n    return \"git merge-base a b; git merge b\"\n", "git merge outside the allowed path: lib/apex/zz_planted.py:2"),
+    ("push --force through remote", "from apex import docs_branch\n\n\ndef f(top):\n    docs_branch.remote(top, \"push\", \"--force\")\n", "git push --force is never allowed: lib/apex/zz_planted.py:5"),
+    ("reset --hard through step", "from apex.commands.docs_branch import step\n\n\ndef f(main):\n    step(main, \"reset\", \"--hard\")\n", "git reset --hard outside the allowed path: lib/apex/zz_planted.py:5"),
+    ("a lease built outside its call", "def f(tip):\n\n\n\n    return [\"--force-with-lease=refs/heads/x:%s\" % tip]\n", "git push --force-with-lease is never allowed: lib/apex/zz_planted.py:5"),
 ]
 PUSH_LINES = [  # appended to the real ci_gate.py, the one module that may push: what it may not do even there
     ("push --force", 'def planted(top):\n    return _git(top, "push", "--force", "origin", "x")\n', "git push --force is never allowed"),
