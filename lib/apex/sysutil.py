@@ -73,14 +73,13 @@ def unlock(f):
 def held(path):
     """Whether another holder has the lock on the file `path` now (it is not kept); None when there is no file. A file or a lock that cannot be asked counts as held."""
     try:
-        with open(path, "rb") as f:
-            if not try_lock(f):
-                return True
+        with open(path, "r+b") as f:  # an exclusive lock on a network folder needs a file open for writing
+            wait_lock(f, 0.2)  # another probe holds it for an instant
             unlock(f)
             return False
     except FileNotFoundError:
         return None
-    except OSError:
+    except OSError:  # TimeoutError too: another holder
         return True
 
 

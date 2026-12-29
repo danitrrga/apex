@@ -175,7 +175,7 @@ def resumable(st):
 def running(top, st):
     """Whether the process of the run state `st` still runs: its state is `active`, its pid answers and its branch's lock is held, since a dead
     run's pid reused by another process holds no lock (`cleanup._refuse_live` decides the same way); a state that names no branch has only its pid.
-    An ended run is never probed: the probe holds the lock for an instant, and `wave list` is polled while a `wave run` may be starting."""
+    An ended run is never probed."""
     if not resumable(st) or not alive(st.get("pid")):
         return False
     branch = st.get("branch")
@@ -189,10 +189,8 @@ def lock_branch(top, branch):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     f = open(path, "a+b")
     try:
-        taken = sysutil.try_lock(f)
-    except OSError:
-        taken = False
-    if not taken:
+        sysutil.wait_lock(f, 0.2)  # a probe (`sysutil.held`) holds it for an instant
+    except OSError:  # TimeoutError too: another run holds it
         f.close()
         raise WaveError("another `apex wave run` on %s is starting or running (lock %s): wait for it" % (branch, path))
     return f
