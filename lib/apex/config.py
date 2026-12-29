@@ -121,6 +121,18 @@ def repo_checkout(cwd=None):
     return _repo(cwd)[0]
 
 
+def origin_ref(repo, name):
+    """The full ref of `origin/<name>` when the repository at `repo` has it, else None."""
+    ref = "refs/remotes/origin/" + name
+    return None if _git(repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}").returncode else ref
+
+
+def default_ref(repo, name):
+    """The full ref of the default branch `name` of the repository at `repo`, since git reads a short name as a tag first: as origin has
+    it, else the local one (it may be behind, or hold commits no pull request compares with)."""
+    return origin_ref(repo, name) or "refs/heads/" + name
+
+
 def default_branch(repo, named=None):
     """The name of the default branch of the repository at `repo`: `named`, its `default_branch` in the configuration, when set; else the
     branch `origin/HEAD` points at, when that branch is there; else None."""

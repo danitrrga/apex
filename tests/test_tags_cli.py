@@ -62,6 +62,18 @@ helpers.write(phase, "12.1-x/plan.md", "---\n" + json.dumps({"tasks": [{"id": "T
 helpers.git(repo, "reset", "-q", "--hard", "HEAD~1")
 r = helpers.apex(repo, "tags", "check", "--base", "master", "--phase", phase)
 s.eq("tags check --phase: a ui task adds surface:ui", first(r)[:2], (0, ["medium [area:docs, surface:ui]: a ui task"]))
+odd = os.path.join(helpers.mkdtemp("apex-phase-"), "[x]")  # brackets in the path are part of the name, not a pattern
+helpers.write(odd, "12.1-x/plan.md", "---\n" + json.dumps({"tasks": [{"id": "T1", "ui": True}]}) + "\n---\n")
+r = helpers.apex(repo, "tags", "check", "--base", "master", "--phase", odd)
+s.eq("tags check --phase in a folder with brackets: its part's ui task counts", first(r)[:2], (0, ["medium [area:docs, surface:ui]: a ui task"]))
+# Seen red:
+#   FAIL: tags check --phase over a part named '12.1-a b': exit 1 and one line that names it: exit 1: Traceback (most recent call last):
+bad = helpers.mkdtemp("apex-phase-")
+helpers.write(bad, "12.1-a b/plan.md", "---\n{}\n---\n")
+r = helpers.apex(repo, "tags", "check", "--base", "master", "--phase", bad)
+s.ok("tags check --phase over a part named '12.1-a b': exit 1 and one line that names it",
+     r.returncode == 1 and len(r.stderr.strip().splitlines()) == 1 and r.stderr.startswith("apex tags: the folder '12.1-a b'"),
+     "exit %d: %s" % (r.returncode, r.stderr))
 r = helpers.apex(repo, "tags", "check", "--base", "HEAD")
 s.eq("tags check with nothing changed: exit 1, never low", (r.returncode, "no changed path" in r.stderr), (1, True))
 # a malformed catalogue at the base: exit 1 naming the field, never the default
@@ -404,5 +416,24 @@ for ref, label in (("origin/master", "origin's default branch is the ref"), ("ma
         s.eq("tags %s, no --base: %s" % (verb, label), said(verb), said(verb, "--base", ref))
     s.eq("control: the catalogue at %s is what the fixture says" % ref, said("list", "--base", ref)[0], 0 if ref != "master" else 1)
     helpers.git(ahead, "update-ref", "-d", "refs/remotes/origin/master")
+
+# a tag of the same short name is not the branch: git would read the tag first. A person is still shown the short name
+named = helpers.toy_repo({".github/tags.json": json.dumps(CAT), ".gitignore": ".claude/\n"})
+helpers.write(named, ".claude/apex.json", json.dumps({"schema": 1, "project": {"default_branch": "master"}}))
+helpers.git(named, "checkout", "-q", "-b", "feature")
+helpers.write(named, "README.md", "more\n")
+helpers.write(named, ".github/tags.json", "{")
+helpers.git(named, "add", "-A")
+helpers.git(named, "commit", "-qm", "work")
+for tag, ref, at, short in (("master", None, "HEAD", "master"), ("origin/master", "refs/remotes/origin/master", "refs/heads/master", "origin/master")):
+    if ref:
+        helpers.git(named, "update-ref", ref, at)
+    helpers.git(named, "tag", tag, "HEAD")
+    r = helpers.apex(named, "tags", "check", "--json")
+    got = json.loads(r.stdout) if r.returncode == 0 else {}
+    s.eq("a tag named %s: tags check reads the branch and names it short" % tag, (got.get("base"), got.get("source")),
+         (short, short + ":.github/tags.json"))
+    r = helpers.apex(named, "tags", "list")
+    s.eq("a tag named %s: tags list too" % tag, first(r)[:2], (0, ["catalogue: %s:.github/tags.json" % short]))
 
 s.done()
