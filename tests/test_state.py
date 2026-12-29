@@ -17,9 +17,8 @@ Controls, each seen red on a copy of the repo with state.py changed in one place
   - no support validation:
       FAIL: support 'maybe' raises StateError (row with support 'maybe' was written): returned 'D3'
       FAIL: support 'maybe': the file is byte for byte the same: got b'date\tid\t...
-  - no cell cleaning / cleaning without the quote:
+  - no cell cleaning:
       FAIL: tab, newline and CR become spaces: got {'a': 't', 'b': 'ab'}, want {'a': 't ab', 'b': 'line break  and cr'}
-      FAIL: a leading = gets a quote: got '=1+1', want "'=1+1"
   - stage without sha not filled in:
       FAIL: stage without sha writes the HEAD of the repo (sha empty, expected <HEAD>): got '', want '<HEAD>'
   - subphases in alphabetical order:
@@ -402,21 +401,20 @@ tw = helpers.mkdtemp("apex-tsv-")
 f = os.path.join(tw, "t.tsv")
 state.append_row(f, ("a", "b"), ["plain", "x"])
 s.eq("header on the first write, then the row", read(f), b"a\tb\nplain\tx\n")
-state.append_row(f, ("a", "b"), {"b": "dict", "a": "keyed"})
-s.eq("a dict of values is placed by column", state.read_rows(f)[1], {"a": "keyed", "b": "dict"})
 state.append_row(f, ("a", "b"), ["t\tab", "line\nbreak\r\nand cr"])
-state.append_row(f, ("a", "b"), ["=1+1", "ok"])
-state.append_row(f, ("a", "b"), ["+x", "-y"])
+state.append_row(f, ("a", "b"), ["=1+1", "+x"])
 state.append_row(f, ("a", "b"), ["@z", '"q'])
+state.append_row(f, ("a", "b"), ["-y", None])
 state.append_row(f, ("a", "b"), [-9, 0])
 rows = state.read_rows(f)
-s.eq("tab, newline and CR become spaces", rows[2], {"a": "t ab", "b": "line break  and cr"})
-s.eq("a leading = gets a quote", rows[3]["a"], "'=1+1")
-s.eq("a leading + - @ \" each get a quote", [rows[4]["a"], rows[4]["b"], rows[5]["a"], rows[5]["b"]],
-     ["'+x", "'-y", "'@z", "'\"q"])
-s.eq("a number is not a formula: int -9 stays -9", rows[6], {"a": "-9", "b": "0"})
+s.eq("tab, newline and CR become spaces", rows[1], {"a": "t ab", "b": "line break  and cr"})
+# Seen red while a sign at the start got a quote in front: FAIL: a cell is written as given, whatever it starts with: got ["'=1+1", "'+x", ...
+s.eq("a cell is written as given, whatever it starts with", [rows[2]["a"], rows[2]["b"], rows[3]["a"], rows[3]["b"], rows[4]["a"]],
+     ["=1+1", "+x", "@z", '"q', "-y"])
+s.eq("None is an empty cell", rows[4]["b"], "")
+s.eq("a number is written as it prints", rows[5], {"a": "-9", "b": "0"})
 lines = read(f).decode().split("\n")
-s.eq("every row is one line with one fewer tab than the columns", [l.count("\t") for l in lines[:-1]], [1] * 8)
+s.eq("every row is one line with one fewer tab than the columns", [l.count("\t") for l in lines[:-1]], [1] * 7)
 s.eq("read_rows of a missing file", state.read_rows(os.path.join(tw, "nope.tsv")), [])
 before = read(f)
 refuses("append_row with the wrong cell count", lambda: state.append_row(f, ("a", "b"), ["only one"]))
@@ -956,6 +954,18 @@ except state.StateError as e:
     msg = str(e)
 s.ok("no identity and new_phase in a team project: refused with the git config line", msg is not None and "git config user.email" in msg, msg)
 s.ok("no identity and new_phase: no folder made", not any("anon" in n for n in os.listdir(str(state.scope_root(state.plan_root(am), None) / "milestones" / "v1" / "phases"))))
+
+# An e-mail that starts with a sign: the author row holds it as written, and the phase is its maker's. Seen red while the cell got a quote:
+#   FAIL: new_phase by +ana@example.test: the folder, its author and the bound session: got "<toy>/07-work was made by \"'+ana@example.test Ana VIT-7\": `apex session attach --take <toy>/07-work` takes it over"
+plus = helpers.toy_repo({"README": "toy\n", ".claude/apex.json": json.dumps({"schema": 1, "project": {"team": True}}) + "\n"})
+who(plus, "+ana@example.test", "Ana")
+try:
+    made = state.new_phase("work", cwd=plus, session="sp", issue="VIT-7")
+    got = (base([made]), [r["detail"] for r in state.audit_rows(made, "author")], state.read_session(cwd=plus, session="sp")["phase_dir"])
+except state.StateError as e:
+    got = str(e)
+s.eq("new_phase by +ana@example.test: the folder, its author and the bound session", got,
+     (["07-work"], ["+ana@example.test Ana VIT-7"], ".apex/milestones/v1/phases/07-work"))
 
 # ---- authors only in a team project (C5): a solo project's phase stays its person's on any identity -------------------------
 # Seen red: the section raised StateError: ... was made by a@example.test Ann Ay: `apex session attach --take` takes it over (and new_phase wrote an author row)
