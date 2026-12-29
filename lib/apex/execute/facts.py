@@ -6,7 +6,7 @@ runs that ended done without a gate or a merge: 0 the gate passes, 1 it fails, 2
 
 The lines, always all of them (`none` when empty):
   part <folder>: <state of the newest run> (run <R>), rounds <used>/<cap>
-  gate: <pass|fail|none>[: <why>]: <the evidence line>
+  gate: <pass|fail|none>[ (the branch is at <tip>)][: <why>]: <the evidence line>
   runs: each run with its counts of findings, or `review: not run` when no review pass of it ended
   criteria: how many were checked, and each one not met or unproven with its evidence (`not run (no review)` when no run was reviewed;
       the same for `consider` and `to file`, and `not run (no executor report)` for `outside` when no executor's report was read: a count taken
@@ -97,7 +97,8 @@ def build(top, part_dir, states, steps_of):
     out = ["part %s: %s (run %s), rounds %s" % (os.path.basename(os.path.normpath(part_dir)), state_word, newest["run"], gate["rounds"] or "unknown")]
     if newest.get("state") not in ("active", "done") and result.get("why"):
         out[0] += ": " + integrate._oneline(result["why"], 160)
-    out.append("gate: %s%s: %s" % (gate["gate"], ": " + integrate._oneline(gate["why"], 160) if gate["why"] else "", gate["evidence_line"] or "no evidence row"))
+    moved = " (the branch is at %s)" % gate["tip"][:8] if gate.get("tip") else ""
+    out.append("gate: %s%s%s: %s" % (gate["gate"], moved, ": " + integrate._oneline(gate["why"], 160) if gate["why"] else "", gate["evidence_line"] or "no evidence row"))
     reviewed = [st for st in mine if any(r.get("step") == "findings" and (r.get("result") or {}).get("next") in REVIEWED for r in steps[st["run"]])]
     merged = {run: list(dict.fromkeys((r.get("args") or {}).get("unit") for r in calls if r.get("step") == "report" and (r.get("result") or {}).get("next") == "merge"))
               for run, calls in steps.items()}

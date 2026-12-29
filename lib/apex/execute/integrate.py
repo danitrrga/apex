@@ -736,13 +736,14 @@ def run_summary(part_dir, run, steps, saved, at=None):
     branch. `pass` when the last evidence row of the part is green and is the head of that branch (so every checkout of the repo gives the same answer; the cwd's HEAD
     when the run records none; a recorded branch or checkout that is gone leaves no head and the gate fails), and the run passed its own gate (`_own_gate`); `fail` when
     it is red or another commit's, or the run did not pass its gate (exit 1, `why` says it); `none` with no evidence row or no part (exit 2). `at`, while the branch
-    still holds it, is judged in place of the tip."""
+    still holds it, is judged in place of the tip, and `tip` then names the tip."""
     saved = saved or {}
     where = (saved.get("args") or {}).get("checkout")
     gone = where if where and not os.path.isdir(where) else None
     branch = saved.get("branch")
     top = _top(where if where and not gone else ".")
     head = "" if gone else (out(top, "rev-parse", "--verify", "-q", "refs/heads/%s^{commit}" % branch) or "") if branch else verify.head(top)
+    tip = head
     if at and git(top, "merge-base", "--is-ancestor", at, head).returncode == 0:
         head = at
     kept = _kept(top, steps, head, run)
@@ -759,4 +760,5 @@ def run_summary(part_dir, run, steps, saved, at=None):
     why = "checkout %s not found" % gone if gone else "branch %s not found" % branch if branch and not head else (_own_gate(run, steps, (saved.get("result") or {}).get("why") or "") if run else None)
     gate = "pass" if rc == "0" and sha == head and not why else "fail"
     line = row_line(last)
-    return (0 if gate == "pass" else 1), dict({"gate": gate, "head": head, "evidence_line": line, "rounds": used, "why": why or ""}, **kept)
+    moved = {"tip": tip} if tip != head else {}
+    return (0 if gate == "pass" else 1), dict({"gate": gate, "head": head, "evidence_line": line, "rounds": used, "why": why or ""}, **kept, **moved)
