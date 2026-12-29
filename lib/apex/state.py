@@ -3,7 +3,7 @@ TSV writers, and the making, cancelling and checking of those folders. The singl
 `append_audit`; nothing else in the framework writes that file.
 
 referent: pstack plugins/pstack/skills/show-me-your-work/scripts/log.sh @36885ea, rules reimplemented in Python (tab,
-newline and CR become a space; a quote in front of a cell that starts with `= + - @ "`; one write per row), not copied.
+newline and CR become a space; one write per row), not copied.
 
 Every path resolves against the main checkout (config.main_checkout), never against the folder the caller stands in:
 a linked worktree has none of the ignored files. The one exception is `plan_root` in a repository whose default
@@ -39,7 +39,6 @@ _MILESTONE = re.compile(r"v\d+(\.\d+)?\Z")  # v1, or a version with a dot: v1.10
 _PHASE = re.compile(r"\d+(\.\d+)*-.+\Z", re.S)  # NN-slug, NN.M-slug, NN.M.K-slug
 _SUBPHASE = re.compile(r"\d+\.\d+-.+\Z", re.S)  # NN.M-slug inside a phase
 _STAGE_WORD = re.compile(r"[a-z][a-z-]*(\s|\Z)")
-_FORMULA = "=+-@\""
 _ISSUE = re.compile(r"(?:#|[A-Z][A-Z0-9]*-)?([1-9][0-9]*)\Z")  # group 1 is the folder number
 ISSUE_FORMS = "42, '#42' in quotes, or VIT-42"  # 42 first: bash and PowerShell read an unquoted #42 as a comment
 _SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*\Z")
@@ -551,29 +550,15 @@ def summary(resolved, cwd=None):
 # ---- TSV ----------------------------------------------------------------------------------------------------------
 
 def _clean(v):
-    """One cell: tab, newline and CR become a space, and a cell starting with `= + - @ "` gets a quote in front (a
-    spreadsheet would read it as a formula). A real number is not text: -9 stays -9."""
-    if v is None:
-        return ""
-    if isinstance(v, int) and not isinstance(v, bool):
-        return str(v)
-    t = re.sub(r"[\t\r\n]", " ", str(v))
-    return "'" + t if t[:1] and t[0] in _FORMULA else t
+    """One cell: None is empty; tab, newline and CR become a space."""
+    return "" if v is None else re.sub(r"[\t\r\n]", " ", str(v))
 
 
 def append_row(path, columns, values):
-    """Add one row, with the header first when the file is new or empty. `values` is a sequence in column order or a dict
-    by column. The row goes in one `os.write` on an O_APPEND descriptor, so a concurrent writer cannot split it. An
+    """Add one row, with the header first when the file is new or empty. `values` is a sequence in column order. The row goes in one `os.write` on an O_APPEND descriptor, so a concurrent writer cannot split it. An
     existing file with another header is refused. Two writers each creating the same new file at the same moment can
     both write the header: a folder's TSVs are created with their header when the folder is made."""
     path, cols = str(path), tuple(columns)
-    if isinstance(values, dict):
-        missing = [c for c in cols if c not in values]
-        extra = [k for k in values if k not in cols]
-        if missing or extra:
-            raise StateError("%s: values do not match the columns (missing %s, unknown %s)" % (path, missing, extra))
-        values = [values[c] for c in cols]
-    values = list(values)
     if len(values) != len(cols):
         raise StateError("%s: %d values for %d columns" % (path, len(values), len(cols)))
     header = "\t".join(cols)
