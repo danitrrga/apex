@@ -450,7 +450,7 @@ def _publish(main, default, asked):
     never recreated. Where origin keeps the documents is read again on each try, after its fetch; on the first only when the caller has not
     `asked` and been answered."""
     def read(cwd, *args):
-        """What git printed. One that fails (no `origin/<branch>` here: a clone of another single branch) stops the push: no output would read as nothing to refuse."""
+        """What git printed. One that fails stops the push: no output would read as nothing to refuse."""
         r = state._git(cwd, *args)
         if r.returncode:
             raise state.StateError("git %s failed, so nothing was pushed: %s" % (args[0], (r.stderr.strip().splitlines() or ["exit %d" % r.returncode])[0]))

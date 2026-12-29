@@ -105,7 +105,7 @@ def checks(main):
             refuse("fetch from origin failed (%s): run this again when it is reachable" % line)
     if where == "both":
         refuse("origin keeps .apex/ on its default branch and on apex-docs: finish the move in %s, then run this again" % db.SECTION)
-    if step(main, "ls-tree", "--name-only", "refs/remotes/origin/" + default, "--", state.PLAN_DIR).strip():
+    if git(main, "ls-tree", "--name-only", "refs/remotes/origin/" + default, "--", state.PLAN_DIR)[1].strip():
         refuse("origin's default branch still holds .apex/: move the documents as %s says, then run this again" % db.SECTION)
     if git(main, "ls-tree", "-r", "--name-only", "HEAD", "--", state.PLAN_DIR)[1].strip():
         refuse("this checkout still tracks files under .apex/: run `git pull` first (the move deletes them); when they are in a save origin refused, "
@@ -171,10 +171,9 @@ def hide(main):
 
 
 def step(main, *args, cwd=None):
-    rc, out, err = git(cwd or main, *args)
+    rc, _, err = git(cwd or main, *args)
     if rc:
         refuse("git %s failed: %s: run this again" % (args[0], err))
-    return out
 
 
 def make_worktree(main):

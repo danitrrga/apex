@@ -100,15 +100,13 @@ def place(main, default):
         raise FetchError(line)
     has = rc == 0
     docs = ["+refs/heads/%s:refs/remotes/origin/%s" % (BRANCH, BRANCH)] if has else []
-    rc, line = remote(main, "fetch", "-q", "origin", "refs/heads/" + default, *docs)
+    rc, line = remote(main, "fetch", "-q", "origin", "+refs/heads/%s:refs/remotes/origin/%s" % (default, default), *docs)
     if rc:
         raise FetchError(line)
     if not has:
         return "default"
-    held = state._git(main, "ls-tree", "--name-only", "refs/remotes/origin/%s" % default, "--", state.PLAN_DIR)
-    if held.returncode:
-        raise FetchError(held.stderr.strip())
-    return "both" if held.stdout.strip() else "apex-docs"
+    held = state._git(main, "ls-tree", "--name-only", "refs/remotes/origin/%s" % default, "--", state.PLAN_DIR).stdout.strip()
+    return "both" if held else "apex-docs"
 
 
 def may_hold_documents(main, default):
