@@ -52,7 +52,7 @@ def _lines(path):
     """The lines of a file, without a BOM; a file that cannot be read is a PlanError."""
     try:
         with open(str(path), encoding="utf-8") as f:
-            return f.read().lstrip("﻿").splitlines()
+            return f.read().lstrip("\ufeff").splitlines()
     except OSError as e:
         raise PlanError(path, "file", "cannot be read (%s)" % (e.strerror or e))
     except UnicodeDecodeError as e:
