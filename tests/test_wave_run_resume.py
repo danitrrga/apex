@@ -720,7 +720,35 @@ def case_remove_holds_lock(root, S):
     S.eq("remove holds the lock: the removal ends the run", (rem.returncode, w.state(run)["state"]), (0, "failed"))
 
 
-CASES = [case_remove_holds_lock, case_resume_after_cut_remove,case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_dropped_report_kept, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
+# `apex wave run --resume`, with a `wave remove` of the same run that runs to its end just before the resume takes the branch's lock
+REMOVE_MEANWHILE = """import subprocess, sys
+sys.path.insert(0, sys.argv[1])
+from apex.commands import wave
+from apex.execute import run
+real = run.lock_branch
+def lock_branch(top, branch):
+    subprocess.run([sys.executable, sys.argv[2], "wave", "remove", "--run", sys.argv[3]], capture_output=True, timeout=120, check=True)
+    return real(top, branch)
+run.lock_branch = lock_branch
+sys.exit(wave.main(["run", "--resume", sys.argv[3]]))
+"""
+
+
+def case_resume_reads_under_lock(root, S):
+    """A resume goes by the state as it is once it holds the branch's lock: a run that a `wave remove` ended just before is not driven again.
+    Seen red: FAIL: read under the lock: the resume is refused: got (0, False), want (2, True)"""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["hang", "ok"]}})
+    p = start_run(w, root, APEX_RUN_LIMIT_S=str(60 * T))
+    S.ok("read under the lock: the worker is recorded", bool(wait_for(lambda: recorded(w, "T1") or p.poll() is not None)) and p.poll() is None, "units %r" % units(w))
+    kill_group(p)
+    run = w.runs()[0] if w.runs() else ""
+    r = subprocess.run([sys.executable, "-c", REMOVE_MEANWHILE, os.path.join(root, "lib"), os.path.join(root, "bin", "apex"), run], cwd=w.cwd, env=w.env(),
+                       capture_output=True, text=True, timeout=240)
+    S.eq("read under the lock: the resume is refused", (r.returncode, "there is nothing to resume" in r.stderr), (2, True))
+    S.eq("read under the lock: the run stays ended and no worker starts", (w.state(run)["state"], units(w)), ("failed", ["T1"]))
+
+
+CASES = [case_resume_reads_under_lock, case_remove_holds_lock,case_resume_after_cut_remove,case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_dropped_report_kept, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
 
 if __name__ == "__main__":
     try:
