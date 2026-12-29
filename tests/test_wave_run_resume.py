@@ -378,6 +378,23 @@ def case_released_report_kept(root, S):
     S.eq("released: the report is kept", kept, {"status": "done"})
 
 
+def case_dropped_report_kept(root, S):
+    """A run dropped by `wave remove` after a worker was sent on keeps what it wrote since: the copy in the run's folder is then an earlier dispatch's, and the record
+    names none. A copy the record names stands. Seen red: FAIL: dropped: the report written since the repair is kept: got {'status': 'rejected'}, want {'status': 'done'}"""
+    from apex.execute import run as run_mod
+    top = helpers.toy_repo({"README": "toy\n"})
+    wt = os.path.realpath(helpers.mkdtemp("apex-dropped-"))
+    folder = os.path.join(run_mod.runs_folder(top), "r-1")
+    copy = os.path.join(folder, "reports", "T1", "report.json")
+    for label, named, want in (("the report written since the repair is kept", None, "done"), ("a copy the record names stands", copy, "rejected")):
+        helpers.write(os.path.join(wt, ".apex-agent", "r-1", "T1"), "report.json", json.dumps({"status": "done"}))
+        helpers.write(os.path.dirname(copy), "report.json", json.dumps({"status": "rejected"}))
+        helpers.write(folder, "state.json", json.dumps({"workers": {"T1": {"unit": "T1", "worktree": wt, "attempt": 1, "report": named}}}))
+        run_mod.keep_reports(top, "r-1", [wt])
+        with open(copy, encoding="utf-8") as f:
+            S.eq("dropped: %s" % label, json.load(f), {"status": want})
+
+
 def case_cleanup_keeps_reports(root, S):
     """`apex wave remove --run R` (the `cleanup` step) keeps the workers' reports too (DTC-190 follow-up): a run whose coordinator was killed outright released nobody, so no report.json
     was copied, and the cleanup removed worktrees whose report.json (git-ignored, so not "uncommitted work") was the only copy. Two worker worktrees of a finished
@@ -703,7 +720,7 @@ def case_remove_holds_lock(root, S):
     S.eq("remove holds the lock: the removal ends the run", (rem.returncode, w.state(run)["state"]), (0, "failed"))
 
 
-CASES = [case_remove_holds_lock, case_resume_after_cut_remove,case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
+CASES = [case_remove_holds_lock, case_resume_after_cut_remove,case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_dropped_report_kept, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
 
 if __name__ == "__main__":
     try:
