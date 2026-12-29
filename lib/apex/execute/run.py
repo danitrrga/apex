@@ -673,6 +673,7 @@ class Run:
             self._check_sender()
             raise
         used = {x for r in relay.values() for x in [r.get("answer")] + list(r.get("extra") or []) if x}
+        senders = None  # asked once, at the first reply to be judged
         for m in msgs:
             if m["id"] in used:
                 continue
@@ -680,7 +681,9 @@ class Run:
             strays = self.st.setdefault("relay_strays", [])
             if m["id"] in strays:
                 continue
-            own = sid in relay and str(m.get("from_handle")).removeprefix("dispatch:") in self.worker_senders()  # an Orca that names no sender: the reply counts
+            if sid in relay and senders is None:
+                senders = self.worker_senders()
+            own = sid in relay and str(m.get("from_handle")).removeprefix("dispatch:") in senders  # an Orca that names no sender: the reply counts
             if not own and sid in relay and sid not in waiting:  # a second reply to a question already answered (or refused)
                 relay[sid].setdefault("extra", []).append(m["id"])
                 used.add(m["id"])
