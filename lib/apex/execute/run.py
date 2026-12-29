@@ -103,7 +103,7 @@ import uuid
 from apex import config, state as audit, sysutil
 from apex.core import ci_gate, stages, tags, verify
 from apex.execute import cleanup, guard, integrate, orca, report, spawn
-from apex.execute.base import AGENT_DIR, WaveError, out
+from apex.execute.base import AGENT_DIR, WaveError, load_state, out
 from apex.util import env_seconds
 
 APEX = os.path.join(orca.PLUGIN, "bin", "apex")
@@ -194,14 +194,6 @@ def lock_branch(top, branch):
         f.close()
         raise WaveError("another `apex wave run` on %s is starting or running (lock %s): wait for it" % (branch, path))
     return f
-
-
-def load_state(top, run):
-    try:
-        data = sysutil.read_json(os.path.join(runs_folder(top), run, "state.json"))
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
 
 
 def copy_report(run, folder, worktree, unit, overwrite=True, attempt=1):

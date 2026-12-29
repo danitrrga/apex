@@ -37,7 +37,7 @@ import re
 from apex import config, plan, plan_form, plan_step, state
 from apex.core import ci_gate, evidence, globs, rounds, verify
 from apex.execute import brief, cleanup, worktree_setup
-from apex.execute.base import WaveError, git, linked, out, require_top
+from apex.execute.base import WaveError, git, linked, load_state, out, require_top
 
 
 def _top(cwd):
@@ -300,7 +300,7 @@ def note_kind(brief_path, kind):
         f.write(kind + "\n")
 
 
-def previous_report(folder, unit, kind):
+def previous_report(top, run, unit, kind):
     """The path of the kept report of the newest fixer before `unit` (`fix-<n>`) that was written for the same `kind` of failure, when its report was copied, else None
     (never an error). Fixers of another kind in between are passed over (review, gate, review: the third has the first's report, the oscillation case), but a newer fixer of the
     same kind with no copied report yields none, and no older one is passed on in its place. A fixer's kind is the one `note_kind` left beside its brief; the `--fix` run's fixer
@@ -308,7 +308,7 @@ def previous_report(folder, unit, kind):
     never a file found by its name (the second attempt of the unit `fix` is kept as `reports/fix-2/`); a fixer still running, or whose report was not copied, has none.
     The brief of `unit` names it, so a second attempt at a failure starts from what the first saw (`red`, `assumptions`, `outside`)."""
     n = int(unit.rsplit("-", 1)[1])
-    briefs = os.path.join(folder, "briefs")
+    briefs = os.path.join(brief.folder_of(config.apex_dir(top), run), "briefs")
     ran = [int(m.group(1)) for m in (re.fullmatch(r"_fix-(\d+)\.md", f) for f in (os.listdir(briefs) if os.path.isdir(briefs) else [])) if m]
     for k in sorted((k for k in ran if k < n), reverse=True):
         try:
@@ -319,9 +319,8 @@ def previous_report(folder, unit, kind):
         if not same:
             continue
         try:
-            with open(os.path.join(folder, "state.json"), encoding="utf-8") as f:
-                workers = [w for w in json.load(f)["workers"].values() if isinstance(w, dict) and w.get("unit") == "fix-%d" % k]
-        except (OSError, ValueError, KeyError, AttributeError):
+            workers = [w for w in load_state(top, run)["workers"].values() if isinstance(w, dict) and w.get("unit") == "fix-%d" % k]
+        except (KeyError, TypeError, AttributeError):
             return None
         report = max(workers, key=lambda w: w.get("attempt") or 1).get("report") if workers else None
         return report if isinstance(report, str) and os.path.isfile(report) else None
@@ -383,7 +382,7 @@ def _write_brief(top, part_dir, run, cfg, result, why, branches, findings):
         earlier = _findings_brief(folder, findings) if findings_failed else None
         q = result.get("quick") or {}
         failure = "findings" if findings_failed else "quick" if q.get("ran") and q.get("rc") != 0 else "gate"
-        ctx["previous"] = previous_report(folder, unit, failure)
+        ctx["previous"] = previous_report(top, ctx["run"], unit, failure)
         facts = brief.fixer_facts(why, result["head"], tasks, unit, ctx, findings=list(findings) if findings_failed else (),
                                   refused=list(branches) if findings_failed else (), fix_brief=earlier)
     missing = brief.agent_missing(facts)
@@ -401,7 +400,7 @@ def wave_fix_brief(cwd, part_dir, run, head, why, task_ids, beside=None):
     top = _top(cwd)
     tasks, ctx = _brief_context(top, part_dir, run, config.load(top), head)
     unit, path = brief.next_unit(ctx["folder"], "fix")
-    ctx["previous"] = previous_report(ctx["folder"], unit, "wave_ci")
+    ctx["previous"] = previous_report(top, run, unit, "wave_ci")
     facts = brief.fixer_facts(why, head, tasks, unit, ctx, beside=None if beside is None else list(beside), wave=task_ids)
     missing = brief.agent_missing(facts)
     if missing:
@@ -455,11 +454,7 @@ def _closing(top, run):
     """Whether `run` is a close (`apex wave close`: its state.json says `from: close`). A close does not fast-forward: a branch identical to the default branch would send the final
     gate to open a draft pull request with no commit in it (GitHub refuses that), where the merge commit it gets from `--no-ff` is one. A `wave merge --update` of a close run by hand
     needs that run's state.json (the one `wave run` keeps); without it the update fast-forwards."""
-    try:
-        with open(os.path.join(brief.folder_of(config.apex_dir(top), run), "state.json"), encoding="utf-8") as f:
-            return ((json.load(f).get("args") or {}).get("from")) == "close"
-    except (OSError, ValueError, AttributeError):
-        return False
+    return ((load_state(top, run) or {}).get("args") or {}).get("from") == "close"
 
 
 def _update_from_default(top, cfg, run, result, say, soft=False):

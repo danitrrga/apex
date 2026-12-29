@@ -389,7 +389,7 @@ def _fixer(top, part_dir, run, fix):
     data, _, ctx = _context(top, part_dir, run)
     cfg = config.load(top)
     unit, path = brief.next_unit(ctx["folder"], "fix")
-    ctx["previous"] = integrate.previous_report(ctx["folder"], unit, "review")  # the review fixer just before this one: one that goes blind oscillates between two defects
+    ctx["previous"] = integrate.previous_report(top, run, unit, "review")  # the review fixer just before this one: one that goes blind oscillates between two defects
     source = os.path.join(ctx["folder"], "briefs", "_findings-%s.json" % unit)
     os.makedirs(os.path.dirname(source), exist_ok=True)
     with open(source, "x", encoding="utf-8", newline="\n") as f:

@@ -11,11 +11,15 @@ git resolves (`HEAD` would always match).
 `.gitignore` included. Nothing is written under `.git`: Claude Code asks permission for it as a sensitive path under
 `acceptEdits`, and refuses an isolated agent's write outside its worktree. The ignore file is written once and never rewritten.
 
-Imports only the standard library.
+`load_state(top, run)` is the one read of a run's state.json.
+
+Imports only the standard library, apex.config and apex.sysutil.
 """
 import os
 import re
 import subprocess
+
+from apex import config, sysutil
 
 WRONG_BASE = 42  # the exit of `apex base` for "do not start"
 SETUP_FAILED = 43  # the exit of `apex base` when the base is right but the worktree's setup failed: do not start either
@@ -55,6 +59,15 @@ def require_top(cwd):
     if top is None:
         raise WaveError("not inside a git repository: %s" % cwd)
     return top
+
+
+def load_state(top, run):
+    """The run's state.json, or None when there is none or it cannot be read."""
+    try:
+        data = sysutil.read_json(os.path.join(config.apex_dir(top), "runs", run, "state.json"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def linked(top):
