@@ -20,13 +20,13 @@ The lines, always all of them (`none` when empty):
   tried: one entry per fix round the runs spent (`<used>/<cap>: <why>`), `none` when no round ran
   protected: the protected paths the part's final merge changed, `none` when it changed none
 The facts of a run are `integrate._kept`'s: the same ones `apex wave --run R --json` has. Imports the standard library, apex.state,
-apex.execute.cost, execute.integrate and execute.report.
+apex.execute.integrate and execute.report.
 """
 import os
 import re
 
 from apex import state
-from apex.execute import cost, integrate, report
+from apex.execute import integrate, report
 from apex.execute.base import WaveError
 
 FILED = re.compile(r"filed: (\S.*) - (\S+)\s*\Z")  # one entry; `_filed` checks the key
@@ -36,7 +36,7 @@ GROUPS = ("reported", "fixed", "consider", "note", "dismissed")
 
 
 def _same(a, b):
-    return bool(a) and bool(b) and cost._plan_path(os.path.abspath(a)) == cost._plan_path(os.path.abspath(b))
+    return bool(a) and bool(b) and state.plan_path(os.path.abspath(a)) == state.plan_path(os.path.abspath(b))
 
 
 def _count(found, group):

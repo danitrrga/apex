@@ -237,15 +237,9 @@ def keep_reports(top, run, paths):
     return errors
 
 
-def all_states(top):
-    folder = runs_folder(top)
-    found = []
-    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-        data = load_state(top, name)
-        if data:
-            found.append(data)
-    found.sort(key=lambda st: (st.get("started") or 0, st.get("run") or ""))  # oldest first: run ids sort wrong as text (`-10` before `-2`)
-    return found
+def all_states(top, part_dir=None):
+    """The states that can be read, oldest first; with `part_dir`, those of the runs of that phase or part."""
+    return [st for _, st in audit.run_states(runs_folder(top), part_dir) if st]
 
 
 def steps(top, run):
@@ -289,23 +283,15 @@ def listing(top):
 
 def open_runs(cwd):
     """One line per run that lives or that `--resume` carries on, and per state file that cannot be read, for `apex wave list --open`: Plasma's update
-    waits for them. None outside a repository; a ConfigError when the configuration that says where the runs are is broken. The runs folder is found
-    once, not per run as `load_state` does: that asks git, and the ended runs are many."""
+    waits for them. None outside a repository; a ConfigError when the configuration that says where the runs are is broken."""
     try:
         folder = runs_folder(cwd)
     except config.NoRepository:
         return []
     rows = []
-    for run in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-        path = os.path.join(folder, run, "state.json")
-        try:
-            st = sysutil.read_json(path)
-        except (FileNotFoundError, NotADirectoryError):  # a lock file, or the folder of a run that never started
-            continue
-        except (OSError, ValueError):
-            st = None
-        if not isinstance(st, dict) or not (resumable(st) or st.get("state") in STATES):
-            rows.append("%s cannot be read, so nobody can tell whether it runs: delete %s once no process of that run is left" % (run, path))
+    for run, st in sorted(audit.run_states(folder), key=lambda x: x[0]):
+        if st is None or not (resumable(st) or st.get("state") in STATES):
+            rows.append("%s cannot be read, so nobody can tell whether it runs: delete %s once no process of that run is left" % (run, os.path.join(folder, run, "state.json")))
         elif resumable(st):
             checkout = (st.get("args") or {}).get("checkout")
             if running(cwd, st):

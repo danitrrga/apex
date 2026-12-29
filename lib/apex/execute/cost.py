@@ -21,7 +21,7 @@ calls from the first row of the phase's audit file count, a wake's reads include
 a call more than 5 minutes after the previous one that wrote at least half of its context; they are one line (count, tokens written, $). None when no session
 or no first row is found. Only numbers, models, agent types and session ids are kept, never text.
 
-Imports only the standard library, `apex.state` (which names the audit file) and `apex.core.record` (which reads the maker of a model).
+Imports only the standard library, `apex.state` (which names the audit file and reads the runs' states) and `apex.core.record` (which reads the maker of a model).
 """
 import glob
 import datetime
@@ -122,30 +122,6 @@ def _one_line(text):
     return " ".join(str(text or "").splitlines()[:1]).strip()[:160]
 
 
-def _plan_path(path):
-    """A part's path from its last `.apex` folder on, `/` separated, so the phase's runs are found from the main checkout once their worktree is gone;
-    a path with no `.apex` is its own normalized self."""
-    parts = os.path.normcase(os.path.normpath(path or "")).replace("\\", "/").split("/")
-    return "/".join(parts[len(parts) - parts[::-1].index(".apex"):]) if ".apex" in parts else "/".join(parts)
-
-
-def _states(runs_dir, part_dir):
-    """The states of the runs whose part is `part_dir` or inside it (compared by `_plan_path`), oldest first."""
-    part = _plan_path(part_dir)
-    found = []
-    for name in sorted(os.listdir(runs_dir)) if os.path.isdir(runs_dir) else []:
-        try:
-            with open(os.path.join(runs_dir, name, "state.json"), encoding="utf-8") as f:
-                st = json.load(f)
-        except (OSError, ValueError):
-            continue
-        there = _plan_path(st.get("part_dir")) if isinstance(st, dict) else ""
-        if there == part or there.startswith(part + "/"):
-            found.append((name, st))
-    found.sort(key=lambda x: (x[1].get("started") or 0, x[0]))
-    return found
-
-
 def _wall(runs_dir, name, st):
     """From the run's start to its newest numbered step but the cleanup, which the phase's close writes long after the run ended."""
     ends = [os.path.getmtime(p) for p in glob.glob(os.path.join(runs_dir, name, "*.json"))
@@ -173,7 +149,7 @@ def workers_cost(runs_dir, part_dir, projects=None):
     out = {"runs": [], "roles": {}, "gemini": {"seats": 0, "failed": []}, "others": 0, "fallbacks": [], "passes": {}}
     seen = set()  # a worktree is billed once
     seats = {}
-    for name, st in _states(runs_dir, part_dir):
+    for name, st in state.run_states(runs_dir, part_dir):
         out["runs"].append({"run": name, "wall": _wall(runs_dir, name, st)})
         fb = st.get("fallback")
         if isinstance(fb, dict):
@@ -241,7 +217,7 @@ def findings_cost(runs_dir, part_dir):
     once per run and id (its last `findings` step gives its route and verified severity), `fixed` when an `integrate` step of its run that merged a fix for it succeeded.
     A close run has `args.from == "close"` (falling back to `-close-<sha>-<n>` only for older states without `args.from`); `close_fix_files` are the files of the findings its fixes fixed."""
     items, fixed, close_keys = {}, set(), set()
-    runs = _states(runs_dir, part_dir)
+    runs = state.run_states(runs_dir, part_dir)
     for name, st in runs:
         for d in _steps(runs_dir, name, "findings"):
             r = d["result"]
