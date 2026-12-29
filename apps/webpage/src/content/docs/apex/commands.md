@@ -9,7 +9,7 @@ Coding agents and skills call most of these commands behind the scenes while you
 
 ## `apex verify`
 
-Run your project checks for the current commit, recording the result when the session has a phase or with `--dir`; requires a clean working tree. If your `checks` setting is empty, it falls back to `test`, `lint`, `typecheck`, and `build` scripts in `package.json`, or exits `2` with `no checks defined: ...` (exits `0` on pass, `1` on failure).
+Run your project checks for the current commit, recording the result when the session has a phase; requires a clean working tree. If your `checks` setting is empty, it falls back to `test`, `lint`, `typecheck`, and `build` scripts in `package.json`, or exits `2` with `no checks defined: ...` (exits `0` on pass, `1` on failure).
 
 ```sh
 apex verify
@@ -19,7 +19,6 @@ apex verify
 |---|---|
 | `--json` | Print the verification result as JSON. |
 | `--pr` | Post the verification result as a comment on this pull request; on a GitHub repository with `.github/workflows/ci.yml`, it reads the finished GitHub result instead of running checks locally. |
-| `--dir` | Record the verification result in this folder's log instead of the session's phase. |
 
 ## `apex session`
 

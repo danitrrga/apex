@@ -554,7 +554,7 @@ it, writing one row of `audit.tsv`. A refusal is exit 1 and a row never written.
 
 ### apex verify
 
-`apex verify [--json] [--pr N] [--dir PATH]` runs the project's checks on a clean tree at the exact commit and records the evidence row.
+`apex verify [--json] [--pr N]` runs the project's checks on a clean tree at the exact commit and records the evidence row.
 Exit 0 green, 1 red, 2 cannot prove the commit. Each check runs within `project.check_timeout_s`. With `--pr N`, on a project with CI
 (section 3), it reads CI's verdict at HEAD instead of running the checks: it reads CI, pushes and waits for nothing and runs no local
 check, and writes the evidence row and the PR's evidence comment (`<!-- apex:evidence -->`). Exit 2 and nothing posted when CI has no

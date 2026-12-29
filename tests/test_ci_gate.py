@@ -171,10 +171,10 @@ class World:
         return R(sc.cwd, "wave", "merge", "--part-dir", sc.part, "--run", sc.run, *args, "--final", env=self.env())
 
     def by_hand(self, R):
-        return R(self.sc.cwd, "verify", "--dir", self.sc.part, env=self.env())
+        return R(self.sc.cwd, "verify", env=self.env())
 
     def pr(self, R, *extra):
-        return R(self.sc.cwd, "verify", "--dir", self.sc.part, "--pr", "7", *extra, env=self.env())
+        return R(self.sc.cwd, "verify", "--pr", "7", *extra, env=self.env())
 
     def posted(self):
         return self.gh_state().get("posted", [])
