@@ -615,7 +615,7 @@ def audit_rows(dir, kind=None, last=0):
 def read_rows(path):
     """The rows of a TSV as dicts by header column; [] when the file is missing or empty. Cells are returned as written."""
     try:
-        with open(str(path), encoding="utf-8", newline="") as f:
+        with open(str(path), encoding="utf-8", errors="replace", newline="") as f:
             lines = f.read().split("\n")
     except FileNotFoundError:
         return []
