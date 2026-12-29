@@ -1,10 +1,11 @@
 # Status: 04-simpler-code
 
 ## Now
-- 101 (a save of the documents takes every file git tracks already and asks origin once) and 102 (what a wave leaves is judged by what is true) are in review.
-- Being built: CI runs once per commit, two test files side by side.
+- 102 (what a wave leaves is judged by what is true) and 104 (whose reply is the answer to a worker, and three small ends of a run) are in review; the last repairs are being built.
+- 103 (CI runs once per commit, two test files side by side: 4 min 16 s instead of 7 min 24 s) is in review. Its files are critical, so the owner merges it.
+- Being built: the commands around the gate.
 - Areas 1 to 6 are read and sorted. What is left of their repairs is joined into about ten pull requests, by the files they touch.
-- Next, in this order: the commands around the gate, the rest of areas 1 to 6, areas 7 and 8, then the three improvements (see `plan.md`).
+- Next, in this order: the state layer and the settings, the rest of areas 1 to 6, areas 7 and 8, then the three improvements (see `plan.md`).
 
 ## Done
 - The order of the areas, in `plan.md`; the map of the code, in `research/context-map.md`, and its history, in `research/context-history.md`.
@@ -23,6 +24,7 @@
 - 99, merged 2026-12-29: a phase whose work was finished outside Apex's steps can be closed, with a reason and at the owner's word; the last four leftovers of the factory are gone.
 - 98, merged 2026-12-29: repairs of the walk and of the sidebar's data; a browser that a stop could not end is remembered and found again.
 - 100, merged 2026-12-29: with no answer from Orca a run pauses and can be resumed, by one rule; whether a relaunched run lives is read from a lock it holds. 30 lines fewer in the engine.
+- 101, merged 2026-12-29: `apex docs commit` saves every file git tracks already, also a removed one, and asks origin 3 times instead of 7.
 
 ## Blocked
 Nothing.
