@@ -395,7 +395,9 @@ def case_down_is_caught(root, S):
 
 
 def case_no_answer_pauses(root, S):
-    """A call Orca gave no answer to (the CLI died: no JSON, no word of TRANSIENT) pauses the run, whichever call it was: needs-owner, exit 3, state `active`."""
+    """A call Orca gave no answer to (the CLI died: no JSON, no word of TRANSIENT) pauses the run, whichever call it was: needs-owner, exit 3, state `active`.
+    Seen red: FAIL: no answer (check): paused -> '... failed: orca: orca orchestration check failed (exit 1): orca: program not found': got (1, 'failed'), want (3, 'active')
+      FAIL: no answer: a missing program is no word on a dispatch: got True, want False"""
     from apex.execute import orca, run as run_mod
     ask = {"mode": "ask", "question": "which colour?"}
     for label, cmds, unit, orch in (("check", ["orchestration check", "terminal show"], "hang", True), ("worker-show", ["orchestration worker-show"], "ok", False),
@@ -461,7 +463,8 @@ def case_terminal_unanswered(root, S):
 
 
 def case_sender_unanswered(root, S):
-    """The run's own terminal and the one of the environment are given up only for `closed` or `detached`: with no answer from Orca they stay and no terminal is made."""
+    """The run's own terminal and the one of the environment are given up only for `closed` or `detached`: with no answer from Orca they stay and no terminal is made.
+    Seen red: FAIL: sender: recorded, no answer: got 'term_new', want 'term_1'"""
     from apex.execute import orca, run as run_mod
     real = orca.result, orca.terminal_create, os.environ.get("ORCA_TERMINAL_HANDLE")
     orca.terminal_create = lambda *a, **k: "term_new"

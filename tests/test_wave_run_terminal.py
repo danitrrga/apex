@@ -600,6 +600,8 @@ def case_reporter():
         S.eq("launch: launch.json (it may hold a token) is removed as soon as it is read", seen.get("launch_left"), False)
 
         os.remove(res)
+        # Seen red: FAIL: lock: a marker the relaunched run cannot lock is its line, not a silent end: got None
+        #   FAIL: lock: a lock that cannot be asked counts as held, so the waiting process goes on waiting: got "OSError('no locks here')", want True
         real = sysutil.wait_lock, sysutil.try_lock
 
         def no_locks(*a, **k):

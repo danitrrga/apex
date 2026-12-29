@@ -405,7 +405,8 @@ def case_listed_command_lines():
 def case_unreadable_state():
     """A state file that is there and holds no readable object may be a live run's: `wave remove` refuses it, naming the file and what to do, asks Orca nothing and leaves the scratch folder.
     Seen red: FAIL: a state file that holds {: wave remove exits 2 naming it: got (0, '{"removed": [], ...')
-      FAIL: a state file that holds []: wave remove exits 2 naming it: got (1, '', "... AttributeError: 'list' object has no attribute 'get'")"""
+      FAIL: a state file that holds []: wave remove exits 2 naming it: got (1, '', "... AttributeError: 'list' object has no attribute 'get'")
+      FAIL: a state file that holds {: the refusal says what to do"""
     for text in ("{", "[]"):
         _, wt, _, _, run_id, run_dir = make_scene()
         path = helpers.write(run_dir, "state.json", text)

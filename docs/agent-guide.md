@@ -746,7 +746,8 @@ discuss cancelled before `premortem.md` exists is removed with `apex phase remov
 `--reset-file`. Past the cap the job stops needs-owner: do not reset it to get around the stop.
 
 **A run was cut.** `apex wave list` shows each run and its last step; `apex wave run --resume R` polls the workers again by dispatch (a
-dispatch Orca no longer knows ends the resumed run needs-owner, naming it). `apex wave remove --run R` clears what a finished run left.
+dispatch Orca no longer knows ends the resumed run needs-owner, naming it). `apex wave remove --run R` clears what a finished run left; on a cut run whose
+workers Orca could not release for a fault that passes, the run stays `active` and the same command asks again.
 
 **An orphaned worktree.** `apex worktree remove --path P` removes a critique seat; for an executor's, the run's `wave remove` does. A
 worktree with a stray file is left (exit 1): read it first.
