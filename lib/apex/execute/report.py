@@ -149,10 +149,15 @@ def _newest_worker(top, run, unit):
         return None, None
 
 
+def kept_path(folder, unit, attempt):
+    """Where the run's `folder` keeps the report of attempt `attempt` of `unit`: `reports/<unit>[.a<attempt>]/report.json`, the attempt only from the second.
+    No unit's name ends in `.a<n>`, so no two share a copy."""
+    return os.path.join(folder, "reports", unit if attempt == 1 else "%s.a%d" % (unit, attempt), "report.json")
+
+
 def recorded_file(top, run, unit, echoed):
     """The report.json to read: the one in the worktree `wave run` recorded for the unit's newest attempt (`workers` of state.json, newest last), since the
-    path an agent echoes can be relative to its own worktree; with that file gone (the cleanup removed the worktree), the run's kept copy,
-    `reports/<unit>[-<attempt>]/report.json`; `echoed` only where the run records no such unit."""
+    path an agent echoes can be relative to its own worktree; with that file gone (the cleanup removed the worktree), the run's kept copy (`kept_path`); `echoed` only where the run records no such unit."""
     folder = os.path.join(config.apex_dir(top), "runs", run)
     w = _newest_worker(top, run, unit)[1]
     try:
@@ -161,7 +166,7 @@ def recorded_file(top, run, unit, echoed):
     except (KeyError, TypeError):
         return echoed
     file = os.path.join(worktree, ".apex-agent", run, unit, "report.json")
-    kept = os.path.join(folder, "reports", unit if attempt == 1 else "%s-%d" % (unit, attempt), "report.json")
+    kept = kept_path(folder, unit, attempt)
     return file if os.path.isfile(file) or not os.path.isfile(kept) else kept
 
 

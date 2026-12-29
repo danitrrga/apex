@@ -383,7 +383,7 @@ def case_terminal_alive(root, S):
 def case_spawn_worktrees(root, S):
     """Each worker's worktree is made by Orca (execute/spawn.py), a child row of the phase worktree: `--parent-worktree path:<phase worktree>` when `worktree list` shows it,
     `--no-parent` when it does not, `--name <part>-<unit>[-a<k>]`, `--branch apex-wt/<run>-<unit>[-a<k>]`, `--base-branch <the job's head>`, `--setup skip` and a comment
-    naming role, agent and model. A report is copied to `reports/<unit>[-<k>]/` whatever folder Orca chose. Seen red on the code before the change (launch made its worktree with git):
+    naming role, agent and model. A report is copied to `reports/<unit>[.a<k>]/` whatever folder Orca chose. Seen red on the code before the change (launch made its worktree with git):
       FAIL: child rows: orca was asked no 'worktree create' (calls: ['repo list', 'terminal create', ..., 'worktree show', 'orchestration worker-start'])
       FAIL: report kept as reports/1-T1/report.json, want reports/T1/report.json"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["failed-report", "ok"]}})
@@ -403,7 +403,7 @@ def case_spawn_worktrees(root, S):
     S.ok("child rows: the comment names role, agent and model -> %r" % comment, all(x in (comment or "") for x in ("executor", "claude")) and any(x in (comment or "") for x in ("sonnet", "opus")))
     kept = sorted(os.path.relpath(os.path.join(d, f), os.path.join(w.common, "apex", "runs", run)).replace(os.sep, "/")
                   for d, _, fs in os.walk(os.path.join(w.common, "apex", "runs", run, "reports")) for f in fs)
-    S.eq("report kept as reports/T1/report.json, whatever folder Orca chose (the second attempt reports/T1-2)", kept, ["reports/T1-2/report.json", "reports/T1/report.json"])
+    S.eq("report kept as reports/T1/report.json, whatever folder Orca chose (the second attempt reports/T1.a2)", kept, ["reports/T1.a2/report.json", "reports/T1/report.json"])
 
     w = world(tasks=[task("T1", 1, ["src/a.py"])])
     r = w.run(root=root)

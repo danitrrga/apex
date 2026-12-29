@@ -51,7 +51,7 @@ class Scene:
         st = json.load(open(os.path.join(folder, "state.json"), encoding="utf-8"))
         st["workers"]["%s/%d" % (unit, attempt)] = {"unit": unit, "worktree": os.path.join(self.repo, "gone"), "attempt": attempt}
         helpers.write(folder, "state.json", json.dumps(st))
-        helpers.write(os.path.join(folder, "reports", unit if attempt == 1 else "%s-%d" % (unit, attempt)), "report.json",
+        helpers.write(os.path.join(folder, "reports", unit if attempt == 1 else "%s.a%d" % (unit, attempt)), "report.json",
                       json.dumps({"status": "done", "could_not_run": could_not_run}))
 
     def evidence(self, rc=0):

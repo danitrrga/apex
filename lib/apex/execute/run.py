@@ -75,7 +75,7 @@ executors end in any order), a worker the state holds is polled, not started aga
 run and `--resume`, and a lock on the branch (`lock_branch`, held until the process ends) closes the gap before the first record is written. A settled
 worker that cannot be released after RELEASE_TRIES keeps its slot: the run ends failed and starts nobody beside it. Whatever the ending, the run removes
 every worktree it made that holds no unmerged or uncommitted work and whose worker was released (execute/cleanup.py, which never forces) and names the
-rest in `kept` with the reason; each worker's report.json was copied into the run's folder (`reports/<unit>/report.json`, `reports/<unit>-<k>/` for its k-th attempt) as it was released, so a failed or
+rest in `kept` with the reason; each worker's report.json was copied into the run's folder (`reports/<unit>/report.json`, `reports/<unit>.a<k>/` for its k-th attempt) as it was released, so a failed or
 cut run keeps its reviewers' evidence. A run that ends failed or needs-owner (not a fenced one, which resumes) also writes its reason as a `stage` row of the part's audit log
 (`record_end`; the stage stays the part's own), because state.json is not committed and another machine reads only the branch. It ends with one line, `run <R> <done|failed|needs-owner>: <why>`; the details are
 `apex wave --run R --json`.
@@ -181,13 +181,12 @@ def lock_branch(top, branch):
 
 
 def copy_report(run, folder, worktree, unit, overwrite=True, attempt=1):
-    """Copy the report.json of the worker in `worktree` into the run's `folder`, `reports/<unit>[-<attempt>]/report.json` (the attempt only from the second; never named from the worktree's folder, which Orca chooses): `(path, None)`
+    """Copy the report.json of the worker in `worktree` into the run's `folder` (`report.kept_path`; never named from the worktree's folder, which Orca chooses): `(path, None)`
     when copied, `(None, None)` when there is none to copy (or, with `overwrite` False, a copy is already there), `(None, why)` when it was not copied. Only a report
     the run would read is copied: its real path inside the worktree with no link or junction on the way (report.read_report_json) and JSON.
     Never raises. One rule for `Run.keep_report` (a worker released) and `apex wave cleanup` (a run that never got to release them)."""
     src = os.path.join(worktree, AGENT_DIR, run, unit, "report.json")
-    name = unit if attempt == 1 else "%s-%d" % (unit, attempt)
-    dest = os.path.join(folder, "reports", name, "report.json")
+    dest = report.kept_path(folder, unit, attempt)
     try:
         if not os.path.isfile(src) or (not overwrite and os.path.exists(dest)):
             return None, None
@@ -992,7 +991,7 @@ class Run:
         return failed
 
     def keep_report(self, rec):
-        """Copy the worker's report.json into the run's folder, `reports/<unit>[-<attempt>]/report.json` (the attempt only from the second), and name it in `rec["report"]`:
+        """Copy the worker's report.json into the run's folder (`report.kept_path`) and name it in `rec["report"]`:
         the cleanup removes the worktree, and a failed or cut run must keep its reviewers' evidence (DTC-190). Only a report the run would read is copied: its real
         path inside the worktree with no link or junction on the way (report.read_report_json), and JSON. Never raises; a report not copied
         is in `report_errors`."""
