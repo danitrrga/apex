@@ -5,7 +5,7 @@ reimplemented in Python); Every compound-engineering (the size bands). The rest 
 the plan format, whose frontmatter is JSON between two `---` lines (JSON is YAML 1.2, so no YAML reader is needed).
 
 What other parts import: PlanError, TAGS, TYPES, VERDICTS, BAND, read_frontmatter, load_plan, load_premortem,
-load_postmortem, section, check_phase. A `load_*` takes the path of the file (not of the phase folder) and returns the
+load_postmortem, sections, section, check_phase, report_lines. A `load_*` takes the path of the file (not of the phase folder) and returns the
 frontmatter as a dict, or raises PlanError for the first problem. `load_plan` does not look at what needs the whole folder:
 two tasks of a wave writing the same file, a `part` above `size.parts` (not asked of a subphase's folder: its tasks carry the part
 of the phase's task that owns them), or a subphase folder, are for `check_phase`, so a plan whose tasks clash still
@@ -31,7 +31,7 @@ REVIEWS = ("blocking", "async")
 BAND = {"small": 4, "normal": 6, "big": 8}  # tasks per plan file (Every's bands)
 CRITERIA = (2, 5)
 
-_SUBPHASE = re.compile(r"\d+\.\d+-[^/\\]+\Z")
+_SUBPHASE = re.compile(r"\d+\.\d+-[A-Za-z0-9._-]+\Z")  # the letters state._NAME takes for a folder
 _SUBPHASE_DIR = re.compile(r".*[/\\]\d+(\.\d+)*-[^/\\]+[/\\]\d+\.\d+-[^/\\]+\Z")  # in a phase's folder: a phase may be named 08.1-slug too
 _OPEN_FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 _CLOSE_FENCE = re.compile(r"^[ \t]*(`+|~+)[ \t]*$")
@@ -52,7 +52,7 @@ def _lines(path):
     """The lines of a file, without a BOM; a file that cannot be read is a PlanError."""
     try:
         with open(str(path), encoding="utf-8") as f:
-            return f.read().lstrip("﻿").splitlines()
+            return f.read().lstrip("\ufeff").splitlines()
     except OSError as e:
         raise PlanError(path, "file", "cannot be read (%s)" % (e.strerror or e))
     except UnicodeDecodeError as e:
@@ -106,19 +106,24 @@ def _body(path):
     return out
 
 
-def section(path, heading):
-    """The text under `## <heading>` up to the next `## ` line, outside any code fence (a heading inside a fence is not
-    one), with the blank lines at either end dropped. None when the heading is not there; an empty string when it is."""
-    found, kept = False, []
-    for text, code in _body(path):
+def sections(path):
+    """(the body lines, {heading: the lines under `## <heading>` up to the next one}), each line a (text, in_code) pair: a `## ` line
+    inside a fence is no heading, and the first of two equal headings wins."""
+    body, found, kept = _body(path), {}, None
+    for text, code in body:
         if not code and text.startswith("## "):
-            if found:
-                break
-            found = text[3:].strip() == heading
-            continue
-        if found:
-            kept.append(text)
-    return "\n".join(kept).strip("\n") if found else None
+            name = text[3:].strip()
+            kept = None if name in found else found.setdefault(name, [])
+        elif kept is not None:
+            kept.append((text, code))
+    return body, found
+
+
+def section(path, heading):
+    """The text under `## <heading>`, with the blank lines at either end dropped. None when the heading is not there; an empty
+    string when it is."""
+    kept = sections(path)[1].get(heading)
+    return None if kept is None else "\n".join(t for t, _ in kept).strip("\n")
 
 
 # ---------------------------------------------------------------- validation
@@ -168,8 +173,7 @@ def _object(p, obj, key, field, keys, required=True):
 
 
 def _list(p, obj, key, field, required=True):
-    v = p.value(obj, key, field, lambda v: isinstance(v, list), "a list", required)
-    return v
+    return p.value(obj, key, field, lambda v: isinstance(v, list), "a list", required)
 
 
 def _reasons(p, items, field):
@@ -222,11 +226,11 @@ def _plan_problems(data):
 def _tasks(p, tasks):
     ids = {}
     for i, t in enumerate(tasks):
-        if isinstance(t, dict) and nonblank(t.get("id")) and isinstance(t["id"], str):
+        if isinstance(t, dict) and nonblank(t.get("id")):
             ids.setdefault(t["id"], t)
     seen = set()
     for i, t in enumerate(tasks):
-        tid = t.get("id") if isinstance(t, dict) and isinstance(t.get("id"), str) and t["id"].strip() else None
+        tid = t.get("id") if isinstance(t, dict) and nonblank(t.get("id")) else None
         name = "tasks[%s]" % (tid if tid else i)
         if not isinstance(t, dict):
             p.add(name, "must be an object")
@@ -263,7 +267,7 @@ def _tasks(p, tasks):
         if fx and ui is False:
             p.add(name + ".firefox", "true needs ui: true")
         p.one_of(t, "review", name, REVIEWS, required=False)
-        p.value(t, "tags", name, lambda v: isinstance(v, list) and all(nonblank(x) and isinstance(x, str) for x in v),
+        p.value(t, "tags", name, lambda v: isinstance(v, list) and all(nonblank(x) for x in v),
                 "a list of tag names", required=False)  # the names are plan_form's, against the repository's catalogue
         tests = _list(p, t, "tests", name)
         if tests is not None:
@@ -279,30 +283,26 @@ def _tasks(p, tasks):
                     p.value(test, k, tn, nonblank, "a non-empty string")
 
 
-def _round_problems(data, keys, extra):
+def _round(data, keys):
+    """What the two critique files share: no other field, a verdict and a round."""
     p = _Problems()
     p.unknown(data, keys, "")
     p.one_of(data, "verdict", "", VERDICTS)
     p.value(data, "round", "", lambda v: _int(v) and v >= 1, "an integer of at least 1")
-    extra(p, data)
-    return p.found
-
-
-def _premortem_extra(p, data):
-    p.one_of(data, "size_tag", "", TAGS)
-    p.value(data, "parts", "", lambda v: _int(v) and v >= 1, "an integer of at least 1")
-
-
-def _postmortem_extra(p, data):
-    p.value(data, "security_review", "", lambda v: isinstance(v, bool), "true or false")
+    return p
 
 
 def _premortem_problems(data):
-    return _round_problems(data, ("verdict", "size_tag", "parts", "round"), _premortem_extra)
+    p = _round(data, ("verdict", "size_tag", "parts", "round"))
+    p.one_of(data, "size_tag", "", TAGS)
+    p.value(data, "parts", "", lambda v: _int(v) and v >= 1, "an integer of at least 1")
+    return p.found
 
 
 def _postmortem_problems(data):
-    return _round_problems(data, ("verdict", "security_review", "round"), _postmortem_extra)
+    p = _round(data, ("verdict", "security_review", "round"))
+    p.value(data, "security_review", "", lambda v: isinstance(v, bool), "true or false")
+    return p.found
 
 
 def _load(path, label, problems):
@@ -358,11 +358,17 @@ def _overlap(a, b):
 
 
 def _clash(x, y):
-    for a in x.get("files", []):
-        for b in y.get("files", []):
+    for a in _listed(x, "files"):
+        for b in _listed(y, "files"):
             if isinstance(a, str) and isinstance(b, str) and (hit := _overlap(a, b)):
                 return hit
     return None
+
+
+def _listed(task, key):
+    """A task's list under `key`, [] when it holds none: the checks between tasks run on files that did not validate too."""
+    v = task.get(key)
+    return v if isinstance(v, list) else []
 
 
 def _tasks_of(data):
@@ -386,7 +392,7 @@ def _wave_warnings(label, data, w):
     tasks = [t for t in _tasks_of(data) if _int(t.get("wave"))]
     by_id = {t["id"]: t for t in tasks}
     for t in tasks:
-        deps = [by_id[d]["wave"] for d in t.get("depends_on", []) if isinstance(d, str) and d in by_id]
+        deps = [by_id[d]["wave"] for d in _listed(t, "depends_on") if isinstance(d, str) and d in by_id]
         for earlier in range(max(deps, default=0) + 1, t["wave"]):
             if not any(o is not t and o["wave"] == earlier and _clash(t, o) for o in tasks):
                 w.append("%s: tasks[%s].wave: could run in wave %d (its dependencies end earlier and no task there writes its files)"
@@ -397,11 +403,9 @@ def _wave_warnings(label, data, w):
 def _plan_warnings(label, data, w):
     size = data.get("size") if isinstance(data.get("size"), dict) else {}
     tasks = _tasks_of(data)
-    tag = size.get("tag")
-    if tag in BAND and len(tasks) > BAND[tag]:
-        w.append("%s: tasks: %d tasks, the %s band is %d" % (label, len(tasks), tag, BAND[tag]))
-    widest = max([sum(1 for t in tasks if t.get("wave") == n) for n in {t.get("wave") for t in tasks}], default=0)
-    if _int(size.get("agents")) and tasks and size["agents"] != widest:
+    waves = [t.get("wave") for t in tasks]
+    widest = max(map(waves.count, waves), default=0) if all(map(_int, waves)) else 0  # a wave that is no number: nothing to count
+    if _int(size.get("agents")) and widest and size["agents"] != widest:
         w.append("%s: size.agents: %d, but the widest wave has %d task(s)" % (label, size["agents"], widest))
     _wave_warnings(label, data, w)
 
@@ -419,6 +423,8 @@ def check_phase(dir):
     out = {"errors": [], "warnings": [], "plans": 0, "tasks": 0, "waves": 0, "parts": 0, "clashes": []}
     errors, warnings = out["errors"], out["warnings"]
     seen = {}  # label -> frontmatter, every plan file read
+    part = _SUBPHASE_DIR.match(os.path.abspath(dir))  # one part of a phase, checked alone
+    post = "../postmortem.md" if part else "postmortem.md"  # the phase's, as `wave new` reads it
 
     def read(rel, problems):
         path = os.path.join(dir, rel)
@@ -427,6 +433,12 @@ def check_phase(dir):
         data, found = _problems_of(path, rel, problems)
         errors.extend(str(e) for e in found)
         return data
+
+    def valid(rel, problems):
+        """The frontmatter of a critique file when it is there and has no problem, else None."""
+        before = len(errors)
+        data = read(rel, problems)
+        return data if len(errors) == before else None
 
     def count(rel, data):
         out["plans"] += 1
@@ -445,7 +457,7 @@ def check_phase(dir):
         size = plan.get("size") if isinstance(plan, dict) and isinstance(plan.get("size"), dict) else {}
         parts = size.get("parts") if _int(size.get("parts")) else 0
         out["parts"] = parts
-        for t in _tasks_of(plan) if not _SUBPHASE_DIR.match(os.path.abspath(dir)) else ():
+        for t in _tasks_of(plan) if not part else ():
             if _int(t.get("part")) and parts and t["part"] > parts:
                 errors.append("plan.md: tasks[%s].part: %d is above size.parts %d" % (t["id"], t["part"], parts))
         if parts > 1:
@@ -467,23 +479,25 @@ def check_phase(dir):
                     errors.append("%s: file: missing" % rel)
                     continue
                 count(rel, data)
-                parts_of = {o.get("part") for o in owners}
+                parts_of = [o.get("part") for o in owners]  # a list: a part of the wrong type need not hash
                 for t in _tasks_of(data):
                     if t.get("part") not in parts_of:
                         errors.append("%s: tasks[%s].part: %s, but the phase's task %s is part %s"
                                       % (rel, t["id"], t.get("part"), owners[0]["id"], owners[0].get("part")))
-    premortem = read("premortem.md", _premortem_problems)
-    read("postmortem.md", _postmortem_problems)
+    premortem = valid("premortem.md", _premortem_problems)
+    postmortem = valid(post, _postmortem_problems)
     for c in out["clashes"]:
         errors.append("%s: waves[%d].files: %s and %s both write %s" % (c["plan"], c["wave"], c["tasks"][0], c["tasks"][1], c["file"]))
     for rel, data in seen.items():
         if data is not None:
             _plan_warnings(rel, data, warnings)
-    if isinstance(premortem, dict) and isinstance(seen.get("plan.md"), dict) and not _premortem_problems(premortem):
-        size = seen["plan.md"].get("size") if isinstance(seen["plan.md"].get("size"), dict) else {}
-        for field, mine, theirs in (("size.tag", size.get("tag"), premortem["size_tag"]), ("size.parts", size.get("parts"), premortem["parts"])):
-            if mine != theirs:
-                warnings.append("plan.md: %s: %s, but premortem.md says %s" % (field, mine, theirs))
     from apex import plan_form  # here, not at the top: plan_form imports this module
-    plan_form.check(dir, seen, out)
+    plan_form.check(dir, seen, out, premortem, postmortem, post)
     return out
+
+
+def report_lines(r):
+    """What `apex plan lint` prints of a `check_phase` result, the count line last."""
+    return ["error: " + e for e in r["errors"]] + ["warning: " + w for w in r["warnings"]] + [
+        "checked %d plan file(s): %d tasks, %d waves, %d parts; %d errors, %d warnings"
+        % (r["plans"], r["tasks"], r["waves"], r["parts"], len(r["errors"]), len(r["warnings"]))]

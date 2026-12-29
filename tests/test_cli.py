@@ -1,6 +1,6 @@
 """bin/apex: the table routes, the listing reads the table, a broken neighbour breaks nothing.
 
-Runs a copy of bin/apex and lib/apex/ in a temp dir with its own routes.py and four commands of its own: probe (returns the exit code
+Runs a copy of bin/apex and lib/apex/ in a temp dir with its own rows in routes.py and four commands of its own: probe (returns the exit code
 it is given), boom (raises when imported), two-words (`apex two-words`, a dash on the command line) and `thing new` (an object and a
 verb). lib/apex/routes.py holds the real table; this file is about the dispatcher, and at its end about `apex linear`, a command that
 is gone, asked of the real one.
@@ -41,40 +41,15 @@ helpers.write(commands, "boom.py", '"""Fail as soon as it is imported."""\nraise
 helpers.write(commands, "two_words.py", '"""Two words, one dash."""\n\n\ndef main(argv):\n    print("two-words ran")\n    return 0\n')
 helpers.write(commands, "thing.py", '"""An object with a verb."""\n\n\ndef main(argv):\n    print("thing ran: " + " ".join(argv))\n    return 0\n')
 helpers.write(commands, "_private.py", '"""Not a command."""\n')
-# The toy table: the same functions bin/apex calls on the real one (table, objects, refusal, route), with four rows of its own.
-helpers.write(os.path.join(work, "lib", "apex"), "routes.py", """about_plans = lambda module, argv: False
+# The toy table: the real routes.py with its rows replaced, so bin/apex asks the functions it ships with.
+with open(os.path.join(work, "lib", "apex", "routes.py"), "a", encoding="utf-8") as f:
+    f.write("""
 ROWS = [
     ("probe", None, "probe", [], "answer, and exit with the code given"),
     ("boom", None, "boom", [], "fail as soon as it is imported"),
     ("two-words", None, "two_words", [], "two words, one dash"),
     ("thing new", "thing make", "thing", ["make"], "an object with a verb"),
 ]
-
-
-def table():
-    new = {tuple(r[0].split()): r for r in ROWS}
-    return new, {tuple(r[1].split()): r[0] for r in ROWS if r[1]}
-
-
-def objects():
-    out = {}
-    for r in ROWS:
-        out.setdefault(r[0].split()[0], []).append(r)
-    return out
-
-
-def refusal(argv):
-    return None
-
-
-def route(argv):
-    new, _ = table()
-    obj, rest = argv[0], list(argv[1:])
-    if (obj,) in new:
-        return new[(obj,)][2], new[(obj,)][3] + rest
-    if rest and (obj, rest[0]) in new:
-        return new[(obj, rest[0])][2], new[(obj, rest[0])][3] + rest[1:]
-    return ("verb?", obj) if any(len(k) > 1 and k[0] == obj for k in new) else None
 """)
 
 
@@ -92,6 +67,8 @@ r = run("two-words")
 s.ok("apex two-words: file two_words.py runs as two-words", r.returncode == 0 and "two-words ran" in r.stdout, r.stderr)
 r = run("thing", "new", "x")
 s.ok("apex thing new x: the handler's own words come first", r.returncode == 0 and "thing ran: make x" in r.stdout, r.stdout + r.stderr)
+r = run("thing", "make")
+s.eq("apex thing make: an old name is refused with its new one", (r.returncode, r.stderr.strip()), (2, "apex thing make: now 'apex thing new'"))
 
 for label, args in (("no argument", ()), ("help", ("help",))):
     r = run(*args)

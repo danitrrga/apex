@@ -57,15 +57,35 @@ r = helpers.apex(repo, "tags", "check", "--base", "master", "--json")
 got = json.loads(r.stdout) if r.returncode == 0 else r.stderr
 s.eq("tags check --json: severity, tags, source", (got.get("severity"), got.get("tags"), got.get("source")) if isinstance(got, dict) else got,
      ("critical", ["area:agent-config", "area:docs", "area:hooks"], "default"))
+TASK = {"id": "T1", "part": 1, "type": "feature", "wave": 1, "files": ["a.py"], "depends_on": [], "tests": [], "size": "small", "ui": True}
+PLAN = {"size": {"tag": "small", "parts": 1, "agents": 1}, "tasks": [TASK], "not_built": [], "later": [],
+        "criteria": [{"id": c, "text": "it works", "measure": "t.py"} for c in ("C1", "C2")]}
+
+
+def plan_text(plan):
+    return "---\n" + json.dumps(plan) + "\n---\n"
+
+
 phase = helpers.mkdtemp("apex-phase-")
-helpers.write(phase, "12.1-x/plan.md", "---\n" + json.dumps({"tasks": [{"id": "T1", "ui": True}]}) + "\n---\n")
+helpers.write(phase, "12.1-x/plan.md", plan_text(PLAN))
 helpers.git(repo, "reset", "-q", "--hard", "HEAD~1")
 r = helpers.apex(repo, "tags", "check", "--base", "master", "--phase", phase)
 s.eq("tags check --phase: a ui task adds surface:ui", first(r)[:2], (0, ["medium [area:docs, surface:ui]: a ui task"]))
 odd = os.path.join(helpers.mkdtemp("apex-phase-"), "[x]")  # brackets in the path are part of the name, not a pattern
-helpers.write(odd, "12.1-x/plan.md", "---\n" + json.dumps({"tasks": [{"id": "T1", "ui": True}]}) + "\n---\n")
+helpers.write(odd, "12.1-x/plan.md", plan_text(PLAN))
 r = helpers.apex(repo, "tags", "check", "--base", "master", "--phase", odd)
 s.eq("tags check --phase in a folder with brackets: its part's ui task counts", first(r)[:2], (0, ["medium [area:docs, surface:ui]: a ui task"]))
+# a plan with a value of the wrong type is one line that names the field. Red before:
+#   FAIL: tags check --phase, tasks that is a number: exit 1 and one line that names the field: exit 1: Traceback ... TypeError: 'int' object is not iterable
+for label, plan, why in (("tasks that is a number", dict(PLAN, tasks=5), "tasks: must be a list"),
+                         ("tags that is a number", dict(PLAN, tasks=[dict(TASK, tags=3)]), "tasks[T1].tags: must be a list of tag names")):
+    wrong = helpers.mkdtemp("apex-phase-")
+    helpers.write(wrong, "12.1-x/plan.md", plan_text(plan))
+    r = helpers.apex(repo, "tags", "check", "--base", "master", "--phase", wrong)
+    lines = r.stderr.strip().splitlines()
+    s.ok("tags check --phase, %s: exit 1 and one line that names the field" % label,
+         r.returncode == 1 and len(lines) == 1 and lines[0].startswith("apex tags: ") and lines[0].endswith(why),
+         "exit %d: %s" % (r.returncode, r.stderr[-300:]))
 # Seen red:
 #   FAIL: tags check --phase over a part named '12.1-a b': exit 1 and one line that names it: exit 1: Traceback (most recent call last):
 bad = helpers.mkdtemp("apex-phase-")

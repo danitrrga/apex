@@ -157,14 +157,9 @@ def _phase_inputs(dir_):
     for path in [os.path.join(d, "plan.md") for d in [dir_] + state.subphases(dir_)]:
         if not os.path.isfile(path):
             continue
-        try:
-            data = plan.read_frontmatter(path)
-        except plan.PlanError as e:
-            raise tags.TagsError(str(e))
-        for t in data.get("tasks") or []:
-            if isinstance(t, dict):
-                found += [x for x in t.get("tags") or [] if x not in found]
-                ui = ui or t.get("ui") is True
+        for t in plan.load_plan(path)["tasks"]:  # main turns its PlanError into the one line
+            found += [x for x in t.get("tags") or [] if x not in found]
+            ui = ui or t["ui"]
     return found, ui
 
 

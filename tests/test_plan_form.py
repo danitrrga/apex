@@ -35,11 +35,11 @@ that check fail, the clean ones keep passing.
 import json
 import os
 import re
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
+from plan_toy import COUNT, POST, PRE, base, cli, fm_text, test  # noqa: E402
 
 ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
@@ -53,8 +53,6 @@ except ImportError as e:
 REAL = "".join("line %d of the real file\n" % i for i in range(1, 41))
 REPO = helpers.toy_repo({"lib/real.py": REAL, "docs/note.md": "one\ntwo\n",
                          ".claude/apex.json": json.dumps({"schema": 1, "project": {"protected_paths": [".github/workflows/**"]}})})
-WORK = helpers.mkdtemp("apex-form-cwd-")
-COUNT = re.compile(r"checked (\d+) plan file\(s\): (\d+) tasks, (\d+) waves, (\d+) parts; (\d+) errors, (\d+) warnings\Z")
 
 GOAL = "## Goal\nBuild it.\n\n"
 APPROACH = "## Approach\nT1 and T2 first, T3 after, for C1 and C2; carries out D1. See `lib/real.py:10-12`.\n\n"
@@ -64,34 +62,6 @@ NOCITE = BODY.replace(" See `lib/real.py:10-12`.", "")  # for a phase outside an
 PRE_BODY = "## Verdict\nok\n\n## Failure reasons\nNone.\n\n## Size\nNormal.\n"
 POST_BODY = ("## Verdict\nok\n\n## Findings\nNone.\n\n## Criteria\nC1 and C2 can fail.\n\n## Checked\nthe tests.\n\n"
              "## Needs from the owner before executing\nNone\n\n## Not found wrong\nthe rest.\n")
-PRE = {"verdict": "ok", "size_tag": "normal", "parts": 1, "round": 1}
-POST = {"verdict": "ok", "security_review": False, "round": 1}
-
-
-def test(run="python3 t.py"):
-    return {"run": run, "measures": "the thing", "red": "the old version fails with 'x'"}
-
-
-def base():
-    return {
-        "size": {"tag": "normal", "parts": 1, "agents": 2},
-        "criteria": [{"id": "C1", "text": "it works", "measure": "t.py exits 0"},
-                     {"id": "C2", "text": "it is fast", "measure": "time t.py"}],
-        "tasks": [
-            {"id": "T1", "part": 1, "type": "feature", "wave": 1, "files": ["a.py"], "depends_on": [], "tests": [test()],
-             "size": "small", "ui": False},
-            {"id": "T2", "part": 1, "type": "bug", "wave": 1, "files": ["b.py"], "depends_on": [], "tests": [test()],
-             "size": "small", "ui": False},
-            {"id": "T3", "part": 1, "type": "feature", "wave": 2, "files": ["c.py"], "depends_on": ["T1", "T2"], "tests": [test()],
-             "size": "small", "ui": False},
-        ],
-        "not_built": [{"what": "x", "why": "y"}],
-        "later": [],
-    }
-
-
-def fm_text(fm):
-    return "---\n" + json.dumps(fm, indent=1) + "\n---\n"
 
 
 _n = [0]
@@ -123,13 +93,8 @@ def task(fm, tid):
     return next(t for t in fm["tasks"] if t["id"] == tid)
 
 
-def cli(d, *args):
-    return subprocess.run([sys.executable, os.path.join(ROOT, "bin", "apex"), "plan", "lint", d] + list(args), cwd=WORK,
-                          env=helpers.clean_env(), capture_output=True, text=True)
-
-
 def case(label, d, errors=(), warnings=(), exact=None, check_cli=False):
-    """check_phase (and, when check_cli is set, the `apex plan lint` subprocess) agree. Each wanted message is one whole entry
+    """check_phase (and, when check_cli is set, the `apex plan lint` command) agree. Each wanted message is one whole entry
     of errors (or warnings); exit 1 with an error, 0 without; `exact` is (errors, warnings), what the folder must give and nothing else."""
     r = plan.check_phase(d)
     for want in errors:
@@ -352,6 +317,79 @@ subs = lambda b1=SBODY, b2=SBODY.replace("S1", "S2"): {"01.1-a/plan.md": fm_text
 case("two subphases, clean", phase(top, body=GOAL + "## Approach\nT1, then T2; D1 and C1.\n\n" + SIZE, pre_fm=dict(PRE, parts=2), extra=subs()), exact=(0, 0))
 case("a subphase citing D9 is fine", phase(top, body=GOAL + "## Approach\nT1, then T2; D1 and C1.\n\n" + SIZE, pre_fm=dict(PRE, parts=2), extra=subs(b2=SBODY.replace("D1", "D9"))),
      exact=(0, 0))
+
+# With several parts, all small, `wave new` reads each part's own plan.md, so lint asks each. Seen red:
+#   FAIL: error: no postmortem, two small parts without security_review: '01.1-a/plan.md: security_review: missing: ...' not in []
+NEEDS = "security_review: missing: a small plan that skips the post-mortem says whether it needs the security review (true or false)"
+
+
+def small_parts(sizes=("small", "small"), **keys):
+    plans = {"01.%d-%s/plan.md" % (n, x): dict(SUB(n, n), **keys) for n, x in ((1, "a"), (2, "b"))}
+    for fm, tag in zip(plans.values(), sizes):
+        fm["size"] = dict(fm["size"], tag=tag)
+    bodies = {rel: fm_text(fm) + SBODY.replace("S1", fm["tasks"][0]["id"]) for rel, fm in plans.items()}
+    return phase(top, body=GOAL + "## Approach\nT1, then T2; D1 and C1.\n\n" + SIZE, post=None, pre_fm=dict(PRE, parts=2), extra=bodies)
+
+
+case("no postmortem, two small parts without security_review", small_parts(),
+     ["01.1-a/plan.md: " + NEEDS, "01.2-b/plan.md: " + NEEDS], exact=(2, 0))
+case("no postmortem, two small parts that say security_review", small_parts(security_review=False), exact=(0, 0))
+case("no postmortem, one part of two is not small: the post-mortem is owed", small_parts(("small", "normal")), exact=(0, 0))
+
+# one part linted alone reads the post-mortem of its phase, as `wave new` does. Red before:
+#   FAIL: only these: a part alone, its phase has the post-mortem: got (1, 0), want (0, 0)   ('plan.md: security_review: missing: ...')
+def lone_part(change=None, **post):
+    fm = SUB(1, 1)
+    if change:
+        change(fm)
+    extra = {"01-x/01.1-a/plan.md": fm_text(fm) + SBODY}
+    if post:
+        extra["01-x/postmortem.md"] = fm_text(dict(POST, **post)) + POST_BODY
+    return os.path.join(phase(post=None, extra=extra), "01-x", "01.1-a")
+
+
+on_ci = lambda fm: fm["tasks"][0].update(files=[".github/workflows/ci.yml"])
+case("a part alone, its phase has the post-mortem", lone_part(security_review=False), exact=(0, 0))
+case("a part alone on a protected path, the phase's post-mortem says false", lone_part(on_ci, security_review=False),
+     ["../postmortem.md: security_review: task S1 touches a protected path (.github/workflows/**): security_review must be true"], exact=(1, 0))
+case("a part alone and no post-mortem says security_review itself", lone_part(), ["plan.md: " + NEEDS], exact=(1, 0))
+
+# with no post-mortem a phase judges each small part's `security_review: false` as the check of that part alone does. Red before:
+#   FAIL: only these: no postmortem, a small part on a protected path says false: got (0, 0), want (1, 0)
+def one_on_ci(sizes):
+    d = small_parts(sizes, security_review=False)
+    path = os.path.join(d, "01.1-a", "plan.md")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    helpers.write(d, "01.1-a/plan.md", text.replace('"s1.py"', '".github/workflows/ci.yml"'))
+    return d
+
+
+ON_CI = "01.1-a/plan.md: security_review: task S1 of 01.1-a/plan.md touches a protected path (.github/workflows/**): security_review must be true"
+case("no postmortem, a small part on a protected path says false", one_on_ci(("small", "small")), [ON_CI], exact=(1, 0))
+case("no postmortem, the same beside a part that is not small", one_on_ci(("small", "normal")), [ON_CI], exact=(1, 0))
+
+# the headings and findings of a part alone are read in the phase's post-mortem, not in a file of that name beside the part. Red before:
+#   FAIL: only these: ... a file of the post-mortem's name in the part's folder is not read: got (3, 0), want (0, 0)
+def lone_beside(phase_post, own):
+    extra = {"01-x/01.1-a/plan.md": fm_text(SUB(1, 1)) + SBODY, "01-x/postmortem.md": fm_text(POST) + phase_post}
+    if own:
+        extra["01-x/01.1-a/postmortem.md"] = own
+    return os.path.join(phase(post=None, extra=extra), "01-x", "01.1-a")
+
+
+case("a part alone, a blocker in the phase's post-mortem that says ok", lone_beside(POST_BODY.replace("None.", GOOD_B), None),
+     ["../postmortem.md: findings: verdict ok with a blocker finding"], exact=(1, 0))
+case("a part alone, a file of the post-mortem's name in the part's folder is not read", lone_beside(POST_BODY, "## Other\n"), exact=(0, 0))
+
+# `true` is no number of parts, and a phase with a part's plan not there yet is not asked for the key: that part may not be small. Red before:
+#   FAIL: size.parts true: no security_review error: got ['plan.md: security_review: missing: ...'], want []   (one part of two the same)
+for label, d in (
+        ("size.parts true", phase(lambda f: f["size"].update(tag="small", parts=True), post=None, pre=None)),
+        ("one part of two not there yet", phase(top, body=GOAL + "## Approach\nT1, then T2; D1 and C1.\n\n" + SIZE, post=None, pre=None,
+                                                extra={"01.1-a/plan.md": fm_text(SUB(1, 1)) + SBODY}))):
+    r = plan.check_phase(d)
+    s.eq("%s: no security_review error" % label, [e for e in r["errors"] if "security_review" in e], [])
 
 # ---- a workspace whose code lives in nested repositories (`project.repos`): a part is judged against the repository it works in.
 # Red before the code, quoted (the part_repo cases left out, since the module has no part_repo: AttributeError: module
