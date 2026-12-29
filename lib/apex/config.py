@@ -13,7 +13,7 @@ has no file of its own, and the nearest enclosing folder that has one declares i
 `apex_dir`, where apex keeps what it writes; `repo_checkout` is the repository the folder is in; `load` reads the repository's
 own `checks`, `checks_quick`, `worktree_setup`, `protected_paths` and `default_branch` from its entry.
 
-Imports only the standard library.
+Imports apex.core.globs and the standard library.
 """
 import copy
 import json
