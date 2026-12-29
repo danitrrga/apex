@@ -148,6 +148,41 @@ def case_answer_is_a_reply(root, S):
             setattr(orca_m, k, v)
 
 
+def case_answer_sender(root, S):
+    """An answer is a reply from somebody other than the run's own workers: a reply sent as the asker's terminal, a sibling's terminal or a sibling's `dispatch:` name is noted
+    once and not given, and the question goes on waiting. The orchestrator answers from a chat, or, as a dispatched worker of another run, from a `structworker_` handle."""
+    for label, other in (("chat", None), ("worker of another run", "structworker_9999")):
+        w = ask_world({"T1": {"mode": "ask", "question": "which colour?"}, "T2": "later"})
+        p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
+        wait_for(lambda: (status_id(w, "which colour?") and len(units(w)) == 2) or p.poll() is not None)
+        by_unit = {d["unit"]: (did, d["terminal"]) for did, d in w.dispatches().items()}
+        env = w.env()
+        for k in ("ORCA_AGENT_SESSION_ID", "ORCA_AGENT_SESSION_SPAWN_TOKEN", "ORCA_STRUCTURED_SESSION"):  # a reply sent as a handle carries no chat session
+            env.pop(k)
+
+        def answer(handle, body):
+            return subprocess.run([os.path.join(w.bin, "orca"), "orchestration", "reply", "--from", handle, "--id", str(status_id(w, "which colour?")), "--body", body, "--json"],
+                                  env=env, capture_output=True, text=True, timeout=60)
+
+        def noted():
+            return [x for x in events(w) if "from a worker of this run" in x]
+        for handle, body in ((by_unit["T1"][1], "own"), (by_unit["T2"][1], "sibling"), ("dispatch:" + by_unit["T2"][0], "sibling's dispatch")):
+            answer(handle, body)
+        wait_for(lambda: len(noted()) >= 3 or run_replies(w) or p.poll() is not None)
+        time.sleep(0.5 * T)  # more ticks with the three still unread
+        S.eq("sender (%s): no reply of a worker is given" % label, [x["body"] for x in run_replies(w)], [])
+        S.eq("sender (%s): each is noted once" % label, len(noted()), 3)
+        if other:
+            answer(other, "green")
+        else:
+            orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "green")
+        wait_for(lambda: run_replies(w) or p.poll() is not None)
+        helpers.write(w.dir, "go-T2", "")
+        r = finish_run(p, timeout=120 * T)
+        S.ok("sender (%s): the run is done" % label, bool(line_of(r)) and line_of(r).group(2) == "done", "exit %d, %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-300:]))
+        S.eq("sender (%s): the orchestrator's answer is the one given" % label, [x["body"] for x in run_replies(w)], ["green\n"])
+
+
 def case_answer_unknown_dispatch(root, S):
     """A question that names no dispatch while two workers run (`dispatch:unknown`): the answer still goes to the question, which Orca routes to its asker, and is not kept under
     the unit `?` (S6, O11). Seen red on the code before: FAIL: unknown: the answer reached the asker through its question -> (None, [])"""
@@ -751,7 +786,7 @@ def case_steer_other_terminal(root, S):
     kill_group(q)
 
 
-CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_notices_unanswered, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_sender, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_notices_unanswered, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:
