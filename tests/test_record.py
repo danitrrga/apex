@@ -114,7 +114,9 @@ MODEL_ROWS = [
     #   FAIL: model_id('gpt-daybreak-red-latest'): got None, want ('openai', 'openai', 'daybreak')
     ("gpt-6.2-sol", ("openai", "openai", "sol")), ("gpt-6.2-astra", ("openai", "openai", "astra")),
     ("gpt-daybreak-red-latest", ("openai", "openai", "daybreak")),
-    ("gpt-5-high", ("openai", "openai", "gpt-5")), ("gpt-4o", ("openai", "openai", "gpt-4o")), ("o10", ("openai", "openai", "o10")),
+    ("gpt-5-high", ("openai", "openai", "gpt-5")),
+    # efforts, not models. Red before: FAIL: model_id('gpt-5-minimal'): got ('openai', 'openai', 'minimal'), want ('openai', 'openai', 'gpt-5')
+    ("gpt-5-minimal", ("openai", "openai", "gpt-5")), ("gpt-5.1-none", ("openai", "openai", "gpt-5.1")), ("gpt-4o", ("openai", "openai", "gpt-4o")), ("o10", ("openai", "openai", "o10")),
     ("mystery-1", None), ("", None), (None, None), (3, None),
 ]
 for given, want in MODEL_ROWS:
