@@ -240,10 +240,8 @@ def comment_body(sha, commands):
 
 
 def _destination(root, dir):
-    """The folder the row goes to: `dir` (it must exist), else the session's phase in the main checkout, else None."""
+    """The folder the row goes to: `dir`, else the session's phase in the main checkout, else None."""
     if dir is not None:
-        if not os.path.isdir(dir):
-            raise state.StateError("%s is not a folder" % dir)
         state._refuse_old_copy(dir)  # append_audit asks too, but only once the checks have run
         return dir
     return state.resolve(root)["phase_dir"]
