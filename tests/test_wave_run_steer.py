@@ -611,8 +611,10 @@ def case_limit_stop(root, S):
     S.eq("limit: an executor of another harness is not stopped", limit_stop("antigravity", "T1", "executor")[0], [])
     S.eq("limit: a first reviewer of another harness is not stopped", limit_stop("antigravity", "r1", "reviewer")[0], [])
     S.eq("limit: a council seat on Claude is not stopped", limit_stop("claude", "r1-review", "reviewer")[0], [])
+    lost = limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaError("orca worker-stop: [Errno 32] Broken pipe"))
+    S.eq("limit: a stop with no answer pauses the run, the escalation not yet handled", (lost[2], type(lost[3]).__name__), ([], "OrcaError"))
     # a stop Orca refuses is said and the run goes on. Seen red while it ended the run failed: FAIL: limit: a refused stop is noted, the run goes on: got (0, [], 'orca worker-stop failed (exit 1): internal: no')
-    _, notes, done, raised = limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaError("orca worker-stop failed (exit 1): internal: no"))
+    _, notes, done, raised = limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaRefused("orca worker-stop failed (exit 1): internal: no"))
     S.eq("limit: a refused stop is noted, the run goes on", (len([n for n in notes if "internal: no" in n and "r1-review" in n]), done, raised and str(raised)), (1, ["msg_1"], None))
     S.ok("limit: Orca down is let through, the run pauses", isinstance(limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaDown("no answer"))[3], orca_mod.OrcaDown))
 
