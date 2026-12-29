@@ -38,7 +38,7 @@ import subprocess
 import time
 
 from apex import sysutil
-from apex.execute.base import WaveError, git, out
+from apex.execute.base import REPORT_PATH, WaveError, git, out
 from apex.util import env_seconds
 
 PLUGIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
@@ -54,9 +54,9 @@ UNKNOWN = "outcome_unknown"  # Orca's word, in the JSON of a `worker-start` that
 UNSTOPPED = "stop_unknown"  # Orca's code for a `worker-stop` it could not confirm: the worker may still run
 LEFT = "residualResources"  # in the same JSON, what a failed start left open (a terminal, a session); absent or empty when nothing (Orca 1.4.311)
 REPLY_LINE = re.compile(
-    r"(?:(?:done|wrong-base|question|failed) (?:\S+[/\\])?\.apex-agent[/\\]\S+[/\\]report\.json commits=\d+"
-    r"|reviewed (?:\S+[/\\])?\.apex-agent[/\\]\S+[/\\]report\.json looked_at=\d+ findings=\d+ criteria_no=\d+ criteria_unproven=\d+"
-    r"|verdicts (?:\S+[/\\])?\.apex-agent[/\\]\S+[/\\]report\.json)\Z"
+    r"(?:(?:done|wrong-base|question|failed) %(path)s commits=\d+"
+    r"|reviewed %(path)s looked_at=\d+ findings=\d+ criteria_no=\d+ criteria_unproven=\d+"
+    r"|verdicts %(path)s)\Z" % {"path": REPORT_PATH}
 )
 
 
