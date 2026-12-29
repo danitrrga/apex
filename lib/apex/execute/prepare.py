@@ -186,19 +186,32 @@ def _ignored(top, tasks, done=()):
     return [f for f in found if not all(t["id"] in done or edited(f, t) for t in tasks if f in map(plan._norm, t["files"]))]
 
 
+def inside(top, raw):
+    """The path of `raw` relative to the checkout `top`, or None when it lies outside it. A path on a drive or share that is not the checkout's is outside as
+    written, and is not resolved."""
+    root = os.path.realpath(top)
+    path = os.path.join(root, os.path.expanduser(raw.strip()))
+    drives = [os.path.normcase(os.path.splitdrive(p)[0]) for p in (root, os.path.abspath(top), path)]
+    if drives[2] not in drives[:2]:
+        return None
+    real = os.path.realpath(path)
+    try:
+        if os.path.commonpath([root, real]) != root:
+            return None
+    except ValueError:  # a link that leads to another drive
+        return None
+    return os.path.relpath(real, root)
+
+
 def _fix_files(top, findings):
     """The files of the `--fix` findings as paths of the checkout `top`; a finding whose file lies outside it (absolute or `..`: no commit of `top` can carry it,
     as `review._uncommittable` judges, and `git check-ignore` would fail on it) is WaveError naming the finding."""
-    root, found = os.path.realpath(top), []
+    found = []
     for f in findings:
-        real = os.path.realpath(os.path.join(root, os.path.expanduser(f["file"].strip())))
-        try:
-            inside = os.path.commonpath([root, real]) == root
-        except ValueError:  # another drive
-            inside = False
-        if not inside:
+        rel = inside(top, f["file"])
+        if rel is None:
             raise WaveError("--fix finding %s names %s, outside the checkout %s: the fixer's commit cannot hold it (correct the finding)" % (f["id"], f["file"], top))
-        found.append(os.path.relpath(real, root).replace(os.sep, "/"))
+        found.append(rel.replace(os.sep, "/"))
     return found
 
 

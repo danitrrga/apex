@@ -1,8 +1,8 @@
 """What a finished part left, in one short fixed shape: `apex wave --part-dir D --facts`.
 
 The part report and the pull request body at the close read the same facts from the part's runs and the part's audit file; this prints
-them once, in the order the report fills them, so nobody pipes `apex wave --run R --json` through a one-liner of their own. Exit as `apex wave --run R` does for the part's newest run: 0 the gate passes, 1 it fails, 2 there
-is nothing to say (no run of the part, or no evidence row).
+them once, in the order the report fills them, so nobody pipes `apex wave --run R --json` through a one-liner of their own. Exit as `apex wave --run R` does for the part's newest run, passing over
+runs that ended done without a gate or a merge: 0 the gate passes, 1 it fails, 2 there is nothing to say (no run of the part, or no evidence row).
 
 The lines, always all of them (`none` when empty):
   part <folder>: <state of the newest run> (run <R>), rounds <used>/<cap>
@@ -84,10 +84,13 @@ def build(top, part_dir, states, steps_of):
     if not mine:
         raise WaveError("no run of %s (`apex wave list`): there is nothing a part left" % part_dir)
     newest = mine[-1]
-    code, gate = integrate.run_summary(part_dir, newest["run"], steps_of(newest["run"]), newest)
+    steps = {st["run"]: steps_of(st["run"]) for st in mine}
+    # a run that ended done with no gate and no merge (a clean close) leaves the run before it standing; one that failed, was cut or still runs decides
+    gated = next((st for st in reversed(mine) if st.get("state") != "done" or any(
+        r.get("step") == "integrate" and ((r.get("args") or {}).get("final") or (r.get("result") or {}).get("merged")) for r in steps[st["run"]])), newest)
+    code, gate = integrate.run_summary(part_dir, gated["run"], steps[gated["run"]], gated)
     rows = state.read_rows(state.phase_paths(part_dir)["audit"])
     filed = _filed(rows)
-    steps = {st["run"]: steps_of(st["run"]) for st in mine}
     kept = {st["run"]: integrate._kept(top, steps[st["run"]], gate["head"], st["run"]) for st in mine}
     result = newest.get("result") if isinstance(newest.get("result"), dict) else {}
     state_word = "running" if newest.get("state") == "active" else newest.get("state")

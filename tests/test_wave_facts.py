@@ -159,6 +159,36 @@ r = sg.facts()
 s.eq("facts, a run that merged and never ran the gate: exit", r.returncode, 1)
 s.ok("facts, a run that merged and never ran the gate: the gate line says why", "gate: fail: run %s merged branches and never ran the gate" % rg in r.stdout, r.stdout)
 
+# a clean close of a part: the closing run merged nothing and needed no gate of its own, so the gate is the newest run's that has one. Seen red:
+#   FAIL: facts, a clean close after the part's run: the gate passes: ... gate: fail: run 01-alpha-7777777-2 has not run its gate and merged no worker's branch
+sc2 = Scene()
+rp = sc2.run("01-alpha-7777777-1", 1)
+sc2.call(rp, "integrate", {"ok": True, "merged": ["worktree-agent-x"], "verify": {"rc": 0}}, {"final": True})
+rc2 = sc2.run("01-alpha-7777777-2", 2)
+sc2.call(rc2, "integrate", {"ok": True, "merged": []}, {"update": True})
+sc2.call(rc2, "findings", {"next": "done", "criteria": [{"id": "C1", "met": "yes", "evidence": "e"}]})
+sc2.evidence(0)
+r = sc2.facts()
+s.ok("facts, a clean close after the part's run: the gate passes", r.returncode == 0 and "\ngate: pass: " in r.stdout, r.stdout)
+s.ok("facts, a clean close: the part line is the newest run's, and its criteria are gathered", "(run %s)" % rc2 in r.stdout and "\ncriteria: 1 checked, 0 not met\n" in r.stdout, r.stdout)
+rc3 = sc2.run("01-alpha-7777777-3", 3)
+sc2.call(rc3, "integrate", {"ok": True, "merged": ["worktree-agent-y"]}, {"branches": ["worktree-agent-y"]})
+r = sc2.facts()
+s.ok("facts, control: a newer run that merged and never ran the gate fails", r.returncode == 1 and "run %s merged branches and never ran the gate" % rc3 in r.stdout, r.stdout)
+
+# only a run that ended `done` is passed over: a newer run that failed, was cut or still runs without reaching a gate decides. Seen red:
+#   FAIL: facts, a newer run that ended failed with no gate of its own fails: ... gate: pass: evidence ... true=0
+for state_ in ("failed", "needs-owner", "active"):
+    sd2 = Scene()
+    rp2 = sd2.run("01-alpha-8888888-1", 1)
+    sd2.call(rp2, "integrate", {"ok": True, "merged": ["worktree-agent-x"], "verify": {"rc": 0}}, {"final": True})
+    rd2 = sd2.run("01-alpha-8888888-2", 2, run_state=state_, why="the review was cut")
+    sd2.call(rd2, "integrate", {"ok": True, "merged": []}, {"update": True})
+    sd2.evidence(0)
+    r = sd2.facts()
+    s.ok("facts, a newer run that ended %s with no gate of its own fails" % state_,
+         r.returncode == 1 and "gate: fail: run %s has not run its gate" % rd2 in r.stdout, r.stdout)
+
 # a run that merged a report but never reviewed (cut, or none ran)
 sv = Scene()
 rv = sv.run("01-alpha-fffffff-1", 1, run_state="needs-owner", why="cut")

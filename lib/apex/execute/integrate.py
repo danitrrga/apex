@@ -363,8 +363,10 @@ def _write_brief(top, part_dir, run, cfg, result, why, branches, findings):
     unit, path = brief.next_unit(folder, kind)
     if kind == "resolve":
         c = result["conflict"]
-        facts = brief.resolver_facts(c, result["head"], _trailer_of(top, c["branch"], _branch(top)), unit, ctx,
-                                     ("git merge --no-commit %s" % c["branch"], "git merge --abort"))
+        remote = c["branch"].startswith("origin/")  # the default branch: no task's, so it gives no trailer
+        ref = ("refs/remotes/" if remote else "refs/heads/") + c["branch"]
+        facts = brief.resolver_facts(c, result["head"], None if remote else _trailer_of(top, c["branch"], _branch(top)), unit, ctx,
+                                     ("git merge --no-commit %s" % ref, "git merge --abort"))
     else:
         findings_failed = result["findings_check"]["ok"] is False
         earlier = _findings_brief(folder, findings) if findings_failed else None
@@ -473,7 +475,7 @@ def _update_from_default(top, cfg, run, result, say, soft=False):
     if not name:
         return stop(lead + "the default branch is not known: set project.default_branch", True)
     ref = "refs/remotes/origin/" + name
-    fetched = ci_gate._git(top, "fetch", "origin", name, timeout=ci_gate.PUSH_TIMEOUT_S)  # never asks for a password, no stdin, bounded: a timeout is a failed fetch
+    fetched = ci_gate._git(top, "fetch", "origin", "refs/heads/" + name, timeout=ci_gate.PUSH_TIMEOUT_S)  # never asks for a password, no stdin, bounded: a timeout is a failed fetch
     if fetched.returncode:
         say("could not fetch origin %s (%s): merging the origin/%s this checkout has" % (name, (fetched.stderr.strip().splitlines() or ["exit %d" % fetched.returncode])[0][:120], name))
     if git(top, "rev-parse", "--verify", "--quiet", ref + "^{commit}").returncode:
@@ -605,7 +607,7 @@ def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda li
         result["verify"] = {"ran": True, "rc": code, "line": line + (" (%s)" % ", ".join(urls) if urls else "")}
         result["ok"] = code == 0
         if result["ok"]:
-            result["protected"] = [p for p in _changed(top, base, cfg) if globs.matches_any(p, plan_form.protected_paths(cfg))]
+            result["protected"] = [p for p in _changed(top, base, cfg) if globs.matches_any(p, plan_form.protected_paths(cfg), nocase=True)]
     return (0 if result["ok"] else 1), result
 
 
@@ -712,6 +714,15 @@ def _kept(top, steps, head="HEAD", run=None):
     return {"findings": found, "criteria": list(criteria.values()), "outside": outside, "tried": tried, "gaps": gaps, "protected": protected}
 
 
+def row_line(row):
+    """The evidence line of an `evidence` row of an audit."""
+    sha = row.get("sha", "")
+    try:
+        return verify.evidence_line(sha, json.loads(row.get("detail", ""))["commands"])
+    except (ValueError, KeyError, TypeError):
+        return "evidence %s rc=%s" % (sha, row.get("rc", "").strip())
+
+
 def summary(cwd, part_dir, run=None, steps=(), branch=None, gone=None, ended=""):
     """(exit code, result): {gate, head, evidence_line, rounds, why} and what `_kept` reads from the run's calls. `pass` when the last evidence row of the part is green and is
     the head of `branch` (the run's own, so every checkout of the repo gives the same answer; the cwd's HEAD when the run records none; a recorded branch or checkout (`gone`) that is gone leaves no head and the gate fails), and the run `run` (whose calls are `steps`) passed its own gate (`_own_gate`); `fail` when it is red or another
@@ -731,11 +742,7 @@ def summary(cwd, part_dir, run=None, steps=(), branch=None, gone=None, ended="")
     rc, sha = last.get("rc", "").strip(), last.get("sha", "")
     why = "checkout %s not found" % gone if gone else "branch %s not found" % branch if branch and not head else (_own_gate(run, steps, ended) if run else None)
     gate = "pass" if rc == "0" and sha == head and not why else "fail"
-    try:
-        commands = json.loads(last.get("detail", ""))["commands"]
-        line = verify.evidence_line(sha, commands)
-    except (ValueError, KeyError, TypeError):
-        line = "evidence %s rc=%s" % (sha, rc)
+    line = row_line(last)
     return (0 if gate == "pass" else 1), dict({"gate": gate, "head": head, "evidence_line": line, "rounds": used, "why": why or ""}, **kept)
 
 
