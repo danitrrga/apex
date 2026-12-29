@@ -287,6 +287,21 @@ def case_low(wr):
         wr._cleanup_world(w)
 
 
+def case_low_asked(wr):
+    """A low parcel whose post-mortem asks for the security review gets it: the security reviewer alone, and a record that passes."""
+    w = wr.world(tasks=[wp.task("T1", 1, ["README.md"])], behave={"files": {"T1": {"README.md": "x\n"}}}, security=True)
+    lookers(w)
+    try:
+        w.run(root=ROOT)
+        before = len(w.starts())
+        r = close(w, looked=("README.md",))
+        s.eq("low, asked: the security reviewer alone", (r.returncode, [x["unit"] for x in w.starts()][before:]), (0, ["r1-sec"]))
+        r = helpers.apex(w.cwd, "tags", "record", "--check", os.path.join(w.part, "research", "close-record.json"), "--base", "master", env=w.env())
+        s.eq("low, asked: the record passes the head check", (r.returncode, r.stdout.strip()), (0, "record valid"))
+    finally:
+        wr._cleanup_world(w)
+
+
 def case_github(wr):
     """With a GitHub origin and --pr, the record is posted by `apex tags record --post` and the PR is labelled by `apex tags label` (a fake gh records the calls)."""
     w = two_part(wr)
@@ -723,6 +738,7 @@ if __name__ == "__main__":
     case_default_first()
     case_reuse_close(wr)
     case_low(wr)
+    case_low_asked(wr)
     case_github(wr)
     case_reuse_failed(wr)
     s.done()
