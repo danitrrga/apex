@@ -205,7 +205,7 @@ def _cost(top, phase, st):
 
 def _pr_view(row, f):
     """What the sidebar shows of one PR (`row` from `gh pr list`, `f` the facts `pr.read` gives) and what the owner may do there. Merge is
-    offered on the owner's move with a check reported, every check that counts green and nothing owed to the gate; `--admin`
+    offered on the owner's move with a check reported (or a required one named by GitHub), every check that counts green and nothing owed to the gate; `--admin`
     (merge_needs_admin) only where the gate holds the PR for the owner, since the admin bypass would also skip what is still owed."""
     from apex.commands import pr
     gate_state, gate_text = f["gate"] or (None, "")
