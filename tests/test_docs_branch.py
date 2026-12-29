@@ -875,6 +875,19 @@ if back:
          (rev(c1, "apex-docs") == rev(bare_1, "apex-docs"), helpers.git(os.path.join(c1, ".apex"), "status", "--porcelain")), (True, ""))
     s.eq("solo: no commit on origin holds the text", helpers.git(bare_1, "log", "--format=%h", "-SFORBIDDEN", "apex-docs"), "")
 
+# the line's command is for a shell, so it names a checkout with a `$` in its path as that folder. Red while the path stood in
+# double quotes:
+#   FAIL: a checkout with a `$` in its path: the command runs: got (128, "fatal: cannot change to .<tmp>/a /.apex.: No such file or directory")
+odd = os.path.join(helpers.mkdtemp("apex-odd-"), "a $b")
+os.rename(clone(seed_world({"docs_branch": True})), odd)
+hooked(odd)
+s.eq("a checkout with a `$` in its path: set up: exit code", docs_branch(odd).returncode, 0)
+helpers.write(odd, ".apex/project.md", "FORBIDDEN\n")
+back = re.search(r"`(git -C [^`]* reset -q [^`]*)`", save(odd).stderr)
+if s.ok("a checkout with a `$` in its path: the line names the command", bool(back)):
+    r = subprocess.run([sysutil.posix_shell(), "-c", back.group(1)], env=helpers.clean_env(), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    s.eq("a checkout with a `$` in its path: the command runs", (r.returncode, r.stderr), (0, ""))
+
 # a relative core.hooksPath names a folder of the main checkout, for a save too: its commit and its push
 # Seen red: FAIL: relative hooks: a save runs the commit's hook and the push's: got [], want [('pre-commit', ...), ('pre-push', ...)]
 bare_r = seed_world({"docs_branch": True})
