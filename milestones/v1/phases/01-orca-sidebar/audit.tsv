@@ -1,1 +1,2 @@
 date	kind	sha	detail	rc
+2026-12-29T03:03:41Z	stage	4300cdfb92087f074ae532cbab172cd0bf9ae2c3	closed The sidebar was built outside the steps and merged as pull request 18 on 2026-12-23; its code is in orca/ and orca-ui/.	
