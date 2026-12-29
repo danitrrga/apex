@@ -400,6 +400,11 @@ wait("a queued job with no start time beside a finished older run: pending", [pu
 #   FAIL: a required name only the older run reported, the rules unreadable: pending: exit: got 3, want 124
 wait("a required name only the older run reported, the rules unreadable: pending", [pull(checks=[STALE, check("build", suite=ran(BIG + 1))], gate_=GATE_REQ, armed=False)], 124, "still waiting", rules_fail=True)
 
+# nothing required: every check counts, so a name only the older run reported still has to report
+# Seen red:
+#   FAIL: nothing required, a name only the older run reported: pending: exit: got 3, want 124
+wait("nothing required, a name only the older run reported: pending", [pull(checks=[check("All checks", "FAILURE", suite=ran(BIG)), check("build", suite=ran(BIG + 1))], gate_=GREEN_GATE, armed=False)], 124, "still waiting", rules=[])
+
 # two workflow files of one `name:` are two workflows
 # Seen red:
 #   FAIL: two workflow files of one name: the older red one is not hidden by the newer green one: exit: got 3, want 1
