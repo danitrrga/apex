@@ -496,8 +496,8 @@ def findings(cwd, part_dir, run, lines, verdicts, steps):
 
 
 def _owes(steps):
-    """Whether the run owes a review record: the parcel of any of its passes was above low (a fix may have made it low since). A blocker in it is fixed or dismissed, never considered."""
-    return any(((r.get("result") or {}).get("parcel") or {}).get("severity", "low") != "low" for r in steps if r.get("step") == "review")
+    """Whether the run owes a review record: a pass of it seated a reviewer. A blocker in it is fixed or dismissed, never considered."""
+    return any((r.get("result") or {}).get("reviewers") for r in steps if r.get("step") == "review")
 
 
 def _read_verdicts(top, line, run, unit, items, owes=True):
