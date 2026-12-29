@@ -96,19 +96,19 @@ def _write(path, facts, text):
 
 # ---------------------------------------------------------------------------------------------------- wave review
 
-def parcel(top, data, cfg, base, to, since=None):
+def parcel(top, data, cfg, base, to, paths=None):
     """The parcel {severity, tags, why} of the part's own files over `base..to` (12.4): the highest floor of its paths in the catalogue the base holds, the
-    planner's tags of the plan's tasks, `protected_paths`, the trusted edits of the checks and a `ui` task. With `since` the files are those changed from there on,
-    the catalogue still the base's. WaveError when it cannot be computed."""
+    planner's tags of the plan's tasks, `protected_paths`, the trusted edits of the checks and a `ui` task. `paths` are the files to judge when the caller has them
+    (a fix's), the catalogue still the base's. WaveError when it cannot be computed."""
     try:
         catalogue, _ = tags.load(top, base)
         planner = list(dict.fromkeys(t for task in data["tasks"] for t in task.get("tags") or []))
-        paths = integrate._changed(top, since or base, cfg, to)
+        paths = integrate._changed(top, base, cfg, to) if paths is None else paths
         edits = trusted.trusted_edits(paths, cfg["project"]["checks"])
         return tags.classify(paths, catalogue, tags=planner, protected=cfg["project"]["protected_paths"] or [], trusted=edits,
                              ui=any(task["ui"] for task in data["tasks"]))
     except tags.TagsError as e:
-        raise WaveError("the parcel of %s..%s cannot be computed: %s" % ((since or base)[:8], to[:8], e))
+        raise WaveError("the parcel of %s..%s cannot be computed: %s" % (base[:8], to[:8], e))
 
 
 def seats(severity, security=False):
@@ -144,7 +144,10 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     fixed = bool(prior) and (last or {}).get("next") == "fix"
     check = next(((r.get("result") or {}).get("findings_check") or {} for r in reversed(steps) if r.get("step") == "integrate" and (r.get("args") or {}).get("findings")), {}) if fixed else {}
     left = check.get("open") or []
-    p = parcel(top, data, cfg, base, to)
+    # one answer of git per start, however many seats start there
+    changed = functools.cache(lambda since: integrate._changed(top, since, cfg, to))
+    names = functools.cache(lambda since: integrate._diff_names(top, "%s..%s" % (since, to)))
+    p = parcel(top, data, cfg, base, to, changed(base))
     tag = "r%d" % (1 + len(prior))
     gate_line = _gate_line(top, part_dir, out(top, "rev-parse", "--verify", "--quiet", to + "^{commit}"))
     why = (["--security"] if security else []) + asked
@@ -152,9 +155,6 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     why += ["the parcel is critical"] * (p["severity"] == "critical")
     goal = plan.section(owner["context"], "Intent")
     prototypes = plan.section(owner["context"], "Approved UI") if any(x["ui"] for x in data["tasks"]) else None
-    # one answer of git per start, however many seats start there
-    changed = functools.cache(lambda since: integrate._changed(top, since, cfg, to))
-    names = functools.cache(lambda since: integrate._diff_names(top, "%s..%s" % (since, to)))
 
     made, seen = [], []
     globbed = plan_form.protected_paths(cfg)
@@ -169,7 +169,7 @@ def review(cwd, part_dir, run, frm, to, security, steps):
             plan_.append((seat, base, True))
         elif not fixed:
             plan_.append((seat, frm, False))
-        elif seat == "security-reviewer" and (any((last.get("seat_of") or {}).get(i) == seat for i in last.get("ids") or []) or changed(frm) and parcel(top, {"tasks": []}, cfg, base, to, frm)["severity"] == "critical"):  # the fix's paths alone, whatever the phase's tags
+        elif seat == "security-reviewer" and (any((last.get("seat_of") or {}).get(i) == seat for i in last.get("ids") or []) or changed(frm) and parcel(top, {"tasks": []}, cfg, base, to, changed(frm))["severity"] == "critical"):  # the fix's paths alone, whatever the phase's tags
             plan_.append((seat, frm, False))
 
     @functools.cache
