@@ -353,6 +353,23 @@ def case_report_contained(root, S):
     S.eq("contained: a report behind a linked .apex-agent/<run> is not copied", os.path.exists(dest), False)
 
 
+def case_released_report_kept(root, S):
+    """A worker already released with no report kept, as `wave remove` leaves one in a run that stays active, has its report kept when the run releases it, before the cleanup removes
+    its worktree. Seen red: FAIL: released: the report is kept: got None, want {'status': 'done'}"""
+    from apex.execute import run as run_mod
+    r = object.__new__(run_mod.Run)
+    r.st, r.run, r.folder, r.save = {}, "r-1", helpers.mkdtemp("apex-folder-"), lambda: None
+    wt = os.path.realpath(helpers.mkdtemp("apex-released-"))
+    helpers.write(os.path.join(wt, ".apex-agent", "r-1", "T1"), "report.json", json.dumps({"status": "done"}))
+    rec = {"unit": "T1", "dispatch": "ctx_1", "released": True, "worktree": wt, "attempt": 1}
+    r.release(rec)
+    kept = None
+    if rec.get("report"):
+        with open(rec["report"], encoding="utf-8") as f:
+            kept = json.load(f)
+    S.eq("released: the report is kept", kept, {"status": "done"})
+
+
 def case_cleanup_keeps_reports(root, S):
     """`apex wave remove --run R` (the `cleanup` step) keeps the workers' reports too (DTC-190 follow-up): a run whose coordinator was killed outright released nobody, so no report.json
     was copied, and the cleanup removed worktrees whose report.json (git-ignored, so not "uncommitted work") was the only copy. Two worker worktrees of a finished
@@ -663,7 +680,7 @@ def case_remove_none_to_ask(root, S):
     S.eq("none to ask: the state is written once", len(written), 1)
 
 
-CASES = [case_resume_after_cut_remove, case_remove_none_to_ask, case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
+CASES = [case_resume_after_cut_remove, case_remove_none_to_ask, case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
 
 if __name__ == "__main__":
     try:
