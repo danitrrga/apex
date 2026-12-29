@@ -707,7 +707,7 @@ def case_stall_notice(root, S):
         S.ok("stall control: %s ends done" % label, bool(m) and m.group(2) == "done" and r.returncode == 0, "exit %d, %r" % (r.returncode, r.stdout[-200:]))
 
 
-def limit_stop(agent, unit, role, stop=None):
+def limit_stop(agent, unit, role, stop=None, ticks=1):
     """What `steer` does with Orca's usage-limit escalation about one worker: (the dispatches it stopped, the notes, the ids handled, the OrcaError it let through or None)."""
     from apex.execute import run as run_mod
     r = object.__new__(run_mod.Run)
@@ -725,7 +725,8 @@ def limit_stop(agent, unit, role, stop=None):
     real = orca_mod.peek_questions, orca_mod.stop
     orca_mod.peek_questions, orca_mod.stop = lambda term, run: [mail], fake_stop
     try:
-        r.steer()
+        for _ in range(ticks):  # the escalation stays unread in the inbox
+            r.steer()
         raised = None
     except (orca_mod.OrcaError, orca_mod.OrcaDown) as e:
         raised = e
@@ -746,9 +747,11 @@ def case_limit_stop(root, S):
     # a stop Orca refuses is said and the run goes on. Seen red while it ended the run failed: FAIL: limit: a refused stop is noted, the run goes on: got (0, [], 'orca worker-stop failed (exit 1): internal: no')
     _, notes, done, raised = limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaRefused("orca worker-stop failed (exit 1): internal: no"))
     S.eq("limit: a refused stop is noted, the run goes on", (len([n for n in notes if "internal: no" in n and "r1-review" in n]), done, raised and str(raised)), (1, ["msg_1"], None))
-    # an unconfirmed stop is noted too: the seat falls back once Orca says `stopped`. Seen red: FAIL: limit: an unconfirmed stop is noted, the run goes on: got (0, [], 'orca worker-stop failed (exit 1): stop_unknown: Stop of ctx_1 is unconfirmed.'), ...
-    _, notes, done, raised = limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaRefused("orca worker-stop failed (exit 1): stop_unknown: Stop of ctx_1 is unconfirmed."))
-    S.eq("limit: an unconfirmed stop is noted, the run goes on", (len([n for n in notes if "stop_unknown" in n and "r1-review" in n]), done, raised and str(raised)), (1, ["msg_1"], None))
+    # an unconfirmed stop is asked again on the next tick and noted once, the escalation not yet handled. Seen red:
+    #   FAIL: limit: an unconfirmed stop is asked again and noted once: got (['ctx_1'], 1, ['msg_1'], None), want (['ctx_1', 'ctx_1'], 1, [], None)
+    stopped, notes, done, raised = limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaRefused("orca worker-stop failed (exit 1): stop_unknown: Stop of ctx_1 is unconfirmed."), ticks=2)
+    S.eq("limit: an unconfirmed stop is asked again and noted once", (stopped, len([n for n in notes if "stop_unknown" in n and "r1-review" in n]), done, raised and str(raised)),
+         (["ctx_1", "ctx_1"], 1, [], None))
     S.ok("limit: Orca down is let through, the run pauses", isinstance(limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaDown("no answer"))[3], orca_mod.OrcaDown))
 
 
