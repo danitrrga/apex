@@ -1132,6 +1132,29 @@ r = save(cf)
 s.eq("force-staged: the ignored document stays out", (r.returncode, sorted(k for k in tree_files(cf, "HEAD") if k.startswith(".apex/"))), (0, [".apex/project.md"]))
 s.eq("force-staged: and stays staged", helpers.git(cf, "diff", "--cached", "--name-only").split(), [".apex/private/x.md"])
 
+# ---- an answer nobody got is not a no: origin's default branch has no ref in this clone -------------------------------------------
+# Seen red while the failed `ls-tree` read as no `.apex/` there:
+#   FAIL: unread default branch: a save pushes nothing: got (0, False, True), want (1, True, False)
+def move_on(bare, rel):
+    """Another clone puts the file `rel` on origin's default branch."""
+    m = clone(bare, B, "Bea Bee")
+    helpers.write(m, rel, "theirs\n")
+    helpers.git(m, "add", rel)
+    helpers.git(m, "commit", "-q", "-m", rel)
+    helpers.git(m, "push", "-q", "origin", "master")
+
+
+bare_u = seed_world({"docs_branch": True, "default_branch": "master"}, docs={"project.md": "published\n"})
+cu = clone(bare_u)
+s.eq("unread default branch: set up", docs_branch(cu).returncode, 0)
+move_on(bare_u, ".apex/project.md")  # origin now keeps them on both branches
+helpers.git(cu, "config", "remote.origin.fetch", "+refs/heads/dev:refs/remotes/origin/dev")  # as a clone of another single branch is
+helpers.git(cu, "update-ref", "-d", "refs/remotes/origin/master")
+helpers.write(cu, ".apex/notes.md", "n\n")
+before = rev(bare_u, "apex-docs")
+r = save(cu)
+s.eq("unread default branch: a save pushes nothing", (r.returncode, "origin/master" in r.stderr, rev(bare_u, "apex-docs") != before), (1, True, False))
+
 # ---- Windows: a file held open, then a working directory inside .apex/ ---------------------------------------------------------
 if not WINDOWS:
     helpers.not_run_case("a stale .apex/ file held open and a working directory inside .apex/", "Windows only: a held handle blocks git's unlink there")
