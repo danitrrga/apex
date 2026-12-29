@@ -1,8 +1,9 @@
 # Status: 04-simpler-code
 
 ## Now
-- Being built: judging what a wave leaves, simpler (`refactor/judging-a-wave`); the gate's own files (`fix/what-the-gate-counts`, the owner merges it).
-- Next: the gate on CI is written once (`refactor/checks-simpler`), two more states of the sidebar.
+- 111 (what the review gate counts, and what it says) is in review. Its files are critical, so the owner merges it.
+- Being built: judging what a wave leaves, simpler (`refactor/judging-a-wave`).
+- Next: the gate on CI is written once (`refactor/checks-simpler`).
 - After them: the rest of areas 1 to 5 (a run, the preparing of a run, the check of a plan, tests with one case per rule), areas 7 and 8, then the three improvements (see `plan.md`).
 
 ## Done
@@ -30,6 +31,7 @@
 - 103, merged 2026-12-29 by the owner's yes: CI runs once per commit and each runner takes two test files side by side: 3 min 48 s instead of 7 min 24 s, the same 73 files.
 - 106, merged 2026-12-29: repairs in the commands around the review gate; `apex pr wait` no longer ends on an old run's result while a newer one is going.
 - 108, merged 2026-12-29: the state layer and the settings, 71 lines fewer in the engine; two sessions no longer make two phases of one number.
+- 110, merged 2026-12-29: in the sidebar a closed phase in view has its check, and an old run of a cancelled phase asks for nobody.
 
 ## Blocked
 Nothing.
