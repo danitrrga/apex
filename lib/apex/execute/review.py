@@ -34,7 +34,7 @@ import os
 import re
 
 from apex import config, plan, plan_form, state
-from apex.core import evidence, globs, tags, trusted
+from apex.core import ci_gate, evidence, globs, tags, trusted
 from apex.execute import brief, integrate, prepare
 from apex.execute.base import WaveError, git, out, require_top
 from apex.execute.report import match_reply, norm_path, outside_problem, read_report, read_report_json
@@ -53,12 +53,23 @@ MET = ("yes", "no", "unproven")
 OUTSIDE = {"reviewer": "O", "council": "CO"}  # the prefix of the ids of a seat's `outside` items: the security reviewer's are `SO<k>`
 
 
-def _gate_line(part_dir, head):
-    """The evidence line of the gate that passed at `head`, else None: the newest `evidence` row of that commit in the audit of the part and of its subparts."""
+def _from_ci(row):
+    try:
+        return json.loads(row.get("detail", ""))["source"] == evidence.CI_SOURCE
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
+def _gate_line(top, part_dir, head):
+    """The evidence line of the gate that passed at `head`, else None: the newest of that commit's `evidence` rows in the audit of the part and of its subparts,
+    when none of them is red. Where the project has CI (`ci_gate.has_ci`) CI is the gate, and only its rows count."""
     part = integrate._resolve_part(part_dir)
     rows = [r for d in [part, *state.subphases(part)] for r in state.read_rows(state.phase_paths(d)["audit"]) if r.get("kind") == "evidence" and r.get("sha") == head]
-    last = sorted(rows, key=lambda r: r.get("date", ""))[-1] if rows else None
-    return integrate.row_line(last) if last and last.get("rc", "").strip() == "0" else None
+    if ci_gate.has_ci(top, head):
+        rows = [r for r in rows if _from_ci(r)]
+    if not rows or any(r.get("rc", "").strip() != "0" for r in rows):
+        return None
+    return integrate.row_line(sorted(rows, key=lambda r: r.get("date", ""))[-1])
 
 
 def _context(top, part_dir, run):
@@ -156,7 +167,7 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     left = check.get("open") or []
     p = parcel(top, data, cfg, base, to)
     tag = "r%d" % (1 + len(prior))
-    gate_line = _gate_line(part_dir, out(top, "rev-parse", "--verify", "--quiet", to + "^{commit}"))
+    gate_line = _gate_line(top, part_dir, out(top, "rev-parse", "--verify", "--quiet", to + "^{commit}"))
     why = (["--security"] if security else []) + asked
     wants = bool(why)
     why += ["the parcel is critical"] * (p["severity"] == "critical")
