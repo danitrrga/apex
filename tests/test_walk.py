@@ -382,20 +382,26 @@ for label, reply, hold in (("a port that answers with no http", b"hello\r\n\r\n"
         srv = socket.create_server(("127.0.0.1", w.port))
         held = []
 
-        def serve(srv=srv, reply=reply, hold=hold, held=held):
+        done = threading.Event()
+
+        def serve(srv=srv, reply=reply, hold=hold, held=held, done=done):
             while True:
-                try:
-                    c = srv.accept()[0]
-                except OSError:
+                c = srv.accept()[0]
+                if done.is_set():
+                    c.close()
                     return
                 c.recv(65536)
                 c.sendall(reply)
                 held.append(c) if hold else c.close()
 
-        threading.Thread(target=serve, daemon=True).start()
+        server = threading.Thread(target=serve, daemon=True)
+        server.start()
         r = w.start()
         s.eq("%s: exit 2 and no traceback" % label, (r.returncode, "Traceback" in r.stderr), (2, False))
         s.eq("%s: up never ran" % label, w.count("up-count"), 0)
+        done.set()  # close() alone does not wake accept() on Linux: one last connection ends the thread
+        socket.create_connection(("127.0.0.1", w.port), timeout=5).close()
+        server.join(10 * SCALE)
         srv.close()
         for c in held:
             c.close()
