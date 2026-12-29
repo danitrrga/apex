@@ -253,7 +253,7 @@ def read(number):
     state = {"MERGED": "merged", "CLOSED": "closed"}.get(pr.get("state"), "draft" if pr.get("isDraft") else "open")
     seen = _newest(_current(nodes))
     known = _base_required(where, pr.get("baseRefName"))  # None: cannot be read, so every check counts (fail closed)
-    flagged = {_name(c) for c in seen if c.get("isRequired") is True}
+    flagged = {_name(c) for c in nodes if c.get("isRequired") is True}  # an older run dropped above still names what is required
     incomplete = known is not None and not flagged <= known  # the PR is held to a name the list lacks: the list is not the whole truth
     required = known if known is not None and not incomplete else set()  # else every check counts
     must = (known or set()) | flagged  # but every name either one gives still has to report
