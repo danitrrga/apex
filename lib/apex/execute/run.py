@@ -342,11 +342,6 @@ def listing_json(top):
     return rows
 
 
-def last_line(text):
-    lines = [x.strip() for x in str(text or "").strip().splitlines() if x.strip()]
-    return lines[-1] if lines else ""
-
-
 def _waiting(info):
     """True unless Orca explicitly proved the worker is not waiting on a person: concise `waitingOnHuman` false (or `no`),
     or `--full`'s `observation.agentWait` null. `unknown` or an absent field never means not waiting."""
@@ -1056,7 +1051,7 @@ class Run:
 
     def reply(self, rec):
         try:
-            return last_line(orca.last_text(rec["dispatch"]))
+            return report.last_line(orca.last_text(rec["dispatch"]) or "")
         except orca.OrcaError as e:
             if not orca.answered_no(e):
                 raise
