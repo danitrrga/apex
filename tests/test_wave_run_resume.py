@@ -571,23 +571,16 @@ def case_discover(root, S):
     """Orca knows a worktree only once it has discovered it: `worker-start` of one apex had just made with `git worktree add` answered
     `selector_not_found` (live, Orca 1.4.273, run 10-nested-repos-f97847b-1: `orca orchestration worker-start failed (exit 1): selector_not_found: No workspace
     matches --worktree path:.../10-nested-repos-f97847b-1-T5. Nothing was started; no effects were applied.`). Orca has no command that makes it discover a path at once
-    (`orca help worktree`, `orca help repo`: only `worktree create` and `repo add`), so apex polls `worktree show` and retries a `selector_not_found` of `worker-start`.
-    Seen red on the code before the fix (the fake knows a worktree only after 2 `worktree show` calls):
-    FAIL: discover: the run is done -> got 'run <id> failed: orca orchestration worker-start failed (exit 1): selector_not_found: No workspace matches --worktree path:...'."""
+    (`orca help worktree`, `orca help repo`: only `worktree create` and `repo add`), so apex retries a `selector_not_found` of `worker-start`.
+    Seen red with no retry (the fake knows a worktree only at its third `worker-start`):
+    FAIL: discover: a selector_not_found of worker-start is retried and the run is done -> got 'run <id> failed: orca orchestration worker-start failed (exit 1): selector_not_found: ...'."""
     fast = {"APEX_ORCA_DISCOVER_POLL_S": "0.05"}
-    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"discover_after": 2})
-    r = w.run(root=root, **fast)
-    m = line_of(r)
-    S.ok("discover: the run is done -> %s" % (r.stdout.strip().splitlines() or ["no output"])[-1][:200], bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
-    shows = [c["show"] for c in w.calls() if "show" in c and c["argv"][:2] == ["worktree", "show"]]
-    S.ok("discover: worker-start waited for Orca to know the worktree -> %d show calls" % len(shows), len(shows) >= 3 and len(set(shows)) <= len(units(w)), "shows %r" % shows)
-    S.eq("discover: the units started", units(w), ["T1"])
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"start_not_found": 2})
     r = w.run(root=root, **fast)
     m = line_of(r)
-    S.ok("discover: a selector_not_found of worker-start itself is retried and the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
+    S.ok("discover: a selector_not_found of worker-start is retried and the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
     S.eq("discover: the first worker-start of a worktree was tried 3 times", w.state_json()["start_tries"].get(w.starts()[0]["worktree"]) if w.starts() else None, 3)
-    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"discover_after": 10 ** 6})
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"start_not_found": 10 ** 6})
     r = w.run(root=root, APEX_ORCA_DISCOVER_POLL_S="0.05", APEX_ORCA_DISCOVER_S=str(0.4 * T))
     m = line_of(r)
     S.ok("discover: a worktree Orca never knows ends the run failed, naming it", bool(m) and m.group(2) == "failed" and "-T1" in m.group(3) and "never discovered" in m.group(3),

@@ -391,6 +391,7 @@ class Run:
         self.cap = args["cap"]
         self.head = args["base"]
         self.seq, self.counts = 0, {}
+        self.parent = None  # the phase worktree's row in Orca, asked once (`phase_parent`)
         self.ci_job = None  # the fixer of a red wave CI, once started (`wave_ci_tick`, `wave_ci_settle`)
         self.wave_now = 0  # the number of the wave being run: a pending verdict of this wave or a later one is a resume's leftover, not ours to act on
         self.ci_seen = 0.0  # when the wave CI was last asked (monotonic)
@@ -880,11 +881,10 @@ class Run:
         suffix = ("" if k == 1 else "-a%d" % k) + ("-r%d" % again if again else "")
         agent, model = self.seat(job)
         spec = self.spec(job, k)
-        parent = self.phase_parent()  # before the hold: with Orca down it is asked for minutes
         self.hold = True  # until `run_jobs` has the record
         wt = spawn.create(self.st, self.save, main=self.main, repo=self.repo, run=self.run, name="%s-%s%s" % (os.path.basename(self.part).split("-")[0], job.unit, suffix),
                           sha=job.head, branch="apex-wt/%s-%s%s" % (self.run, job.unit, suffix), role=job.role, unit=job.unit,
-                          comment="%s, %s, %s" % (job.role, agent, model), parent=parent)
+                          comment="%s, %s, %s" % (job.role, agent, model), parent=self.parent)
         worktree = wt["path"]
         orca.prepare_worker(self.main, worktree, job.role, self.run, job.unit)
         rec = self.record(job, k, worktree)
@@ -993,9 +993,7 @@ class Run:
         job.note = ""
 
     def phase_parent(self):
-        """The phase worktree when Orca lists it, so a worker's row goes under it; None (a top-level row) for a phase worktree Orca does not manage, or with no Orca."""
-        if sysutil.find_program("orca") is None:
-            return None
+        """The phase worktree when Orca lists it, so a worker's row goes under it; None (a top-level row) for a phase worktree Orca does not manage."""
         here = os.path.realpath(self.top)
         return here if any(isinstance(r, dict) and r.get("path") and os.path.realpath(r["path"]) == here for r in orca.worktree_list()) else None
 
@@ -1690,6 +1688,7 @@ class Run:
             self.st["repo_added"] = True
             self.save()
         term = self.sender()
+        self.parent = self.phase_parent()
         if self.st.get("orca_run"):  # Orca lets only the terminal a Run is bound to send its workers a message or read its inbox, and a resume may be in another one than before
             try:
                 orca.run_use(self.st["orca_run"], term)

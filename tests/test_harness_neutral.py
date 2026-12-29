@@ -122,17 +122,17 @@ try:
     r = run_mod.Run.__new__(run_mod.Run)
     r.args, r.counts, r.st = {"agents": {"executor": "antigravity"}}, {}, {"workers": {}, "worktrees": [], "terminal": "term-1"}
     r.top = r.main = r.repo = helpers.mkdtemp("apex-launch-")
-    r.run, r.part, r.orca_run = "run-1", "/p/10.6-x", "orca-run-1"
+    r.run, r.part, r.orca_run, r.parent = "run-1", "/p/10.6-x", "orca-run-1", None
     r._check_sender = r.save = lambda *a: None
     r.note = lambda *a: None
     r.spec = lambda job, k: "spec.md"
-    real_spawn, real_prep, real_list = spawn.create, orca.prepare_worker, orca.worktree_list
+    real_spawn, real_prep = spawn.create, orca.prepare_worker
     spawn.create = lambda st, save, **k: {"path": k["main"]}  # the worktree's maker is spawn's, tested in test_spawn.py
-    orca.prepare_worker, orca.worktree_list = (lambda *a, **k: None), (lambda *a, **k: [])
+    orca.prepare_worker = lambda *a, **k: None
     try:
         r.launch(run_mod.Job("T1", "executor", "gemini-4-neon-high", "brief", "abc", None, branch=True))
     finally:
-        spawn.create, orca.prepare_worker, orca.worktree_list = real_spawn, real_prep, real_list
+        spawn.create, orca.prepare_worker = real_spawn, real_prep
     start = [c for c in calls if c[:2] == ["orchestration", "worker-start"]][-1]
     s.eq("wave run's launch starts the role's agent", start[start.index("--agent"):start.index("--agent") + 4], ["--agent", "antigravity", "--model", "gemini-4-neon-high"])
 finally:

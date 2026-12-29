@@ -269,14 +269,10 @@ def terminal_create(path, title, command=None):
 
 def start(run, spec_file, model, worktree, sender, title=None, agent="claude"):
     """`worker-start` in `worktree`, once Orca knows it: Orca discovers a worktree made with git only after a while (`selector_not_found` until then),
-    so ask `worktree show` and retry a `selector_not_found` of `worker-start` for DISCOVER_S; past that, OrcaError naming the worktree (a refusal: nothing was started)."""
+    so a `selector_not_found` is retried for DISCOVER_S; past that, OrcaError naming the worktree (a refusal: nothing was started)."""
     args = ("orchestration", "worker-start", "--spec-file", spec_file, "--run", run, "--agent", agent, "--model", model,
             "--worktree", "path:" + worktree, "--from", sender) + (("--task-title", title) if title else ())
-
-    def attempt():
-        result("worktree", "show", "--worktree", "path:" + worktree)
-        return result(*args)
-    got = _discover(attempt, "orca never discovered the worktree %s" % worktree)
+    got = _discover(lambda: result(*args), "orca never discovered the worktree %s" % worktree)
     dispatch = _first(got, ("dispatchId",))
     if not dispatch:
         raise OrcaError("orca worker-start named no dispatch: %s" % json.dumps(got)[:200])
