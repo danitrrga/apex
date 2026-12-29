@@ -8,13 +8,13 @@
 printed), 1 with errors (a plan with no task is one), 2 when it cannot run: a usage error or `<dir>` not a folder. With
 `--json` the output is one JSON object: check_phase's result and the count line as `summary`.
 
-`brief <dir> <step> [--unattended] [--head]` (step: premortem, plan or postmortem) prints the brief the
+`brief <dir> <step> [--head]` (step: premortem, plan or postmortem) prints the brief the
 agent of that step runs as its first action; with `--head` only `{agent, model, round}` as one JSON line, which is what the
 step's skill reads so the brief never passes through the orchestrator. Exit 0, 1 when what the step needs is missing (the
 reason on stderr, nothing on stdout), 2 for a usage error or a folder or configuration that cannot be used.
 `status <dir>` with no step prints where the whole chain stands, a few lines of text (plan_step.chain says which): finished or not, each
-step's word, the size and the parts. `status <dir> <step> [--unattended]` prints `{status, reason, phase_dir}` as one JSON line once the step has run: `done`,
-`failed`, `back-to-discuss` or `needs-owner`; the first word of `reason` is the verdict, and a `back-to-discuss` reason carries the
+step's word, the size and the parts. `status <dir> <step>` prints `{status, reason, phase_dir}` as one JSON line once the step has run: `done`,
+`failed` or `back-to-discuss`; the first word of `reason` is the verdict, and a `back-to-discuss` reason carries the
 `## Verdict` sentence of the critique after the colon, so the session can say why. Exit 0, or 2 when it cannot read.
 """
 import json
@@ -48,8 +48,8 @@ def check(argv):
     return 1 if r["errors"] else 0
 
 
-BRIEF_USAGE = "usage: apex plan brief <dir> <premortem|plan|postmortem> [--unattended] [--head]\n"
-STATUS_USAGE = "usage: apex plan status <dir> [<premortem|plan|postmortem> [--unattended]]\n"
+BRIEF_USAGE = "usage: apex plan brief <dir> <premortem|plan|postmortem> [--head]\n"
+STATUS_USAGE = "usage: apex plan status <dir> [<premortem|plan|postmortem>]\n"
 
 
 def _parse(argv, usage, flags):
@@ -81,7 +81,7 @@ def _run(call):
 
 
 def brief(argv):
-    parsed = _parse(argv, BRIEF_USAGE, ("--unattended", "--head"))
+    parsed = _parse(argv, BRIEF_USAGE, ("--head",))
     if parsed is None:
         return 2
     (folder, step), got = parsed
@@ -90,7 +90,7 @@ def brief(argv):
         if "--head" in got:
             print(json.dumps(plan_step.head(folder, step)))
         else:
-            sys.stdout.write(plan_step.brief(folder, step, "--unattended" in got))
+            sys.stdout.write(plan_step.brief(folder, step))
         return 0
     return _run(go)
 
@@ -101,13 +101,13 @@ def status(argv):
             sys.stdout.write(plan_step.chain(argv[0]))
             return 0
         return _run(chain)
-    parsed = _parse(argv, STATUS_USAGE, ("--unattended",))
+    parsed = _parse(argv, STATUS_USAGE, ())
     if parsed is None:
         return 2
-    (folder, step), got = parsed
+    folder, step = parsed[0]
 
     def go():
-        print(plan_step.status_line(plan_step.status(folder, step, "--unattended" in got)))
+        print(plan_step.status_line(plan_step.status(folder, step)))
         return 0
     return _run(go)
 

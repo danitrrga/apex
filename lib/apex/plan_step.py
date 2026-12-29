@@ -1,8 +1,8 @@
 """The three steps of the plan block (pre-mortem, planner, post-mortem) as the scripts around the agents see them:
 which agent and model run a step, the brief the agent follows, and what a finished step says about itself.
 
-`head(dir, step)` is `{agent, model, round}`, all a skill needs to launch the agent; `brief(dir, step, ...)` is the text the
-launched agent runs as its first action, so the brief never passes through the orchestrator's context; `status(dir, step, ...)`
+`head(dir, step)` is `{agent, model, round}`, all a skill needs to launch the agent; `brief(dir, step)` is the text the
+launched agent runs as its first action, so the brief never passes through the orchestrator's context; `status(dir, step)`
 is `{status, reason, phase_dir}` after the agent returned. A critique round is counted from the `stage` rows of the phase's
 audit file (`critique_round`), not from lib/apex/core/rounds.py, which counts implement-verify rounds.
 
@@ -28,8 +28,6 @@ STEPS = ("premortem", "plan", "postmortem")
 AGENT = {"premortem": "apex:pre-mortem", "plan": "apex:planner", "postmortem": "apex:post-mortem"}
 ROLE = {"premortem": "pre-mortem", "plan": "planner", "postmortem": "post-mortem"}
 STAGE = {"premortem": "premortem", "plan": "planning", "postmortem": "postmortem"}  # the stage a step runs in
-NEEDS = "Needs from the owner before executing"
-REPLAN_UNATTENDED = "Address every blocker in postmortem.md and send every warning to `later` with its why."
 PREMORTEM_OBJECTIONS = "Address the objections in premortem.md."
 REPLAN = ("The owner's accepted objections and his decisions after the plan are lines of `## Decisions` in context.md. "
           "Amend the plan where one of them states otherwise, the criteria first; keep the rest as it is.")
@@ -89,13 +87,6 @@ def _config(d):
         return config.load(d)
     except config.ConfigError as e:
         raise CannotRun(str(e))
-
-
-def _cap(cfg):
-    v = cfg["critique_rounds_unattended"]
-    if isinstance(v, bool) or not isinstance(v, int) or v < 1:
-        raise CannotRun("critique_rounds_unattended is %r in the configuration: it must be a positive integer" % (v,))
-    return v
 
 
 # ---------------------------------------------------------------- what a step needs
@@ -222,12 +213,10 @@ def _check_output(d):
     return r, ["error: " + e for e in r["errors"]] + ["warning: " + w for w in r["warnings"]] + [count]
 
 
-def _variants(f, step, unattended):
-    """The lines that depend on how the step is run and on what the earlier rounds left."""
+def _variants(f, step):
+    """The lines that depend on what the earlier rounds left."""
     d, paths, out = f["dir"], f["paths"], []
     if step == "plan" and _exists(paths["postmortem"]):
-        if unattended:
-            out.append(REPLAN_UNATTENDED)
         if _exists(paths["plan"]):
             out.append("The plan being replaced: " + _check_output(d)[1][-1].replace("checked ", "", 1) + ".")
     elif step == "plan" and f["premortem"] and f["premortem"]["verdict"] == "objections":
@@ -237,20 +226,19 @@ def _variants(f, step, unattended):
     return out
 
 
-def brief(dir, step, unattended=False):
+def brief(dir, step):
     """The brief of a step as text. Missing / CannotRun as `_facts` says."""
     d = resolve(dir)
     step = _step(step)
     f = _facts(d, step)
     paths = f["paths"]
     target = paths[step]
-    out = ["# Brief: %s, round %d, %s" % (ROLE[step], f["round"], "unattended" if unattended else "supervised"),
+    out = ["# Brief: %s, round %d" % (ROLE[step], f["round"]),
            "",
            "This is your brief: it is your first action and everything you are asked. The phase folder is %s." % d,
-           "Supervised: the owner reads what you return." if not unattended else
-           "Unattended: nobody can be asked; decide, and say what you assumed.",
+           "The owner reads what you return.",
            "", "## Read"] + _common(d, paths) + _step_files(d, step, paths)
-    extra = _variants(f, step, unattended)
+    extra = _variants(f, step)
     if step == "postmortem":
         r, lines = _check_output(d)
         extra.append("`apex plan lint` already ran; do not repeat what it checked:\n" + "\n".join("    " + l for l in lines))
@@ -265,17 +253,12 @@ def brief(dir, step, unattended=False):
 
 # ---------------------------------------------------------------- the status
 
-def _needs_none(path):
-    text = plan.section(path, NEEDS)
-    return text is not None and text.strip().rstrip(".").strip().lower() == "none"
-
-
 def _why(path):
     """The sentence under `## Verdict` on one line, or "" when the file has none: the reason a critique gave."""
     return " ".join((plan.section(path, "Verdict") or "").split())
 
 
-def _verdict(d, step, unattended, cfg):
+def _verdict(d, step):
     """(status, reason) of a finished step; Missing means the file is not usable."""
     paths = state.phase_paths(d)
     path = paths[step]
@@ -294,29 +277,21 @@ def _verdict(d, step, unattended, cfg):
     verdict = data["verdict"]
     if verdict == "back-to-discuss":
         why = _why(path)
-        if unattended:
-            return "needs-owner", "back-to-discuss: what was decided has to be reopened with the owner" + (" (%s)" % why if why else "")
         return "back-to-discuss", "back-to-discuss: " + why if why else "back-to-discuss"
     if verdict == "ok":
-        if step == "postmortem" and unattended and not _needs_none(path):
-            return "needs-owner", "ok: but `## %s` does not say None" % NEEDS
         return "done", "ok"
-    if step == "premortem":
-        return "done", "objections" + ("; the planner addresses them" if unattended else "")
-    if unattended and data["round"] >= _cap(cfg):
-        return "needs-owner", "objections: round %d of the %d an unattended run allows" % (data["round"], _cap(cfg))
     return "done", "objections"
 
 
-def status(dir, step, unattended=False):
+def status(dir, step):
     """{status, reason, phase_dir} of a finished step (the table is in the plan's Appendix C). The first word of `reason` is
     the verdict. A file that is missing, does not validate or has a `round` other than the one counted is `failed`, never
     'no findings'."""
     d = resolve(dir)
     step = _step(step)
-    cfg = _config(d)
+    _config(d)  # a configuration that cannot be used is exit 2 here too
     try:
-        s, reason = _verdict(d, step, unattended, cfg)
+        s, reason = _verdict(d, step)
     except Missing as e:
         s, reason = "failed", str(e)
     return {"status": s, "reason": reason, "phase_dir": d}
@@ -402,7 +377,9 @@ def chain(dir):
     own, parts = _part_plans(d)
     tags = [(p or {}).get("size", {}).get("tag") if isinstance((p or {}).get("size"), dict) else None for _, p in parts]
     plan_done = words["plan"][2] == "done"
-    if stage in PAST:
+    if stage == "closed" and words["plan"][0] == "not run":
+        head = "closed (the phase has no plan)"
+    elif stage in PAST:
         head = "passed (stage %s)" % stage if plan_done else "past the chain (stage %s), but the plan is %s" % (stage, words["plan"][0])
     elif stage == "postmortem" and words["postmortem"][2] == "done" and plan_done:
         head = "finished (stage postmortem)"

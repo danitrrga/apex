@@ -21,7 +21,7 @@ lib/apex/          the engine: routes, config, state, plan; commands/ (one file 
 skills/<name>/     what the owner starts: SKILL.md and the references it loads
 playbooks/         rules the skills and agents read by path: orchestrating, principles, stage-commands
 agents/<role>.md   one agent each, the neutral source; agents/render.py writes agy's and Codex's forms from it
-data/              stages.json (the stage machine), tags.default.json (the tag catalogue), executor-brief.md
+data/              stages.json (the stage table), tags.default.json (the tag catalogue), executor-brief.md
 templates/         the files `phase new`, `heal new` and `milestone new` write
 gate/ and .github/ the review gate: gate/review_gate.py, the reusable workflow review-gate.yml, checks.yml, tags.json
 orca/              the Orca plugin: the status chip and the sidebar, fed by `apex panel`
@@ -75,11 +75,12 @@ Never write a `.apex/` file by hand: its files come from commands, except the `#
 commits them with `apex docs commit`. `apex phase new`, `apex heal new` and `apex milestone new` make a blank `project.md` only when
 there is no `.apex/` yet; `discuss` says in one line when one of the four is missing or `project.md` is still blank. `brand.md` and `design-contract.md` are not made by this skill.
 
-**Stages.** `data/stages.json` is the machine. A phase starts at `discuss` and moves
+**Stages.** `data/stages.json` is the stage table. A phase starts at `discuss` and moves
 `discuss` → `premortem` → `planning` → `postmortem` → `executing` ⇄ `reviewing` → `phase-review` → `closed`; `cancelled` ends a
 discuss.
 Only the orchestrating session writes a stage, only with `apex stage <folder> <stage> --why-file -`; a refusal exits 1 with
-`<a> -> <b> is not in data/stages.json` and writes nothing, and retrying changes nothing. From the execution on the stage
+`<a> -> <b> is not in data/stages.json` and writes nothing, and retrying changes nothing (the one other way to `closed`: `### apex stage`,
+section 7). From the execution on the stage
 is written on the part's folder (its subphase folder, or the phase folder when there are none).
 
 **One writer per file.** `audit.tsv` gains a row only through `state.append_audit`, in a single write. A command that takes free text
@@ -132,8 +133,7 @@ Every top-level key of `DEFAULTS`, with what it changes:
   `args`, and `reviewer`, by `apex walk start` as `capacity`, the most walkers at once; a number for any other role
   does nothing. A value that is not a positive whole number is an error that names the key, never "no limit". The agents of other sessions
   are not counted; the older keys `on`, `ram_min_free_gb` and `ram_per_agent_mb` are ignored.
-- `rounds` (default `3`): the cap of rounds a job may use; `apex rounds <dir>` counts against it.
-- `critique_rounds_unattended` (default `2`): the cap of critique rounds of a plan when nobody is present.
+- `rounds` (default `3`): the cap of rounds a phase may use; `apex rounds <dir>` counts against it.
 - `paths` (default `{}`): where a project's own tools are; `paths.verdict` is the verdict tool `apex discuss` reports to the demo agent.
 
 The `project` table:
@@ -551,11 +551,12 @@ plugin has no such file, 2 for an absolute path or one that leaves the folder.
 ### apex stage
 
 `apex stage <dir> <stage> [--why TEXT | --why-file PATH]` changes the stage of a phase only where `data/stages.json` allows
-it, writing one row of `audit.tsv`. A refusal is exit 1 and a row never written.
+it, writing one row of `audit.tsv`. A refusal is exit 1 and a row never written. For work finished outside the steps, and only at the
+word of the owner, `closed --why "<where the result lives>"` (or `--why-file`) is taken on a phase folder (never a part nested in it) from any stage that is not an end.
 
 ### apex verify
 
-`apex verify [--json] [--pr N] [--dir PATH]` runs the project's checks on a clean tree at the exact commit and records the evidence row.
+`apex verify [--json] [--pr N]` runs the project's checks on a clean tree at the exact commit and records the evidence row.
 Exit 0 green, 1 red, 2 cannot prove the commit. Each check runs within `project.check_timeout_s`. With `--pr N`, on a project with CI
 (section 3), it reads CI's verdict at HEAD instead of running the checks: it reads CI, pushes and waits for nothing and runs no local
 check, and writes the evidence row and the PR's evidence comment (`<!-- apex:evidence -->`). Exit 2 and nothing posted when CI has no
@@ -639,7 +640,7 @@ save is pushed there, where everyone can read it if the repository is public.
 
 `apex plan lint <dir> [--json]` checks the structure of a phase's `plan.md` (and each subphase's), `premortem.md` and `postmortem.md`:
 a task lists at most 12 files (warning), 15 (error unless `## Size` says why), 25 (error); exit 1 on an error. `apex plan brief <dir>
-<premortem|plan|postmortem> [--unattended] [--head]` prints the brief the step's agent runs; `--head` prints the
+<premortem|plan|postmortem> [--head]` prints the brief the step's agent runs; `--head` prints the
 `launch` line. `apex plan status <dir> <step>` is the status line of a step once it ran; `<dir>` alone says where the whole chain stands.
 
 ### apex tags
@@ -712,8 +713,8 @@ already checked), one with commits is merged, and a close always merges.
 
 ### apex worktree
 
-`apex worktree phase --phase D [--branch B]` makes the worktree of each repository of a phase, through Orca or git, and prints `{path,
-branch, id}` per line. `apex worktree seat --phase D --step premortem|postmortem` makes the worktree of a second model's critique, under
+`apex worktree phase --phase D` makes the worktree of each repository of a phase, through Orca or git, and prints `{path,
+branch, id}` per line. A phase branch the clone has only as `origin/<branch>` starts from that; nothing is fetched. `apex worktree seat --phase D --step premortem|postmortem` makes the worktree of a second model's critique, under
 the phase worktree when one holds the phase branch. `apex worktree remove --path P` removes a seat once the shared git setup is
 unchanged and it is clean; exit 3 on a change, 1 on a stray file.
 
@@ -743,7 +744,7 @@ change `data/stages.json` does not list: take the allowed path (for instance `ph
 discuss cancelled before `premortem.md` exists is removed with `apex phase remove <dir>`.
 
 **Rounds are used up.** `apex rounds <dir>` shows the count against `rounds`; an owner decision spends or resets one with `--use-file` or
-`--reset-file`. Past the cap the job stops needs-owner: do not reset it to get around the stop.
+`--reset-file`. Past the cap the phase stops needs-owner: do not reset it to get around the stop.
 
 **A run was cut.** `apex wave list` shows each run and its last step; `apex wave run --resume R` polls the workers again by dispatch (a
 dispatch Orca no longer knows ends the resumed run needs-owner, naming it). `apex wave remove --run R` clears what a finished run left; on a cut run whose

@@ -36,7 +36,7 @@ Skip lenses a small plan does not need. `apex plan lint` already ran; its warnin
 
 `blocker`: the goal is missed unless fixed before execution. `warning`: quality suffers, execution can go on. `info`: advisory. Verdict `back-to-discuss`: the plan builds something else than what the owner asked, or the ask is missing or reversed. `objections`: a proven blocker or warning, extra work nobody asked for included, since the planner can cut it. `ok`: otherwise, and no findings is valid.
 
-Write only the file the brief names, in the language your prompt names; keys and headings stay in English. After `## Verdict` come `## Findings` (`None.` under `ok`), `## Criteria` (a line each), `## Checked`, `## Needs from the owner before executing` (what only the owner can settle, else `None.`; an unattended `ok` with a need stops the run) and `## Not found wrong` (what you looked at and found right). Example start, `owner` being who fixes it (the planner, or discuss for a changed decision):
+Write only the file the brief names, in the language your prompt names; keys and headings stay in English. After `## Verdict` come `## Findings` (`None.` under `ok`), `## Criteria` (a line each), `## Checked`, `## Needs from the owner before executing` (what only the owner can settle, else `None.`) and `## Not found wrong` (what you looked at and found right). Example start, `owner` being who fixes it (the planner, or discuss for a changed decision):
 
 ```
 ---
