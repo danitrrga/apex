@@ -419,7 +419,11 @@ def case_council_fallback_resume(S):
         fell = []
         r.fall_back = lambda why: fell.append(why)
         out = {}
-        r.run_jobs = lambda jobs: out.update(ret=jobs[0].on_line(""))
+
+        def run_jobs(jobs):  # as `judge` does: the job carries its worker's record when its line is judged
+            jobs[0].rec = r.st["workers"]["r1-review/1"]
+            out.update(ret=jobs[0].on_line(""))
+        r.run_jobs = run_jobs
         lines = {}
         try:
             r.reviewers([{"role": "reviewer", "unit": "r1-review", "brief": "b", "seat": "council"}], lines)

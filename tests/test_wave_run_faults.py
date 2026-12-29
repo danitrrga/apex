@@ -628,7 +628,7 @@ def case_terminal_unanswered(root, S):
     real = orca.result
     orca.result = raising(orca.OrcaError("orca terminal close failed (exit 1): runtime_unavailable: Orca is restarting"))
     try:
-        run_mod.finish(ns, st, ns.top, "done", "")
+        run_mod.finish(ns, st, "done", "")
     finally:
         orca.result = real
     S.ok("unanswered: a terminal not closed and not shown stays in the state, named -> %r" % st, st.get("terminal") == "term_1" and any("term_1" in e for e in st.get("release_errors") or []))
@@ -734,7 +734,7 @@ def case_gate_command_quoted(root, S):
     r = run_mod.Run.__new__(run_mod.Run)
     r.part, r.run, r.repo, r.st = part, "r-1", part, {"repo_added": True}
     r.args = {"done": ["T1"], "from": None, "fix": None, "waves": [{"n": 1, "tasks": [{"id": "T1"}]}], "branch": "apex/a&b"}
-    r.sender, r.save = lambda: "term", lambda: None
+    r.sender, r.save, r.phase_parent = lambda: "term", lambda: None, lambda: None
     made, orca.run_create = orca.run_create, lambda *a: "orca-run"
     try:
         r.execute()

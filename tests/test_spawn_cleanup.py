@@ -42,10 +42,12 @@ for name, lock in (("free", None), ("live", "claude agent a (pid %d start 1)" % 
     wts[name] = helpers.add_worktree(repo, "w-" + name)
     if lock:
         helpers.git(repo, "worktree", "lock", "--reason", lock, wts[name])
+helpers.write(os.path.join(repo, ".git", "apex", "runs", run), "state.json", json.dumps(
+    {"run": run, "state": "done", "worktrees": [{"path": p, "branch": "w-" + n} for n, p in wts.items()]}))
 real_proc = cleanup.PROC
 cleanup.PROC = os.path.join(tmp, "no-proc")
 try:
-    res = cleanup.cleanup(repo, run, {(p, "w-" + n) for n, p in wts.items()}, wts.values())
+    res = cleanup.cleanup(repo, run)
 except cleanup.WaveError as e:
     res = None
     s.ok("cleanup without /proc: raised %s: %s" % (type(e).__name__, e), False)
@@ -119,7 +121,7 @@ try:
     dirty = make("T4")
     helpers.write(dirty["path"], "stray.txt", "x\n")
     plain = make("T5", id_less=True)
-    got = cleanup.cleanup(phase, run_id, *cleanup.recorded_of(os.path.join(repo, ".git", "apex"), run_id))
+    got = cleanup.cleanup(phase, run_id)
     removed = sorted(i["branch"] for i in got["removed"])
     s.eq("orca-made worktrees: merged, commit-less and id-less ones go", removed, ["apex-wt/T1", "apex-wt/T5", "apex-wt/rev"])
     s.eq("orca-made worktree: removed through Orca, by id, with its branch, and nothing forced",
@@ -136,7 +138,7 @@ try:
     os.remove(os.path.join(dirty["path"], "stray.txt"))
     helpers.git(unmerged["path"], "reset", "-q", "--hard", "HEAD~1")  # back at the base: merged, so only Orca can refuse it
     helpers.write(d, "behave.json", json.dumps({"rm_fail": "no answer"}))
-    got = cleanup.cleanup(phase, run_id, *cleanup.recorded_of(os.path.join(repo, ".git", "apex"), run_id))
+    got = cleanup.cleanup(phase, run_id)
     kept = {i["branch"]: i["why"] for i in got["kept"]}
     s.ok("orca not answering: the worktrees stay with the reason `Orca did not answer`",
          all("Orca did not answer" in kept.get(b, "") for b in ("apex-wt/T3", "apex-wt/T4")) and os.path.isdir(unmerged["path"]) and os.path.isdir(dirty["path"]), repr(kept))

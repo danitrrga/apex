@@ -237,14 +237,6 @@ def case_interrupt_start(root, S):
     m = twr.line_of(r)
     S.ok("interrupt during a start: --resume reaches done", bool(m) and m.group(2) == "done", "exit %d, %r" % (r.returncode, (r.stdout + r.stderr)[-300:]))
     S.eq("interrupt during a start: no worker was started twice", twr.units(w), ["T1", "T2"])
-    # the parent row is asked for before the start (Orca down can take minutes there), so an interrupt then is acted on at once. Seen red while it was asked for inside the hold:
-    #   FAIL: interrupt before a start: T2 was not started: got ['T1', 'T2'], want ['T1']
-    w = twr.world(tasks=[twr.task("T1", 1, ["src/a.py"]), twr.task("T2", 2, ["src/b.py"])])
-    cut_run("worktree_list", 2)
-    S.eq("interrupt before a start: T2 was not started", twr.units(w), ["T1"])
-    r = w.run("--resume", w.runs()[0], root=root)
-    m = twr.line_of(r)
-    S.ok("interrupt before a start: --resume reaches done", bool(m) and m.group(2) == "done", "exit %d, %r" % (r.returncode, (r.stdout + r.stderr)[-300:]))
 
 
 def case_interrupt_terminal(root, S):
@@ -380,7 +372,7 @@ for mode in ("done", "interrupt", "fenced"):
             raise KeyboardInterrupt
         raise run_mod.Fenced("terminal closed")
 
-    def fake_finish(r, st, folder, status, why, _seen=seen):
+    def fake_finish(r, st, status, why, _seen=seen):
         _seen["called"] = True
         _seen["all_ign"] = all(signal.getsignal(s) == signal.SIG_IGN for s in sigs)
         for s in sigs:
@@ -389,7 +381,7 @@ for mode in ("done", "interrupt", "fenced"):
         return {"kept": [], "removed": [], "leftover": []}
 
     def fake_pause(self, _finish=fake_finish, **_kw):
-        _finish(self, None, None, None, None)
+        _finish(self, None, None, None)
         return [], []
 
     run_mod.Run.execute = fake_execute

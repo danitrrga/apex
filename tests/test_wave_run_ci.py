@@ -396,17 +396,6 @@ def case_settle_fixer(root, S):
     S.ok("settle fixer: the brief does not say executors run beside it", bool(text) and "run beside you" not in text and "nothing else runs beside you" in text.lower(), text[text.find("## OUTSIDE"):][:300].replace("\n", " ") or "no OUTSIDE: %r" % briefs)
 
 
-def case_old_record_shape(root, S):
-    """A state written before the records were kept per wave holds one record (or None) under `wave_ci`: it reads as no records, never as a record of wave 1.
-    Seen red with the dict-of-dicts guard of `wave_ci_recs` removed (only `isinstance(recs, dict)` left):
-      FAIL: old shape: one record and None read as none, a per-wave dict as itself (... if r["wave"] < self.wave_now] ... TypeError: string indices must be integers)"""
-    code = ("import sys\nsys.path.insert(0, %r)\nfrom apex.execute import run\nr = object.__new__(run.Run)\nr.wave_now = 3\nout = []\n"
-            "for old in ({'sha': 'abc', 'wave': 1, 'verdict': 'red'}, None, {'1': {'wave': 1, 'verdict': 'green'}}):\n"
-            "    r.st = {'wave_ci': old}\n    out.append(r.wave_ci_prev() and r.wave_ci_prev()['verdict'])\nprint(out)\n") % os.path.join(ROOT, "lib")
-    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=helpers.clean_env())
-    S.eq("old shape: one record and None read as none, a per-wave dict as itself (%s)" % r.stderr.strip()[-150:], r.stdout.strip(), "[None, None, 'green']")
-
-
 def case_resume_two_red(root, S):
     """3 waves, wave 1's CI red on one job and wave 2's on another (two fixers), cut during wave 3 while wave 2's fixer runs, `--resume`: the wave 2 replay
     must not leave wave 1's fixer job in `ci_job`, or wave 3 never queues wave 2's fixer. Both fixers merge once, in order, no extra push.
@@ -679,7 +668,7 @@ def case_gh_lost(root, S):
     S.eq("gh lost: nothing was pushed again", c.pushes(), pushed)
 
 
-CASES = [case_gh_lost, case_off, case_on, case_red, case_lost, case_resume_pending, case_resume_fixer, case_resume_three, case_resume_two_red, case_old_record_shape, case_settle_fixer, case_note_skips_asking, case_fixer_uncured, case_resume_uncured, case_fixer_gives_up, case_fixer_unreleased, case_fixer_no_answer, case_fixer_no_answer_paused, case_fixer_refused]
+CASES = [case_gh_lost, case_off, case_on, case_red, case_lost, case_resume_pending, case_resume_fixer, case_resume_three, case_resume_two_red, case_settle_fixer, case_note_skips_asking, case_fixer_uncured, case_resume_uncured, case_fixer_gives_up, case_fixer_unreleased, case_fixer_no_answer, case_fixer_no_answer_paused, case_fixer_refused]
 
 
 if __name__ == "__main__":

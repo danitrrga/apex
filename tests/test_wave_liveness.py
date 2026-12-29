@@ -469,7 +469,7 @@ def case_record_with_no_path():
         raise OSError("disk")
     cleanup.recorded_of = cannot
     try:
-        kept = run_mod.finish(r, {"run": run_id, "workers": {}, "worktrees": st["worktrees"]}, run_dir, "failed", "")["kept"]
+        kept = run_mod.finish(r, {"run": run_id, "workers": {}, "worktrees": st["worktrees"]}, "failed", "")["kept"]
     finally:
         cleanup.recorded_of = real
     s.ok("no path: a run's end that could not clean up says the same -> %r" % kept, len(kept) == 1 and "apex-wt/r-T1" in kept[0]["why"] and kept[0]["worktree"])
@@ -551,6 +551,10 @@ def case_open_runs():
     for state in ("done", "failed", "needs-owner"):
         write_state(repo, run_id, state=state, pid=os.getpid())
         s.eq("--open: a run that ended %s" % state, opened(wt), (0, []))
+    # Seen red: FAIL: --open: a `started` that is no number sorts as 0: got (1, []), want (0, [])
+    write_state(repo, "01-alpha-ccccccc-1", state="done", started=1)
+    write_state(repo, run_id, state="done", started="soon")
+    s.eq("--open: a `started` that is no number sorts as 0", opened(wt), (0, []))
     for text in ("{", "[]", "{}"):
         path = helpers.write(run_dir, "state.json", text)
         code, rows = opened(wt)
@@ -585,6 +589,28 @@ def case_open_runs_nested():
          "got %r" % ((r.returncode, r.stdout, r.stderr[-200:]),))
 
 
+def case_list_phase():
+    """`wave list --phase D` shows the runs of the phase folder D and of its parts, whichever checkout each run named, as text and as JSON.
+    Seen red with no such option:
+      FAIL: --phase: the runs of the phase and its parts: got (2, []), want (0, ['01-alpha-aaaaaaa-1', '01-alpha-aaaaaaa-2', '01-alpha-aaaaaaa-3'])"""
+    repo = helpers.toy_repo()
+    phases = os.path.join(repo, ".apex", "milestones", "v1", "phases")
+    for folder in ("01-alpha", "02-beta"):
+        os.makedirs(os.path.join(phases, folder))
+    for n, part in enumerate((os.path.join(phases, "01-alpha"), os.path.join(phases, "01-alpha", "01.1-a"), "/gone/.apex/milestones/v1/phases/01-alpha",
+                              os.path.join(phases, "02-beta")), 1):
+        write_state(repo, "01-alpha-aaaaaaa-%d" % n, state="done", part_dir=part, started=n)
+    want = ["01-alpha-aaaaaaa-%d" % n for n in (1, 2, 3)]
+    phase = os.path.join(".apex", "milestones", "v1", "phases", "01-alpha")
+    r = helpers.apex(repo, "wave", "list", "--phase", phase)
+    s.eq("--phase: the runs of the phase and its parts", (r.returncode, [x.split()[0] for x in r.stdout.splitlines()]), (0, want))
+    r = helpers.apex(repo, "wave", "list", "--json", "--phase", phase)
+    s.eq("--phase: the same as JSON", [x["run"] for x in json.loads(r.stdout or "{}").get("runs", [])], want)
+    for label, args in (("a folder that is not there", ["--phase", phase + "x"]), ("beside --open", ["--open", "--phase", phase]), ("no value", ["--phase"])):
+        r = helpers.apex(repo, "wave", "list", *args)
+        s.eq("--phase: %s is refused" % label, (r.returncode, r.stdout), (2, ""))
+
+
 def case_open_runs_git_calls():
     """`wave list --open` starts as many programs for one open run beside 40 ended ones as for the open one alone: ended runs are the many."""
     repo = helpers.toy_repo()
@@ -617,4 +643,5 @@ case_open_runs()
 case_open_runs_nowhere()
 case_open_runs_nested()
 case_open_runs_git_calls()
+case_list_phase()
 s.done()

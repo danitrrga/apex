@@ -837,7 +837,7 @@ s.eq("brief.folder_of takes the apex folder", brief.folder_of(config.apex_dir(na
 rec = mk(ws_apex, "runs", "r1")
 helpers.write(rec, "1-integrate.json", json.dumps({"step": "integrate", "exit": 0, "args": {"branches": ["task-branch"]}, "result": {"trees": {"task-branch": "/w/task"}}}))
 s.ok("cleanup.recorded_of takes the apex folder and reads that run's files",
-     ("/w/task", "task-branch") in cleanup.recorded_of(config.apex_dir(na_wt), "r1")[0], repr(cleanup.recorded_of(config.apex_dir(na_wt), "r1")))
+     ("/w/task", "task-branch") in cleanup.recorded_of(config.apex_dir(na_wt), "r1"), repr(cleanup.recorded_of(config.apex_dir(na_wt), "r1")))
 s.ok("nothing of apex is left in the nested repo: %s" % os.path.join(na, ".git", "apex"), not os.path.exists(os.path.join(na, ".git", "apex")))
 
 # ---- SF2: _check_phase_dir / cancel_phase refuse NTFS directory junctions on Windows (and symlinks on POSIX) ----------

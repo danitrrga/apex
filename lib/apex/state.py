@@ -98,6 +98,41 @@ def _dirs(parent, pattern):
 
 # ---- where things are ---------------------------------------------------------------------------------------------
 
+def plan_path(path):
+    """A part's path from its last `.apex` folder on, `/` separated, so the phase's runs are found from the main checkout once their worktree is gone;
+    a path with no `.apex` is its own normalized self."""
+    parts = os.path.normcase(os.path.normpath(path or "")).replace("\\", "/").split("/")
+    return "/".join(parts[len(parts) - parts[::-1].index(PLAN_DIR):]) if PLAN_DIR in parts else "/".join(parts)
+
+
+def part_in(part, folder):
+    """Whether the part folder `part` is `folder` or inside it, whichever checkout each path names (`plan_path`)."""
+    p, f = plan_path(part), plan_path(folder)
+    return p == f or p.startswith(f + "/")
+
+
+def run_states(runs_dir, part_dir=None):
+    """[(run, state)] of each run of `runs_dir` that has a state.json, oldest first by its start (run ids sort wrong as text: `-10` before `-2`); the
+    state is None when the file is there and holds no readable object. With `part_dir`, only the runs whose part is that folder or inside it."""
+    found = []
+    for name in os.listdir(runs_dir) if os.path.isdir(runs_dir) else []:
+        try:
+            st = sysutil.read_json(os.path.join(runs_dir, name, "state.json"))
+        except (FileNotFoundError, NotADirectoryError):  # a lock file, or the folder of a run that never started
+            continue
+        except (OSError, ValueError):
+            st = None
+        st = st if isinstance(st, dict) else None
+        if part_dir is None or (st and isinstance(st.get("part_dir"), str) and part_in(st["part_dir"], part_dir)):
+            found.append((name, st))
+    def start(x):
+        at = (x[1] or {}).get("started")
+        return (at if isinstance(at, (int, float)) and not isinstance(at, bool) else 0, x[0])
+
+    found.sort(key=start)
+    return found
+
+
 def _protected_worktree(main, cwd):
     """The worktree holding the live `.apex/` when the default branch is protected and `.apex/` is tracked there, else
     None: with the documents on `apex-docs`, a branch older than their move still tracks a stale copy. The cheap tests come first:

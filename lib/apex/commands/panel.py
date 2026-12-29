@@ -42,29 +42,6 @@ def _same(a, b):
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
 
-def _inside(path, folder):
-    """Whether a run's part is the phase `folder` or in it, whichever checkout each path names: with a protected default branch the run
-    names the phase's worktree, and every checkout has its own copy of the plans."""
-    p, f = cost._plan_path(path), cost._plan_path(folder)
-    return p == f or p.startswith(f + "/")
-
-
-def _states(top):
-    """Every run's state, oldest first, as `run.all_states` gives them, with the runs folder found once (all_states asks git for it once
-    per run, seconds in a checkout with many runs, and the sidebar polls this)."""
-    folder = run_mod.runs_folder(top)
-    found = []
-    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-        try:
-            data = sysutil.read_json(os.path.join(folder, name, "state.json"))
-        except (OSError, ValueError):
-            continue
-        if isinstance(data, dict):
-            found.append(data)
-    found.sort(key=lambda st: (st.get("started") or 0, st.get("run") or ""))
-    return found
-
-
 def _branch(cwd):
     r = subprocess.run(["git", "-C", cwd, "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return r.stdout.strip() if r.returncode == 0 else ""
@@ -270,7 +247,7 @@ def main(argv):
     cwd = os.getcwd()
     try:
         top = config.main_checkout(cwd)
-        runs = _states(top)
+        runs = run_mod.all_states(top)
         phase, sub, candidates = _phase(cwd, runs)
         out = {"project": None, "phase": None, "candidates": candidates, "roadmap": _roadmap(cwd, phase, sub), "run": None, "activity": [],
                "cost": None, "prs": None}
@@ -278,7 +255,7 @@ def main(argv):
             out["project"] = state.summary({"phase_dir": None}, cwd)["project"]
         else:
             out["project"], out["phase"] = _phase_info(phase, sub, cwd)
-            mine = [st for st in runs if isinstance(st.get("part_dir"), str) and _inside(st["part_dir"], phase)]
+            mine = [st for st in runs if isinstance(st.get("part_dir"), str) and state.part_in(st["part_dir"], phase)]
             newest = mine[-1] if mine else None  # all_states sorts oldest first
             out["run"] = _run(top, newest)
             out["activity"] = _activity(phase, mine, top)
