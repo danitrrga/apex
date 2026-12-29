@@ -96,7 +96,7 @@ test('the plan rail: stages before the current are done, after it upcoming; a cl
   assert.equal(stageState('discuss', null), 'upcoming')
 })
 
-// Negative control, the rule without the phase's `closed`: actual [ 'done', 'current', 'upcoming' ], expected [ 'done', 'done', 'done' ]
+// Negative control, the rule without the phase's `closed`: actual [ 'done', 'upcoming', 'upcoming' ], expected [ 'done', 'done', 'done' ]
 test('the plan rail\'s parts: all done in a closed phase; a cancelled one closes none; a running one is at its part', () => {
   const rail = (stage: string, part: number | null, parts: (string | null)[]) => parts.map((s, i) => partState(i + 1, s, { stage, part }))
   assert.deepEqual(rail('closed', 2, ['closed', 'executing', null]), ['done', 'done', 'done'])
