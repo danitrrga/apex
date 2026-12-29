@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""One path writes the phase branch (3.4 U3): only lib/apex/execute/integrate.py runs `git merge`, and nothing
-in lib/apex/ runs `git revert`, `git rebase` or `git reset --hard`. `git push` is lib/apex/core/ci_gate.py's alone (09.6 T64: the end-of-part gate
-pushes the phase branch so that CI can run on it; a push writes the remote, not the branch) and never forced: no `--force`, `-f`,
-`--force-with-lease`, `--mirror` and no `+` refspec, in any module. The check reads the code (ast), not the behaviour.
+"""One path writes the phase branch (3.4 U3): only lib/apex/execute/integrate.py runs `git merge`, and no module runs `git revert`,
+`git rebase` or `git reset --hard`. `git push` is lib/apex/core/ci_gate.py's (09.6 T64: the end-of-part gate pushes the phase branch so that
+CI can run on it; a push writes the remote, not the branch) and never forced: no `--force`, `-f`, `--force-with-lease`, `--mirror` and no
+`+` refspec. The exceptions are the two documents commands, which write only where `.apex/` is kept (DOCUMENTS): a save fast-forwards,
+rebases and pushes, with a lease on `apex-docs`, and `apex docs branch` pushes the new branch and resets the new worktree. The check reads
+the code (ast), not the behaviour.
 
 The idea is marshal-factory's `merge-service.ts` and its ESLint rule (one module may merge); the check is ours.
 
-What counts as running git: a call to `git`, `_git` or `out` (the helpers of execute/base.py and state.py) or to a function
+What counts as running git: a call to `git`, `_git` or `out` (the helpers of execute/base.py and state.py), to `remote` or `step`
+(the documents code's, in docs_branch.py and commands/docs_branch.py) or to a function
 that starts a list with "git" (`subprocess.run(["git", ...])`), with the forbidden word among its string arguments; and any
 string that is a shell line holding `git [options] merge|revert|rebase|push` or `git reset --hard`. Docstrings and comments
 are not code: they may name the commands to forbid them. `git merge-base` and `git merge --abort` of integrate.py are not
@@ -24,6 +27,9 @@ with its own rule switched off, the first FAIL line of each:
   shell strings off:       FAIL: planted a shell line: names the file and line: got [], want 'git rebase outside the allowed path: lib/apex/zz_planted.py:5'
   reset --hard off:        FAIL: planted reset --hard: names the file and line: got [], want 'git reset --hard outside the allowed path: lib/apex/zz_planted.py:5'
   GIT_CALLERS emptied:     FAIL: real lib: read some files (42) and some git calls (2): files 42, calls 2
+  no `remote` in it:       FAIL: planted push --force through remote: names the file and line: got [], want 'git push --force is never allowed: lib/apex/zz_planted.py:5'
+  no `step` in it:         FAIL: planted reset --hard through step: names the file and line: got [], want 'git reset --hard outside the allowed path: lib/apex/zz_planted.py:5'
+  no rule for a lease:     FAIL: planted a lease built outside its call: names the file and line: got [], want 'git push --force-with-lease is never allowed: lib/apex/zz_planted.py:5'
 
 Red before core/ci_gate.py existed (09.6 T64): FAIL: a planted push in ci_gate.py is allowed: got None, want [] (the module was absent).
 Controls of the push rule (09.6 T64), each on a copy of this file with one line changed, the first FAIL:
@@ -49,7 +55,9 @@ ALLOWED = "lib/apex/execute/integrate.py"
 PUSHER = "lib/apex/core/ci_gate.py"
 ONLY_THERE = ("merge",)  # words only ALLOWED may run
 NEVER = ("rebase", "revert")  # words no module may run
-GIT_CALLERS = ("git", "_git", "out")
+GIT_CALLERS = ("git", "_git", "out", "remote", "step")
+LEASER = "lib/apex/commands/state.py"  # the one module that builds a lease: the push to the documents branch
+DOCUMENTS = {LEASER: ("merge --ff-only", "rebase", "push"), "lib/apex/commands/docs_branch.py": ("push", "reset --hard")}
 SHELL = re.compile(r"\bgit\s+(?:-\S+\s+(?:\S+\s+)?)*(merge|revert|rebase|push)\b(?!-)|\bgit\s+(?:-\S+\s+)*reset\s+--hard\b")
 SHELL_FORCE = re.compile(r"\bgit\b[^\n]*\bpush\b[^\n]*\s(--force\S*|--mirror|-[a-zA-Z]*f[a-zA-Z]*|\+\S+)")
 FORCE_FLAG = re.compile(r"--force\S*|--mirror|-[a-zA-Z]*f[a-zA-Z]*|\+\S+")  # a push argument that overwrites the remote's branch
@@ -121,6 +129,8 @@ def scan(root):
                     m = SHELL_FORCE.search(node.value)
                     if m:
                         found.append((_forced(m.group(1)) or "push " + m.group(1), rel, node.lineno))
+                    if node.value.startswith("--force-with-lease") and rel != LEASER:
+                        found.append(("push --force-with-lease", rel, node.lineno))
                 if not isinstance(node, ast.Call):
                     continue
                 strings = _strings(node)
@@ -130,11 +140,17 @@ def scan(root):
                 pushing = "push" in [w.strip() for w in strings]
                 for word in strings:
                     w = word.strip()
-                    if w in NEVER or (w == "reset" and "--hard" in strings):
-                        found.append((w if w in NEVER else "reset --hard", rel, node.lineno))
+                    if w == "reset" and "--hard" in strings:
+                        w = "reset --hard"
+                    elif w == "merge" and "--ff-only" in strings:
+                        w = "merge --ff-only"
+                    if w in DOCUMENTS.get(rel, ()):
+                        continue
+                    if w in NEVER or w == "reset --hard":
+                        found.append((w, rel, node.lineno))
                     elif w == "push" and rel != PUSHER:
                         found.append((w, rel, node.lineno))
-                    elif w in ONLY_THERE and rel != ALLOWED:
+                    elif w.split(" ")[0] in ONLY_THERE and rel != ALLOWED:
                         found.append((w, rel, node.lineno))
                     elif pushing and _forced(w):
                         found.append((_forced(w), rel, node.lineno))
