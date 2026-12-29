@@ -1282,8 +1282,9 @@ def case_verifier_always(R, S):
 
 
 def case_verifier_low(R, S):
-    """The blocker rule of the verifier holds for the parcels that owe a record, and its brief says so (council fix N3). Seen red on 53df866:
-      FAIL: low parcel (a security seat asked for): a high finding the verifier calls consider is accepted -> next relaunch: want next 'done'
+    """The blocker rule of the verifier holds for every run with a seat, since each closes with a record, and its brief says so (council fix N3). Seen red:
+      FAIL: low parcel with a seat: a high finding called consider is refused -> next done: want next 'relaunch', got 'done'
+    and on 53df866:
       FAIL: the verifier's brief of a medium parcel names the blocker rule -> missing
     and, while the rule followed the parcel of the pass alone:
       FAIL: a parcel made low by a fix: a high finding called consider is refused -> next done: want next 'relaunch', got 'done'"""
@@ -1292,7 +1293,7 @@ def case_verifier_low(R, S):
     W.review(R, "--security")
     W.find(R, W.reply("r1-sec", [finding(i, severity="high") for i in ("F1", "F2", "F3", "F4")]))
     r, v = W.verdicts(R, {i: "consider" for i in ids}, severity={i: "high" for i in ids})
-    nxt(S, "low parcel (a security seat asked for): a high finding the verifier calls consider is accepted", v, "done")
+    nxt(S, "low parcel with a seat: a high finding called consider is refused", v, "relaunch")
     W = parcel_world(["n2.txt"])
     W.review(R)
     r, v = W.find(R, W.reply("r1", [finding(i, severity="high") for i in ("F1", "F2", "F3", "F4")]))
@@ -1304,7 +1305,7 @@ def case_verifier_low(R, S):
     W = parcel_world(["README.md"])
     W.review(R, "--security")
     r, v = W.find(R, W.reply("r1-sec", [finding(i, severity="high") for i in ("F1", "F2", "F3", "F4")]))
-    S.ok("the verifier's brief of a low parcel does not name it (control)", "never `consider`" not in read(v.get("brief") or ""), "")
+    S.ok("the verifier's brief of a low parcel with a seat names the blocker rule", "never `consider`" in read(v.get("brief") or ""), "")
     # a run whose parcel was above low in any pass closes with a record: one a fix made low (its re-check), and one that rose (a control: the first pass alone would miss it)
     four_high = [finding(i, severity="high") for i in ("F1", "F2", "F3", "F4")]
     for label, first, flags, second, unit in (("made low by a fix", ["n2.txt", "README.md"], (), None, "r2-recheck"), ("risen from low", ["README.md"], ("--security",), "n2.txt", "r2")):
