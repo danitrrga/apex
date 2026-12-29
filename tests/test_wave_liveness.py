@@ -388,18 +388,18 @@ def case_record_with_no_path():
 
 
 def case_listed_command_lines():
-    """The command line of a process left in a worktree is listed as a check's output is: through `verify.redact`, then cut. `/proc` is a folder of the test's here."""
+    """A process left in a worktree is listed by its pid and its program's name, without its arguments. `/proc` is a folder of the test's here."""
     from apex.execute import cleanup
     proc, work = helpers.mkdtemp("apex-proc-"), helpers.mkdtemp("apex-left-")
-    word = "ghp_" + "a1" * 20
-    helpers.write(os.path.join(proc, "7"), "cmdline", "tool\0" + "x " * 90 + word)
+    helpers.write(os.path.join(proc, "7"), "comm", "tool\n")
+    helpers.write(os.path.join(proc, "7"), "cmdline", "tool\0--word\0value")
     real = cleanup.PROC, os.readlink
     cleanup.PROC, os.readlink = proc, lambda p: work
     try:
-        got = [x["cmd"] for x in cleanup.leftover([work])]
+        got = [(x["pid"], x["cmd"]) for x in cleanup.leftover([work])]
     finally:
         cleanup.PROC, os.readlink = real
-    s.ok("listed command line: one process, redacted before the cut -> %r" % got, len(got) == 1 and got[0].startswith("tool x") and "ghp_" not in got[0])
+    s.eq("listed process: its pid and program, no arguments", got, [(7, "tool")])
 
 
 def case_unreadable_state():
