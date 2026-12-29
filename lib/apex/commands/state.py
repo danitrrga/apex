@@ -336,14 +336,16 @@ def cmd_commit_docs(a):
     main = config.main_checkout()
     shared = config.docs_shared(main)
     default = _default_branch(main) if shared else None
+    asked = False  # origin has answered, so the first push does not ask again
     if shared:
         try:
             line = docs_branch.disagreement(main, default)
+            asked = True
         except docs_branch.FetchError:
             line = None  # committed as today: _publish reports the fetch
         if line:
             raise state.StateError(line)  # before any commit: a refused publish leaves nothing behind
-    on_docs = config.docs_branch(main) and docs_branch.set_up(main)
+    on_docs = config.docs_branch(main)  # set up too, or `disagreement` has said so above
     root = os.path.join(main, state.PLAN_DIR)
     if not on_docs and state._git(main, "check-ignore", "-q", state.PLAN_DIR + "/project.md").returncode == 0:
         raise state.StateError("%s/ is ignored in %s (its history lives on the data side): commit it the way the project's "
@@ -368,7 +370,7 @@ def cmd_commit_docs(a):
     else:
         print("nothing to commit in %s" % root)
     if shared:
-        _publish(main, default)
+        _publish(main, default, asked)
     return 0
 
 
@@ -410,7 +412,7 @@ def _pull_default(makes=False):
 
 def _pull(main, default):
     """The fetch and the fast-forward of `_pull_default`; what stops them is a StateError holding the line."""
-    on_docs = config.docs_branch(main) and docs_branch.set_up(main)
+    on_docs = config.docs_branch(main)
     try:
         line = docs_branch.disagreement(main, default)
     except docs_branch.FetchError as e:
@@ -435,12 +437,13 @@ def _pull(main, default):
     sys.stderr.write("%s: pulled %s commit(s) from origin/%s\n" % (PROG, n, branch))
 
 
-def _publish(main, default):
+def _publish(main, default, asked):
     """Shared documents: they reach origin, by a push that never forces, after a rebase only when origin is ahead or a merge is to be
     flattened. On the default branch (part 2): documents
     only, a commit outside `.apex/` is not for this push, so it stops the command with the path. In a clone set up on `apex-docs`: from
     `.apex/`, whatever branch the main checkout is on, with a lease on the tip it rebased on so an `apex-docs` origin no longer has is
-    never recreated. Where origin keeps the documents is read again on each try, after its fetch."""
+    never recreated. Where origin keeps the documents is read again on each try, after its fetch; on the first only when the caller has not
+    `asked` and been answered."""
     def read(cwd, *args):
         """What git printed. One that fails (no `origin/<branch>` here: a clone of another single branch) stops the push: no output would read as nothing to refuse."""
         r = state._git(cwd, *args)
@@ -452,12 +455,13 @@ def _publish(main, default):
     own = state.PLAN_DIR + "/"
     repo, branch = (os.path.join(main, state.PLAN_DIR), docs_branch.BRANCH) if on_docs else (main, default)
     for attempt in range(PUSH_TRIES):
-        try:
-            line = docs_branch.disagreement(main, default)
-        except docs_branch.FetchError as e:
-            raise state.StateError("fetch from origin failed, so nothing was pushed: %s" % e)
-        if line:
-            raise state.StateError("%s (nothing was pushed)" % line)
+        if attempt or not asked:
+            try:
+                line = docs_branch.disagreement(main, default)
+            except docs_branch.FetchError as e:
+                raise state.StateError("fetch from origin failed, so nothing was pushed: %s" % e)
+            if line:
+                raise state.StateError("%s (nothing was pushed)" % line)
         up = "refs/remotes/origin/" + branch
         if not on_docs:
             # every commit about to be pushed, not their net tree: a file one commit adds and the next removes would be published
