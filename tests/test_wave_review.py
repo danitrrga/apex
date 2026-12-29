@@ -249,6 +249,17 @@ def case_part_security(R, S):
         r, v = W.review(R)
         S.eq("%s: exit" % label, (r.returncode, r.stderr.strip()[-200:]), (0, ""))
         S.eq(label, [x.get("role") for x in v.get("reviewers") or []], ["reviewer"] + (["security-reviewer"] if sec else []))
+    part_plan = wp.front({"size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": wp.CRIT, "tasks": [wp.task("S1", 1, ["src/b.py"])],
+                          "not_built": [], "later": [], "security_review": False})
+    W = World(postmortem=False, size="small", plan_extra={"security_review": False}, tasks=[wp.task("T1", 1, ["src/auth/x.py"])])
+    helpers.write(os.path.join(W.S.part, "01.1-a"), "plan.md", part_plan)
+    r, v = W.review(R)
+    S.eq("the index's tasks are judged beside the part's", [x.get("role") for x in v.get("reviewers") or []], ["reviewer", "security-reviewer"])
+    W = World(postmortem=False, size="normal")
+    helpers.write(os.path.join(W.S.part, "01.1-a"), "plan.md", part_plan)
+    os.makedirs(os.path.join(W.S.part, "01.2-b"))
+    r, v = W.review(R)
+    S.eq("the index answers for a part with no plan", (r.returncode, "postmortem.md" in r.stderr, r.stdout), (2, True, ""))
 
 
 def case_context_unread(R, S):
