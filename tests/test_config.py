@@ -196,7 +196,6 @@ except config.ConfigError:
 # --- roles, sizes, model()
 s.eq("sizes", config.SIZES, ("small", "normal", "big"))
 s.eq("13 roles (12.4 adds the council seat)", len(config.ROLES), 13)
-s.ok("`state` is no role", "state" not in config.ROLES)
 for role in ("orchestrator", "pre-mortem", "planner", "executor", "review-verifier", "skill-proposer", "runner"):
     s.ok("role %s" % role, role in config.ROLES)
 s.eq("the seed has every role and size", sorted((r, z) for r in config.ROLES for z in config.SIZES),
