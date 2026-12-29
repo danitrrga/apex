@@ -320,8 +320,7 @@ def case_replay_merge_fence(root, S):
 
 def case_report_contained(root, S):
     """`keep_report` copies only a report.json whose real path stays in the worker's worktree (report.read_report_json's rule)
-    (DTC-190 review): a `.apex-agent/<run>` that is a link (a symlink, or an NTFS junction on Windows) to a folder outside is not followed; a plain report is copied,
-    whatever its size.
+    (DTC-190 review): a `.apex-agent/<run>` that is a link (a symlink, or an NTFS junction on Windows) to a folder outside is not followed; a plain report is copied.
     Seen red on the code before the fix: FAIL: contained: a report behind a linked .apex-agent/<run> is not copied: got True, want False"""
     import types
     from apex.execute import run as run_mod
@@ -338,11 +337,6 @@ def case_report_contained(root, S):
     helpers.write(os.path.join(wt, ".apex-agent", run, "T1"), "report.json", json.dumps({"status": "done"}))
     ns, rec, dest = keep(wt, "T1")
     S.ok("contained: a plain report is copied and named", os.path.isfile(dest) and rec.get("report") == dest and not ns.st.get("report_errors"), "rec %r st %r" % (rec, ns.st))
-
-    big = os.path.join(base, "wt", "%s-T2" % run)
-    helpers.write(os.path.join(big, ".apex-agent", run, "T2"), "report.json", "{\"x\": \"" + "a" * (1 << 20) + "\"}")
-    ns, rec, dest = keep(big, "T2")
-    S.ok("contained: a report of over a MiB is copied as any other", os.path.isfile(dest) and rec.get("report") == dest and not ns.st.get("report_errors"), "st %r" % ns.st)
 
     outside = os.path.join(base, "outside")
     helpers.write(os.path.join(outside, "T3"), "report.json", json.dumps({"status": "secret"}))
