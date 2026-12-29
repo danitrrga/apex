@@ -327,7 +327,9 @@ def case_dead_run_retired():
 
 
 def case_retire_asks_once():
-    """With Orca down, `wave remove` of a cut run asks once per open worker, not again for minutes, and names each one it could not release.
+    """With Orca down, `wave remove` of a cut run asks once per open worker, not again for minutes, and names each one it could not release. The fault passes, so the run stays
+    `active` and the same command asks again.
+    Seen red: FAIL: orca down: the run stays active: got 'failed', want 'active'
     Seen red: FAIL: orca down: each worker is asked once: got ['dsp_T1', 'dsp_T1', ..., 'dsp_T2'], want ['dsp_T1', 'dsp_T2']"""
     _, wt, head, part, run_id, run_dir = make_scene()
     calls = os.path.join(helpers.mkdtemp("apex-orca-calls-"), "calls.txt")
@@ -342,11 +344,18 @@ def case_retire_asks_once():
     st["workers"] = {u: {"unit": u, "worktree": os.path.join(wt, u), "dispatch": "dsp_" + u, "released": False} for u in ("T1", "T2")}
     helpers.write(run_dir, "state.json", json.dumps(st))
     env = {"PATH": stub_bin + os.pathsep + os.environ.get("PATH", ""), "APEX_ORCA_RETRY_S": "2", "APEX_ORCA_RETRY_POLL_S": "0.1"}
-    rem = helpers.apex(wt, "wave", "remove", "--run", run_id, env=env)
-    with open(calls, encoding="utf-8") as f:
-        asked = [x.split()[x.split().index("--dispatch") + 1] for x in f.read().splitlines() if "worker-stop" in x]
+
+    def remove():
+        r = helpers.apex(wt, "wave", "remove", "--run", run_id, env=env)
+        with open(calls, encoding="utf-8") as f:
+            return r, [x.split()[x.split().index("--dispatch") + 1] for x in f.read().splitlines() if "worker-stop" in x]
+    rem, asked = remove()
     s.eq("orca down: each worker is asked once", asked, ["dsp_T1", "dsp_T2"])
     s.ok("orca down: each one is named", rem.returncode == 0 and "dsp_T1" in rem.stdout and "dsp_T2" in rem.stdout, "got %r" % ((rem.returncode, rem.stdout[-400:], rem.stderr[-200:]),))
+    with open(os.path.join(run_dir, "state.json"), encoding="utf-8") as f:
+        s.eq("orca down: the run stays active", json.load(f).get("state"), "active")
+    s.ok("orca down: stderr says the same command asks again -> %r" % rem.stderr[-200:], "apex wave remove --run %s` again" % run_id in rem.stderr)
+    s.eq("orca down: the second call asks again", remove()[1], ["dsp_T1", "dsp_T2"] * 2)
 
 
 def case_record_with_no_path():
