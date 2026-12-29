@@ -1,6 +1,6 @@
 // The phase's plan rail (its stages, the parts under `executing`) and the milestone's roadmap. referent: marshal-factory-v2
 // apps/web/src/components/job/replay/run-replay.tsx @641b310a (MIT): Plan, StepNode and Stats, in code of its own.
-import { partState, STAGES, stageState, usd, type Stage, type View } from '../../orca/src/model'
+import { partState, planStep, rowState, STAGES, stageState, usd, type Stage, type View } from '../../orca/src/model'
 import { Section, StepMark } from './parts'
 
 const LABEL: Record<Stage, string> = {
@@ -12,10 +12,9 @@ export function PlanView({ v }: { v: View }) {
   const p = v.phase!
   const parts = v.roadmap.find((r) => r.current)?.parts ?? []
   const steps = STAGES.filter((s) => s !== 'closed')
-  const at = p.stage ? STAGES.indexOf(p.stage as Stage) + (p.stage === 'closed' ? 1 : 0) : 0
   return (
     <>
-      <Section title="Plan" right={<span className="meta">step {Math.min(at + 1, steps.length)} of {steps.length}</span>}>
+      <Section title="Plan" right={<span className="meta">{planStep(p.stage)}</span>}>
         <ol className="rail">
           {steps.map((s) => {
             const state = stageState(s, p.stage)
@@ -47,14 +46,17 @@ export function PlanView({ v }: { v: View }) {
       {v.roadmap.length > 1 && (
         <Section title={`Milestone ${p.milestone}`} count={v.roadmap.length}>
           <ul className="roadmap">
-            {v.roadmap.map((r) => (
-              <li key={r.name} className={r.current ? 'current' : r.open ? '' : 'done'}>
-                <StepMark state={r.current ? 'current' : r.open ? 'upcoming' : 'done'} />
-                <span className="mono name">{r.name}</span>
-                <span className="grow" />
-                <span className="meta">{r.stage ?? '—'}</span>
-              </li>
-            ))}
+            {v.roadmap.map((r) => {
+              const state = rowState(r)
+              return (
+                <li key={r.name} className={r.current ? 'current' : r.open ? '' : 'done'}>
+                  {state ? <StepMark state={state} /> : <span className="mark" />}
+                  <span className="mono name">{r.name}</span>
+                  <span className="grow" />
+                  <span className="meta">{r.stage ?? '—'}</span>
+                </li>
+              )
+            })}
           </ul>
         </Section>
       )}
