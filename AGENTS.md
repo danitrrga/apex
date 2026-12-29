@@ -10,7 +10,7 @@ every key is in [docs/agent-guide.md](docs/agent-guide.md): read the section you
 ```
 bin/apex           the one entry point (it loads only the module a command needs)
 lib/apex/          routes.py (the one table of commands), commands/, core/ (the gate's logic), execute/ (waves), config.py, state.py
-skills/ agents/ playbooks/ templates/ data/    the text that steers agents; data/stages.json is the stage machine
+skills/ agents/ playbooks/ templates/ data/    the text that steers agents; data/stages.json is the stage table
 gate/ .github/     the review gate, its workflow, apex's own checks and tag catalogue
 orca/              the Orca plugin (status chip and the sidebar: wave, plan, PRs, activity), fed by `apex panel`
 orca-ui/           the sidebar's React source, bundled into orca/panel/ (`npm ci && npm run build`); apart, since Orca counts node_modules

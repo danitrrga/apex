@@ -348,8 +348,6 @@ def _start(argv):
     o = _opts(argv, ("--dir", "--part", "--round", "--repo"))
     if not all(k in o for k in ("--dir", "--part", "--round")) or not o["--part"].isdigit() or not o["--round"].isdigit():
         raise Usage("--dir, --part N and --round K are needed")
-    if os.environ.get("APEX_FACTORY_CONTAINER") == "1":
-        raise NotRun("the factory container has no browser for the app: the walk runs in a session on a machine with the app's ports")
     repo = os.path.realpath(o.get("--repo") or ".")
     cfg, app, limit = _app(repo)
     binary, version = _driver()

@@ -16,7 +16,6 @@ Orchestrator steering (`--orchestrator`; case_steer*; Orca 1.4.273 live probe), 
   FAIL: a question reaches the orchestrator once -> 0 sends over many ticks: got 0, want 1
   FAIL: lines: the run is done -> usage: apex wave run --part-dir D ...
   FAIL: unreachable: needs-owner naming the address, exit 3 -> exit 2, got ''
-  FAIL: refusals: --plane factory: stderr names the orchestrator: stderr 'usage: apex wave run ...'
 
 Visible runs (case_own_terminal, case_fenced), seen red on the code before them (the first lines):
   FAIL: own terminal (success): no terminal was created -> got ['term_8']: got ['term_8'], want []
@@ -673,7 +672,7 @@ def case_list_json(root, S):
 
 
 def case_orca_missing(root, S):
-    """With no `orca` on PATH a session-plane `wave run`, fresh or resumed, is refused before the base checks, a run record or any Orca call (exit 2, one line that
+    """With no `orca` on PATH a `wave run`, fresh or resumed, is refused before the base checks, a run record or any Orca call (exit 2, one line that
     names what to install). Before the preflight a fresh one ran the base, then ended `run <R> failed: orca: orca repo list: [Errno 2] No such file or directory:
     'orca'` with its record left in `wave list`. Seen failing on the code before it (PATH of the VCS and the shells only):
       FAIL: orca missing: a fresh run is refused, no run record: got (1, ['01-alpha-5d676eb-1']), want (2, [])

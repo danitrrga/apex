@@ -5,7 +5,7 @@ repositories and the fake orca (tests/fake_orca.py, which makes real git worktre
 It asks Orca for `--name [<subproject>-]<milestone>-<phase>` (`<repo>-` first for a nested repository), `--branch apex/[<subproject>/]<milestone>-<phase>`,
 `--base-branch <default>`, `--no-parent` and `--setup skip`, and prints one JSON line {path, branch, id} per distinct repository, however many parts
 name it. A second call finds the worktree that holds the branch and makes none. Without `orca` on PATH it makes the git worktree `branch.md` made by
-hand. With a failing Orca it exits 1 naming Orca's error and `git worktree list` is unchanged. `--branch B` takes an existing branch (a factory job's).
+hand. With a failing Orca it exits 1 naming Orca's error and `git worktree list` is unchanged.
 
 Seen red before the command existed:
   FAIL: worktree phase: exit code: got 2, want 0 (stderr 'apex: unknown command: worktree')
@@ -202,37 +202,58 @@ s.eq("orca failing: nothing on stdout", r.stdout.strip(), "")
 s.eq("orca failing: git worktree list is unchanged", (rows(a), rows(ws)), before)
 s.ok("orca failing: no .claude/worktrees folder", not os.path.exists(os.path.join(ws, ".claude", "worktrees")))
 
-# ---- an existing branch (a factory job's): --branch B, no -b, Orca on PATH or not ---------------------------------------------
-# Red before the fix: with Orca on PATH, `--branch job/2` (only on origin) came back at the default branch's commit, the factory's commit lost.
+# ---- the phase branch exists already and no worktree holds it: it is checked out as it is, Orca on PATH or not ------------------
 for label, with_orca in (("orca", True), ("no orca", False)):
     ws, a, phase, d, env = world()
     if not with_orca:
         env["PATH"] = helpers.git_tools(helpers.mkdtemp("apex-wt-cli-git-"))
-    helpers.git(ws, "branch", "job/1")
-    helpers.git(ws, "checkout", "-q", "-b", "job/2")
-    helpers.write(ws, "factory.txt", "work\n")
-    helpers.git(ws, "add", "factory.txt")
-    helpers.git(ws, "commit", "-q", "-m", "factory")
-    want = helpers.git(ws, "rev-parse", "job/2").strip()
-    helpers.git(ws, "checkout", "-q", "master")
+    want = helpers.git(ws, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "ahead").strip()
+    helpers.git(ws, "branch", "apex/v1-01-cross", want)
+    r = helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env)
+    s.eq("phase branch there already (%s): exit code" % label, r.returncode, 0)
+    s.eq("phase branch there already (%s): the workspace's worktree is at its commit" % label,
+         [helpers.git(x["path"], "rev-parse", "HEAD").strip() for x in lines(r.stdout)][1:], [want])
+
+# ---- the phase branch is on origin alone (the phase was begun in another clone): the worktree starts at origin's commit ------------
+# Seen red before the fix, the branch made again from the default branch:
+#   FAIL: phase branch on origin alone (orca): the workspace's worktree is at its commit: got ['<default>'], want ['<origin>']
+#   FAIL: phase branch on origin alone (no orca): the workspace's worktree is at its commit: got ['<default>'], want ['<origin>']
+for label, with_orca in (("orca", True), ("no orca", False)):
+    ws, a, phase, d, env = world()
+    if not with_orca:
+        env["PATH"] = helpers.git_tools(helpers.mkdtemp("apex-wt-cli-git-"))
+    want = helpers.git(ws, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "pushed").strip()
     helpers.git(ws, "remote", "add", "origin", "https://example.test/x.git")
-    helpers.git(ws, "update-ref", "refs/remotes/origin/job/2", "job/2")  # as `git fetch origin` leaves it
-    helpers.git(ws, "branch", "-q", "-D", "job/2")  # now only origin/job/2 holds it
-    solo = helpers.apex(ws, "phase", "new", "solo", env=env).stdout.strip()
-    r = helpers.apex(ws, "worktree", "phase", "--phase", solo, "--branch", "job/1", env=env)
-    s.eq("existing local branch (%s): exit code" % label, r.returncode, 0)
-    s.eq("existing local branch (%s): the worktree holds it" % label, [x["branch"] for x in lines(r.stdout)], ["job/1"])
-    solo2 = helpers.apex(ws, "phase", "new", "solo2", env=env).stdout.strip()
-    r = helpers.apex(ws, "worktree", "phase", "--phase", solo2, "--branch", "job/2", env=env)
-    s.eq("branch only on origin (%s): exit code" % label, r.returncode, 0)
-    got = lines(r.stdout)
-    s.eq("branch only on origin (%s): the worktree is at origin's commit" % label, got and helpers.git(got[0]["path"], "rev-parse", "HEAD").strip(), want)
-    if with_orca:
-        # Red before the fix: FAIL: branch only on origin (orca): an Orca worktree, with an id: got [(False, False)], want [(True, True)]; FAIL: existing branch (orca): orca created both: got 0, want 2
-        orca_made = [(os.path.realpath(x["path"]).startswith(os.path.realpath(os.path.join(d, "workspaces")) + os.sep), x["id"] is not None) for x in lines(r.stdout)]
-        s.eq("branch only on origin (orca): an Orca worktree, with an id", orca_made, [(True, True)])
-        s.eq("existing branch (orca): orca created both", len(calls(d, "worktree", "create")), 2)
-        s.ok("existing branch (orca): --branch B asked, B not renamed", [flag(c, "--branch") for c in calls(d, "worktree", "create")] == ["job/1", "job/2"])
+    helpers.git(ws, "update-ref", "refs/remotes/origin/apex/v1-01-cross", want)  # as a fetch leaves it
+    r = helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env)
+    s.eq("phase branch on origin alone (%s): exit code" % label, r.returncode, 0)
+    s.eq("phase branch on origin alone (%s): the workspace's worktree is at its commit" % label,
+         [helpers.git(x["path"], "rev-parse", "HEAD").strip() for x in lines(r.stdout)][1:], [want])
+
+# ---- and when that worktree is not made, the branch the call made does not stay (the next call would check it out as it is, however stale) ---
+# Seen red before the fix:
+#   FAIL: branch from origin, orca failing: no local branch stays: got 'apex/v1-01-cross', want ''
+#   FAIL: branch from origin, git worktree add failing: no local branch stays: got 'apex/v1-01-cross', want ''
+#   FAIL: branch from the default branch, git worktree add failing: no local branch stays: got 'apex/v1-01-cross', want ''
+# Control, seen red with the branch deleted whether this call made it or not: FAIL: branch there before, orca failing: it stays
+for label, with_orca, source in (("from origin, orca failing", True, "origin"), ("from origin, git worktree add failing", False, "origin"),
+                                 ("from the default branch, git worktree add failing", False, None)):
+    ws, a, phase, d, env = world(**({"worktree_create_fail": "boom"} if with_orca else {}))
+    repo = a if with_orca else ws  # the repository whose worktree fails
+    if not with_orca:
+        env["PATH"] = helpers.git_tools(helpers.mkdtemp("apex-wt-cli-git-"))
+        helpers.write(ws, ".claude/worktrees/v1-01-cross/in-the-way", "x\n")
+    if source:
+        helpers.git(repo, "remote", "add", "origin", "https://example.test/x.git")
+        helpers.git(repo, "update-ref", "refs/remotes/origin/apex/v1-01-cross", "HEAD")
+    r = helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env)
+    s.eq("branch %s: exit code" % label, r.returncode, 1)
+    s.eq("branch %s: no local branch stays" % label, helpers.git(repo, "branch", "--list", "apex/*").strip(), "")
+ws, a, phase, d, env = world(worktree_create_fail="boom")
+helpers.git(a, "branch", "apex/v1-01-cross")
+helpers.git(a, "update-ref", "refs/remotes/origin/apex/v1-01-cross", "HEAD")
+helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env)
+s.eq("branch there before, orca failing: it stays", helpers.git(a, "branch", "--list", "apex/*").strip(), "apex/v1-01-cross")
 
 # ---- usage ---------------------------------------------------------------------------------------------------------------------
 r = helpers.apex(ws, "worktree", "phase", env=env)

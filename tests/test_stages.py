@@ -27,7 +27,6 @@ counts and the lines of older controls from the longer table and its loop over e
       FAIL: one pair outside it is forbidden: got True, want False
   - the table lacks discuss -> planning, planning -> executing and planning -> discuss (08.3 T31):
       FAIL: small phase: -> planning: exit: got 1, want 0
-  - the table lets planning go to closed (08.3 T31): `small phase: -> closed: exit` fails
   - the table has a stage this file does not list (or lacks one it lists; seen on the table of two machines, the added stage in the other one):
       FAIL: the whole table is the one written by hand: got {... 'failed': ['claimed', 'extra'], 'extra': ['done'] ...}
   - data/stages.json has a top-level key this file does not list (`plain` once dropped it and all 52 passed):
@@ -35,6 +34,7 @@ counts and the lines of older controls from the longer table and its loop over e
   - the command names the audit file in its own source (1 failed):
       FAIL: outside state.py, lib/ never names the audit file: got ['lib/apex/commands/stage.py'], want []
 """
+import json
 import os
 import sys
 
@@ -153,8 +153,8 @@ for code, to in ((0, "planning"), (0, "discuss"), (0, "planning"), (1, "closed")
     r = helpers.apex(repo, "stage", small, to)
     s.eq("small phase: -> %s: exit" % to, r.returncode, code)
     if code:
-        s.ok("small phase: -> %s: the refusal names the table" % to,
-             "planning -> closed is not in data/stages.json" in r.stderr, r.stderr)
+        s.ok("small phase: -> %s: the refusal is the table's, and says what else it takes" % to,
+             "planning -> closed is not in data/stages.json" in r.stderr and "--why" in r.stderr, r.stderr)
 s.eq("small phase: the stage is executing and the refused move left no row", state.last_stage(small), "executing")
 s.eq("small phase: four moves, four rows", len(state.read_rows(state.phase_paths(small)["audit"])), 4)
 # `--why=TEXT` is `--why TEXT`, as `apex rounds --use=TEXT` takes it (a why that starts with `-` is still a why). Seen red on master:
@@ -206,6 +206,57 @@ for to in ("premortem", "planning", "postmortem", "executing", "phase-review", "
     step(closed, to, cwd=repo)
 r = helpers.apex(repo, "stage", closed, "planning")
 s.eq("closed -> planning stays refused (negative control)", r.returncode, 1)
+
+# ---- closed for work finished outside the steps: from any stage that is not an end, at a reason ---------------------------
+
+# Seen red on the code before it:
+#   FAIL: no row: closed with a reason: got (1, 'apex stage: discuss -> closed is not in data/stages.json\n'), want (0, '')
+#   FAIL: executing: closed with a reason: got (1, 'apex stage: executing -> closed is not in data/stages.json\n'), want (0, '')
+#   FAIL: no reason ('--why', ' '): one line that says what to write: apex stage: discuss -> closed is not in data/stages.json
+# and for a part, when every folder took the new way:
+#   FAIL: a part: closed with a reason is refused as before, no row: got (0, '', 'closed'), want (1, 'apex stage: executing -> closed is not in data/stages.json\n', None)
+# and on the line that only asked for a reason:
+#   FAIL: no reason (): one line that says who may, and what to write: apex stage: discuss -> closed needs a reason: pass --why (or --why-file) with where the result of the work lives
+out_repo = helpers.toy_repo()
+out_env = dict({k: "" for k in helpers.SESSION_VARS}, CLAUDE_CODE_SESSION_ID="sess-out")
+done = helpers.apex(out_repo, "phase", "new", "alpha", env=out_env).stdout.strip()
+for why in ((), ("--why", " ")):
+    r = helpers.apex(out_repo, "stage", done, "closed", *why, env=out_env)
+    s.eq("no reason %s: exit 1, no row" % (why,), (r.returncode, state.last_stage(done)), (1, None))
+    s.ok("no reason %s: one line that says who may, and what to write" % (why,),
+         r.stderr.count("\n") == 1 and all(x in r.stderr for x in ("discuss -> closed is not in data/stages.json", "from phase-review",
+                                                                  "owner's word", "where the result of the work lives")), r.stderr)
+r = helpers.apex(out_repo, "stage", done, "closed", "--why", "merged by hand in PR 7", env=out_env)
+s.eq("no row: closed with a reason", (r.returncode, r.stderr), (0, ""))
+r = helpers.apex(out_repo, "phase", "list", "--json", env=out_env)
+s.eq("phase list shows it closed", [(p["stage"], p["open"]) for m in json.loads(r.stdout)["milestones"] for p in m["phases"]], [("closed", False)])
+r = helpers.apex(out_repo, "session", "--json", env=out_env)
+s.eq("session shows it closed", json.loads(r.stdout)["stage"], "closed")
+r = helpers.apex(out_repo, "panel", env=out_env)
+shown = json.loads(r.stdout)
+s.eq("panel shows it closed", (shown["phase"]["stage"], [(p["stage"], p["open"]) for p in shown["roadmap"]]), ("closed", [("closed", False)]))
+
+ran = os.path.join(repo, ".apex", "milestones", "v1", "phases", "08-ran")
+os.makedirs(ran)
+for to in ("planning", "executing"):
+    step(ran, to, cwd=repo)
+r = helpers.apex(repo, "stage", ran, "closed", "--why", "shipped from another branch")
+s.eq("executing: closed with a reason", (r.returncode, r.stderr), (0, ""))
+for to, why in (("closed", "again"), ("executing", "")):
+    r = helpers.apex(repo, "stage", ran, to, "--why", why)
+    s.eq("closed stays an end: -> %s" % to, r.returncode, 1)
+gone = os.path.join(repo, ".apex", "milestones", "v1", "phases", "09-gone")
+os.makedirs(gone)
+step(gone, "cancelled", cwd=repo)
+r = helpers.apex(repo, "stage", gone, "closed", "--why", "done elsewhere")
+s.eq("cancelled -> closed with a reason stays refused", (r.returncode, state.last_stage(gone)), (1, "cancelled"))
+
+# a part nested in a phase is not a phase: the steps alone move it
+part = os.path.join(repo, ".apex", "milestones", "v1", "phases", "10-parts", "10.1-a")
+os.makedirs(part)
+r = helpers.apex(repo, "stage", part, "closed", "--why", "done elsewhere")
+s.eq("a part: closed with a reason is refused as before, no row", (r.returncode, r.stderr, state.last_stage(part)),
+     (1, "apex stage: executing -> closed is not in data/stages.json\n", None))
 
 # ---- a stage change refreshes nothing else ------------------------------------------------------------------------------
 # The base-context file (`<apex folder>/context-base/`) is gone: `apex phase new` and `apex stage` write only the audit row and the stage
