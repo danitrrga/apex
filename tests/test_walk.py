@@ -941,6 +941,15 @@ with World(orca=True) as w:
     s.ok("a start after a kept worktree: up ran in another one", cwd3 is not None and not same(cwd3, cwd2), "%s" % cwd3)
     w.stop()
 
+# the second stop of a walk whose worktree the first removed runs `down` from the repository and reports as the first did. Red before:
+#   FAIL: orca: a second stop after the worktree went: got (1, False), want (1, True)
+with World(orca=True, env={"FAKE_AB_CLOSE_LEAVES": "1"}) as w:
+    s.eq("orca: start before the two stops", w.start().returncode, 0)
+    helpers.write((w.json("run.json") or {}).get("socket_dir"), "w9.pid", "not a pid")
+    w.stop()
+    r = w.stop()
+    s.eq("orca: a second stop after the worktree went", (r.returncode, '"sessions_left": ["w9"]' in r.stdout), (1, True))
+
 # the walk's worktree is prepared like any other: project.worktree_setup runs in it before `up`
 # Seen red before the fix: FAIL: setup: start exit 1, want 0: ... up exited 9 (deps.ok missing in the walk's worktree)
 with World(orca=True, setup=["echo ok > deps.ok"]) as w:
