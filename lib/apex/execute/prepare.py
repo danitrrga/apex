@@ -335,7 +335,7 @@ def _record(base, recipe, folders):
     for d in own + siblings:
         try:
             rows = state.read_rows(state.phase_paths(d)["audit"])
-        except (OSError, UnicodeDecodeError):
+        except OSError:
             if d in own:
                 raise
             continue  # another part's unreadable file is not this part's to fail on
