@@ -295,7 +295,7 @@ def _as_finding(ident, o):
 def _items(tag, units, reports):
     """(items, outside_of, criteria, seat_of): the findings of the pass in order, ids prefixed by it (`r1-F1`: a reviewer numbers from F1 every time, and
     `wave merge --findings` finds a commit by its id); an `outside` item of a reviewer is one too, numbered `O<k>` (`SO<k>` for the
-    security reviewer's). `seat_of` is the seat each id came from."""
+    security reviewer's). `seat_of` is the seat each id came from, which a later pass reads to seat the lens whose finding was fixed."""
     items, outside_of, seen, criteria, seat_of = [], {}, set(), {}, {}
 
     def take(role, f, o=None):
@@ -410,10 +410,10 @@ def _fixer(top, part_dir, run, fix):
     return unit, path, out(top, "rev-parse", "HEAD")
 
 
-def _conclude(top, part_dir, run, tag, steps, items, outside_of, criteria, groups, routes, severities=None, **kw):
+def _conclude(top, part_dir, run, tag, steps, items, outside_of, criteria, groups, routes, severities, **kw):
     """The result of a pass whose items are routed: the fixer's brief for what is left to fix, else the end of the review. `record` holds the pass's findings as the
     record's rows (record_rows)."""
-    common = dict(items=items, outside_of=outside_of, criteria=criteria, reported=len(items), routes=routes, record=record_rows(items, groups, routes, severities or {}),
+    common = dict(items=items, outside_of=outside_of, criteria=criteria, reported=len(items), routes=routes, record=record_rows(items, groups, routes, severities),
                   parcel=((_newest(steps, "review") or {}).get("parcel")), **groups)
     common.update(kw)
     fix = groups["fix"]
@@ -467,12 +467,9 @@ def findings(cwd, part_dir, run, lines, verdicts, steps):
     if misses:
         return 0, _missed(steps, tag, misses)
     items, outside_of, criteria, seat_of = _items(tag, units, reports)
-    looked = {u: list(r["looked_at"]) for u, r in reports.items()}  # and seat_of, which a later pass reads to seat the lens whose finding was fixed
-    seat_of = dict(seat_of)  # what each seat read: the closing record says it (`wave close` reads it back from the run's files)
-    if not items:
-        return 0, _conclude(top, part_dir, run, tag, steps, items, outside_of, criteria, _route(top, [], {}, None)[0], {}, looked_at=looked, seat_of=seat_of)
+    looked = {u: list(r["looked_at"]) for u, r in reports.items()}  # what each seat read: the closing record says it (`wave close` reads it back from the run's files)
     council = tags.rank((passed.get("parcel") or {}).get("severity") or "low") >= tags.rank("high")  # a high or critical parcel: every finding has a verdict, whatever the count
-    if council or sum(not _uncommittable(top, i, outside_of) for i in items) > THRESHOLD:  # what `_route` lists for the owner anyway is no reason to run a verifier
+    if items and (council or sum(not _uncommittable(top, i, outside_of) for i in items) > THRESHOLD):  # what `_route` lists for the owner anyway is no reason to run a verifier
         unit, ctx = tag + "-verifier", _context(top, part_dir, run)[2]
         facts = brief.review_facts("review-verifier", tag, unit, passed["from"], passed["to"], ctx, items=items, owes_record=_owes(steps))
         path = _write(brief.review_path(ctx["folder"], "verify-%s" % tag), facts, brief.render_review(facts))
