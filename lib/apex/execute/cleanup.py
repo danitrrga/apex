@@ -276,7 +276,8 @@ def _refuse_live(top, run):
 def retire(top, run):
     """`(hold, release_errors)` after retiring a run whose state says `active` but which no process drives (`_refuse_live` found it dead, or its pid
     reused and its branch lock free): each worker not released gets Orca's stop and release, best effort, and the state ends `failed` with the
-    why, unless Orca failed with a fault that passes (`orca.transient`): then it stays `active`, what was released saved, for the next call to ask again.
+    why, unless Orca gave no answer (`orca.answered_no`): then it stays `active`, what was released saved, for the next call to ask again. A machine with no `orca`
+    program can never answer, so there the run ends too.
     `hold` is {worktree: why} for a worker Orca would not release (its worktree is kept). Nothing happens for a run that is not `active`
     or whose pid is the caller's (the live driver cleaning up its own run). Call it after `_refuse_live`."""
     path, st = _state(top, run)
@@ -290,9 +291,9 @@ def retire(top, run):
         try:
             orca.release(rec["dispatch"], None, retry=False)  # one question each: the state is written after the loop, so a wait here is lost when cut
             rec["released"] = True
-        except (orca.OrcaError, OSError) as e:
+        except orca.OrcaError as e:
             errors.append("%s: %s" % (rec["dispatch"], e))
-            passing = passing or orca.transient(e)
+            passing = passing or not orca.answered_no(e) and sysutil.find_program("orca") is not None
             if isinstance(rec.get("worktree"), str):
                 hold[os.path.realpath(rec["worktree"])] = "its worker %s could not be released: %s" % (rec["dispatch"], e)
     if passing:
