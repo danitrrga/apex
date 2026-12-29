@@ -204,7 +204,7 @@ def _verdict(root, owner, repo, sha, runs, say):
         if urls:
             ev["urls"] = urls
         return ev, None
-    odd = sorted({"run %s ended %s" % (r.get("id"), r.get("conclusion") or "with no conclusion") for r in runs if r.get("conclusion") != "success"})
+    odd = sorted({"run %s ended %s (%s)" % (r.get("id"), r.get("conclusion") or "with no conclusion", r.get("html_url") or "no URL") for r in runs if r.get("conclusion") != "success"})
     if odd:
         return None, "; ".join(odd)
     ids = ",".join(str(r.get("id")) for r in runs)
