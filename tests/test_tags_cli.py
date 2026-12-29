@@ -409,4 +409,23 @@ for ref, label in (("origin/master", "origin's default branch is the ref"), ("ma
     s.eq("control: the catalogue at %s is what the fixture says" % ref, said("list", "--base", ref)[0], 0 if ref != "master" else 1)
     helpers.git(ahead, "update-ref", "-d", "refs/remotes/origin/master")
 
+# a tag of the same short name is not the branch: git would read the tag first. A person is still shown the short name
+named = helpers.toy_repo({".github/tags.json": json.dumps(CAT), ".gitignore": ".claude/\n"})
+helpers.write(named, ".claude/apex.json", json.dumps({"schema": 1, "project": {"default_branch": "master"}}))
+helpers.git(named, "checkout", "-q", "-b", "feature")
+helpers.write(named, "README.md", "more\n")
+helpers.write(named, ".github/tags.json", "{")
+helpers.git(named, "add", "-A")
+helpers.git(named, "commit", "-qm", "work")
+for tag, ref, at, short in (("master", None, "HEAD", "master"), ("origin/master", "refs/remotes/origin/master", "refs/heads/master", "origin/master")):
+    if ref:
+        helpers.git(named, "update-ref", ref, at)
+    helpers.git(named, "tag", tag, "HEAD")
+    r = helpers.apex(named, "tags", "check", "--json")
+    got = json.loads(r.stdout) if r.returncode == 0 else {}
+    s.eq("a tag named %s: tags check reads the branch and names it short" % tag, (got.get("base"), got.get("source")),
+         (short, short + ":.github/tags.json"))
+    r = helpers.apex(named, "tags", "list")
+    s.eq("a tag named %s: tags list too" % tag, first(r)[:2], (0, ["catalogue: %s:.github/tags.json" % short]))
+
 s.done()
