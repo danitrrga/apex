@@ -15,7 +15,7 @@ classic protection require (read from GitHub: the branch's `protection`, which n
 GitHub says is the required one (`isRequired` on a check run or status context, `Review gate` included). A required name that has not reported
 is not in the PR's list of checks: it is pending, never green. When no check is required, when the required names cannot be read, or when the
 PR is held to a name that list lacks, every check counts (and every name either gives still has to report). A check run of an older run of a
-workflow and event counts only when the newest run has its name too (`_current`), and a name is read once per workflow (or app) and event,
+workflow and event counts only when the newest run has its name too (`_newest`), and a name is read once per workflow (or app) and event,
 from the run of it that started last.
 `wait` reads again every `APEX_PR_POLL_S` (30 s) and, on the first read that decides (or at the timeout), writes the PR's status comment (below),
 prints that line with ` -> <outcome>` and exits:
@@ -146,28 +146,24 @@ def _key(c):
     return ("CheckRun", _name(c), flow.get("databaseId") or flow.get("name"), (suite.get("app") or {}).get("slug"), run.get("event"))
 
 
-def _current(nodes):
-    """`nodes` without the check runs of an older run of one workflow, app and event whose name the newest run lacks: a job that reports only
-    at its run's end (`needs`, `always()`) is not yet there, so the older run's result would stand for it. A name both runs have is left to
-    `_newest`: an older run can be started again and keeps its id. Run ids only grow; a status has none."""
-    def ran(c):
-        suite = c.get("checkSuite") or {}
-        run = suite.get("workflowRun") or {}
-        return ((run.get("workflow") or {}).get("databaseId"), (suite.get("app") or {}).get("slug"), run.get("event")), run.get("databaseId") or 0
+def _newest(nodes):
+    """The context that speaks for each key (see `_key`), in the order first seen: of the runs that have it, the one that started last, since
+    an older run can be started again and keeps its id. A key the newest run of its workflow, app and event lacks is left out: a job that
+    reports only at its run's end (`needs`, `always()`) is not yet there, so the older run's result would stand for it. Run ids only grow; a
+    status has none."""
+    def run(c):
+        return ((c.get("checkSuite") or {}).get("workflowRun") or {}).get("databaseId") or 0
 
     last = {}
-    for flow, n in map(ran, nodes):
-        last[flow] = max(n, last.get(flow, 0))
-    there = {(ran(c)[0], _name(c)) for c in nodes if ran(c)[1] == last[ran(c)[0]]}
-    return [c for c in nodes if (ran(c)[0], _name(c)) in there]
-
-
-def _newest(nodes):
-    """The newest context of each key (see `_key`), in the order first seen: a rerun replaces the run before it, whatever order GitHub lists them in."""
+    for c in nodes:
+        flow = _key(c)[2:]
+        last[flow] = max(run(c), last.get(flow, 0))
+    there = {_key(c) for c in nodes if run(c) == last[_key(c)[2:]]}
     seen = {}
     for c in nodes:
-        if _key(c) not in seen or _stamp(c) >= _stamp(seen[_key(c)]):
-            seen[_key(c)] = c
+        key = _key(c)
+        if key in there and (key not in seen or _stamp(c) >= _stamp(seen[key])):
+            seen[key] = c
     return list(seen.values())
 
 
@@ -252,7 +248,7 @@ def read(number):
     pr, nodes, total, cut, moved = _read_pages(where, number)
     truncated = cut or total > len(nodes)
     state = {"MERGED": "merged", "CLOSED": "closed"}.get(pr.get("state"), "draft" if pr.get("isDraft") else "open")
-    seen = _newest(_current(nodes))
+    seen = _newest(nodes)
     known = _base_required(where, pr.get("baseRefName"))  # None: cannot be read, so every check counts (fail closed)
     flagged = {_name(c) for c in nodes if c.get("isRequired") is True}  # an older run dropped above still names what is required
     incomplete = known is not None and not flagged <= known  # the PR is held to a name the list lacks: the list is not the whole truth
