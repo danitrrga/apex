@@ -660,8 +660,8 @@ class Run:
         the question in `st["qa"][<unit>]` for the unit's later attempts. The reply carries a stable `--retry-request` id, saved as `giving` before it is sent: a repeat
         (a transient fault, a cut run) replays the first delivery instead of a second one. A worker that has ended (released, or settled when Orca is asked just before) is not
         reopened: the answer is only kept. A reply Orca refuses (it answered no) leaves the question unanswered and is told to the orchestrator; a reply with no answer
-        from Orca leaves it waiting, asked again on the next tick under the same id. A second reply to an answered question, and one threaded on a message the run
-        relays nothing for, is noted once and not given. The inbox is read while a question waits or a worker that asked still runs."""
+        from Orca leaves it waiting, asked again on the next tick under the same id. A second reply to an answered question, one threaded on a message the run
+        relays nothing for and a message with no thread are each noted once and not given. The inbox is read while a question waits or a worker that asked still runs."""
         relay = self.st.get("relay") or {}
         waiting = {sid: r for sid, r in relay.items() if not r.get("answer") and not r.get("refused")}
         live = {w["dispatch"] for w in self.st["workers"].values() if w.get("dispatch") and not w["released"]}
@@ -676,24 +676,22 @@ class Run:
         for m in msgs:
             if m["id"] in used:
                 continue
-            thread = m.get("thread_id")
-            if thread in relay and thread not in waiting:  # a second reply to a question already answered (or refused)
-                relay[thread].setdefault("extra", []).append(m["id"])
+            sid = m.get("thread_id")
+            if sid in relay and sid not in waiting:  # a second reply to a question already answered (or refused)
+                relay[sid].setdefault("extra", []).append(m["id"])
                 used.add(m["id"])
-                self.note("a second answer to %s %s was not given: %s" % (relay[thread]["unit"] or "?", relay[thread]["dispatch"],
-                                                                            "the run's reply was refused" if relay[thread].get("refused") else "the worker already had one"))
+                self.note("a second answer to %s %s was not given: %s" % (relay[sid]["unit"] or "?", relay[sid]["dispatch"],
+                                                                            "the run's reply was refused" if relay[sid].get("refused") else "the worker already had one"))
                 self.save()
                 continue
-            if thread and thread not in relay:  # threaded on a message the run keeps no relay for (a status): said once
+            if sid not in relay:  # no thread, or one on a message the run keeps no relay for (a status): said once
                 stray = self.st.setdefault("relay_strays", [])
                 if m["id"] not in stray:
                     stray.append(m["id"])
-                    self.note("a reply to %s matches no forwarded question the run can relay: not given" % thread)
+                    self.note("a reply to %s matches no forwarded question the run can relay: not given" % sid if sid else
+                              "a message with no thread is no answer, an answer is a reply to the run's message: not given")
                     self.save()
                 continue
-            if thread not in waiting:
-                continue
-            sid = thread
             r = waiting.pop(sid)
             used.add(m["id"])
             answer = m.get("body") if isinstance(m.get("body"), str) else ""
