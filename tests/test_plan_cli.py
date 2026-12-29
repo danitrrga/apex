@@ -458,7 +458,8 @@ for step, out_file in (("premortem", "premortem.md"), ("plan", "plan.md"), ("pos
         s.ok("brief %s: names %s by its absolute path" % (step, name), p in t, p)
     s.ok("brief %s: names the file to write" % step, os.path.join(ph, out_file) in t)
     s.ok("brief %s: no model name" % step, not MODEL_NAME.search(t), str(MODEL_NAME.search(t)))
-    s.ok("brief %s: returns under 100 words" % step, "under 100 words" in t)
+    # the reply is the role file's alone: a brief that asks another loses `blockers=`. Seen red: FAIL: brief premortem: asks no reply of its own
+    s.ok("brief %s: asks no reply of its own" % step, not re.search(r"(?i)## Return|what you return|under 100 words", t), t[-300:])
     s.ok("brief %s: no relative path to the folder" % step, not re.search(r"(?<![/\w.])\.apex/", t), t)
     # the brief carries no count of decisions: the agent reads `## Decisions` and `## Assumptions` of the context.md it names (review of PR 309)
     s.ok("brief %s: names no decisions.tsv" % step, "decisions.tsv" not in t, t)
