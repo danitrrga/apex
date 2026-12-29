@@ -35,7 +35,7 @@ import os
 import re
 
 from apex import config, plan, plan_form, plan_step, state
-from apex.core import ci_gate, evidence, globs, rounds, verify
+from apex.core import ci_gate, globs, rounds, trusted, verify
 from apex.execute import brief, cleanup, worktree_setup
 from apex.execute.base import WaveError, git, linked, load_state, out, require_top
 
@@ -160,7 +160,7 @@ def _quick(top, cfg, say=lambda line: None, base=None):
     origin and the default branch say nothing: a check can scan only the commits about to be pushed; `cmds` keeps the text as written); rc is 0 or the first exit that is not. A check stopped by
     `project.check_timeout_s` is rc 1 as before, and the result also has `timed_out` (those commands) and `limit` (the seconds each
     had), so that it is not taken for a failing check; `say` says so with what to do (only then: the shape is unchanged otherwise)."""
-    cmds = evidence.project_commands(cfg["project"]["checks_quick"])
+    cmds = trusted.commands(cfg["project"]["checks_quick"])
     limit = cfg["project"]["check_timeout_s"]
     used = any("{base}" in c for c in cmds)
     base = scan_base(top, cfg, base) if base and used else base
@@ -361,7 +361,7 @@ def _brief_context(top, part_dir, run, cfg, head=None):
         paths["subplans"] = subplans
     folder = brief.folder_of(config.apex_dir(top), run)
     return data["tasks"], {"run": run, "part": os.path.basename(part), "folder": folder, "paths": paths,
-                           "quick": fill_base(top, cfg, head, evidence.project_commands(cfg["project"]["checks_quick"]))}
+                           "quick": fill_base(top, cfg, head, trusted.commands(cfg["project"]["checks_quick"]))}
 
 
 def _write_brief(top, part_dir, run, cfg, result, why, branches, findings):

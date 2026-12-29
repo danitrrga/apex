@@ -30,7 +30,7 @@ checks, and a `gate_lock` that finds its own path there does not lock again: a c
 The output tail of a red check goes to the terminal, so secrets are taken out of it first: the value of any environment
 variable named like a credential, and the shapes of tokens (`redact`). Nothing else of the output is kept or written.
 
-Imports only the standard library, state, config, sysutil, core.evidence and core.ci_gate.
+Imports only the standard library, state, config, sysutil, core.evidence, core.trusted and core.ci_gate.
 """
 import contextlib
 import json
@@ -43,7 +43,7 @@ import tempfile
 import time
 
 from apex import config, state, sysutil
-from apex.core import ci_gate, evidence
+from apex.core import ci_gate, evidence, trusted
 
 CHECK_TIMEOUT_S = config.DEFAULTS["project"]["check_timeout_s"]  # the default; a project sets its own: project.check_timeout_s
 KEEP_CHARS = 64000
@@ -68,9 +68,9 @@ def redact(text, environ=None):
     return re.sub(r"\b[A-Za-z0-9_+/=-]{40,}\b", "[redacted]", out)
 
 
-def tail(output, environ=None):
+def tail(output):
     """The end of a check's output worth showing: redacted, then the last TAIL_LINES lines and TAIL_CHARS characters."""
-    text = redact(output[-KEEP_CHARS:], environ).rstrip()
+    text = redact(output[-KEEP_CHARS:]).rstrip()
     return "\n".join(text.split("\n")[-TAIL_LINES:])[-TAIL_CHARS:]
 
 
@@ -250,17 +250,16 @@ def _destination(root, dir):
 CONFLICT = 3  # `verify(ci=True)`'s code when the pull request conflicts with its base: nothing ran, `execute.integrate` merges the default branch in
 
 
-def verify(cwd, dir=None, say=lambda line: None, timeout=None, environ=None, ci=False, read_ci=False):
+def verify(cwd, dir=None, say=lambda line: None, ci=False, read_ci=False):
     """Run the gate. Returns `(code, ev)`: code 0 green, 1 a red check, 2 it could not prove the commit, `CONFLICT` (with `ci`) a pull request that conflicts with its base; `ev` the evidence
     dict (None when nothing ran). `say` receives each progress line. State and config problems raise
-    state.StateError or config.ConfigError before anything runs. `timeout` is each check's limit in seconds, the
-    project's `check_timeout_s` when None. `ci` takes GitHub CI as the gate when it can (module docstring); `read_ci` (`apex verify --pr N`) only reads CI's verdict on this commit
+    state.StateError or config.ConfigError before anything runs. Each check has the project's `check_timeout_s`. `ci` takes GitHub CI as the gate when it can (module docstring); `read_ci` (`apex verify --pr N`) only reads CI's verdict on this commit
     (`ci_gate.read`: no push, no wait; no finished run is exit 2), where the project has CI, and runs the local checks where it has none."""
     root = toplevel(cwd)
     sha = head(root)
     where = _destination(root, dir)
     cfg = config.load(root)
-    timeout = timeout or cfg["project"]["check_timeout_s"]
+    timeout = cfg["project"]["check_timeout_s"]
     recipe = evidence.plan_checks(cfg["project"]["checks"], root)
     if is_dirty(root):
         say("the tree has uncommitted changes, so this run could not prove the commit: commit first and run again")
@@ -283,7 +282,7 @@ def verify(cwd, dir=None, say=lambda line: None, timeout=None, environ=None, ci=
         say("HEAD moved while CI ran, so it proves neither commit")
         ev = dict(ev, clean=False, rc=1)
     if ev is None:
-        source = "profile" if evidence.project_commands(cfg["project"]["checks"]) else "package"
+        source = "profile" if trusted.commands(cfg["project"]["checks"]) else "package"
         say("running %d check%s from the %s at %s" % (len(recipe), "" if len(recipe) == 1 else "s",
                                                        "project" if source == "profile" else "package.json scripts", sha[:7]))
         with gate_lock(root):
@@ -297,7 +296,7 @@ def verify(cwd, dir=None, say=lambda line: None, timeout=None, environ=None, ci=
                                       "" if ok else " · exit %s" % ("none" if r["rc"] is None else r["rc"])))
         for r in results:
             if r["rc"] != 0:
-                say("\n--- %s\n%s" % (r["cmd"], tail(r["output"], environ)))
+                say("\n--- %s\n%s" % (r["cmd"], tail(r["output"])))
         green = all(r["rc"] == 0 for r in results)
         ev = {"sha": sha, "clean": not moved, "source": source, "commands": [{"cmd": r["cmd"], "rc": r["rc"]} for r in results],
               "rc": 0 if green and not moved else 1}

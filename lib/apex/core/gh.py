@@ -164,16 +164,9 @@ def is_github(cwd):
     return origin(cwd) is not None
 
 
-def _pr_number(pr):
-    if isinstance(pr, bool) or not isinstance(pr, int) or pr < 1:
-        raise ValueError("a PR is a positive number, got %r" % (pr,))
-    return pr
-
-
 def upsert_comment(pr, marker, body, cwd=None, repo=None):
     """Edit in place the collaborator's comment of `pr` that starts with `marker`, or create one. `body` must start with the marker too, or the
     next call would not find it. Returns `created`, `updated` or `unchanged`."""
-    pr = _pr_number(pr)
     if not marker or not body.startswith(marker):
         raise ValueError("the body must start with the marker %r, or the next run could not find the comment" % (marker,))
     base = "repos/{owner}/{repo}/issues" if repo is None else "repos/%s/%s/issues" % tuple(urllib.parse.quote(x, safe="") for x in repo)
