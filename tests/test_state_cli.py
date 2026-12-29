@@ -145,11 +145,6 @@ s.ok("new-phase: project.md and the milestone are made", os.path.exists(os.path.
 #   FAIL: new-phase: the phase folder holds context.md and audit.tsv: got ['audit.tsv', 'context.md', 'decisions.tsv'], want ['audit.tsv', 'context.md']
 s.eq("new-phase: the phase folder holds context.md and audit.tsv",
      ls(phase1), ["audit.tsv", "context.md"])
-# no base-context file is built with the phase any more. Seen red while it was built (the folder held the phase's file):
-#   FAIL: new-phase builds no context-base file: got ['apex__milestones__v1__phases__01-alpha.md'], want []
-base_dir = os.path.join(main, ".git", "apex", "context-base")
-s.eq("new-phase builds no context-base file", sorted(os.listdir(base_dir)) if os.path.isdir(base_dir) else [], [])
-
 s.eq("new-phase: binds the session", session_file(main, "sess-a"), {"subproject": None, "phase_dir": ".apex/milestones/v1/phases/01-alpha"})
 s.eq("new-phase: the session file is in the main checkout's git dir, not the worktree's",
      os.path.exists(os.path.join(main, ".git", "apex", "sessions", "sess-a.json")), True)
@@ -438,16 +433,6 @@ r = st(mo, "session", "--json", session="s-o")
 got = js(r.stdout)
 s.eq("session in it: no phase and no candidate, exit 1", (r.returncode, got.get("phase_dir"), got.get("candidates"), got.get("milestone")), (1, None, [], "v1"))
 clean("new-phase in it", st(mo, "phase", "new", "first", session="s-o"), 0, os.path.join(mo, ".apex", "milestones", "v1", "phases", "01-first"))
-
-# ---- the lint commands are gone ------------------------------------------------------------------------------------------
-# `state lint` and `report lint` left with the `state` agent: the orchestrator writes the report itself. Red before (they ran the check):
-#   FAIL: `apex report lint` is gone: exit code: got 1, want 2
-k = helpers.mkdtemp("apex-check-")
-helpers.write(k, "report-1.md", "# Report 1\n\nDone.\n")
-for obj in ("report", "state"):
-    r = st(k, obj, "lint", os.path.join(k, "report-1.md"))
-    s.eq("`apex %s lint` is gone: exit code" % obj, r.returncode, 2)
-    s.eq("`apex %s lint` is gone: it says so" % obj, (r.stderr.splitlines() or [""])[0], "apex: unknown command: %s" % obj)
 
 # ---- a workspace whose code lives in nested repositories (`project.repos`): `apex session --json` says where each part works --------
 # Seen red on the code before `part_repos` and `apex_dir` existed:

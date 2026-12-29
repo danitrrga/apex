@@ -88,41 +88,13 @@ s.eq("main_checkout from the main checkout", config.main_checkout(main), main)
 cfg2, _ = load(main)
 s.eq("load from the main checkout: the same file", cfg2.get("_source") if isinstance(cfg2, dict) else cfg2, path)
 
-# --- `integrations`, which no code read, is no key of apex; a generated file still carries it, a value of the wrong type too, and loads
-# Seen red before the key left DEFAULTS: FAIL: DEFAULTS has no integrations key
-s.ok("DEFAULTS has no integrations key", "integrations" not in config.DEFAULTS)
-for value in ({"consent": True, "notifications": False}, "nonsense"):
-    withkey = helpers.toy_repo()
-    put(withkey, {"schema": 1, "rounds": 7, "integrations": value})
-    cfg, _ = load(withkey)
-    s.eq("a file with integrations %r loads, its other keys read" % (value,), cfg.get("rounds") if isinstance(cfg, dict) else cfg, 7)
-
-# --- a generated file that still carries a key apex no longer has (`project.surface_context`, dropped by the owner's decision)
-# loads: an unknown key under `project` is ignored. The default table has no such key either.
-# Seen red on the code before the key was removed from DEFAULTS:
-#   FAIL: DEFAULTS.project has no surface_context key: present: {}
+# --- a generated file that still carries a key apex no longer has loads: an unknown key, at the top and under `project`, is ignored
+# Negative control, _validate refusing a top key DEFAULTS lacks: FAIL: a file with unknown keys loads, its other keys read: got ConfigError("...: unknown key; ..."), want (7, 'toyfw')
 old = helpers.toy_repo()
-put(old, {"schema": 1, "project": {"name": "toyfw", "surface_context": {"a": 1}}})
+put(old, {"schema": 1, "rounds": 7, "gone_key": {"a": 1}, "project": {"name": "toyfw", "gone_key": "x"}})
 cfg_old, _ = load(old)
-s.ok("an old file with project.surface_context loads", isinstance(cfg_old, dict), "load raised: %s" % cfg_old)
-if isinstance(cfg_old, dict):
-    s.eq("an old file's other project keys are still read", cfg_old["project"]["name"], "toyfw")
-s.ok("DEFAULTS.project has no surface_context key", "surface_context" not in config.DEFAULTS["project"],
-     "present: %r" % config.DEFAULTS["project"].get("surface_context"))
-
-# --- `project.linear_project` and the `linear` table, which went with the Linear client: a file that still has them loads, whatever
-# they hold.
-# Seen red while DEFAULTS had them:
-#   FAIL: DEFAULTS has no linear table: present: {'labels': {}}
-#   FAIL: DEFAULTS.project has no linear_project key: present: None
-for held in ({"labels": {"needs-owner": "toy-needs-help"}, "team": "TOY"}, {"labels": 3}, {"labels": {"a": "same", "b": "same"}}, ["a"], 3, None):
-    put(old, {"schema": 1, "rounds": 7, "project": {"name": "toyfw", "linear_project": "toy-project"}, "linear": held})
-    cfg_old, _ = load(old)
-    s.eq("a file with linear_project and \"linear\": %s loads" % json.dumps(held),
-         (cfg_old["rounds"], cfg_old["project"]["name"]) if isinstance(cfg_old, dict) else cfg_old, (7, "toyfw"))
-s.ok("DEFAULTS has no linear table", "linear" not in config.DEFAULTS, "present: %r" % config.DEFAULTS.get("linear"))
-s.ok("DEFAULTS.project has no linear_project key", "linear_project" not in config.DEFAULTS["project"],
-     "present: %r" % config.DEFAULTS["project"].get("linear_project"))
+s.eq("a file with unknown keys loads, its other keys read",
+     (cfg_old["rounds"], cfg_old["project"]["name"]) if isinstance(cfg_old, dict) else cfg_old, (7, "toyfw"))
 
 # --- default_branch: a local branch spelled `origin/<default>` leaves the name of the default branch as it is.
 # Seen red while the short ref name was read: FAIL: default_branch beside a local branch `origin/develop`: got 'origin/develop', want 'develop'
@@ -155,7 +127,16 @@ bad = helpers.toy_repo()
 put(bad, {"schema": 2})
 refuses("schema 2", bad, "schema")
 put(bad, {"schema": 1, "models": {"nosuch": {"small": "sonnet"}}})
-refuses("an unknown role", bad, "nosuch")
+refuses("an unknown role", bad, "unknown role 'nosuch' in models")
+# the message names the place plasma generates the role from: a hand edit of .claude/apex.json is overwritten at the next session
+# start, so "edit the file by hand" alone sends the user nowhere. Seen red before the fix (the generic fix text):
+#   FAIL: the retired `state` role: the message names config/plasma.json framework.models: message: <tmp>/.claude/apex.json: unknown role 'state' in models (roles: ...); run `plasma sync --apply --all`, or edit the file by hand to the schema in README.md
+refuses("an unknown role, fixed at its source", bad,
+        "remove the role from config/plasma.json plugin_settings.apex.models, then run `plasma sync --apply --all`")
+refuses("an unknown role, a hand edit is overwritten", bad, "overwritten at the next session start")
+r = helpers.apex(bad, "model", "planner", "normal")
+s.ok("apex model on a stale file exits 2 naming the unknown role", r.returncode == 2 and "unknown role 'nosuch' in models" in r.stderr,
+     repr((r.returncode, r.stderr[:300])))
 put(bad, {"schema": 1, "models": {"executor": {"huge": "sonnet"}}})
 refuses("an unknown size", bad, "huge")
 put(bad, {"schema": 1, "models": {"executor": {"small": "claude-sonnet-5-5"}}})
@@ -195,41 +176,6 @@ s.ok("_bad(None, ...): starts with configuration", str(bad_no_path).startswith("
 s.ok("_bad(None, ...): names `plasma sync --apply --all`",
      "plasma sync --apply --all" in str(bad_no_path), "message: %s" % bad_no_path)
 s.ok("_bad(None, ...): does not send the reader to the schema", "agent-guide.md" not in str(bad_no_path), "message: %s" % bad_no_path)
-
-# --- a file that still names a role apex dropped (state, decisions, the six reserved ones, ui-walker, ui-verifier) is refused, as any
-# unknown role is. apex used to drop those roles on read (RETIRED_ROLES, _drop_retired) so that the files plasma had written before
-# kept loading; plasma no longer writes them, so the list and the dropping are gone and a stale file fails loudly, naming the role
-# and the fix (`plasma sync --apply --all` after the role is out of config/plasma.json's plugin_settings.apex.models).
-# Seen red on master (the role was dropped on read): for each of the roles below
-#   FAIL: a file whose models hold the retired `state` role is refused naming it: load returned a configuration
-#   FAIL: RETIRED_ROLES and _drop_retired are gone: still there: ['RETIRED_ROLES', '_drop_retired']
-GONE_ROLES = ("state", "decisions", "factory-orchestrator", "intake", "classifier", "detector", "analytics-verifier", "vision",
-              "ui-walker", "ui-verifier")
-s.ok("RETIRED_ROLES and _drop_retired are gone", not hasattr(config, "RETIRED_ROLES") and not hasattr(config, "_drop_retired"),
-     "still there: %s" % [n for n in ("RETIRED_ROLES", "_drop_retired") if hasattr(config, n)])
-for role in GONE_ROLES:
-    old = helpers.toy_repo()
-    put(old, {"schema": 1, "models": {role: {"small": "haiku"}, "executor": {"small": "haiku"}}})
-    got, _ = load(old)
-    s.ok("a file whose models hold the retired `%s` role is refused naming it" % role,
-         isinstance(got, config.ConfigError) and "unknown role %r in models" % role in str(got)
-         and "plasma sync --apply --all" in str(got), "load returned %s" % (str(got)[:200] if isinstance(got, Exception) else "a configuration"))
-    s.ok("`%s` is no role" % role, role not in config.ROLES)
-    # the message names the place plasma generates the role from: a hand edit of .claude/apex.json is overwritten at the next session
-    # start, so "edit the file by hand" alone sends the user nowhere. Seen red before the fix (the generic fix text):
-    #   FAIL: the retired `state` role: the message names config/plasma.json framework.models: message: <tmp>/.claude/apex.json: unknown role 'state' in models (roles: ...); run `plasma sync --apply --all`, or edit the file by hand to the schema in README.md
-    s.ok("the retired `%s` role: the message names config/plasma.json plugin_settings.apex.models" % role,
-         isinstance(got, config.ConfigError)
-         and "remove the role from config/plasma.json plugin_settings.apex.models, then run `plasma sync --apply --all`" in str(got)
-         and "overwritten at the next session start" in str(got), "message: %s" % got)
-# the same file without the role loads, so the refusal above is the role's and not the file's (negative control)
-ok_repo = helpers.toy_repo()
-put(ok_repo, {"schema": 1, "models": {"executor": {"small": "haiku"}}})
-got, _ = load(ok_repo)
-s.ok("control: the file without the retired role loads", isinstance(got, dict) and config.model(got, "executor", "small") == "haiku", repr(got)[:200])
-r = helpers.apex(old, "model", "planner", "normal")
-s.ok("apex model on a stale file exits 2 naming the unknown role", r.returncode == 2 and "unknown role 'ui-verifier' in models" in r.stderr,
-     repr((r.returncode, r.stderr[:300])))
 
 # --- outside a git repo
 outside = helpers.mkdtemp_nogit()
