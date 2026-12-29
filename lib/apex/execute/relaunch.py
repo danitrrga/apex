@@ -235,11 +235,11 @@ def reporting(fn, verb="run"):
             sys.stderr.write("apex wave %s: the waiting process gave up and removed %s, so this %s does not start: start it again from the chat\n" % (verb, folder, verb))
             return 2
         marker = open(os.path.join(folder, "started.json"), "ab")
-        sysutil.wait_lock(marker)  # the waiting process holds it for the instant it asks
         out, err = _Tee(sys.stdout), _Tee(sys.stderr)
         sys.stdout, sys.stderr = out, err
         code, line = 1, None
         try:
+            sysutil.wait_lock(marker)  # the waiting process holds it for the instant it asks
             launch = _launch(folder)
             if launch:
                 argv, cwd, env = launch

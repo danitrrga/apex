@@ -241,7 +241,7 @@ def branch_locked(top, branch):
     or lock file counts as held."""
     try:
         return bool(sysutil.held(lock_path(top, branch)))
-    except (config.ConfigError, OSError):
+    except config.ConfigError:
         return True
 
 

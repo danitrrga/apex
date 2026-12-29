@@ -71,16 +71,17 @@ def unlock(f):
 
 
 def held(path):
-    """Whether another holder has the lock on the file `path` now (it is not kept); None when there is no file."""
+    """Whether another holder has the lock on the file `path` now (it is not kept); None when there is no file. A file or a lock that cannot be asked counts as held."""
     try:
-        f = open(path, "rb")
+        with open(path, "rb") as f:
+            if not try_lock(f):
+                return True
+            unlock(f)
+            return False
     except FileNotFoundError:
         return None
-    with f:
-        if not try_lock(f):
-            return True
-        unlock(f)
-        return False
+    except OSError:
+        return True
 
 
 def _held_elsewhere(e):
