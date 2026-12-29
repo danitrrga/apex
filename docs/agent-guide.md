@@ -731,7 +731,7 @@ the project's `worktree_setup` failed in it.
 ### apex scratch
 
 `apex scratch new <run> <unit>` makes and prints the folder git ignores, in the agent's own worktree, where it writes its report
-(`report.json`) and keeps its `TMPDIR` (`tmp/`).
+(`report.json`) and keeps its `TMPDIR` (`tmp/`). The main checkout is refused: exit 2, `not a linked worktree`.
 
 ## 8. Setup and recovery recipes
 
