@@ -1352,6 +1352,32 @@ def case_record_rows(R, S):
     nxt(S, "a high finding the verifier dismisses is not a blocker (control): done", v, "done")
 
 
+def case_gate_line(R, S):
+    """A seat is told the gate passed only when no evidence row of the head is red. Where the project has CI (a GitHub origin and the workflow at the head) only CI's
+    rows count: a local `apex verify` row neither makes nor hides that line. Seen red:
+      FAIL: gate line, CI red then a local green run: ... The gate passed at the head (data): evidence <head> true=0"""
+    sys.path.insert(0, os.path.join(ROOT, "lib"))
+    from apex import state
+    for label, has_ci, rows, want in (
+            ("CI red then a local green run", True, (("ci", 1), ("profile", 0)), None),
+            ("CI green then a local red run", True, (("ci", 0), ("profile", 1)), "ci=0"),
+            ("CI project with only a local green run", True, (("profile", 0),), None),
+            ("no CI, a red run then a green one", False, (("profile", 1), ("profile", 0)), None),
+            ("no CI, a green run (control)", False, (("profile", 0),), "profile=0")):
+        W = World()
+        if has_ci:
+            helpers.git(W.S.cwd, "remote", "add", "origin", "https://github.com/example/toy.git")
+            W.S.commit(".github/workflows/ci.yml", "name: ci\n")
+            W.to = W.S.head()
+        for source, rc in rows:
+            ev = {"sha": W.to, "clean": True, "source": source, "commands": [{"cmd": source, "rc": rc}], "rc": rc}
+            state.append_audit(W.S.part, "evidence", detail=json.dumps(ev), rc=rc, sha=W.to)
+        r, v = W.review(R)
+        text = read((v.get("reviewers") or [{}])[0].get("brief") or "")
+        said = "The gate passed at the head (data): evidence %s %s\n" % (W.to, want) if want else "No gate evidence is recorded at the head."
+        S.ok("gate line, %s" % label, said in text, text[text.find("## GATE"):][:300])
+
+
 def case_other_drive(R, S):
     """Windows: a finding or an `outside` item that names a file on another drive or share is one the checkout cannot hold, listed under `consider`, and such a path is
     not resolved. Seen red before:
@@ -1516,7 +1542,7 @@ def case_closing_seat_kept(R, S):
     S.eq("the executor's and the verifier's limits are unchanged", (run_mod.LIMIT_S["executor"], run_mod.LIMIT_S["review-verifier"]), (5400, 900))
 
 
-CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected, case_other_drive, case_spaced_path]
+CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected, case_other_drive, case_spaced_path, case_gate_line]
 
 if __name__ == "__main__":
     real = runner(ROOT)
