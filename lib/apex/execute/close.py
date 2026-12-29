@@ -33,7 +33,7 @@ from apex.execute.base import WaveError, out, require_top
 RECORD_FILE = os.path.join("research", "close-record.json")
 WITHHELD = "not fixed: its text is withheld here and kept in the run's files"
 FIXED = "fixed on this branch: its text is withheld here and kept in the run's files"
-UNIT = re.compile(r"r\d+(-review|-council|-sec|-recheck)?\Z")  # `-council` is the second seat's unit in the run folders of an earlier phase
+UNIT = re.compile(r"r\d+(-review|-sec|-recheck)?\Z")
 STATUS = {0: "done", 1: "failed", 3: "needs-owner"}
 SEATS = {"": "reviewer", "-review": "council", "-sec": "security-reviewer", "-recheck": "reviewer"}
 
@@ -103,12 +103,6 @@ def _landed(steps, at, ident):
     return False
 
 
-def _suffix(unit):
-    """The seat suffix of a unit: `-council` of an earlier phase's run is `-review`."""
-    s = UNIT.match(unit).group(1) or ""
-    return {"-council": "-review"}.get(s, s)
-
-
 def _inside(path, roots):
     """The path in the repository, with forward slashes, of a file a reviewer says it read, absolute in one of the working trees `roots` or already relative;
     None for any other: it is no file of the change, so it never counts as one that was read."""
@@ -125,9 +119,9 @@ def _inside(path, roots):
 
 
 def record_of_run(top, st, head, parcel):
-    """The review record the run `st` (its state.json) supports at `head`, or None when it holds no review. The seats are the units `rN`, `rN-review` (`rN-council` in an earlier phase's run),
+    """The review record the run `st` (its state.json) supports at `head`, or None when it holds no review. The seats are the units `rN`, `rN-review`,
     `rN-sec` and `rN-recheck`: each unit's LAST worker is the entry (its dispatch is the session) and the model is the one that worker was STARTED with (the run's record of the start, so a
-    relaunched or fallen-back seat is named as it ran; an older run without it, the configuration's); `looked_at` is strictly what that worker reported reading, as paths in the repository (`_inside`), `read_at` is the pass's `to`
+    relaunched or fallen-back seat is named as it ran); `looked_at` is strictly what that worker reported reading, as paths in the repository (`_inside`), `read_at` is the pass's `to`
     commit, and fix-diff passes (`rN-recheck`, re-seated `rN-sec`) carry `recheck: true`. Findings are the rows of every pass (the last row of an id wins); a finding routed `fix` is `fixed:`
     only when its fix landed, a later pass concluded (a fixed blocker is then re-checked at the head) and did not raise the rest of it again; one its fixer refused is `dismiss` once the re-check judged it; otherwise a blocker stays open. The record is posted as a PR comment and any seat can
     raise a security weakness, so it holds no finding's text and no reason, which stay in the run's own files: a fixed one says FIXED, any other WITHHELD. When the council runs on Claude,
@@ -153,10 +147,10 @@ def record_of_run(top, st, head, parcel):
                 looked.setdefault(unit, set()).update(p for p in (_inside(f, trees) for f in files) if p)
     revs, council_on_claude = [], None
     suffixes = list(SEATS)
-    for unit, last in sorted(workers.items(), key=lambda kv: (int(kv[0].split("-")[0][1:]), suffixes.index(_suffix(kv[0])))):
-        tag, suffix = unit.split("-")[0], _suffix(unit)
+    for unit, last in sorted(workers.items(), key=lambda kv: (int(kv[0].split("-")[0][1:]), suffixes.index(UNIT.match(kv[0]).group(1) or ""))):
+        tag, suffix = unit.split("-")[0], UNIT.match(unit).group(1) or ""
         seat = SEATS[suffix]
-        model = last.get("model") or ((fall or {}).get("model") if seat == "council" and fall else models["security_reviewer" if seat == "security-reviewer" else seat])
+        model = last["model"]
         if seat == "council" and record.family(model) == "claude":
             council_on_claude = "the council seat runs on Claude (agents.council): Opus and Sonnet stand for the two model families"
             if fall:
@@ -168,7 +162,7 @@ def record_of_run(top, st, head, parcel):
         if reads.get(tag):
             entry["read_at"] = reads[tag]
         is_recheck = unit in recheck_units or suffix == "-recheck" or (
-            suffix == "-sec" and any(_suffix(u) == "-sec" and int(u.split("-")[0][1:]) < int(tag[1:]) for u in workers))
+            suffix == "-sec" and any(u.endswith("-sec") and int(u.split("-")[0][1:]) < int(tag[1:]) for u in workers))
         if is_recheck:
             entry["recheck"] = True
         revs.append(entry)

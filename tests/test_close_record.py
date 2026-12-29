@@ -346,7 +346,7 @@ def case_github(wr):
 
 
 def case_seat_units():
-    """The second seat's unit is `rN-review`; a run folder of an earlier phase names it `rN-council` and must give the same record (DTC-323). Seen red on the
+    """The second seat's unit is `rN-review` (DTC-323). Seen red on the
     code before it:  FAIL: seat units: rN-review is the second seat: got [('opus', 'd1')], want [('opus', 'd1'), ('gemini-4-neon', 'd2')]"""
     from apex.execute import close as close_mod
     def run(unit2):
@@ -362,7 +362,6 @@ def case_seat_units():
         return [(x["model"], x["session"]) for x in rec["reviewers"]]
     want = [("opus", "d1"), ("gemini-4-neon", "d2")]
     s.eq("seat units: rN-review is the second seat", run("r1-review"), want)
-    s.eq("seat units: rN-council of an earlier run gives the same record", run("r1-council"), want)
     s.eq("seat units: control, an unknown suffix is no seat", run("r1-other"), want[:1])
 
 
@@ -580,7 +579,7 @@ def case_texts_withheld():
     from apex.execute import close as close_mod
     from apex.core import record as record_mod
     st = {"run": "run-s", "args": {"models": {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-sonnet-5-5"}},
-          "workers": {"a": {"unit": "r1", "started": 1, "dispatch": "d1"}, "b": {"unit": "r1-sec", "started": 2, "dispatch": "d2"}, "c": {"unit": "r2-recheck", "started": 3, "dispatch": "d3"}}}
+          "workers": {"a": {"unit": "r1", "started": 1, "model": "claude-opus-5-5", "dispatch": "d1"}, "b": {"unit": "r1-sec", "started": 2, "model": "claude-opus-5-5", "dispatch": "d2"}, "c": {"unit": "r2-recheck", "started": 3, "model": "claude-opus-5-5", "dispatch": "d3"}}}
     row = lambda i, disp, why: {"id": i, "severity": "should", "disposition": disp, "why": why}
     first = [row("r1-S1", "fix", "fixed: LEAK landed"), row("r1-S2", "fix", "fixed: LEAK refused"), row("r1-S3", "fix", "fixed: LEAK never merged"),
              row("r1-SO1", "consider", "not fixed: LEAK considered"), row("r1-S4", "dismiss", "LEAK dismissed"), row("r1-F1", "consider", "not fixed: LEAK of the general reviewer"),
@@ -629,7 +628,7 @@ def case_looked_at():
     from apex.core import record as record_mod
     st = {"run": "run-1", "args": {"checkout": "D:/phase", "models": {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-sonnet-5-5"}},
           "worktrees": [{"unit": "r1", "path": "C:/w/run-r1"}, {"unit": "r2", "path": None}, {"unit": "r1-review", "path": "/home/user/wt/run-r1-review"}],
-          "workers": {"a": {"unit": "r1", "started": 1, "dispatch": "d1", "worktree": "C:\\w\\run-r1"}}}
+          "workers": {"a": {"unit": "r1", "started": 1, "model": "claude-opus-5-5", "dispatch": "d1", "worktree": "C:\\w\\run-r1"}}}
 
     def looked(*paths):
         saved = close_mod.run_mod.steps
@@ -670,7 +669,7 @@ def case_fallback_words():
             ("control: the council on Claude by configuration", None, {"agents": {"council": "claude"}}, config_says),
             ("a Claude model on another agent", None, {"agents": {"council": "antigravity"}}, config_says)):
         st = {"run": "run-p", "args": dict({"models": M}, **args), "fallback": fall,
-              "workers": {"a": {"unit": "r1", "started": 1, "dispatch": "d1"}, "b": {"unit": "r1-review", "started": 2, "dispatch": "d2", "agent": "antigravity" if name.endswith("another agent") else "claude", "model": "claude-sonnet-5-5"}}}
+              "workers": {"a": {"unit": "r1", "started": 1, "model": "claude-opus-5-5", "dispatch": "d1"}, "b": {"unit": "r1-review", "started": 2, "dispatch": "d2", "agent": "antigravity" if name.endswith("another agent") else "claude", "model": "claude-sonnet-5-5"}}}
         saved = close_mod.run_mod.steps
         close_mod.run_mod.steps = lambda top, r: steps
         try:
