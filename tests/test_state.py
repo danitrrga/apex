@@ -1089,4 +1089,56 @@ with open(os.path.join(umain2, ".apex", "milestones", "v1", "phases", "01-bytes"
 code, err = late_cli(umain2, "phase", "list")
 s.eq("phase list with a byte that is not UTF-8 in audit.tsv", (code, "Traceback" in err), (0, False))
 
+# ---- the number lock ------------------------------------------------------------------------------------------------
+# a lock that cannot be taken (a folder stands where its file goes) is one line that names it, on every way to a new number
+lk = helpers.toy_repo()
+os.makedirs(os.path.join(lk, ".git", "apex", "number.lock"))
+for label, make in (("new_phase", lambda: state.new_phase("a", cwd=lk)),
+                    ("new_phase for an issue", lambda: state.new_phase("a", cwd=lk, issue="42")),
+                    ("new_heal", lambda: state.new_heal("a", cwd=lk))):
+    refuses("%s with a number lock that cannot be taken: the line names it" % label, make, "number.lock")
+s.eq("a number lock that cannot be taken: no folder is left", [d for d in ("phases", "heal") if os.path.exists(os.path.join(lk, ".apex", "milestones", "v1", d))], [])
+
+# the lock belongs to the repository the command runs in, also when .apex/ is a link to a folder in none
+lr = helpers.toy_repo()
+away = os.path.realpath(helpers.mkdtemp("apex-docs-away-"))
+dot = os.path.join(lr, ".apex")
+if helpers.WINDOWS:
+    subprocess.run(["cmd", "/c", "mklink", "/J", dot, away], check=True, capture_output=True)
+if helpers.WINDOWS or helpers.can_symlink():
+    if not helpers.WINDOWS:
+        os.symlink(away, dot)
+    os.environ["GIT_CEILING_DIRECTORIES"] = os.path.dirname(away)  # the temporary folder may lie in a checkout
+    try:
+        got = [state.new_phase("a", cwd=lr).name, state.new_heal("b", cwd=lr).name]
+    except (state.StateError, config.ConfigError) as e:
+        got = str(e)
+    finally:
+        del os.environ["GIT_CEILING_DIRECTORIES"]
+    s.eq("a phase and a heal in an .apex/ linked to a folder outside git", got, ["01-a", "01-b"])
+else:
+    helpers.not_run_case("a phase and a heal in a linked .apex/", helpers.NO_LINK)
+
+# a phase for an issue looks and makes in one step too, so a rival with another slug cannot take the same number
+rm4 = helpers.toy_repo()
+lost = []
+
+
+def late_issue():
+    try:
+        state.new_phase("b", cwd=rm4, issue="7")
+    except state.StateError as e:
+        lost.append(str(e))
+
+
+rival = threading.Thread(target=late_issue)
+state._numbers = overtaken
+try:
+    state.new_phase("a", cwd=rm4, issue="7")
+finally:
+    state._numbers = real_numbers
+rival.join()
+s.eq("new_phase for an issue: a rival that starts during the listing is refused",
+     (os.listdir(os.path.join(rm4, ".apex", "milestones", "v1", "phases")), len(lost)), (["07-a"], 1))
+
 s.done()
