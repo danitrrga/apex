@@ -405,7 +405,7 @@ ignores case. `apex tags check` prints the parcel, `<severity> [<tags>]: <why>`.
 |---|---|---|---|
 | `low` | none | at once | armed by apex; GitHub merges |
 | `medium` | one reviewer, another session and model than the author | a valid review record | armed by apex; GitHub merges |
-| `high` | a council: two model families, blind to each other (or Opus and Sonnet when the catalogue's `fallback` says so; never Haiku) | a valid review record | armed by apex; GitHub merges |
+| `high` | a council: two model families, blind to each other (or Opus and Sonnet when the record's `fallback` says why; never Haiku) | a valid review record | armed by apex; GitHub merges |
 | `critical` | as `high`, one seat with the security lens | never: pending "owner merges" | the owner merges |
 
 `owner_merges` in the catalogue is the severity from which a PR waits for the owner (`critical` when absent); a PR with a `review` label waits
