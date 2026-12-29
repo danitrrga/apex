@@ -203,7 +203,7 @@ def terminal_state(handle):
     try:
         got = result("terminal", "show", "--terminal", handle)
     except OrcaError as e:
-        return "closed" if "terminal_not_found" in str(e) else None
+        return "closed" if isinstance(e, OrcaRefused) and "terminal_not_found" in str(e) else None
     term = got.get("terminal")
     if not isinstance(term, dict):
         return None
