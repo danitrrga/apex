@@ -16,8 +16,8 @@ ROWS = [
     ("model", None, "model", [], "the model for a role and size: <role> <size>"),
     ("path", None, "model", ["path"], "where a file of the plugin is, on any harness: <file relative to the plugin's folder>"),
     ("rounds", None, "rounds", [], "count a phase's implement-verify rounds against the cap: <dir> [--use MOTIVE | --reset MOTIVE] (or --use-file, --reset-file: PATH, - for stdin)"),
-    ("stage", None, "stage", [], "change the stage of a phase, only where data/stages.json allows it: <dir> <stage> [--why TEXT | --why-file PATH]"),
-    ("verify", None, "verify", [], "run the project's checks on a clean tree at the exact commit and record the evidence: [--json] [--pr N] [--dir PATH]"),
+    ("stage", None, "stage", [], "change the stage of a phase where data/stages.json allows it (for work finished outside the steps, and only at the owner's word, a phase is closed with a why): <dir> <stage> [--why TEXT | --why-file PATH]"),
+    ("verify", None, "verify", [], "run the project's checks on a clean tree at the exact commit and record the evidence: [--json] [--pr N]"),
     ("discuss", "discuss start", "discuss", ["start"], "what the discuss opens with, as one JSON: [--json] [--phase PHASE]"),
     ("panel", None, "panel", [], "what the Orca sidebar shows for this workspace's phase, as one JSON: [--cost] [--prs]"),
     # an agent as an Orca worker, for a session that has no `Agent` tool (Codex, agy)
@@ -39,8 +39,8 @@ ROWS = [
     ("docs branch", None, "docs_branch", [], "set this clone up to keep .apex/ on origin's apex-docs branch (project.docs_branch), once per clone"),
     # the plan
     ("plan lint", "plan check", "plan", ["check"], "lint the plan files of a phase: <dir> [--json]"),
-    ("plan brief", None, "plan", ["brief"], "the brief the agent of a step runs: <dir> <premortem|plan|postmortem> [--unattended] [--head]"),
-    ("plan status", None, "plan", ["status"], "the status line of a step once it has run: <dir> <premortem|plan|postmortem> [--unattended]; <dir> alone: where the whole chain stands"),
+    ("plan brief", None, "plan", ["brief"], "the brief the agent of a step runs: <dir> <premortem|plan|postmortem> [--head]"),
+    ("plan status", None, "plan", ["status"], "the status line of a step once it has run: <dir> <premortem|plan|postmortem>; <dir> alone: where the whole chain stands"),
     # the parcel of a change: its tags and severity, and its review record
     ("tags list", None, "tags", ["list"], "the tag catalogue in force and where it came from: [--base REF] [--json]"),
     ("tags check", None, "tags", ["check"], "the parcel of base...HEAD, `<severity> [<tags>]: <why>`: [--base REF] [--phase DIR] [--labels a,b] [--json]"),
@@ -71,7 +71,7 @@ ROWS = [
     ("wave fix", "wave fix-round", "wave", ["fix-round"], "decide whether a failure may be fixed, spending a round: --part-dir D --why TEXT | --why-file PATH [--run R]"),
     ("wave remove", "wave cleanup", "wave", ["cleanup"], "remove what a run's waves left: --run R"),
     ("wave setup", None, "wave", ["setup"], "run the project's worktree setup in the current linked worktree: [--force]"),
-    ("worktree phase", None, "worktree", ["phase"], "make the worktree of each repository of a phase, through Orca or git, and print {path, branch, id} per line: --phase D [--branch B]"),
+    ("worktree phase", None, "worktree", ["phase"], "make the worktree of each repository of a phase, through Orca or git, and print {path, branch, id} per line: --phase D"),
     ("worktree seat", None, "worktree", ["seat"], "make the worktree of a second model's pre-mortem or post-mortem, under the phase worktree when one holds the phase branch, and print {path, branch, id}: --phase D --step premortem|postmortem"),
     ("worktree remove", None, "worktree", ["remove"], "remove a seat once the shared git setup is unchanged and it is clean; exit 3 on a change, 1 on a stray file: --path P"),
     ("base", "wave check-base", "wave", ["check-base"], "step 0 of an agent that writes: exit 42 unless the worktree starts at the commit: <sha> [--worktree P]"),

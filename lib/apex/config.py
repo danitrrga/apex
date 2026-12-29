@@ -63,7 +63,6 @@ DEFAULTS = {
     "agents": {"council": "antigravity"},
     "limits": {"per_project": {}, "default_cap": {"supervised": 3}},
     "rounds": 3,
-    "critique_rounds_unattended": 2,
     "paths": {},
 }
 
