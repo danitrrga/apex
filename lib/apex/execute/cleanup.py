@@ -39,6 +39,7 @@ import json
 import os
 import re
 import shutil
+import sys
 
 from apex import config, sysutil
 from apex.core import verify
@@ -152,7 +153,7 @@ def remove(top, wt, defaults, rec=None):
 
 
 def leftover(paths):
-    """The processes whose current directory is inside one of `paths`: [{pid, cwd, worktree, cmd}]; [] without /proc."""
+    """The processes whose current directory is inside one of `paths`: [{pid, cwd, worktree, cmd}], `cmd` the program's name without its arguments; [] without /proc."""
     if not os.path.isdir(PROC):
         return []
     found = []
@@ -167,11 +168,11 @@ def leftover(paths):
         for p in paths:
             if cwd == p or cwd.startswith(p + os.sep):
                 try:
-                    with open(os.path.join(PROC, name, "cmdline"), "rb") as f:
-                        cmd = f.read().replace(b"\0", b" ").decode("utf-8", "replace").strip()
+                    with open(os.path.join(PROC, name, "comm"), encoding="utf-8", errors="replace") as f:
+                        cmd = f.read().strip()
                 except OSError:
                     cmd = ""
-                found.append({"pid": int(name), "cwd": cwd, "worktree": p, "cmd": cmd[:200]})
+                found.append({"pid": int(name), "cwd": cwd, "worktree": p, "cmd": cmd})
                 break
     return found
 
@@ -222,6 +223,14 @@ def records(top, run):
     return {os.path.realpath(w["path"]): w for w in found or [] if isinstance(w, dict) and isinstance(w.get("path"), str)}
 
 
+def unplaced(rec):
+    """The `kept` item of a worktree record with no path (a start cut inside `worktree create`), or None for one that has its path: the branch is all there is to say."""
+    if rec.get("path"):
+        return None
+    branch = rec.get("branch")
+    return {"worktree": "with no path recorded", "branch": branch, "why": "`orca worktree list` may show one on %s" % (branch or "a detached HEAD")}
+
+
 def lock_path(top, branch):
     """The file of `branch`'s one-run lock, under the apex folder's `runs/`."""
     return os.path.join(config.apex_dir(top), "runs", ".lock-%s" % hashlib.sha1(branch.encode("utf-8")).hexdigest()[:16])
@@ -231,77 +240,70 @@ def branch_locked(top, branch):
     """Whether a process holds `branch`'s exclusive run lock: the one sign of a live run that a reused pid cannot fake. An unreadable apex folder
     or lock file counts as held."""
     try:
-        path = lock_path(top, branch)
+        return bool(sysutil.held(lock_path(top, branch)))
     except config.ConfigError:
         return True
+
+
+def _state(top, run):
+    """(path, the run's state), the state None when there is no file. WaveError naming the file that is there and holds no readable object: that run may be live."""
+    path = os.path.join(config.apex_dir(top), "runs", run, "state.json")
     try:
-        f = open(path, "rb")
+        st = sysutil.read_json(path)
     except FileNotFoundError:
-        return False
-    except OSError:
-        return True
-    try:
-        try:
-            if not sysutil.try_lock(f):
-                return True
-        except OSError:
-            return True
-        try:
-            sysutil.unlock(f)
-        except OSError:
-            pass
-        return False
-    finally:
-        f.close()
+        return path, None
+    except (OSError, ValueError) as e:
+        st = e
+    if not isinstance(st, dict):
+        raise WaveError("%s cannot be read as a run's state (%.100s): the run may be live, so nothing of it is touched; delete it once no process of that run is left" % (path, st))
+    return path, st
 
 
 def _refuse_live(top, run):
     """Raise WaveError when the run is another live process's: its state says `active`, its pid answers, and its branch lock is held
-    (falling back to the pid check alone if `branch` is absent)."""
-    try:
-        with open(os.path.join(config.apex_dir(top), "runs", run, "state.json"), encoding="utf-8") as f:
-            st = json.load(f)
-    except (OSError, ValueError, config.ConfigError):
-        return
-    if not isinstance(st, dict):
-        return
+    (falling back to the pid check alone if `branch` is absent). Else the run's state, None with no file."""
+    st = _state(top, run)[1]
+    if st is None:
+        return None
     pid = st.get("pid")
     if st.get("state") == "active" and isinstance(pid, int) and not isinstance(pid, bool) and pid != os.getpid() and sysutil.pid_alive(pid):
         branch = st.get("branch")
-        if isinstance(branch, str) and branch.strip() and not branch_locked(top, branch):
-            return
-        raise WaveError("run %s is still running (pid %d): its worktrees and report folders are in use; remove them after it ends" % (run, pid))
+        if not (isinstance(branch, str) and branch.strip()) or branch_locked(top, branch):
+            raise WaveError("run %s is still running (pid %d): its worktrees and report folders are in use; remove them after it ends" % (run, pid))
+    return st
 
 
 def retire(top, run):
     """`(hold, release_errors)` after retiring a run whose state says `active` but which no process drives (`_refuse_live` found it dead, or its pid
     reused and its branch lock free): each worker not released gets Orca's stop and release, best effort, and the state ends `failed` with the
-    why. `hold` is {worktree: why} for a worker Orca would not release (its worktree is kept). Nothing happens for a run that is not `active`
+    why, unless Orca gave no answer (`orca.answered_no`): then it stays `active`, what was released saved, for the next call to ask again, and `hold` is None:
+    the caller removes nothing, since the run may be resumed. A machine with no `orca`
+    program can never answer, so there the run ends too.
+    `hold` is {worktree: why} for a worker Orca would not release (its worktree is kept). Nothing happens for a run that is not `active`
     or whose pid is the caller's (the live driver cleaning up its own run). Call it after `_refuse_live`."""
-    path = os.path.join(config.apex_dir(top), "runs", run, "state.json")
-    try:
-        with open(path, encoding="utf-8") as f:
-            st = json.load(f)
-    except (OSError, ValueError):
+    path, st = _state(top, run)
+    pid = (st or {}).get("pid")
+    if st is None or st.get("state") != "active" or pid == os.getpid():
         return {}, []
-    pid = st.get("pid") if isinstance(st, dict) else None
-    if st.get("state") != "active" or pid == os.getpid():
-        return {}, []
-    hold, errors = {}, []
+    hold, errors, passing = {}, [], False
     for rec in (st.get("workers") or {}).values():
         if not isinstance(rec, dict) or rec.get("released") or not rec.get("dispatch"):
             continue
         try:
-            orca.release(rec["dispatch"], None)
+            orca.release(rec["dispatch"], None, retry=False)  # one question each: the state is written after the loop, so a wait here is lost when cut
             rec["released"] = True
-        except (orca.OrcaError, OSError) as e:
+        except orca.OrcaError as e:
             errors.append("%s: %s" % (rec["dispatch"], e))
+            passing = passing or not orca.answered_no(e) and sysutil.find_program("orca") is not None
             if isinstance(rec.get("worktree"), str):
                 hold[os.path.realpath(rec["worktree"])] = "its worker %s could not be released: %s" % (rec["dispatch"], e)
-    dead = isinstance(pid, int) and not isinstance(pid, bool) and not sysutil.pid_alive(pid)
-    why = "retired by wave remove: process %s dead" % pid if dead else "retired by wave remove: process %s is not the run's (its branch lock is free)" % pid
-    st["state"] = "failed"
-    st["result"] = {"status": "failed", "why": why, "kept": [], "removed": [], "leftover": []}
+    if passing:
+        sys.stderr.write("apex wave remove: Orca gave no clear answer, so run %s stays active and nothing was removed: run `apex wave remove --run %s` again to ask again\n" % (run, run))
+    else:
+        dead = isinstance(pid, int) and not isinstance(pid, bool) and not sysutil.pid_alive(pid)
+        why = "retired by wave remove: process %s dead" % pid if dead else "retired by wave remove: process %s is not the run's (its branch lock is free)" % pid
+        st["state"] = "failed"
+        st["result"] = {"status": "failed", "why": why, "kept": [], "removed": [], "leftover": []}
     if errors:
         st.setdefault("release_errors", []).extend(errors)
     tmp = path + ".tmp"
@@ -309,7 +311,7 @@ def retire(top, run):
         json.dump(st, f, indent=1)
         f.write("\n")
     sysutil.replace(tmp, path)
-    return hold, errors
+    return None if passing else hold, errors
 
 
 def cleanup(cwd, run, recorded=(), owned=(), hold=None, keep=None):
@@ -322,15 +324,16 @@ def cleanup(cwd, run, recorded=(), owned=(), hold=None, keep=None):
     if phase is None:
         raise WaveError("the checkout %s is on no branch: cleanup runs from the phase branch's checkout" % top)
     base_of(top, run)  # refuses a run of another repository, whose branch names could be this one's too
-    _refuse_live(top, run)
+    st = _refuse_live(top, run)
     defaults = verify.default_names(top, config.load(top, quiet=True))  # before anything is removed: it raises on a configuration it cannot read
     every = worktrees(top)
     known = records(top, run)
+    lost = [unplaced(w) for w in (st or {}).get("worktrees") or [] if isinstance(w, dict)]
     mine = [w for w in every[1:] if w["path"] != top and w["branch"] != phase and w["path"] in owned]
     if keep:
         keep([w["path"] for w in mine])
     scratch = _scratch(top, run)
-    result = {"removed": [], "kept": [], "leftover": leftover([w["path"] for w in mine]), "scratch": scratch}
+    result = {"removed": [], "kept": [x for x in lost if x], "leftover": leftover([w["path"] for w in mine]), "scratch": scratch}
     for w in mine:
         item = {"worktree": w["path"], "branch": w["branch"]}
         state, was_stale = lock_state(w), False

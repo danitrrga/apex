@@ -187,8 +187,6 @@ def wait(argv):
                 if asked:
                     print(json.dumps({"state": asked["type"], "question": _text(asked), "answer": "apex agent answer %s --body-file -" % dispatch}))
                     return 3
-            except orca.OrcaDown:
-                raise
             except orca.OrcaError:
                 pass  # the mailbox is out of reach (the sender's tab was closed): the worker may be fine, so wait on
             if deadline is not None and time.monotonic() >= deadline:
@@ -196,7 +194,7 @@ def wait(argv):
                 return 124
             time.sleep(pause)
         line = orca.last_text(dispatch)
-    except orca.OrcaError as e:
+    except (orca.OrcaError, orca.OrcaDown) as e:
         sys.stderr.write("apex agent: %s\n" % e)
         return 1
     _close_sender(shown.get("taskId"))
@@ -230,7 +228,7 @@ def answer(argv):
             sys.stderr.write("apex agent: the worker %s has no open question\n" % dispatch)
             return 1
         orca.reply(sender, asked["id"], body_file, str(uuid.uuid5(uuid.NAMESPACE_URL, asked["id"])))  # the same id each time: a repeat delivers once
-    except orca.OrcaError as e:
+    except (orca.OrcaError, orca.OrcaDown) as e:
         sys.stderr.write("apex agent: %s\n" % e)
         return 1
     finally:

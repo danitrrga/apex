@@ -16,7 +16,7 @@ This is the one module that starts a worker. What it does that a caller cannot f
     the workers do from their own terminals; worker-show, -read, -stop and -release take none); the workers' `worker_done` go to the run's inbox, not to any chat;
   - the calls the poll loop makes (`show`, `last_text`, `worker_in`, `peek_questions`, `peek_answers`, `send_status`, `reply`, `stop`, `release`) and `run_use` are asked again when Orca answers a transient
     fault (`runtime_unavailable`, a refused or reset connection, a CLI time-out), with a growing pause, for RETRY_S in all (APEX_ORCA_RETRY_S; the pause starts at
-    APEX_ORCA_RETRY_POLL_S); past it `OrcaDown` (an OrcaError) is raised, and the run is fenced, not failed (execute/run.py). A call that starts something
+    APEX_ORCA_RETRY_POLL_S); past it `OrcaDown` (not an OrcaError, which is a refusal or a lost answer) is raised, and the run is fenced, not failed (execute/run.py). A call that starts something
     (`worker-start`, `run-create`, `worktree create`) is never repeated: the answer that was lost may have been a success;
   - `repo` is added once, and not at all when `orca repo list` already shows the checkout.
   - with an orchestrator (`--orchestrator`), a worker's question is read with `check --peek --types question,escalation` and what the run tells the orchestrator is one
@@ -51,6 +51,7 @@ REVIEW_PLUGINS = ("apex@apex", "ponytail@ponytail")
 UNUSED_TOOLS = ("Agent", "AskUserQuestion", "ListAgents", "ReportFindings", "ScheduleWakeup", "ShareOnboardingGuide", "Workflow")  # built-in tools no worker called in 175 transcripts
 TRANSIENT = ("runtime_unavailable", "connection refused", "connection reset", "econnrefused", "econnreset", "timed out")  # what an OrcaError says of a fault that passes
 UNKNOWN = "outcome_unknown"  # Orca's word, in the JSON of a `worker-start` that exits 1, for a start that may have taken effect
+UNSTOPPED = "stop_unknown"  # Orca's code for a `worker-stop` it could not confirm: the worker may still run
 LEFT = "residualResources"  # in the same JSON, what a failed start left open (a terminal, a session); absent or empty when nothing (Orca 1.4.311)
 REPLY_LINE = re.compile(
     r"(?:(?:done|wrong-base|question|failed) (?:\S+[/\\])?\.apex-agent[/\\]\S+[/\\]report\.json commits=\d+"
@@ -69,10 +70,10 @@ class OrcaError(WaveError):
 
 class OrcaRefused(OrcaError):
     """Orca itself answered that the call failed (JSON whose `ok` is false: an `error` object, or the `result` of a
-    `worker-start` or a follow-up that failed), or never came to know the worktree a call needs (`_discover`)."""
+    `worker-start` or a follow-up that failed), never came to know the worktree a call needs (`_discover`), or answered a list that cannot tell (`worker_in`)."""
 
 
-class OrcaDown(OrcaError):
+class OrcaDown(WaveError):
     """Orca kept answering a transient fault for the whole of RETRY_S: the caller stops where it is (the run is fenced and resumes)."""
 
 
@@ -90,8 +91,6 @@ def retrying(attempt, retry=True):
     while True:
         try:
             return attempt()
-        except OrcaDown:
-            raise
         except OrcaError as e:
             if not retry or not transient(e):
                 raise
@@ -103,8 +102,8 @@ def retrying(attempt, retry=True):
 
 def answered_no(e):
     """Whether the OrcaError `e` is an answer that refused the call (JSON whose `ok` is false, and not a transient fault), as against a transport failure, a time-out, a
-    CLI that died with no readable answer or an `outcome_unknown`, after which the call may have been done, or a failed start that left something open in the worktree."""
-    return isinstance(e, OrcaRefused) and not transient(e) and UNKNOWN not in str(e) and LEFT not in str(e)
+    CLI that died with no readable answer, an `outcome_unknown` or a `stop_unknown`, after which the call may have been done, or a failed start that left something open in the worktree."""
+    return isinstance(e, OrcaRefused) and not transient(e) and UNKNOWN not in str(e) and UNSTOPPED not in str(e) and LEFT not in str(e)
 
 
 def left_open(e):
@@ -115,7 +114,7 @@ def left_open(e):
 def unknown_dispatch(e):
     """Whether the OrcaError `e` says Orca does not know the dispatch (or selector) asked about."""
     text = str(e).lower()
-    return "not_found" in text or "not found" in text
+    return isinstance(e, OrcaRefused) and ("not_found" in text or "not found" in text)
 
 
 def _env():
@@ -184,37 +183,28 @@ def ensure_repo(path):
 
 
 def own_terminal():
-    """The handle of the live Orca PTY terminal this process runs in (`ORCA_TERMINAL_HANDLE`, ignoring non-PTY `structworker_*` and closed handles), or None."""
+    """The handle of the live Orca PTY terminal this process runs in (`ORCA_TERMINAL_HANDLE`, ignoring non-PTY `structworker_*` handles and ones Orca says are gone), or None."""
     handle = os.environ.get("ORCA_TERMINAL_HANDLE") or ""
-    if not handle or handle.startswith("structworker_") or not terminal_alive(handle):
+    if not handle or handle.startswith("structworker_") or terminal_gone(handle):
         return None
     return handle
 
 
-def terminal_alive(handle):
-    """Whether Orca still has the terminal live: `show` answers ok even for a closed handle, with `connected: false` / `exitCause`
-    (Orca 1.4.285) or `orphaned: true` without `connected` (Orca 1.4.273); a background handle not adopted by a UI pane can report
-    `orphaned: true` while its PTY is still live (`connected: true`, no `exitCause`)."""
-    try:
-        got = result("terminal", "show", "--terminal", handle)
-    except OrcaError:
-        return False
-    term = got.get("terminal")
-    if not isinstance(term, dict) or term.get("exitCause"):
-        return False
-    if "connected" in term:
-        return term.get("connected") is True
-    return term.get("orphaned") is not True
+def terminal_gone(handle):
+    """Whether Orca says the terminal is closed or detached: False also when Orca did not answer."""
+    return terminal_state(handle) in ("closed", "detached")
 
 
 def terminal_state(handle):
-    """What Orca says of the terminal, for a caller that must not take a doubt for an end (execute/relaunch.py): "alive"; "closed" when it says the
-    terminal ended (`exitCause`, `terminal_not_found`); "detached" when it is not connected or orphaned with no exit cause (closed, or made in the
-    background and not yet adopted by a pane); None when Orca did not answer (restarting, a CLI time-out)."""
+    """What Orca says of the terminal, for a caller that must not take a doubt for an end: "alive"; "closed" when it says the terminal ended (`exitCause`,
+    `terminal_not_found`); "detached" when it is not connected or orphaned with no exit cause (closed, or made in the background and not yet adopted by a pane);
+    None when Orca did not answer (restarting, a CLI time-out). `show` answers ok even for a closed handle, with `connected: false` / `exitCause` (Orca 1.4.285) or
+    `orphaned: true` without `connected` (Orca 1.4.273); a background handle not adopted by a UI pane can report `orphaned: true` while its PTY is still live
+    (`connected: true`, no `exitCause`)."""
     try:
         got = result("terminal", "show", "--terminal", handle)
     except OrcaError as e:
-        return "closed" if "terminal_not_found" in str(e) else None
+        return "closed" if isinstance(e, OrcaRefused) and "terminal_not_found" in str(e) else None
     term = got.get("terminal")
     if not isinstance(term, dict):
         return None
@@ -298,12 +288,12 @@ def show(dispatch, retry=True):
 
 
 def worker_in(run, worktree):
-    """The dispatch of the newest worker the Orca run `run` has in `worktree`, or None when it has none there. OrcaError when the list cannot prove that: a row that
+    """The dispatch of the newest worker the Orca run `run` has in `worktree`, or None when it has none there. OrcaRefused when the list cannot prove that: a row that
     does not say its worktree (it has one only with `--full`), or a list that goes on past its page."""
     got = retrying(lambda: result("orchestration", "worker-list", "--run", run, "--full"))
     rows = got.get("workers")
     if not isinstance(rows, list) or got.get("nextCursor"):
-        raise OrcaError("orca worker-list %s" % ("has more than one page" if isinstance(rows, list) else "named no workers"))
+        raise OrcaRefused("orca worker-list %s" % ("has more than one page" if isinstance(rows, list) else "named no workers"))
     want, found = os.path.normcase(os.path.realpath(worktree)), None
     for row in rows:  # newest first
         try:
@@ -312,7 +302,7 @@ def worker_in(run, worktree):
         except (AttributeError, IndexError, KeyError, TypeError):
             dispatch = path = None
         if not dispatch or not path:
-            raise OrcaError("orca worker-list has a worker that does not say its worktree: %s" % json.dumps(row)[:200])
+            raise OrcaRefused("orca worker-list has a worker that does not say its worktree: %s" % json.dumps(row)[:200])
         if found is None and os.path.normcase(os.path.realpath(path)) == want:
             found = dispatch
     return found

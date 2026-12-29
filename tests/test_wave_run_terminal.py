@@ -122,9 +122,9 @@ if argv[:2] == ["terminal", "create"]:
     info = {"title": flag("--title"), "worktree": flag("--worktree"), "shell": flag("--shell"), "command": cmd,
             "closed": bool(behave.get("closed")), "pid": None, "folder": folder_of(cmd) if cmd else None}
     if cmd is not None and not info["closed"]:
-        if behave.get("dead_marker"):  # the run started and died without a word: its start marker names a pid that is gone
+        if behave.get("dead_marker"):  # the run started and died without a word: nothing holds its start marker (the pid in it is a live one, as a reused pid is)
             with open(os.path.join(info["folder"], "started.json"), "w", encoding="utf-8") as f:
-                json.dump({"pid": os.getpid()}, f)
+                json.dump({"pid": behave["dead_marker"]}, f)
         elif not behave.get("no_run"):  # Orca's environment, not the chat's: what the run needs of the chat's (its PATH to orca too) comes through launch.json
             env = {k: v for k, v in os.environ.items() if not k.upper().startswith("APEX_") and k.upper() not in ("CLAUDE_CONFIG_DIR", "GH_TOKEN", "GITHUB_TOKEN", "PATH")}
             env["PATH"] = os.pathsep.join(p for p in os.environ.get("PATH", "").split(os.pathsep)
@@ -475,8 +475,10 @@ def case_never_started(w):
 
 
 def case_dead_pid(w):
-    """The run started (its marker names its pid) and that process is gone with no result, the terminal still live: as a closed terminal."""
-    r = w.new_run("--orchestrator", ORCH)
+    """The run marked its start and is gone with no result, the terminal still live: as a closed terminal, whatever process has its pid by then.
+    Seen red: FAIL: dead pid: exit 3: got None, want 3
+      FAIL: launch: the start marker is locked while the relaunched run lives: got False, want True"""
+    r = w.new_run("--orchestrator", ORCH, timeout=30)
     S.eq("dead pid: exit 3", r.returncode, 3)
     S.eq("dead pid: the line", last(r.stdout), AGAIN)
 
@@ -489,7 +491,7 @@ def case_unsure(w, label, why):
 
 
 def case_detach_live(w, label="detach while live"):
-    """A pane lets the terminal go (Orca reloads), or the terminal is closed, while the run is live: once the start marker names a pid, the pid decides,
+    """A pane lets the terminal go (Orca reloads), or the terminal is closed, while the run is live: once the run marked its start, its lock on the marker decides,
     so the line and the code still come back and Orca is not asked again (one question may cross the marker). Every git call here takes a second and a
     half (a slow git first on the chat's PATH, which the relaunched run gets), so the run is live for several polls after its marker. Seen red:
       FAIL: detach while live: `terminal show` is not asked once the run marked its start: asked 34 times
@@ -553,10 +555,10 @@ def case_reporter():
         seen["argv"], seen["cwd"], seen["probe"] = argv, os.getcwd(), os.environ.get("APEX_PROBE2")
         seen["launch_left"] = os.path.exists(os.path.join(d, "launch.json"))
         try:
-            with open(os.path.join(d, "started.json"), encoding="utf-8") as f:
-                seen["started"] = json.load(f)
-        except (OSError, ValueError):
-            seen["started"] = None
+            with open(os.path.join(d, "started.json"), "rb") as f:
+                seen["held"] = not sysutil.try_lock(f)
+        except OSError:
+            seen["held"] = None
         print("run r-3 done: launched", flush=True)
         return 0
 
@@ -594,8 +596,31 @@ def case_reporter():
         os.environ["APEX_WAVE_RUN_RESULT"] = res
         relaunch.reporting(launched)(["ignored"])
         S.eq("launch: argv, folder and settings come from launch.json", (seen.get("argv"), same_path(seen.get("cwd"), repo), seen.get("probe")), (["--part-dir", "it's x"], True, "yes"))
-        S.eq("launch: the start marker names the relaunched run's pid", seen.get("started"), {"pid": os.getpid()})
+        S.eq("launch: the start marker is locked while the relaunched run lives", seen.get("held"), True)
         S.eq("launch: launch.json (it may hold a token) is removed as soon as it is read", seen.get("launch_left"), False)
+
+        os.remove(res)
+        # Seen red: FAIL: lock: a marker the relaunched run cannot lock is its line, not a silent end: got None
+        #   FAIL: lock: a lock that cannot be asked counts as held, so the waiting process goes on waiting: got "OSError('no locks here')", want True
+        real = sysutil.wait_lock, sysutil.try_lock
+
+        def no_locks(*a, **k):
+            raise OSError("no locks here")
+        sysutil.wait_lock = sysutil.try_lock = no_locks
+        try:
+            os.environ["APEX_WAVE_RUN_RESULT"] = res
+            try:
+                relaunch.reporting(launched)([])
+            except OSError:
+                pass
+            S.eq("lock: a marker the relaunched run cannot lock is its line, not a silent end", read() if os.path.exists(res) else None, {"code": 1, "line": "apex wave run: OSError: no locks here"})
+            try:
+                got = sysutil.held(os.path.join(d, "started.json"))
+            except OSError as e:
+                got = repr(e)
+            S.eq("lock: a lock that cannot be asked counts as held, so the waiting process goes on waiting", got, True)
+        finally:
+            sysutil.wait_lock, sysutil.try_lock = real
 
         called = []
         sys.stderr = io.StringIO()
@@ -620,7 +645,7 @@ if __name__ == "__main__":
         for case, behave in ((case_relaunch, {"session_probe": True}), (case_detach_live, {"after_start": {}}),
                              (lambda w: case_detach_live(w, "closed while live"), {"after_start": {"exitCause": "closed"}}), (case_close, None), (case_close_closed, {"closed": True}), (case_off, None), (case_closed, {"closed": True}), (case_create_fails, {"create_fail": True}),
                              (case_no_result, {"env": {"PYTHONHOME": os.path.join(os.sep, "no", "such", "python-home")}}),
-                             (case_never_started, {"no_run": True}), (case_dead_pid, {"dead_marker": True}),
+                             (case_never_started, {"no_run": True}), (case_dead_pid, {"dead_marker": os.getpid()}),
                              (lambda w: case_unsure(w, "detached", "a terminal that never showed live is not taken for closed"), {"show": "detached"}),
                              (lambda w: case_unsure(w, "unreadable", "an Orca that does not answer is not a closed terminal"), {"show": "error"})):
             w = World(behave)
