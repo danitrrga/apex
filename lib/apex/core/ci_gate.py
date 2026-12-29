@@ -205,6 +205,36 @@ def _verdict(root, owner, repo, sha, runs, say):
     return _evidence(sha, [{"cmd": "ci:%s:run-%s" % (CI_WORKFLOW, ids), "rc": 0}], 0), None
 
 
+def _open(root, owner, repo, branch, cfg, say, pushed="", hint=""):
+    """gh answers, then `branch` is pushed (never forced; `pushed` is said), then its open pull request is found or opened: the number. CiStop when gh does not answer
+    before the push (`hint` follows its message) or the push fails, gh.GhError afterwards."""
+    try:
+        info = gh.api("repos/%s/%s" % (owner, repo), cwd=root)
+    except gh.GhError as e:
+        raise CiStop(_first_line(str(e)) + hint)
+    got = _git(root, "push", "origin", "refs/heads/%s:refs/heads/%s" % (branch, branch), timeout=PUSH_TIMEOUT_S)
+    if got.returncode:
+        raise CiStop("the push of %s failed: %s" % (branch, _first_line(got.stderr or got.stdout)))
+    if pushed:
+        say(pushed)
+    return _pull(root, owner, repo, branch, cfg, say, info)
+
+
+def _look(root, owner, repo, number, sha):
+    """One look at the pull request and its runs on `sha`. Conflict when GitHub says this head of it conflicts with its base."""
+    pr = gh.api("repos/%s/%s/pulls/%d" % (owner, repo, number), cwd=root) or {}
+    if pr.get("mergeable") is False and (pr.get("head") or {}).get("sha") == sha:  # right after a push GitHub may still answer for the old head
+        raise Conflict(number)
+    return _runs(root, owner, repo, "head_sha=%s&event=pull_request" % sha)
+
+
+def _judge(root, owner, repo, sha, runs, say):
+    """`_verdict` once every run is completed, else (None, None)."""
+    if not runs or any(r.get("status") != "completed" for r in runs):
+        return None, None
+    return _verdict(root, owner, repo, sha, runs, say)
+
+
 def _ready(root, sha, protected):
     """((owner, repo, branch), None) when CI can be asked about `sha` of the checkout's branch, else (None, why not): the checkout is on no branch or on a
     default or production one (`protected`: never pushed), the origin is no GitHub repository, or `CI_WORKFLOW` is not at `sha`."""
@@ -238,30 +268,23 @@ def run(root, sha, cfg, say, timeout, protected):
     if not found:
         return no(why)
     owner, repo, branch = found
+    poll, patience = env_seconds("APEX_CI_POLL_S", POLL_S), env_seconds("APEX_CI_NO_RUN_S", NO_RUN_S)
     try:
-        info = gh.api("repos/%s/%s" % (owner, repo), cwd=root)  # gh answers before anything is pushed
-    except gh.GhError as e:
-        return stop("%s (install or log in to gh)" % _first_line(str(e)))
-    pushed = _git(root, "push", "origin", "refs/heads/%s:refs/heads/%s" % (branch, branch), timeout=PUSH_TIMEOUT_S)
-    if pushed.returncode:
-        return stop("the push of %s failed: %s" % (branch, _first_line(pushed.stderr or pushed.stdout)))
-    say("pushed %s at %s" % (branch, sha[:7]))
-    poll, patience, started = env_seconds("APEX_CI_POLL_S", POLL_S), env_seconds("APEX_CI_NO_RUN_S", NO_RUN_S), time.monotonic()
-    try:
-        number = _pull(root, owner, repo, branch, cfg, say, info)
+        try:
+            number = _open(root, owner, repo, branch, cfg, say, pushed="pushed %s at %s" % (branch, sha[:7]), hint=" (install or log in to gh)")
+        except CiStop as e:
+            return stop(str(e))
+        started = time.monotonic()
         say("waiting for CI on pull request #%d" % number)
         told = False
         while True:
-            pr = gh.api("repos/%s/%s/pulls/%d" % (owner, repo, number), cwd=root) or {}
-            if pr.get("mergeable") is False and (pr.get("head") or {}).get("sha") == sha:  # right after a push GitHub may still answer for the old head
-                raise Conflict(number)
-            runs = _runs(root, owner, repo, "head_sha=%s&event=pull_request" % sha)
+            runs = _look(root, owner, repo, number, sha)
             if runs and not told:  # the run exists: its address, for whoever watches the wait
                 told = True
                 say("CI run %s" % ", ".join(str(r.get("html_url") or r.get("id")) for r in runs))
             waited = time.monotonic() - started
-            if runs and all(r.get("status") == "completed" for r in runs):
-                ev, why = _verdict(root, owner, repo, sha, runs, say)
+            ev, why = _judge(root, owner, repo, sha, runs, say)
+            if ev or why:
                 return ev if ev else stop(why)
             if not runs and waited >= patience:
                 return stop("no run of %s for %s in %d s" % (CI_WORKFLOW, sha[:7], patience))
@@ -309,14 +332,9 @@ def start(root, sha, cfg, say, protected):
         return None
     owner, repo, branch = found
     try:
-        info = gh.api("repos/%s/%s" % (owner, repo), cwd=root)
-        pushed = _git(root, "push", "origin", "refs/heads/%s:refs/heads/%s" % (branch, branch), timeout=PUSH_TIMEOUT_S)
-        if pushed.returncode:
-            say("wave CI not started (the push of %s failed: %s)" % (branch, _first_line(pushed.stderr or pushed.stdout)))
-            return None
-        number = _pull(root, owner, repo, branch, cfg, say, info)
-    except gh.GhError as e:
-        say("wave CI not started (%s)" % _first_line(str(e)))
+        number = _open(root, owner, repo, branch, cfg, say)
+    except (CiStop, gh.GhError) as e:
+        say("wave CI not started (%s)" % (e if isinstance(e, CiStop) else _first_line(str(e))))
         return None
     say("pushed %s at %s: CI runs while the next wave starts" % (branch, sha[:7]))
     return {"sha": sha, "branch": branch, "number": number, "since": time.time()}
@@ -331,17 +349,14 @@ def look(root, pend, say):
     owner, repo = found
     sha = pend["sha"]
     try:
-        pr = gh.api("repos/%s/%s/pulls/%d" % (owner, repo, pend["number"]), cwd=root) or {}
-        if pr.get("mergeable") is False and (pr.get("head") or {}).get("sha") == sha:
-            return "lost", "pull request #%d conflicts with its base" % pend["number"]
-        runs = _runs(root, owner, repo, "head_sha=%s&event=pull_request" % sha)
-        if not runs:
-            if time.time() - pend["since"] >= env_seconds("APEX_CI_NO_RUN_S", NO_RUN_S):
-                return "lost", "no run of %s for %s" % (CI_WORKFLOW, sha[:7])
-            return "running", None
-        if not all(r.get("status") == "completed" for r in runs):
-            return "running", None
-        ev, why = _verdict(root, owner, repo, sha, runs, say)
-        return ("done", ev) if ev else ("lost", why)
+        runs = _look(root, owner, repo, pend["number"], sha)
+        ev, why = _judge(root, owner, repo, sha, runs, say)
+    except Conflict as e:
+        return "lost", "pull request #%d conflicts with its base" % e.number
     except gh.GhError as e:
         return "lost", _first_line(str(e))
+    if ev or why:
+        return ("done", ev) if ev else ("lost", why)
+    if not runs and time.time() - pend["since"] >= env_seconds("APEX_CI_NO_RUN_S", NO_RUN_S):
+        return "lost", "no run of %s for %s" % (CI_WORKFLOW, sha[:7])
+    return "running", None
