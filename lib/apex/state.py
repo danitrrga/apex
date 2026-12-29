@@ -17,8 +17,6 @@ config.ConfigError, whose message names the fix.
 
 Imports only the standard library, config and sysutil.
 """
-import contextlib
-import io
 import json
 import os
 import re
@@ -110,8 +108,7 @@ def _protected_worktree(main, cwd):
         return None
     if not _git(top, "ls-files", "--", PLAN_DIR, OLD_PLAN_DIR).stdout.strip():
         return None
-    with contextlib.redirect_stderr(io.StringIO()):  # the missing-file line is for the commands that need the file
-        project = config.load(cwd)["project"]
+    project = config.load(cwd, quiet=True)["project"]  # the missing-file line is for the commands that need the file
     return top if project.get("default_branch_protected") is True and not project["docs_branch"] else None
 
 
