@@ -244,6 +244,12 @@ export function stageState(stage: Stage, current: string | null): 'done' | 'curr
   return at < 0 ? 'upcoming' : i < at ? 'done' : i === at ? 'current' : 'upcoming'
 }
 
+/** Where part `n` (from 1), at its own `stage`, sits in the phase's plan. A closed phase closes them all, a cancelled one none. */
+export function partState(n: number, stage: string | null, phase: { stage: string | null; part: number | null }): 'done' | 'current' | 'upcoming' {
+  if (phase.stage === 'closed' || stage === 'closed' || (phase.part !== null && n < phase.part)) return 'done'
+  return phase.part === n && phase.stage === 'executing' ? 'current' : 'upcoming'
+}
+
 /** `4s`, `12m`, `3h 5m`, `2d`: a short span. */
 export function span(seconds: number): string {
   const s = Math.max(0, Math.round(seconds))
