@@ -189,20 +189,12 @@ def _parcel(opts, cfg, repo, head):
 
 
 def _diff_files(repo, base, head):
-    """[{filename, patch}] of base...head, patch False for a binary file (git's numstat `-`), as GitHub omits its patch."""
-    r = subprocess.run(["git", "-C", repo, "diff", "--numstat", "-M", "-z", "%s...%s" % (base, head)], capture_output=True, text=True,
+    """The files of base...head, a rename by its new name only: what a reviewer must have read."""
+    r = subprocess.run(["git", "-C", repo, "diff", "--name-only", "-M", "-z", "%s...%s" % (base, head)], capture_output=True, text=True,
                        encoding="utf-8")
     if r.returncode:
         raise tags.TagsError("git diff %s...%s failed: %s" % (base, head, r.stderr.strip()))
-    fields, out, i = r.stdout.split("\0"), [], 0
-    while i < len(fields) and fields[i]:
-        added, _, path = fields[i].split("\t", 2)
-        if not path:  # a rename: the old and the new name follow
-            path, i = fields[i + 2], i + 3
-        else:
-            i += 1
-        out.append({"filename": path, "patch": added != "-"})
-    return out
+    return r.stdout.split("\0")[:-1]
 
 
 def _list(opts):
