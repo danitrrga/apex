@@ -15,6 +15,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
 from apex import config, state
 
@@ -48,7 +49,8 @@ def _bound(cwd, session, phase):
                 phase, subproject = full, b["subproject"]
     if phase is None:
         return {"subproject": None, "phase_dir": None, "stage": None, "reentry": False}
-    stage = state.last_stage(phase)
+    ended = state.last_stage(state._owner(Path(phase)))  # a part has no close of its own
+    stage = ended if ended in state.CLOSED_STAGES else state.last_stage(phase)
     return {"subproject": subproject, "phase_dir": phase, "stage": stage, "reentry": stage == "discuss"}
 
 
