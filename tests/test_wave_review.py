@@ -217,6 +217,19 @@ def case_security(R, S):
 
 # ---------------------------------------------------------------------------------------------------- wave findings: the threshold
 
+def case_converted_phase(R, S):
+    """A phase named `NN.M-slug` directly under `phases/` is a phase, not a part of `phases/`: its brief names its own context.md and its post-mortem is read from it.
+    Red before: FAIL: a `03.1` phase: exit: got (2, 'apex wave review: .../phases/postmortem.md is missing ...'), want (0, '')"""
+    W = World()
+    there = os.path.join(os.path.dirname(W.S.phase), "03.1-x")
+    os.rename(W.S.part, there)
+    W.S.part = W.S.phase = there
+    r, v = W.review(R)
+    S.eq("a `03.1` phase: exit", (r.returncode, r.stderr.strip()[-200:]), (0, ""))
+    brief = (v.get("reviewers") or [{}])[0].get("brief") or ""
+    S.ok("a `03.1` phase: the brief names its own context.md", os.path.isfile(brief) and os.path.join(there, "context.md") in read(brief), brief)
+
+
 def case_small_plan(R, S):
     """A small plan may skip the post-mortem (08.3 T31): `wave review` decides the security review as `wave new` does (prepare._security_why).
     Red before: FAIL: small plan, no postmortem: exit: got (2, 'the post-mortem of the phase cannot be read: ... postmortem.md: file: cannot be read (No such file or directory)'), want (0, '')"""
@@ -1574,7 +1587,7 @@ def case_closing_seat_kept(R, S):
     S.eq("the executor's and the verifier's limits are unchanged", (run_mod.LIMIT_S["executor"], run_mod.LIMIT_S["review-verifier"]), (5400, 900))
 
 
-CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_part_security, case_context_unread, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected, case_other_drive, case_spaced_path, case_gate_line]
+CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_converted_phase, case_small_plan, case_part_security, case_context_unread, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected, case_other_drive, case_spaced_path, case_gate_line]
 
 if __name__ == "__main__":
     real = runner(ROOT)
