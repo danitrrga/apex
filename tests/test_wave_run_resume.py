@@ -355,14 +355,22 @@ def case_report_contained(root, S):
 
 def case_released_report_kept(root, S):
     """A worker already released with no report kept, as `wave remove` leaves one in a run that stays active, has its report kept when the run releases it, before the cleanup removes
-    its worktree. Seen red: FAIL: released: the report is kept: got None, want {'status': 'done'}"""
+    its worktree. A report kept under an earlier dispatch is not its report. Seen red:
+    FAIL: released: the report is kept: got None, want {'status': 'done'}
+    FAIL: released: the report is kept: got {'status': 'rejected'}, want {'status': 'done'}"""
     from apex.execute import run as run_mod
     r = object.__new__(run_mod.Run)
     r.st, r.run, r.folder, r.save = {}, "r-1", helpers.mkdtemp("apex-folder-"), lambda: None
     wt = os.path.realpath(helpers.mkdtemp("apex-released-"))
-    helpers.write(os.path.join(wt, ".apex-agent", "r-1", "T1"), "report.json", json.dumps({"status": "done"}))
     rec = {"unit": "T1", "dispatch": "ctx_1", "released": True, "worktree": wt, "attempt": 1}
-    r.release(rec)
+
+    def release_reporting(status):
+        helpers.write(os.path.join(wt, ".apex-agent", "r-1", "T1"), "report.json", json.dumps({"status": status}))
+        r.release(rec)
+    release_reporting("rejected")
+    r.new_dispatch(rec, "ctx_2")  # sent on, as a repair does, then released by a `wave remove`
+    rec["released"] = True
+    release_reporting("done")
     kept = None
     if rec.get("report"):
         with open(rec["report"], encoding="utf-8") as f:
