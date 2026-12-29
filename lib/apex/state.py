@@ -678,16 +678,15 @@ def _numbers(parent, subphases):
 
 @contextlib.contextmanager
 def _number_lock(cwd):
-    """Makes a look at the folder numbers in use and the mkdir of the next one step; StateError when the lock cannot be had."""
+    """Makes a look at the folder numbers in use and the mkdir of the next one step; an OSError of the lock or of the block is a StateError."""
     held = config.apex_dir(cwd)  # of the folder the command runs in: `.apex/` may be a link to a folder outside git
     path = os.path.join(held, "number.lock")
-    with contextlib.ExitStack() as taken:
-        try:
-            os.makedirs(held, exist_ok=True)
-            taken.enter_context(sysutil.lock(path))
-        except OSError as e:
-            raise StateError("cannot take the lock %s (%s)" % (path, e.strerror or e))
-        yield
+    try:
+        os.makedirs(held, exist_ok=True)
+        with sysutil.lock(path):
+            yield
+    except OSError as e:
+        raise StateError("cannot make the next folder under the lock %s (%s)" % (path, e))
 
 
 def _claim(cwd, parent, make_name, subphases=False):
