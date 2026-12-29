@@ -175,11 +175,13 @@ def case_default_first():
 def case_reuse_base():
     """`_reuse` stands a run's review for the phase only when the review began at the phase's base: its first review's `from` is compared with `base`. A run whose
     review began later covers fewer commits than base..head, whatever its `to` says (PR 369: `base` was a parameter nothing read). Seen red before the fix:
-      FAIL: reuse: a review that began at another commit than the base is not reused: got ('rec', 'run-1'), want None"""
+      FAIL: reuse: a review that began at another commit than the base is not reused: got ('rec', 'run-1'), want None
+    and, while only the security seat was looked for:
+      FAIL: reuse: a review with only the security seat is not reused for a medium parcel: got ('rec', 'run-1'), want None"""
     from apex.execute import close as close_mod
     st = {"run": "run-1", "state": "done", "args": {"part_dir": "/p", "from": "close"}}
-    def steps(frm):
-        return [{"step": "review", "result": {"from": frm, "to": "H"}}, {"step": "findings", "result": {"next": "done"}}]
+    def steps(frm, seats=("reviewer",)):
+        return [{"step": "review", "result": {"from": frm, "to": "H", "seats": list(seats)}}, {"step": "findings", "result": {"next": "done"}}]
     saved = (close_mod.run_mod.all_states, close_mod.run_mod.steps, close_mod.record_of_run, close_mod.record.record_problems)
     close_mod.run_mod.all_states = lambda top: [st]
     close_mod.record_of_run = lambda top, st, head, parcel: "rec"
@@ -189,6 +191,8 @@ def case_reuse_base():
                                  ("a review that began at another commit than the base is not reused", "X", None)):
             close_mod.run_mod.steps = lambda top, run, frm=frm: steps(frm)
             s.eq("reuse: " + label, close_mod._reuse("/t", "/p", "B", "H", {"severity": "medium"}, [], []), want)
+        close_mod.run_mod.steps = lambda top, run: steps("B", ["security-reviewer"])
+        s.eq("reuse: a review with only the security seat is not reused for a medium parcel", close_mod._reuse("/t", "/p", "B", "H", {"severity": "medium"}, [], ["asked"]), None)
     finally:
         close_mod.run_mod.all_states, close_mod.run_mod.steps, close_mod.record_of_run, close_mod.record.record_problems = saved
 
