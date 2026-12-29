@@ -1,9 +1,8 @@
 # Status: 04-simpler-code
 
 ## Now
-- Being built: a run simpler, with one reader of all runs.
-- From here on one change at a time.
-- Next: the long agent texts shorter, area 8 (the code of the sidebar and the web page), then the improvements (see `plan.md`).
+- The last change: a short network drop and a worker whose session is gone (#112, #113).
+- Then this heal closes, by the word of the owner of 2026-12-29; what is left goes into one issue.
 
 ## Done
 - The order of the areas, in `plan.md`; the map of the code, in `research/context-map.md`, and its history, in `research/context-history.md`.
@@ -41,6 +40,7 @@
 - 128, merged 2026-12-29: preparing a run asks git less (17 times instead of 77 when a run starts again from its gate); one rule says which phase a part belongs to and which post-mortem counts.
 - 111, merged 2026-12-29 by the owner's yes: the review gate counts what a project protects and says what it owes in full; only a real review record counts as one.
 - 130, merged 2026-12-29 by the owner's yes: one rule for the globs of the catalogues and the settings; a change of the guide for agents has one reviewer.
+- 131, merged 2026-12-29: one reader of the runs on disk, 62 lines fewer in the engine; the facts of a part start 9 programs in place of 49 beside 40 runs; `apex wave list --phase` shows the runs of one phase.
 
 ## Blocked
 Nothing.
