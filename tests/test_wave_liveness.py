@@ -469,7 +469,7 @@ def case_record_with_no_path():
         raise OSError("disk")
     cleanup.recorded_of = cannot
     try:
-        kept = run_mod.finish(r, {"run": run_id, "workers": {}, "worktrees": st["worktrees"]}, run_dir, "failed", "")["kept"]
+        kept = run_mod.finish(r, {"run": run_id, "workers": {}, "worktrees": st["worktrees"]}, "failed", "")["kept"]
     finally:
         cleanup.recorded_of = real
     s.ok("no path: a run's end that could not clean up says the same -> %r" % kept, len(kept) == 1 and "apex-wt/r-T1" in kept[0]["why"] and kept[0]["worktree"])

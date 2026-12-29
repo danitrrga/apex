@@ -387,7 +387,7 @@ class Job:
 
 class Run:
     def __init__(self, args, top, flags, state, folder):
-        self.args, self.top, self.flags, self.st, self.folder = args, top, flags, state, folder
+        self.args, self.top, self.st, self.folder = args, top, state, folder
         self.main = config.main_checkout(top)  # the workspace: where the worktrees go and the settings come from
         self.repo = config.repo_checkout(top)  # the repository the part works in: where every worktree is made, and what Orca is told about
         self.orchestrator = flags.get("orchestrator")
@@ -1177,9 +1177,9 @@ class Run:
                     failed.append("%s dispatch:%s (%s)" % (b["unit"], b["dispatch"], " ".join(str(e).split())[:100]))
         return live, failed
 
-    def vet(self, job, rec, snap, batch):
+    def vet(self, job, rec, snap):
         """Whether the line of the settled worker `rec` may be judged. A change to the shared git setup since `snap` fences the run (`Fenced`) naming it and every worker
-        of the batch, whose worktrees are kept; every live worker of the run is stopped first (`pause`; one that cannot be stopped ends the run needs-owner, through `finish`), and `--resume` sends each a follow-up (`unpause`; an answer that is no starts the job again, no answer ends needs-owner). A read-only seat that changed a tracked file (or moved its HEAD) is False once, its review discarded and the job started
+        of the run, whose worktrees are kept; every live worker of the run is stopped first (`pause`; one that cannot be stopped ends the run needs-owner, through `finish`), and `--resume` sends each a follow-up (`unpause`; an answer that is no starts the job again, no answer ends needs-owner). A read-only seat that changed a tracked file (or moved its HEAD) is False once, its review discarded and the job started
         again with a note; the second time it fences the run naming every path it left. The attempts are in the state: a resume keeps them."""
         changes = guard.compare(self.repo, snap)
         if changes:
@@ -1242,7 +1242,7 @@ class Run:
     def run_jobs(self, jobs, width=None, tick=None):
         """Start and judge `jobs`, at most `cap` open at once (`width` fewer where the wave is serial); a worker is released as it settles. `tick(active)`, each
         turn of the loop, may hand back more jobs for the queue (the fixer of a red wave CI, which then runs inside the same cap): `active` is [(job, record)]."""
-        queue, active, batch = list(jobs), [], []
+        queue, active = list(jobs), []
         room = min(self.cap, width or self.cap)
         snap = self.st.get("batch_snap")  # kept in the state: a resume compares against the baseline of when the batch started, not one with a tamper planted before the cut
         if snap is None:
@@ -1253,10 +1253,9 @@ class Run:
                 job = queue.pop(0)
                 rec = self.launch(job)
                 self.unhold()
-                batch.append(rec)
                 if rec["line"] is not None:
                     self.settle(rec)
-                    if not self.vet(job, rec, snap, batch):
+                    if not self.vet(job, rec, snap):
                         queue.insert(0, job)
                         continue
                     self.finished(job, rec, rec["line"])
@@ -1285,7 +1284,7 @@ class Run:
                 moved = True
                 active.remove((job, rec))
                 self.save()
-                if not self.vet(job, rec, snap, batch):
+                if not self.vet(job, rec, snap):
                     queue.insert(0, job)
                     continue
                 self.finished(job, rec, line)
@@ -1345,7 +1344,7 @@ class Run:
 
     # ---- jobs ------------------------------------------------------------------------------------------------------------------
     def executor(self, unit, model, brief, head, best_effort=None, ids=()):
-        """A job whose reply is an executor's report (`wave report`): `.branch` is set when it is good. With `best_effort(result)` (the fixer of a red wave CI) a report
+        """A job whose reply is an executor's report (`wave report`): `.result` is set when it is good. With `best_effort(result)` (the fixer of a red wave CI) a report
         that is not a fix (a retry, a question, a stop) ends the job with no result: `best_effort` is told, no round is spent and the run goes on.
         `ids` are the findings still open while it works: a stop for the owner and the end of the rounds name them."""
         job = Job(unit, "executor", model, brief, head, None, branch=True)
@@ -1597,7 +1596,7 @@ class Run:
 
             def on_line(line, job=job):
                 if job.seat == "council" and not self.read(line):  # a seat Orca ended failed or stopped without a review: once on Claude, never twice
-                    rec = self.st["workers"].get("%s/%d" % (job.unit, self.counts[job.unit])) or {}
+                    rec = job.rec
                     if rec.get("state") in ("failed", "stopped"):
                         if rec.get("agent") == "claude":
                             if self.st.get("fallback"):
@@ -1652,19 +1651,18 @@ class Run:
                 raise Stop("failed", "wave findings said %r: %s" % (nxt, r.get("why")))
 
     def review(self):
-        """The part loop; whether a fix's final merge (the gate, which pushes) ran."""
-        frm, merged = self.args["base"], False
+        """The part loop: review, fixer and the gate (which pushes) until nothing is left to fix."""
+        frm = self.args["base"]
         while True:
             fix = self.review_pass(frm)
             if fix is None:
-                return merged
+                return
             self.spend(fix["why"], fix["ids"])
             before = self.head
             self.at("fix")
             job = self.executor(fix["unit"], self.args["models"]["fixer"], fix["brief"], fix["head"], ids=fix["ids"])
             self.run_jobs([job])
             self.merge([job.result], final=True, findings=fix["ids"])
-            merged = True
             frm = before
 
     def close_review(self):
@@ -1757,7 +1755,7 @@ class Run:
         return "the gate passed on %s" % str(self.head)[:8]  # the review belongs to the close (`close_review`), once over the whole phase
 
 
-def spawn_state(args, top, branch, flags):
+def spawn_state(args, branch, flags):
     return {"run": args["run"], "branch": branch, "part_dir": args["part_dir"], "pid": os.getpid(), "state": "active", "step": "start",
             "orca_run": None, "workers": {}, "worktrees": [], "steps": [], "args": args, "flags": flags, "forwarded": {}, "announced": [], "result": None, "started": time.time()}
 
@@ -1766,7 +1764,7 @@ def drive(args, top, flags, state=None):
     """(status, why, result line): the run end to end. `state` is a resumed run's."""
     folder = os.path.join(runs_folder(top), args["run"])
     os.makedirs(folder, exist_ok=True)
-    st = state or spawn_state(args, top, args["branch"], flags)
+    st = state or spawn_state(args, args["branch"], flags)
     st["pid"], st["state"] = os.getpid(), "active"
     r = Run(args, top, flags, st, folder)
     r.save()
@@ -1819,7 +1817,7 @@ def drive(args, top, flags, state=None):
                         r.signal or "SIGINT", ", ".join(live) or "no worker", "; NOT stopped: " + ", ".join(failed) if failed else "", args["run"], args["run"])
                 r.save()
             else:
-                kept = finish(r, st, folder, status, why)
+                kept = finish(r, st, status, why)
                 st["state"] = status if status in STATES else "failed"
                 st["result"] = {"status": st["state"], "why": why, "kept": kept["kept"], "removed": kept["removed"], "leftover": kept.get("leftover", [])}
                 if st["state"] != "done":
@@ -1853,7 +1851,7 @@ def record_end(r, st, why):
         st["audit_error"] = "%s: %s" % (type(e).__name__, e)
 
 
-def finish(r, st, folder, status, why):
+def finish(r, st, status, why):
     """Release every worker still open, tell the orchestrator how the run ended, then remove the worktrees of the run: `{removed, kept, leftover}`."""
     r.ending = True
     for rec in st["workers"].values():

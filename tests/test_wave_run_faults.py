@@ -611,7 +611,7 @@ def case_terminal_unanswered(root, S):
     real = orca.result
     orca.result = raising(orca.OrcaError("orca terminal close failed (exit 1): runtime_unavailable: Orca is restarting"))
     try:
-        run_mod.finish(ns, st, ns.top, "done", "")
+        run_mod.finish(ns, st, "done", "")
     finally:
         orca.result = real
     S.ok("unanswered: a terminal not closed and not shown stays in the state, named -> %r" % st, st.get("terminal") == "term_1" and any("term_1" in e for e in st.get("release_errors") or []))

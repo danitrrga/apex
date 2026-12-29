@@ -380,7 +380,7 @@ for mode in ("done", "interrupt", "fenced"):
             raise KeyboardInterrupt
         raise run_mod.Fenced("terminal closed")
 
-    def fake_finish(r, st, folder, status, why, _seen=seen):
+    def fake_finish(r, st, status, why, _seen=seen):
         _seen["called"] = True
         _seen["all_ign"] = all(signal.getsignal(s) == signal.SIG_IGN for s in sigs)
         for s in sigs:
@@ -389,7 +389,7 @@ for mode in ("done", "interrupt", "fenced"):
         return {"kept": [], "removed": [], "leftover": []}
 
     def fake_pause(self, _finish=fake_finish, **_kw):
-        _finish(self, None, None, None, None)
+        _finish(self, None, None, None)
         return [], []
 
     run_mod.Run.execute = fake_execute
