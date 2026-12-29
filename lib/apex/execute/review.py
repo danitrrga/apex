@@ -96,18 +96,19 @@ def _write(path, facts, text):
 
 # ---------------------------------------------------------------------------------------------------- wave review
 
-def parcel(top, data, cfg, base, to):
+def parcel(top, data, cfg, base, to, since=None):
     """The parcel {severity, tags, why} of the part's own files over `base..to` (12.4): the highest floor of its paths in the catalogue the base holds, the
-    planner's tags of the plan's tasks, `protected_paths`, the trusted edits of the checks and a `ui` task. WaveError when it cannot be computed."""
+    planner's tags of the plan's tasks, `protected_paths`, the trusted edits of the checks and a `ui` task. With `since` the files are those changed from there on,
+    the catalogue still the base's. WaveError when it cannot be computed."""
     try:
         catalogue, _ = tags.load(top, base)
         planner = list(dict.fromkeys(t for task in data["tasks"] for t in task.get("tags") or []))
-        paths = integrate._changed(top, base, cfg, to)
+        paths = integrate._changed(top, since or base, cfg, to)
         edits = trusted.trusted_edits(paths, cfg["project"]["checks"])
         return tags.classify(paths, catalogue, tags=planner, protected=cfg["project"]["protected_paths"] or [], trusted=edits,
                              ui=any(task["ui"] for task in data["tasks"]))
     except tags.TagsError as e:
-        raise WaveError("the parcel of %s..%s cannot be computed: %s" % (base[:8], to[:8], e))
+        raise WaveError("the parcel of %s..%s cannot be computed: %s" % ((since or base)[:8], to[:8], e))
 
 
 def seats(severity, security=False):
@@ -118,19 +119,6 @@ def seats(severity, security=False):
 
 
 UNIT = {"reviewer": ("", "review-%s"), "council": ("-review", "review-%s-review"), "security-reviewer": ("-sec", "review-%s-sec"), "recheck": ("-recheck", "review-%s-recheck")}
-
-
-def _critical_floor(top, cfg, base, frm, to):
-    """Whether the paths of `frm..to` alone reach a critical floor in the base's catalogue (a protected path included), whatever the phase's own tags are."""
-    paths = integrate._changed(top, frm, cfg, to)
-    if not paths:
-        return False
-    try:
-        catalogue, _ = tags.load(top, base)
-        edits = trusted.trusted_edits(paths, cfg["project"]["checks"])
-        return tags.classify(paths, catalogue, protected=cfg["project"]["protected_paths"] or [], trusted=edits)["severity"] == "critical"
-    except tags.TagsError as e:
-        raise WaveError("the parcel of %s..%s cannot be computed: %s" % (frm[:8], to[:8], e))
 
 
 def review(cwd, part_dir, run, frm, to, security, steps):
@@ -177,7 +165,7 @@ def review(cwd, part_dir, run, frm, to, security, steps):
             plan_.append((seat, base, True))
         elif not fixed:
             plan_.append((seat, frm, False))
-        elif seat == "security-reviewer" and (any((last.get("seat_of") or {}).get(i) == seat for i in last.get("ids") or []) or _critical_floor(top, cfg, base, frm, to)):
+        elif seat == "security-reviewer" and (any((last.get("seat_of") or {}).get(i) == seat for i in last.get("ids") or []) or integrate._changed(top, frm, cfg, to) and parcel(top, {"tasks": []}, cfg, base, to, frm)["severity"] == "critical"):  # the fix's paths alone, whatever the phase's tags
             plan_.append((seat, frm, False))
 
     def of_fix(since):
