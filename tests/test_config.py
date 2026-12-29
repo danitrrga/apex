@@ -160,6 +160,10 @@ put(bad, {"schema": 1, "models": {"executor": {"huge": "sonnet"}}})
 refuses("an unknown size", bad, "huge")
 put(bad, {"schema": 1, "models": {"executor": {"small": "claude-sonnet-5-5"}}})
 refuses("a full model id", bad, "claude-sonnet-5-5")
+# plasma copies the models as they are, so the fix is at their source, not a sync alone. Red while the line named the sync:
+#   FAIL: a full model id, fixed at its source: the message names 'config/plasma.json plugin_settings.apex.models': message: ...
+#   not an alias (sonnet, opus, haiku, fable), the model of agent claude; run `plasma sync --apply --all`, or edit the file by hand ...
+refuses("a full model id, fixed at its source", bad, "config/plasma.json plugin_settings.apex.models")
 put(bad, {"schema": 1, "models": {"executor": "sonnet"}})
 refuses("a role that is not a table of sizes", bad, "executor")
 put(bad, "{not json")
