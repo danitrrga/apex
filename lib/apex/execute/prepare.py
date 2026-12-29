@@ -246,9 +246,8 @@ def _part_base(top, branch, part_name):
         raise WaveError("git log %s failed: %s" % (branch, r.stderr.strip()))
     mine = re.compile(re.escape(part_name) + r"-([0-9a-f]{7})-\d+\Z")
     bases = {}
-    for line in r.stdout.splitlines():
-        m = mine.match(line.strip())
-        sha = m and out(top, "rev-parse", "--verify", "--quiet", m.group(1) + "^{commit}")
+    for short in dict.fromkeys(m.group(1) for m in map(mine.match, map(str.strip, r.stdout.splitlines())) if m):
+        sha = out(top, "rev-parse", "--verify", "--quiet", short + "^{commit}")
         if sha and git(top, "merge-base", "--is-ancestor", sha, ref).returncode == 0:
             bases[sha] = int(out(top, "rev-list", "--count", sha) or 0)
     if not bases:
