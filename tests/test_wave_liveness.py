@@ -403,7 +403,7 @@ def case_listed_command_lines():
 
 
 def case_unreadable_state():
-    """A state file that is there and holds no readable object may be a live run's: `wave remove` refuses it, naming the file, asks Orca nothing and leaves the scratch folder.
+    """A state file that is there and holds no readable object may be a live run's: `wave remove` refuses it, naming the file and what to do, asks Orca nothing and leaves the scratch folder.
     Seen red: FAIL: a state file that holds {: wave remove exits 2 naming it: got (0, '{"removed": [], ...')
       FAIL: a state file that holds []: wave remove exits 2 naming it: got (1, '', "... AttributeError: 'list' object has no attribute 'get'")"""
     for text in ("{", "[]"):
@@ -416,6 +416,7 @@ def case_unreadable_state():
         rem = helpers.apex(wt, "wave", "remove", "--run", run_id, env={"PATH": stub_bin + os.pathsep + os.environ.get("PATH", "")})
         s.ok("a state file that holds %s: wave remove exits 2 naming it" % text, rem.returncode == 2 and os.path.basename(path) in rem.stderr and run_id in rem.stderr,
              "got %r" % ((rem.returncode, rem.stdout[-200:], rem.stderr[-300:]),))
+        s.ok("a state file that holds %s: the refusal says what to do" % text, "delete it once no process of that run is left" in rem.stderr, rem.stderr[-300:])
         s.ok("a state file that holds %s: nothing is touched" % text, os.path.exists(scratch) and not os.path.exists(calls))
 
 
