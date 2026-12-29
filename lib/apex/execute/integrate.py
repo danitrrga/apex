@@ -511,7 +511,7 @@ def _update_from_default(top, cfg, run, result, say, soft=False):
 def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda line: None, update=False, steps=()):
     """(exit code, result). The result is C.2's: {ok, head, merged, conflict, remaining (the branches after the one that conflicted,
     not merged yet: the caller merges them after the resolver), locked, findings_check, quick, verify,
-    protected, trees ({branch: path} of the named worktrees that are still there)}, and `setup` (the line `worktree setup failed: ...`) only when the setup after the merges failed. Raises WaveError for what stops it before it merges anything.
+    protected, trees ({branch: path} of the named worktrees that are still there)}, `moved` (true) only when the default branch came in, and `setup` (the line `worktree setup failed: ...`) only when the setup after the merges failed. Raises WaveError for what stops it before it merges anything.
     `steps` are the run's recorded calls: the reason of the fixer whose branch leaves a finding open is read there (`findings_check.why`).
     `update` merges only the default branch, when the phase branch is behind it (before the work, so a conflict shows up first): `base` is then the new merge-base."""
     top = _top(cwd)
