@@ -82,6 +82,23 @@ s.eq("B, a phase of A named NN.M-slug: stage, rounds --use and subphase new are 
       run(repo, "subphase", "new", converted, "first").returncode], [2, 2, 1])
 who(repo, A)
 s.eq("control: A is let through", run(repo, "rounds", converted, "--use", "a motive").returncode, 0)
+# the author cell of audit.tsv is shown quoted, so a control character in it is text on the screen. Red while it was printed raw:
+#   FAIL: phase list: the author is shown, quoted: got (True, False), want (False, True)
+repo, _ = world(True)
+helpers.git(repo, "config", "user.name", "Per\x1b[2Json")
+phase = run(repo, "phase", "new", "second", "--issue", "VIT-43").stdout.strip()
+
+
+def quoted(label, r):
+    text = r.stdout + r.stderr
+    s.eq("%s: the author is shown, quoted" % label, ("\x1b" in text, "Per\\x1b[2Json" in text), (False, True))
+
+
+quoted("phase list", run(repo, "phase", "list"))
+who(repo, B)
+quoted("a refusal", run(repo, "stage", phase, "premortem"))
+helpers.git(repo, "config", "user.email", "")
+quoted("a refusal in a clone with no identity", run(repo, "stage", phase, "premortem"))
 # a folder outside any repository: the team switch cannot be read; a clean message and exit 2, no traceback (seen red: got a traceback, exit 1)
 plain = helpers.mkdtemp_nogit()
 os.makedirs(os.path.join(plain, "p"))
