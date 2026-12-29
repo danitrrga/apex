@@ -717,7 +717,7 @@ def case_gate_command_quoted(root, S):
     r = run_mod.Run.__new__(run_mod.Run)
     r.part, r.run, r.repo, r.st = part, "r-1", part, {"repo_added": True}
     r.args = {"done": ["T1"], "from": None, "fix": None, "waves": [{"n": 1, "tasks": [{"id": "T1"}]}], "branch": "apex/a&b"}
-    r.sender, r.save = lambda: "term", lambda: None
+    r.sender, r.save, r.phase_parent = lambda: "term", lambda: None, lambda: None
     made, orca.run_create = orca.run_create, lambda *a: "orca-run"
     try:
         r.execute()
