@@ -156,7 +156,7 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     changed = functools.cache(lambda since: integrate._changed(top, since, cfg, to))
     names = functools.cache(lambda since: integrate._diff_names(top, "%s..%s" % (since, to)))
 
-    made, seen, protected = [], [], set()
+    made, seen = [], []
     globbed = plan_form.protected_paths(cfg)
     owed = seats(p["severity"], wants)
     plan_ = []  # (seat, start, whole)
@@ -189,7 +189,6 @@ def review(cwd, part_dir, run, frm, to, security, steps):
         only = diff_files if diff_files != sorted(names(start)) else None
         want_crit = kind == "reviewer" and not recheck
         guarded = [f for f in diff_files if globs.matches_any(f, globbed, nocase=True)]
-        protected.update(guarded)
         facts = brief.review_facts(kind, tag, unit, start, to, ctx, criteria=data["criteria"] if want_crit else (), protected=guarded, only=only,
                                    goal=goal if want_crit else None, prototypes=prototypes if want_crit else None, whole=whole, files=own, evidence=gate_line,
                                    fixed=[f for f in last.get("fix") or [] if f["id"] not in left] if fixed and not whole else (),
@@ -197,7 +196,7 @@ def review(cwd, part_dir, run, frm, to, security, steps):
         row = {"role": kind, "unit": unit, "brief": _write(brief.review_path(ctx["folder"], name % tag), facts, brief.render_review(facts))}
         made.append(dict(row, seat=seat) if seat == "council" else dict(row, recheck=True, left=left) if recheck else dict(row, recheck=True) if fixed and not whole else row)
         seen.append(seat)
-    common = {"pass": tag, "from": frm, "to": to, "reviewers": made, "seats": seen, "security": " and ".join(why) or "not asked for", "protected": sorted(protected), "parcel": p}
+    common = {"pass": tag, "from": frm, "to": to, "reviewers": made, "seats": seen, "security": " and ".join(why) or "not asked for", "parcel": p}
     if not made:
         return 0, dict(common, next="done", why="the parcel is %s: no review is owed" % p["severity"])
     return 0, dict(common, next="launch", why="launch each reviewer with its brief, then `apex wave findings --run %s --report \"<last line of each reply>\"...`" % run)
@@ -430,9 +429,7 @@ def _conclude(top, part_dir, run, tag, steps, items, outside_of, criteria, group
             return _result("owner", tag, why="no brief could be written for the fixer (%s): %s" % (e, why), **common)
         # `unit` is the fixer's, which `wave report --unit` reads, and not the verifier's that `common` may carry
         return _result("fix", tag, why=why, ids=ids, brief=path, head=head, **dict(common, unit=unit))
-    protected = sorted({f for r in steps if r.get("step") == "review" for f in (r.get("result") or {}).get("protected") or []})  # a protected path makes the parcel critical (area:protected): the run goes on to the PR the gate holds for the owner, it does not stop here
-    why = "nothing is left to fix" + ("; protected path: %s" % ", ".join(protected) if protected else "")
-    return _result("done", tag, why=why, **common)
+    return _result("done", tag, why="nothing is left to fix", **common)
 
 
 # ---------------------------------------------------------------------------------------------------- wave findings

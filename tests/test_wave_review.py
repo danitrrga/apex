@@ -213,7 +213,6 @@ def case_security(R, S):
     W = World(config={"project": {"protected_paths": ["N.TXT"]}})
     got, v = roles(W)
     S.eq("a protected file in the diff launches the security reviewer", [g for g in got if g[0] == "security-reviewer"], [("security-reviewer", "r1-sec")])
-    S.eq("the protected paths are in the result", v.get("protected"), ["n.txt"])
     sec = next((x["brief"] for x in v.get("reviewers", []) if x["role"] == "security-reviewer"), "")
     S.ok("a protected file in the diff is named in the security reviewer's brief", os.path.isfile(sec) and "The diff touches: n.txt." in read(sec), sec)
 
