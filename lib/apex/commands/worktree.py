@@ -2,7 +2,7 @@
 apex worktree seat --phase DIR --step premortem|postmortem, apex worktree remove --path P.
 
 One worktree per distinct repository the phase's parts work in (`part_repos` of `apex session --json`; the workspace itself when the project has no
-`project.repos`), each on the phase branch `apex/[<subproject>/]<milestone>-<phase>` from the repository's default branch (as origin has it, else the local one), or from `origin/<branch>` when the clone knows that one and no local branch of the name (nothing is fetched). With `orca` on PATH Orca makes the worktree (`--name`, `--branch`, `--base-branch`, `--no-parent`, `--setup skip`),
+`project.repos`), each on the phase branch `apex/[<subproject>/]<milestone>-<phase>` from the repository's default branch (the local one, else origin's), or from `origin/<branch>` when the clone knows that one and no local branch of the name (nothing is fetched). With `orca` on PATH Orca makes the worktree (`--name`, `--branch`, `--base-branch`, `--no-parent`, `--setup skip`),
 and its answer is the truth: path and id are Orca's, and an answer on another branch than the one asked (a taken branch comes back renamed) is removed
 and refused. Without `orca` it is the git worktree under `<main>/.claude/worktrees/`. A repository whose branch is already checked out somewhere is
 left as it is and reported, so a second call makes nothing; a repository that fails stops the command and leaves the ones already made, which the
@@ -62,6 +62,12 @@ def _phase(path):
             "subproject": state.subproject_of(p), "subphases": [str(x) for x in state.subphases(Path(p))]}
 
 
+def _start(repo, name):
+    """The full ref a worktree starts from for the default branch `name`: the local one, which may hold commits not pushed yet, else origin's."""
+    local = "refs/heads/" + name
+    return local if git(repo, "rev-parse", "--verify", "--quiet", local + "^{commit}").returncode == 0 else "refs/remotes/origin/" + name
+
+
 def _made(repo, entry, name, branch, comment):
     """Make the worktree of one repository: its `{path, branch, id}`. A failure leaves no branch behind that was not there."""
     had = git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0
@@ -74,7 +80,7 @@ def _made(repo, entry, name, branch, comment):
 
 
 def _add(repo, entry, name, branch, comment, exists):
-    base = config.default_ref(repo, entry["default_branch"])
+    base = _start(repo, entry["default_branch"])
     pushed = "refs/remotes/origin/" + branch
     if not exists and git(repo, "show-ref", "--verify", "--quiet", pushed).returncode == 0:  # begun in another clone: never made again from the default branch
         r = git(repo, "branch", "-q", branch, pushed)
@@ -143,7 +149,7 @@ def cmd_seat(a):
     cfg = config.load(main, quiet=True)
     named = cfg["project"].get("default_branch")
     names = sorted(verify.default_names(main, cfg), key=lambda n: (n != named, n))  # the configured one first
-    refs = [config.default_ref(main, n) for n in names]
+    refs = [_start(main, n) for n in names]
     base = next((r for r in refs if git(main, "rev-parse", "--verify", "--quiet", r + "^{commit}").returncode == 0), None)
     if base is None:
         raise WaveError("no default branch of %s exists (looked for %s)" % (main, ", ".join(names)))
