@@ -8,6 +8,7 @@ A toy repo on master with a part folder in `.apex/`, an `evidence` row and a `st
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -297,6 +298,26 @@ helpers.write(os.path.join(so.runs, ro), "state.json", json.dumps(st))
 so.evidence(0)
 out = so.facts().stdout
 s.ok("facts, not run: the copy the worker's record names is read", "\nnot run: T1: from the old name\n" in out, out)
+
+# `.apex/` a link to a folder elsewhere: the run records the real path, the part is named through the link. Seen red:
+#   FAIL: facts, a linked .apex/: the part named through the link finds its run: ... apex wave: no run of ...
+if helpers.WINDOWS or helpers.can_symlink():
+    sl = Scene()
+    dot, away = os.path.join(sl.repo, ".apex"), os.path.join(os.path.realpath(helpers.toy_repo()), "docs")  # in git: the round cap is read from the folder
+    named = sl.part
+    shutil.move(dot, away)
+    if helpers.WINDOWS:
+        subprocess.run(["cmd", "/c", "mklink", "/J", dot, away], check=True, capture_output=True)
+    else:
+        os.symlink(away, dot)
+    sl.part = os.path.realpath(named)
+    rl = sl.run("01-alpha-3434343-1", 1)
+    sl.call(rl, "integrate", {"ok": True, "merged": [], "verify": {"rc": 0}}, {"final": True})
+    sl.evidence(0)
+    r = helpers.apex(sl.repo, "wave", "--part-dir", named, "--facts")
+    s.ok("facts, a linked .apex/: the part named through the link finds its run", r.returncode == 0 and "(run %s)" % rl in r.stdout, r.stdout + r.stderr)
+else:
+    helpers.not_run_case("facts in a linked .apex/", helpers.NO_LINK)
 
 # no run, no evidence: exit 2 and a reason
 se = Scene()

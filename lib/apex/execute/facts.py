@@ -36,7 +36,7 @@ GROUPS = ("reported", "fixed", "consider", "note", "dismissed")
 
 
 def _same(a, b):
-    return bool(a) and bool(b) and state.plan_path(os.path.abspath(a)) == state.plan_path(os.path.abspath(b))
+    return bool(a) and bool(b) and state.plan_path(os.path.realpath(a)) == state.plan_path(os.path.realpath(b))
 
 
 def _count(found, group):
