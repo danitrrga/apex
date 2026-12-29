@@ -3,7 +3,7 @@
 ## Now
 - 104 (whose reply is the answer to a worker, and three small ends of a run) is in review; its last repairs are being built.
 - 103 (CI runs once per commit, two test files side by side: 4 min 16 s instead of 7 min 24 s) is reviewed and waits for 104, which repairs two loose tests. Its files are critical, so the owner merges it.
-- Being built: the commands around the gate; the state layer and the settings.
+- 106 (the commands around the gate) and 108 (the state layer and the settings) are reviewed; their repairs are being built.
 - Areas 1 to 6 are read and sorted. What is left of their repairs is joined into about ten pull requests, by the files they touch.
 - Next, in this order: the rest of areas 1 to 6, areas 7 and 8, then the three improvements (see `plan.md`).
 
@@ -26,6 +26,7 @@
 - 100, merged 2026-12-29: with no answer from Orca a run pauses and can be resumed, by one rule; whether a relaunched run lives is read from a lock it holds. 30 lines fewer in the engine.
 - 101, merged 2026-12-29: `apex docs commit` saves every file git tracks already, also a removed one, and asks origin 3 times instead of 7.
 - 102, merged 2026-12-29: what a wave leaves is judged by what is true: the briefs of a close, the facts of a part, the cost, the replies.
+- 107, merged 2026-12-29: the sidebar shows all parts of a closed phase as done, by the owner's word.
 
 ## Blocked
 Nothing.
