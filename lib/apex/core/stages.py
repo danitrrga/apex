@@ -56,11 +56,15 @@ def current(dir):
 def advance(dir, to, why="", cwd=None):
     """Move the folder to stage `to` if the table allows it, and return the stage it left. The row is written by
     `state.append_audit` with the HEAD of `cwd` (default: the folder itself) and the detail `<to> <why>`. A change the
-    table does not allow raises Refused (a StateError) `<from> -> <to> is not in data/stages.json` and writes nothing."""
+    table does not allow raises Refused (a StateError) `<from> -> <to> is not in data/stages.json` and writes nothing.
+    `closed` is also reached from any stage that is not an end, at a reason: work finished outside the steps."""
     if not os.path.isdir(str(dir)):
         raise state.StateError("%s is not a folder" % dir)
     frm = current(dir)
-    if not allowed(frm, to):
+    if to == "closed" and frm != "phase-review" and frm not in state.CLOSED_STAGES:  # not a table row: the table cannot ask for a reason
+        if not (why or "").strip():
+            raise Refused("%s -> closed needs a reason: pass --why (or --why-file) with where the result of the work lives" % frm)
+    elif not allowed(frm, to):
         raise Refused("%s -> %s is not in data/stages.json" % (frm, to))
     detail = ("%s %s" % (to, why or "")).strip()
     state.append_audit(dir, "stage", detail=detail, cwd=str(dir) if cwd is None else cwd)
