@@ -1029,11 +1029,12 @@ class Run:
             return ""
 
     def stop_over(self, rec, state, over):
-        """The worker of `rec` is over a limit: released, then Stop failed. With no answer from Orca the run pauses instead, as in `settle`."""
+        """The worker of `rec` is over a limit: released, then Stop failed, which says so when Orca refused. With no answer from Orca the run pauses instead, as in `settle`."""
         failed = self.release(rec, state)
         if failed and not orca.answered_no(failed):
             raise failed
-        raise Stop("failed", "%s %s and was stopped" % (rec["unit"], over))
+        ended = "could not be stopped (%s)" % " ".join(str(failed).split())[:150] if failed else "was stopped"
+        raise Stop("failed", "%s %s and %s" % (rec["unit"], over, ended))
 
     def poll(self, rec):
         """None while the worker goes on; else its last line (settled, or stopped for idling). Past its limit: Stop failed."""
