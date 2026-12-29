@@ -482,13 +482,20 @@ r = helpers.apex(ws, "worktree", "remove", "--path", sp, env=env)
 s.eq("the branch deleted is the seat's own",
      (r.returncode, os.path.exists(sp), helpers.git(ws, "branch", "--list", "keep-me").strip()), (0, False, "keep-me"))
 
+# Seen red: FAIL: baseline shape, a NUL in the branch: one line: got (1, False, 28, False), want (1, True, 1, True)
 for label, change in (("a number for a branch", lambda k: k.update(branch=7)),
                       ("a list for the hook files", lambda k: k["snapshot"].update(hooks=[])),
                       ("no sha for the default branch", lambda k: k["snapshot"]["refs"].update({"refs/heads/master": None})),
-                      ("a list for the whole file", lambda k: k.update(snapshot=[]))):
+                      ("a list for the whole file", lambda k: k.update(snapshot=[])),
+                      ("a NUL in the branch", lambda k: k.update(branch="\x00/" + os.path.basename(sp))),
+                      ("brackets too deep to read", None)):
     ws, a, phase, d, env = world()
     sp = seat_of(ws, phase, "premortem", env)
-    edit_baseline(ws, change)
+    if change:
+        edit_baseline(ws, change)
+    else:
+        for f in glob.glob(os.path.join(ws, ".git", "apex", "seats", "*.json")):
+            helpers.write(os.path.dirname(f), os.path.basename(f), "[" * 100000)
     r = helpers.apex(ws, "worktree", "remove", "--path", sp, env=env)
     s.eq("baseline shape, %s: one line" % label,
          (r.returncode, "not a seat" in r.stderr, len(r.stderr.strip().splitlines()), os.path.isdir(sp)), (1, True, 1, True))
@@ -503,6 +510,14 @@ for with_orca in (True, False):
     r = helpers.apex(ws, "worktree", "remove", "--path", sp, env=env)
     s.eq("folder gone (orca %s): removed, with nothing left to say" % with_orca, (r.returncode, js(r.stdout or "{}").get("notes")), (0, []))
     s.eq("folder gone (orca %s): the next seat takes its place" % with_orca, seat_of(ws, phase, "premortem", env), sp)
+
+ws, a, phase, d, env = world()
+env["PATH"] = helpers.git_tools(helpers.mkdtemp("apex-wt-cli-git-"))
+sp = seat_of(ws, phase, "premortem", env)
+shutil.rmtree(sp, onerror=lambda f, p, e: (os.chmod(p, 0o700), f(p)))
+helpers.git(ws, "worktree", "prune")  # Seen red: FAIL: folder and registration gone: nothing is said to stay: {..."git still lists ...
+r = helpers.apex(ws, "worktree", "remove", "--path", sp, env=env)
+s.ok("folder and registration gone: nothing is said to stay", r.returncode == 0 and "still lists" not in r.stdout and "not a working tree" in r.stdout, r.stdout + r.stderr)
 
 ws, a, phase, d, env = world(rm_fail="boom")
 sp = seat_of(ws, phase, "premortem", env)
