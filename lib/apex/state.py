@@ -244,11 +244,11 @@ def _email(detail):
 
 def identity(cwd=None):
     """`<email> <name>` of the main checkout's git config, the person this session works as, or None when git has no
-    `user.email` there. Authorship is a team's: `team_gate` asks only in one. Only the checkout's own configuration counts: an
+    `user.email` there that a row can hold. Authorship is a team's: `team_gate` asks only in one. Only the checkout's own configuration counts: an
     environment's GIT_AUTHOR_* does not."""
     main = config.main_checkout(cwd)
     email = _git(main, "config", "user.email").stdout.strip()
-    if not email or " " in email:
+    if not email or re.search(r"[\x00-\x20\x7f-\x9f]", email):  # a space or a control character: the author row could not hold it as written
         return None
     return (email + " " + _git(main, "config", "user.name").stdout.strip()).strip()
 
