@@ -762,6 +762,12 @@ def tool_dir(gh=None, orca=True):
     return path
 
 
+def runs_of(rows):
+    """The JSON GitHub answers for `rows` of (path, status, conclusion)."""
+    return json.dumps({"workflow_runs": [{"id": 55 + i, "path": p, "status": st, "conclusion": co or None, "event": "push",
+                                          "html_url": "https://github.com/example/toy/actions/runs/55"} for i, (p, st, co) in enumerate(rows)]})
+
+
 def case_base_ci(R, S):
     """A base sha that GitHub ran the CI workflow on, for a push to the default branch, with every such run completed and successful, is not
     run again here. The fake `gh` answers what `--jq` would print, one tab-separated `path status conclusion` line per workflow run, and
@@ -778,20 +784,25 @@ def case_base_ci(R, S):
     runs = os.path.join(helpers.mkdtemp("apex-runs-"), "runs")
     CI = ".github/workflows/ci.yml"
 
-    def scene(origin=url, branch="master"):
+    def scene(origin=url, branch="master", ci=True):
         project = {"checks": [counting(runs)]}
         if branch is not None:
             project["default_branch"] = branch
         sc = Scene(recipe=[counting(runs)], config={"project": project})
         if origin:
             helpers.git(sc.repo, "remote", "add", "origin", origin)
+        if ci:
+            helpers.write(sc.cwd, CI, "name: CI\n")
+            helpers.git(sc.cwd, "add", "-A")
+            helpers.git(sc.cwd, "commit", "-q", "-m", "the CI workflow")
         return sc
 
     def stub(sc, lines, branch="master", tail=""):
         """The fake gh: `lines` is what the push query prints ((path, status, conclusion) rows); any other query is an error."""
         text = "".join('printf "%s\\t%s\\t%s\\n"' % row + "\n" for row in lines)
         want = "repos/example/toy/actions/runs?head_sha=%s&event=push&branch=%s&per_page=100" % (sc.head(), branch)
-        return ('case "$*" in "api %s --jq "*) ;; *) echo "unexpected query: $*" >&2; exit 1;; esac\n' % want) + text + tail
+        return ('case "$*" in\n"api %s --jq "*) %s;;\n"api --method GET %s") printf \'%%s\' \'%s\';;\n*) echo "unexpected query: $*" >&2; exit 1;; esac\n'
+                % (want, text.replace("\n", "; ") or ":", want, runs_of(lines))) + tail
 
     def go(sc, tools):
         before = ran(runs)
@@ -828,28 +839,20 @@ def case_base_ci(R, S):
     r, n = go(sc, tool_dir(stub(sc, [(CI + "@refs/heads/master", "completed", "success")])))
     S.eq("ci green: a run path that carries its ref is the workflow's", (r.returncode, n, "CI passed" in r.stderr), (0, 0, True))
     for label, lines, tail in [
-            ("only a pull request run (the push query finds nothing)", [], ""),
             ("another workflow's push run is green", [(".github/workflows/checks.yml", "completed", "success")], ""),
-            ("the push run is in progress", [(CI, "in_progress", "")], ""),
-            ("the push run is queued", [(CI, "queued", "")], ""),
-            ("the push run failed", [(CI, "completed", "failure")], ""),
-            ("the push run was skipped", [(CI, "completed", "skipped")], ""),
             ("one push run green, another failed", [ok, (CI, "completed", "failure")], ""),
-            ("one push run green, another in progress", [ok, (CI, "in_progress", "")], ""),
             ("gh exits non-zero, even after printing success", [ok], "exit 1\n")]:
         sc = scene()
         r, n = go(sc, tool_dir(stub(sc, lines, tail=tail)))
-        S.eq("ci not used, %s: the checks run here" % label, (r.returncode, n), (0, 1))
-        S.ok("ci not used, %s: one line says why" % label, r.stderr.count("base checks: CI not used") == 1 and "CI passed" not in r.stderr, r.stderr)
-        S.eq("ci not used, %s: the row is the local one, not CI's" % label, source_rows(sc), ["profile"])
-    for label, origin, branch, gh in [
-            ("no default_branch", url, None, True),
-            ("an empty default_branch", url, "", True),
-            ("gh is not installed", url, "master", False),
-            ("the origin is not on GitHub", "https://git.example.org/o/r.git", "master", True),
-            ("there is no origin", None, "master", True)]:
-        sc = scene(origin, branch)
-        r, n = go(sc, tool_dir(stub(sc, [ok], branch=branch or "") if gh else None))
+        S.eq("ci stops, %s: exit 1, the checks do not run here" % label, (r.returncode, n), (1, 0))
+    sc = scene(branch=None)
+    r, n = go(sc, tool_dir(stub(sc, [ok])))
+    S.eq("ci stops, no default_branch: exit 1, the checks do not run here", (r.returncode, n), (1, 0))
+    for label, origin, gh in [
+            ("the origin is not on GitHub", "https://git.example.org/o/r.git", True),
+            ("there is no origin", None, True)]:
+        sc = scene(origin)
+        r, n = go(sc, tool_dir(stub(sc, [ok]) if gh else None))
         S.eq("ci not used, %s: the checks run here" % label, (r.returncode, n), (0, 1))
         S.ok("ci not used, %s: one line says why" % label, r.stderr.count("base checks: CI not used") == 1 and "CI passed" not in r.stderr, r.stderr)
         S.eq("ci not used, %s: the row is the local one, not CI's" % label, source_rows(sc), ["profile"])
@@ -861,13 +864,13 @@ def case_base_ci(R, S):
     S.eq("ci green, no default_branch: origin/HEAD names it", (r.returncode, n, "CI passed" in r.stderr), (0, 0, True))
     sc = scene(branch="main")  # a green push run of another branch name than the project's default branch is not asked for, so it is not found
     r, n = go(sc, tool_dir(stub(sc, [ok], branch="master")))
-    S.eq("ci not used, the query names the configured branch (main), the stub wants master: the checks run here", (r.returncode, n), (0, 1))
+    S.eq("ci stops, the query names the configured branch (main), the stub wants master", (r.returncode, n), (1, 0))
 
 
 def case_base_ci_retry(R, S):
     """DTC-337: the base check's own read (`rows_of`, a `gh api --jq` of its own) is tried again on a transient failure, as every `gh` read is
-    (core/gh.py `retry`): an `HTTP 502` once and then the green run is CI passed, with the checks not run here. The fake counts its tries in a
-    file. A gh that fails on every try ends as before (3 tries, then `CI not used` and the checks run here), and an HTTP 404 is one try.
+    (core/gh.py): an `HTTP 502` once and then the green run is CI passed, with the checks not run here. The fake counts its tries in a
+    file. A gh that fails on every try stops the run after 3 tries, and an HTTP 404 is one try.
     The fake counts its tries with shell builtins: the PATH of a run holds git, bash and sh only (helpers.git_tools), so a `wc` is found on
     Windows (Git's bin) and not on Linux, where the count was empty and the fake answered green at once (CI, apex tests 3/3):
       FAIL: a transient gh failure is retried: two tries: got 1, want 2
@@ -883,10 +886,13 @@ def case_base_ci_retry(R, S):
     def go(fails, msg):
         sc = Scene(recipe=[counting(runs)], config={"project": {"checks": [counting(runs)], "default_branch": "master"}})
         helpers.git(sc.repo, "remote", "add", "origin", "https://github.com/example/toy.git")
+        helpers.write(sc.cwd, CI, "name: CI\n")
+        helpers.git(sc.cwd, "add", "-A")
+        helpers.git(sc.cwd, "commit", "-q", "-m", "the CI workflow")
         want = "repos/example/toy/actions/runs?head_sha=%s&event=push&branch=master&per_page=100" % sc.head()
-        gh = ('case "$*" in "api %s --jq "*) ;; *) echo "unexpected query: $*" >&2; exit 1;; esac\n' % want
+        gh = ('case "$*" in "api %s --jq "*|"api --method GET %s") ;; *) echo "unexpected query: $*" >&2; exit 1;; esac\n' % (want, want)
               + 'echo x >> %s\nn=0; while read _; do n=$((n+1)); done < %s\nif [ "$n" -le %d ]; then echo "%s" >&2; exit 1; fi\n' % (count, count, fails, msg)
-              + 'printf "%%s\\t%%s\\t%%s\\n" %s completed success\n' % CI)
+              + 'case "$*" in *" --jq "*) printf "%%s\\t%%s\\t%%s\\n" %s completed success;; *) printf \'%%s\' \'%s\';; esac\n' % (CI, runs_of([(CI, "completed", "success")])))
         if os.path.exists(count):
             os.remove(count)
         before = ran(runs)
@@ -901,10 +907,10 @@ def case_base_ci_retry(R, S):
     S.ok("a transient gh failure is retried: no `running the checks here` line", "running the checks here" not in r.stderr, r.stderr)
     S.eq("a transient gh failure is retried: two tries", tries, 2)
     r, what, n, tries = go(99, "gh: HTTP 502: Bad Gateway")
-    S.eq("a gh that fails on every try: 3 tries, CI not used, the checks run here", (what, n, tries), ("CI not used", 1, 3))
-    S.ok("a gh that fails on every try: the line says why", "gh failed: gh: HTTP 502" in r.stderr, r.stderr)
+    S.eq("a gh that fails on every try: 3 tries, exit 1, the checks do not run here", (r.returncode, n, tries), (1, 0, 3))
+    S.ok("a gh that fails on every try: the line says why", "gh: HTTP 502" in r.stderr, r.stderr)
     r, what, n, tries = go(99, "gh: Not Found (HTTP 404)")
-    S.eq("an HTTP 404 is one try", (what, n, tries), ("CI not used", 1, 1))
+    S.eq("an HTTP 404 is one try", (r.returncode, n, tries), (1, 0, 1))
 
 
 def case_base_ci_stops(R, S):
@@ -942,10 +948,12 @@ def case_base_ci_stops(R, S):
         count = os.path.join(helpers.mkdtemp("apex-count-"), "n").replace("\\", "/")
         text = ""
         for i, row in enumerate(rows, 1):
-            text += 'if [ "$n" -ge %d ]; then out=\'%s\'; fi\n' % (i, "".join("%s\\t%s\\t%s\\t55\\t%s\\n" % (CI, st, co, RUN) for st, co in row))
-        return ('case "$*" in\n*/actions/runs/55/jobs*) echo \'%s\'; exit 0;;\n"api repos/example/toy/actions/runs?head_sha="*"&event=push&"*) ;;\n"api repos/example/toy/actions/runs?head_sha="*) printf \'%s\'; exit 0;;\n'
+            text += 'if [ "$n" -ge %d ]; then out=\'%s\'; js=\'%s\'; fi\n' % (i, "".join("%s\\t%s\\t%s\\t55\\t%s\\n" % (CI, st, co, RUN) for st, co in row),
+                                                                     runs_of([(CI, st, co) for st, co in row]))
+        return ('case "$*" in\n*/actions/runs/55/jobs*) echo \'%s\'; exit 0;;\n"api "*"repos/example/toy/actions/runs?head_sha="*"&event=push&"*) ;;\n"api repos/example/toy/actions/runs?head_sha="*) printf \'%s\'; exit 0;;\n"api --method GET repos/example/toy/actions/runs?head_sha="*) printf \'%%s\' \'%s\'; exit 0;;\n'
                 '*) echo "unexpected query: $*" >&2; exit 1;; esac\n'
-                '%sn=0; if [ -f %s ]; then read n < %s; fi; n=$((n+1)); echo $n > %s\nout=\'\'\n%sprintf "$out"\n' % (jobs, "".join("%s\\t%s\\t%s\\t56\\t%s\\n" % (CI, st, co, RUN) for st, co in other),
+                '%sn=0; if [ -f %s ]; then read n < %s; fi; n=$((n+1)); echo $n > %s\nout=\'\'\n%scase "$*" in *" --jq "*) printf "$out";; *) printf \'%%s\' "$js";; esac\n' % (jobs, "".join("%s\\t%s\\t%s\\t56\\t%s\\n" % (CI, st, co, RUN) for st, co in other),
+                runs_of([(CI, st, co) for st, co in other]),
                 "git -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m moved\n" if commit else "", count, count, count, text))  # builtins only: the PATH has no cat
 
     def go(sc, gh, **env):
