@@ -88,7 +88,12 @@ def case_reply_refused(root, S):
     p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
     orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "blue")
-    told = wait_for(lambda: [x for x in sent(w, ORCH) if "answer not given" in x["subject"]] or p.poll() is not None)
+    def refused():  # the run saves it after the notice is sent, so the state is what is waited for
+        try:
+            return any(v.get("refused") for v in w.state(w.runs()[0]).get("relay", {}).values())
+        except (OSError, ValueError, IndexError):
+            return False
+    wait_for(lambda: refused() or p.poll() is not None)
     told = [x for x in sent(w, ORCH) if "answer not given" in x["subject"]]
     S.ok("refused: the orchestrator is told the answer was not given -> %s" % [x["subject"] for x in told], len(told) == 1 and "the question is gone" in told[0]["body"])
     run = w.runs()[0] if w.runs() else ""
@@ -425,7 +430,7 @@ def case_no_message_id(root, S):
     Seen red on the code before: FAIL: no id: the orchestrator is told the answer cannot be relayed -> []"""
     w = ask_world({"T1": {"mode": "ask", "question": "which colour?"}}, no_ids=True)
     p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
-    wait_for(lambda: [x for x in sent(w, ORCH) if "cannot be relayed" in x["subject"]] or p.poll() is not None)
+    wait_for(lambda: any("cannot be relayed" in e for e in events(w)) or p.poll() is not None)  # written after the notice is sent
     told = [x for x in sent(w, ORCH) if "cannot be relayed" in x["subject"]]
     S.ok("no id: the orchestrator is told the answer cannot be relayed -> %s" % [x["subject"] for x in told], len(told) == 1)
     S.ok("no id: the progress says so", any("cannot be relayed" in e for e in events(w)), repr(events(w)))
