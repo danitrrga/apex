@@ -121,11 +121,13 @@ test('the head of the plan: a cancelled phase says so, the others count their st
 })
 
 // Negative control, the X for a cancelled phase: actual 'failed', expected null
-test('the milestone\'s phases: a cancelled one has no mark', () => {
+// Negative control, `current` asked before `open`: actual 'current', expected 'done'
+test('the milestone\'s phases: a cancelled one has no mark, a closed one is done even in view', () => {
   const row = (stage: string | null, open: boolean, current = false) => rowState({ name: 'x', stage, open, current, parts: [] })
   assert.equal(row('cancelled', false), null)
   assert.equal(row('cancelled', false, true), null)
   assert.equal(row('closed', false), 'done')
+  assert.equal(row('closed', false, true), 'done')
   assert.equal(row('executing', true, true), 'current')
   assert.equal(row(null, true), 'upcoming')
 })
