@@ -271,7 +271,7 @@ case("a default protected path with security_review false", phase(lambda f: task
 #   FAIL: error: a protected path in another case: 'postmortem.md: security_review: task T1 touches a protected path (**/auth/**): ...' not in []
 case("a protected path in another case", phase(lambda f: task(f, "T1").update(files=["src/AUTH/login.py"])),
      ["postmortem.md: security_review: task T1 touches a protected path (**/auth/**): security_review must be true"])
-case("a default protected path with security_review true",phase(lambda f: task(f, "T1").update(files=["src/auth/login.py"]),
+case("a default protected path with security_review true", phase(lambda f: task(f, "T1").update(files=["src/auth/login.py"]),
                                                                post_fm=dict(POST, security_review=True)), exact=(0, 0))
 case("a protected path and no postmortem yet", phase(ci, post=None), exact=(0, 0))
 # 08.3 T31: a small plan skips the post-mortem, so the planner's value in plan.md gets the same rule

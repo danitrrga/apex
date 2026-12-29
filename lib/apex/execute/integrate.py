@@ -25,7 +25,7 @@ context file) makes the next step `owner` and says why. The session spends the r
 `fix_round(cwd, part_dir, why)` decides whether a failure may be fixed and spends the round for it. A failure is
 allowed only when fewer than `rounds` were spent before it: the third round is fixed, only the failure after it ends the job.
 
-`summary(...)` says whether the gate
+`run_summary(...)` says whether the gate
 of the run passes, and carries what the part report reads, from the run's own recorded calls (`_kept`; 09.5 T54): `findings` ({reported, fix, consider, note, dismissed, fixed: [{id, commit, severity}], outside}: the passes `wave findings` ended,
 and the commits of the `Apex-Finding` trailers of the findings a `wave merge --findings` merged), `criteria`, `outside` (the items of every
 report that was read, merged or not), `tried` (one line per round spent), `gaps` and `protected`. Imports the standard library, apex.state, apex.config, apex.plan, apex.plan_form, apex.plan_step, apex.core and execute.base, brief, cleanup and worktree_setup.
@@ -37,7 +37,7 @@ import re
 from apex import config, plan, plan_form, plan_step, state
 from apex.core import ci_gate, evidence, globs, rounds, verify
 from apex.execute import brief, cleanup, worktree_setup
-from apex.execute.base import WaveError, git, linked, out, require_top
+from apex.execute.base import WaveError, git, linked, load_state, out, require_top
 
 
 def _top(cwd):
@@ -300,7 +300,7 @@ def note_kind(brief_path, kind):
         f.write(kind + "\n")
 
 
-def previous_report(folder, unit, kind):
+def previous_report(top, run, unit, kind):
     """The path of the kept report of the newest fixer before `unit` (`fix-<n>`) that was written for the same `kind` of failure, when its report was copied, else None
     (never an error). Fixers of another kind in between are passed over (review, gate, review: the third has the first's report, the oscillation case), but a newer fixer of the
     same kind with no copied report yields none, and no older one is passed on in its place. A fixer's kind is the one `note_kind` left beside its brief; the `--fix` run's fixer
@@ -308,7 +308,7 @@ def previous_report(folder, unit, kind):
     never a file found by its name (the second attempt of the unit `fix` is kept as `reports/fix-2/`); a fixer still running, or whose report was not copied, has none.
     The brief of `unit` names it, so a second attempt at a failure starts from what the first saw (`red`, `assumptions`, `outside`)."""
     n = int(unit.rsplit("-", 1)[1])
-    briefs = os.path.join(folder, "briefs")
+    briefs = os.path.join(brief.folder_of(config.apex_dir(top), run), "briefs")
     ran = [int(m.group(1)) for m in (re.fullmatch(r"_fix-(\d+)\.md", f) for f in (os.listdir(briefs) if os.path.isdir(briefs) else [])) if m]
     for k in sorted((k for k in ran if k < n), reverse=True):
         try:
@@ -319,39 +319,49 @@ def previous_report(folder, unit, kind):
         if not same:
             continue
         try:
-            with open(os.path.join(folder, "state.json"), encoding="utf-8") as f:
-                workers = [w for w in json.load(f)["workers"].values() if isinstance(w, dict) and w.get("unit") == "fix-%d" % k]
-        except (OSError, ValueError, KeyError, AttributeError):
+            workers = [w for w in load_state(top, run)["workers"].values() if isinstance(w, dict) and w.get("unit") == "fix-%d" % k]
+        except (KeyError, TypeError, AttributeError):
             return None
         report = max(workers, key=lambda w: w.get("attempt") or 1).get("report") if workers else None
         return report if isinstance(report, str) and os.path.isfile(report) else None
     return None
 
 
-def _brief_context(top, part_dir, run, cfg, head=None):
-    """(tasks, ctx) of the briefs of a resolver or a fixer: the plan's tasks (and those of its subphases) and what the brief names around them."""
-    part = _resolve_part(part_dir)
+def whole_plan(part):
+    """(data, {subpart: the path of its plan}) of the part folder `part`: its plan's data with the tasks and criteria of every planned subpart behind its own, a
+    subpart's criteria namespaced `<part>/C<n>` (`18.2/C1`). A subpart folder with no plan.md is passed over."""
     try:
         data = plan.load_plan(state.phase_paths(part)["plan"])
     except (plan.PlanError, OSError) as e:
         raise WaveError("the plan of the part cannot be read: %s" % e)
-    tasks, subplans = list(data["tasks"]), {}
+    data = dict(data, tasks=list(data["tasks"]), criteria=list(data["criteria"]))
+    subplans = {}
     for sub in state.subphases(part):
-        sp = state.phase_paths(sub)["plan"]
-        if sp.is_file():
-            try:
-                tasks += plan.load_plan(sp)["tasks"]
-            except (plan.PlanError, OSError) as e:
-                raise WaveError("the plan of %s cannot be read: %s" % (sub.name, e))
-            subplans[sub.name] = str(sp)
+        path = state.phase_paths(sub)["plan"]
+        if not path.is_file():
+            continue
+        try:
+            got = plan.load_plan(path)
+        except (plan.PlanError, OSError) as e:
+            raise WaveError("the plan of %s cannot be read: %s" % (sub.name, e))
+        data["tasks"] += got["tasks"]
+        data["criteria"] += [dict(c, id="%s/%s" % (sub.name.split("-")[0], c["id"])) for c in got["criteria"]]
+        subplans[sub.name] = str(path)
+    return data, subplans
+
+
+def _brief_context(top, part_dir, run, cfg, head=None):
+    """(tasks, ctx) of the briefs of a resolver or a fixer: the plan's tasks (and those of its subphases) and what the brief names around them."""
+    part = _resolve_part(part_dir)
+    data, subplans = whole_plan(part)
     owner = state.phase_paths(_owner_dir(part))
     paths = {"context": str(owner["context"]), "plan": str(state.phase_paths(part)["plan"]),
              "config": os.path.join(config.main_checkout(top), config.FILE)}
     if subplans:
         paths["subplans"] = subplans
     folder = brief.folder_of(config.apex_dir(top), run)
-    return tasks, {"run": run, "part": os.path.basename(part), "folder": folder, "paths": paths,
-                   "quick": fill_base(top, cfg, head, evidence.project_commands(cfg["project"]["checks_quick"]))}
+    return data["tasks"], {"run": run, "part": os.path.basename(part), "folder": folder, "paths": paths,
+                           "quick": fill_base(top, cfg, head, evidence.project_commands(cfg["project"]["checks_quick"]))}
 
 
 def _write_brief(top, part_dir, run, cfg, result, why, branches, findings):
@@ -372,16 +382,21 @@ def _write_brief(top, part_dir, run, cfg, result, why, branches, findings):
         earlier = _findings_brief(folder, findings) if findings_failed else None
         q = result.get("quick") or {}
         failure = "findings" if findings_failed else "quick" if q.get("ran") and q.get("rc") != 0 else "gate"
-        ctx["previous"] = previous_report(folder, unit, failure)
+        ctx["previous"] = previous_report(top, ctx["run"], unit, failure)
         facts = brief.fixer_facts(why, result["head"], tasks, unit, ctx, findings=list(findings) if findings_failed else (),
                                   refused=list(branches) if findings_failed else (), fix_brief=earlier)
+    _put_agent(path, facts, failure)
+    return unit, path
+
+
+def _put_agent(path, facts, failure):
+    """Write the brief of a resolver or a fixer, or raise WaveError saying what it lacks; `failure`, when set, is noted beside it (`note_kind`)."""
     missing = brief.agent_missing(facts)
     if missing:
         raise WaveError("; ".join(missing))
     brief.put(path, brief.render_agent(facts))
     if failure:
         note_kind(path, failure)
-    return unit, path
 
 
 def wave_fix_brief(cwd, part_dir, run, head, why, task_ids, beside=None):
@@ -390,13 +405,9 @@ def wave_fix_brief(cwd, part_dir, run, head, why, task_ids, beside=None):
     top = _top(cwd)
     tasks, ctx = _brief_context(top, part_dir, run, config.load(top), head)
     unit, path = brief.next_unit(ctx["folder"], "fix")
-    ctx["previous"] = previous_report(ctx["folder"], unit, "wave_ci")
+    ctx["previous"] = previous_report(top, run, unit, "wave_ci")
     facts = brief.fixer_facts(why, head, tasks, unit, ctx, beside=None if beside is None else list(beside), wave=task_ids)
-    missing = brief.agent_missing(facts)
-    if missing:
-        raise WaveError("; ".join(missing))
-    brief.put(path, brief.render_agent(facts))
-    note_kind(path, "wave_ci")
+    _put_agent(path, facts, "wave_ci")
     return unit, path
 
 
@@ -444,11 +455,7 @@ def _closing(top, run):
     """Whether `run` is a close (`apex wave close`: its state.json says `from: close`). A close does not fast-forward: a branch identical to the default branch would send the final
     gate to open a draft pull request with no commit in it (GitHub refuses that), where the merge commit it gets from `--no-ff` is one. A `wave merge --update` of a close run by hand
     needs that run's state.json (the one `wave run` keeps); without it the update fast-forwards."""
-    try:
-        with open(os.path.join(brief.folder_of(config.apex_dir(top), run), "state.json"), encoding="utf-8") as f:
-            return ((json.load(f).get("args") or {}).get("from")) == "close"
-    except (OSError, ValueError, AttributeError):
-        return False
+    return ((load_state(top, run) or {}).get("args") or {}).get("from") == "close"
 
 
 def _update_from_default(top, cfg, run, result, say, soft=False):
@@ -493,7 +500,7 @@ def _update_from_default(top, cfg, run, result, say, soft=False):
         result["ok"], result["conflict"], result["remaining"] = False, {"branch": "origin/" + name, "files": files}, []
         return 1, result
     say(("fast-forwarded the phase branch to origin/%s" if ff else "merged origin/%s into the phase branch") % name)
-    before, result["head"] = result["head"], verify.head(top)
+    before, result["head"], result["moved"] = result["head"], verify.head(top), True
     if _setup_again(top, cfg["project"]["worktree_setup"], result, say):
         return 1, result
     result["quick"] = _quick(top, cfg, say, before)
@@ -566,11 +573,11 @@ def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda li
             result["remaining"] = branches[len(result["merged"]) + 1:]  # not merged yet, after the one that conflicted: the run merges them after the resolver
             break
         result["merged"].append(b)
-    known = cleanup.records(top, run)
+    known, defaults = cleanup.records(top, run), verify.default_names(top, cfg)
     for b in result["merged"]:
         w = by_branch.get(b)
         if w and cleanup.lock_state(w) == "none":
-            why = cleanup.remove(top, w, verify.default_names(top, cfg), known.get(w["path"]))
+            why = cleanup.remove(top, w, defaults, known.get(w["path"]))
             if why:
                 say("worktree of %s stays: %s" % (b, why))
             else:
@@ -723,12 +730,22 @@ def row_line(row):
         return "evidence %s rc=%s" % (sha, row.get("rc", "").strip())
 
 
-def summary(cwd, part_dir, run=None, steps=(), branch=None, gone=None, ended=""):
-    """(exit code, result): {gate, head, evidence_line, rounds, why} and what `_kept` reads from the run's calls. `pass` when the last evidence row of the part is green and is
-    the head of `branch` (the run's own, so every checkout of the repo gives the same answer; the cwd's HEAD when the run records none; a recorded branch or checkout (`gone`) that is gone leaves no head and the gate fails), and the run `run` (whose calls are `steps`) passed its own gate (`_own_gate`); `fail` when it is red or another
-    commit's, or the run did not pass its gate (exit 1, `why` says it); `none` with no evidence row or no part (exit 2)."""
-    top = _top(cwd)
+def run_summary(part_dir, run, steps, saved, at=None):
+    """(exit code, result) of the run `run` whose calls are `steps` and whose state file is `saved` ({} or None for none), as `apex wave --run R` and `--facts` call it:
+    {gate, head, evidence_line, rounds, why} and what `_kept` reads from the calls. It looks in the run's own checkout (its repo may not be this one's) and on its own
+    branch. `pass` when the last evidence row of the part is green and is the head of that branch (so every checkout of the repo gives the same answer; the cwd's HEAD
+    when the run records none; a recorded branch or checkout that is gone leaves no head and the gate fails), and the run passed its own gate (`_own_gate`); `fail` when
+    it is red or another commit's, or the run did not pass its gate (exit 1, `why` says it); `none` with no evidence row or no part (exit 2). `at`, while the branch
+    still holds it, is judged in place of the tip, and `tip` then names the tip."""
+    saved = saved or {}
+    where = (saved.get("args") or {}).get("checkout")
+    gone = where if where and not os.path.isdir(where) else None
+    branch = saved.get("branch")
+    top = _top(where if where and not gone else ".")
     head = "" if gone else (out(top, "rev-parse", "--verify", "-q", "refs/heads/%s^{commit}" % branch) or "") if branch else verify.head(top)
+    tip = head
+    if at and git(top, "merge-base", "--is-ancestor", at, head).returncode == 0:
+        head = at
     kept = _kept(top, steps, head, run)
     if not part_dir:
         return 2, dict({"gate": "none", "head": head, "evidence_line": "", "rounds": None, "why": ""}, **kept)
@@ -740,16 +757,8 @@ def summary(cwd, part_dir, run=None, steps=(), branch=None, gone=None, ended="")
         return 2, dict({"gate": "none", "head": head, "evidence_line": "", "rounds": used, "why": ""}, **kept)
     last = seen[-1]
     rc, sha = last.get("rc", "").strip(), last.get("sha", "")
-    why = "checkout %s not found" % gone if gone else "branch %s not found" % branch if branch and not head else (_own_gate(run, steps, ended) if run else None)
+    why = "checkout %s not found" % gone if gone else "branch %s not found" % branch if branch and not head else (_own_gate(run, steps, (saved.get("result") or {}).get("why") or "") if run else None)
     gate = "pass" if rc == "0" and sha == head and not why else "fail"
     line = row_line(last)
-    return (0 if gate == "pass" else 1), dict({"gate": gate, "head": head, "evidence_line": line, "rounds": used, "why": why or ""}, **kept)
-
-
-def run_summary(part_dir, run, steps, saved):
-    """`summary` of the run whose state file is `saved` ({} for none), as `apex wave --run R` and `--facts` call it: in the run's own checkout (its
-    repo may not be this one's), on its own branch; a checkout of the run that is gone fails closed."""
-    saved = saved or {}
-    where = (saved.get("args") or {}).get("checkout")
-    gone = where if where and not os.path.isdir(where) else None
-    return summary(where if where and not gone else ".", part_dir, run, steps, saved.get("branch"), gone, (saved.get("result") or {}).get("why") or "")
+    moved = {"tip": tip} if tip != head else {}
+    return (0 if gate == "pass" else 1), dict({"gate": gate, "head": head, "evidence_line": line, "rounds": used, "why": why or ""}, **kept, **moved)

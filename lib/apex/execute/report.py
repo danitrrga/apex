@@ -38,7 +38,7 @@ import re
 
 from apex import config, plan, plan_step, state
 from apex.core import tags, trusted
-from apex.execute.base import REPORT_PATH, WaveError, git, out, require_top
+from apex.execute.base import REPORT_PATH, WaveError, git, load_state, out, require_top
 from apex.util import nonblank
 
 EXEC_LINE = re.compile(r"(done|wrong-base|question|failed) (%s) commits=(\d+)\Z" % REPORT_PATH)
@@ -140,17 +140,25 @@ def keep_outside(rep, unit):
     return kept
 
 
+def _newest_worker(top, run, unit):
+    """(the run's state, the newest worker of `unit` in it), or (None, None)."""
+    st = load_state(top, run)
+    try:
+        return st, [w for w in st["workers"].values() if w["unit"] == unit][-1]
+    except (KeyError, TypeError, IndexError, AttributeError):
+        return None, None
+
+
 def recorded_file(top, run, unit, echoed):
     """The report.json to read: the one in the worktree `wave run` recorded for the unit's newest attempt (`workers` of state.json, newest last), since the
     path an agent echoes can be relative to its own worktree; with that file gone (the cleanup removed the worktree), the run's kept copy,
     `reports/<unit>[-<attempt>]/report.json`; `echoed` only where the run records no such unit."""
     folder = os.path.join(config.apex_dir(top), "runs", run)
+    w = _newest_worker(top, run, unit)[1]
     try:
-        with open(os.path.join(folder, "state.json"), encoding="utf-8") as f:
-            w = [w for w in json.load(f)["workers"].values() if w["unit"] == unit][-1]
         worktree = w["worktree"]
         attempt = w.get("attempt") or 1
-    except (OSError, ValueError, KeyError, TypeError, IndexError):
+    except (KeyError, TypeError):
         return echoed
     file = os.path.join(worktree, ".apex-agent", run, unit, "report.json")
     kept = os.path.join(folder, "reports", unit if attempt == 1 else "%s-%d" % (unit, attempt), "report.json")
@@ -198,13 +206,8 @@ def read_report(file, worktree=None):
     wt = os.path.abspath(worktree) if worktree is not None else os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(abs_file))))
     wt_real = os.path.realpath(wt)
     file_real = os.path.realpath(abs_file)
-    try:
-        rel = os.path.relpath(abs_file, wt)
-        if rel.startswith("..") or os.path.normcase(os.path.commonpath([wt_real, file_real])) != os.path.normcase(wt_real):
-            return None, None
-        if os.path.normcase(file_real) != os.path.normcase(os.path.normpath(os.path.join(wt_real, rel))):
-            return None, None
-    except ValueError:  # two drives (Windows), or a NUL in a path: not comparable, so nothing was read
+    rel = os.path.relpath(abs_file, wt)
+    if rel.startswith("..") or os.path.normcase(file_real) != os.path.normcase(os.path.normpath(os.path.join(wt_real, rel))):
         return None, None
     try:
         with open(file_real, encoding="utf-8") as f:
@@ -223,13 +226,11 @@ def read_report_json(file, worktree=None):
 
 def recorded_branch(top, run, unit):
     """The branch the run made for the unit's newest worker (the entry of `worktrees` of its state.json for the worker's worktree), or None."""
+    st, w = _newest_worker(top, run, unit)
     try:
-        with open(os.path.join(config.apex_dir(top), "runs", run, "state.json"), encoding="utf-8") as f:
-            st = json.load(f)
-        w = [w for w in st["workers"].values() if w["unit"] == unit][-1]
         want = os.path.normcase(os.path.realpath(w["worktree"]))
         return next((x["branch"] for x in st["worktrees"] if x["path"] and os.path.normcase(os.path.realpath(x["path"])) == want and isinstance(x.get("branch"), str)), None)
-    except (OSError, ValueError, KeyError, TypeError, IndexError):
+    except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
@@ -309,17 +310,7 @@ def _miss(steps, unit, rejection):
 def _setup_line(worktree, rep):
     """The line of a failed worktree setup, or None. The first source is the record `apex base` leaves in the worktree (a fact the code wrote);
     the start of the reason is only the second net."""
-    rec = None
-    try:
-        wt_real = os.path.realpath(worktree)
-        path = os.path.join(worktree, SETUP_RECORD)
-        real = os.path.realpath(path)
-        expected = os.path.join(wt_real, SETUP_RECORD)
-        if os.path.normcase(real) == os.path.normcase(expected):
-            with open(real, encoding="utf-8") as f:
-                rec = json.load(f)
-    except (OSError, ValueError):
-        rec = None
+    rec = read_report_json(os.path.join(worktree, SETUP_RECORD), worktree)
     if isinstance(rec, dict) and nonblank(rec.get("setup_failed")):
         return one_line(rec["setup_failed"], 600)
     return one_line(rep.get("reason"), 600) if SETUP_FAILED.match(str(rep.get("reason"))) else None
@@ -360,9 +351,8 @@ def _severity(catalogues, paths, project, edited=True, **kw):
 
 def _run_base(top, run):
     try:
-        with open(os.path.join(config.apex_dir(top), "runs", run, "state.json"), encoding="utf-8") as f:
-            base = json.load(f)["args"]["base"]
-    except (OSError, ValueError, KeyError, TypeError):
+        base = load_state(top, run)["args"]["base"]
+    except (KeyError, TypeError):
         return None
     return base if isinstance(base, str) and base else None
 

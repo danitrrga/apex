@@ -6,7 +6,7 @@ A phase closes with ONE review record at its head that core.record accepts: ever
 alone fail the gate's rule (`reviewer 1 (...) did not read <the other part's file>`, the control below). `wave close` computes the parcel of the whole phase
 (default branch's merge-base to HEAD, the plan's task tags and ui), then:
   low                                      no record (a `record: not owed` line), the `Parcel:` line only;
-  a one-part phase whose review covered the head   that review stands, no second pass (`reused the review of run R`);
+  a closing review that already ended `done` at the head   that review stands, no second pass (`reused the closing review of run R`);
   anything else                            a closing review: fresh reviewer workers started through orca.start for the parcel's seats over base..HEAD;
 and writes `<phase>/research/close-record.json`, posts it with `apex tags record --post --pr N` and labels the PR with `apex tags label` when the origin is GitHub (a fake
 `gh` on PATH records the calls); otherwise the post and the labels are SKIP lines and the record stays in the phase folder.
@@ -346,7 +346,7 @@ def case_github(wr):
 
 
 def case_seat_units():
-    """The second seat's unit is `rN-review`; a run folder of an earlier phase names it `rN-council` and must give the same record (DTC-323). Seen red on the
+    """The second seat's unit is `rN-review` (DTC-323). Seen red on the
     code before it:  FAIL: seat units: rN-review is the second seat: got [('opus', 'd1')], want [('opus', 'd1'), ('gemini-4-neon', 'd2')]"""
     from apex.execute import close as close_mod
     def run(unit2):
@@ -362,7 +362,6 @@ def case_seat_units():
         return [(x["model"], x["session"]) for x in rec["reviewers"]]
     want = [("opus", "d1"), ("gemini-4-neon", "d2")]
     s.eq("seat units: rN-review is the second seat", run("r1-review"), want)
-    s.eq("seat units: rN-council of an earlier run gives the same record", run("r1-council"), want)
     s.eq("seat units: control, an unknown suffix is no seat", run("r1-other"), want[:1])
 
 
@@ -501,8 +500,8 @@ def case_sec_fix():
 
 
 def case_subphase_order():
-    """`_tasks` uses state.subphases so 01.2 sorts before 01.10 and non-subphase folders like research/ are ignored."""
-    from apex.execute import close as close_mod
+    """`whole_plan` uses state.subphases so 01.2 sorts before 01.10 and non-subphase folders like research/ are ignored."""
+    from apex.execute import integrate
     d = helpers.mkdtemp("apex-sub-")
     phase = os.path.join(d, "01-demo")
     mk = lambda tid: wp.front({"size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": wp.CRIT,
@@ -511,9 +510,9 @@ def case_subphase_order():
     for name, tid in (("01.10-ten", "T10"), ("01.2-two", "T2")):
         helpers.write(os.path.join(phase, name), "plan.md", mk(tid))
     helpers.write(os.path.join(phase, "research"), "plan.md", "not a plan")
-    _, tasks, parts, _ = close_mod._tasks(phase)
-    s.eq("subphase order: numeric order and ignores research/", [os.path.basename(p) for p in parts], ["01.2-two", "01.10-ten"])
-    s.eq("subphase order: tasks match subphase order", [t["id"] for t in tasks], ["T1", "T2", "T10"])
+    data, subplans = integrate.whole_plan(phase)
+    s.eq("subphase order: numeric order and ignores research/", list(subplans), ["01.2-two", "01.10-ten"])
+    s.eq("subphase order: tasks match subphase order", [t["id"] for t in data["tasks"]], ["T1", "T2", "T10"])
 
 
 def case_landed_after_ci_repair():
@@ -580,7 +579,7 @@ def case_texts_withheld():
     from apex.execute import close as close_mod
     from apex.core import record as record_mod
     st = {"run": "run-s", "args": {"models": {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-sonnet-5-5"}},
-          "workers": {"a": {"unit": "r1", "started": 1, "dispatch": "d1"}, "b": {"unit": "r1-sec", "started": 2, "dispatch": "d2"}, "c": {"unit": "r2-recheck", "started": 3, "dispatch": "d3"}}}
+          "workers": {"a": {"unit": "r1", "started": 1, "model": "claude-opus-5-5", "dispatch": "d1"}, "b": {"unit": "r1-sec", "started": 2, "model": "claude-opus-5-5", "dispatch": "d2"}, "c": {"unit": "r2-recheck", "started": 3, "model": "claude-opus-5-5", "dispatch": "d3"}}}
     row = lambda i, disp, why: {"id": i, "severity": "should", "disposition": disp, "why": why}
     first = [row("r1-S1", "fix", "fixed: LEAK landed"), row("r1-S2", "fix", "fixed: LEAK refused"), row("r1-S3", "fix", "fixed: LEAK never merged"),
              row("r1-SO1", "consider", "not fixed: LEAK considered"), row("r1-S4", "dismiss", "LEAK dismissed"), row("r1-F1", "consider", "not fixed: LEAK of the general reviewer"),
@@ -629,7 +628,7 @@ def case_looked_at():
     from apex.core import record as record_mod
     st = {"run": "run-1", "args": {"checkout": "D:/phase", "models": {"reviewer": "claude-opus-5-5", "council": "gemini-4-neon", "security_reviewer": "claude-opus-5-5", "fixer": "claude-sonnet-5-5"}},
           "worktrees": [{"unit": "r1", "path": "C:/w/run-r1"}, {"unit": "r2", "path": None}, {"unit": "r1-review", "path": "/home/user/wt/run-r1-review"}],
-          "workers": {"a": {"unit": "r1", "started": 1, "dispatch": "d1", "worktree": "C:\\w\\run-r1"}}}
+          "workers": {"a": {"unit": "r1", "started": 1, "model": "claude-opus-5-5", "dispatch": "d1", "worktree": "C:\\w\\run-r1"}}}
 
     def looked(*paths):
         saved = close_mod.run_mod.steps
@@ -670,7 +669,7 @@ def case_fallback_words():
             ("control: the council on Claude by configuration", None, {"agents": {"council": "claude"}}, config_says),
             ("a Claude model on another agent", None, {"agents": {"council": "antigravity"}}, config_says)):
         st = {"run": "run-p", "args": dict({"models": M}, **args), "fallback": fall,
-              "workers": {"a": {"unit": "r1", "started": 1, "dispatch": "d1"}, "b": {"unit": "r1-review", "started": 2, "dispatch": "d2", "agent": "antigravity" if name.endswith("another agent") else "claude", "model": "claude-sonnet-5-5"}}}
+              "workers": {"a": {"unit": "r1", "started": 1, "model": "claude-opus-5-5", "dispatch": "d1"}, "b": {"unit": "r1-review", "started": 2, "dispatch": "d2", "agent": "antigravity" if name.endswith("another agent") else "claude", "model": "claude-sonnet-5-5"}}}
         saved = close_mod.run_mod.steps
         close_mod.run_mod.steps = lambda top, r: steps
         try:

@@ -771,12 +771,9 @@ def case_branch(R, S):
     nxt(S, "branch: a branch git has is merged", v, "merge")
     r, v = W2.judge(R, "T1", "failed", run="r-b-failed", reason="boom", branch="no-such-branch")
     nxt(S, "branch: only a done report's branch is looked up", v, "retry")
-    # a path that cannot be compared with its worktree is a miss
-    from unittest import mock
     folder = helpers.mkdtemp("apex-rj-")
-    helpers.write(os.path.join(folder, ".apex-agent", "r", "u"), "report.json", "{}")
-    with mock.patch.object(os.path, "relpath", side_effect=ValueError("path is on mount 'C:', start on mount 'D:'")):
-        S.eq("read_report: relpath refusing two drives is a miss, not `not JSON`", report.read_report(os.path.join(folder, ".apex-agent", "r", "u", "report.json"), folder), (None, None))
+    other = helpers.mkdtemp("apex-rj-")
+    S.eq("read_report: a file outside the worktree it is read for is a miss", report.read_report(helpers.write(other, "report.json", "{}"), folder), (None, None))
     S.eq("read_report: a file of JSON null says so (it was read)", report.read_report(helpers.write(os.path.join(folder, ".apex-agent", "r", "n"), "report.json", "null"), folder),
          (None, "the report is JSON null"))
 

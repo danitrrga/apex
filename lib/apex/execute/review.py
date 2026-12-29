@@ -29,6 +29,7 @@ misses of each unit (a unit's name holds its pass, so a miss of one pass never c
 `apex scratch new <run> <unit>` makes is read. Imports the standard library, apex.config, apex.plan, apex.plan_form, apex.state, apex.core and execute.base,
 brief, integrate, prepare and report.
 """
+import functools
 import json
 import os
 import re
@@ -45,7 +46,6 @@ REVIEW_LINE = re.compile(r"reviewed (%s) looked_at=(\d+) findings=(\d+) criteria
 VERDICT_LINE = re.compile(r"verdicts (%s)\Z" % REPORT_PATH)
 VERDICTS = ("fix", "consider", "note", "dismiss")
 SEVERITIES = ("none", "low", "medium", "high")
-CATCHABLE = ("code", "check", "rule", "none")
 # The one table from this module's findings onto core.record's (12.4 T3): a finding's severity (the verifier's, else the reviewer's) and the group its route put it in.
 RECORD_SEVERITY = {"high": "blocker", "medium": "should", "low": "nit", "none": "nit"}
 RECORD_DISPOSITION = {"fix": "fix", "consider": "consider", "note": "consider", "dismissed": "dismiss", "file": "consider"}
@@ -73,22 +73,13 @@ def _gate_line(top, part_dir, head):
 
 
 def _context(top, part_dir, run):
-    """(plan data, owner paths, ctx) of the part, as the briefs of `wave merge` take them. A phase folder with subphases (the close of a phase) holds, beside its
-    own, every subpart's criteria, namespaced `<part>/C<n>` (`18.2/C1`) and every subpart's tasks, and ctx names each subpart's plan."""
+    """(plan data, owner paths, ctx) of the part, as the briefs of `wave merge` take them: `integrate.whole_plan` is its data, and ctx names each subpart's plan."""
     part = integrate._resolve_part(part_dir)
-    try:
-        data = plan.load_plan(state.phase_paths(part)["plan"])
-        subs = {os.path.basename(str(s)): plan.load_plan(state.phase_paths(s)["plan"]) for s in state.subphases(part)}
-    except (plan.PlanError, OSError) as e:
-        raise WaveError("the plan of the part cannot be read: %s" % e)
-    data = dict(data, criteria=list(data["criteria"]), tasks=list(data["tasks"]))
-    for name, sub in subs.items():
-        data["criteria"] += [dict(c, id="%s/%s" % (name.split("-")[0], c["id"])) for c in sub["criteria"]]
-        data["tasks"] += sub["tasks"]
+    data, subplans = integrate.whole_plan(part)
     owner = state.phase_paths(integrate._owner_dir(part))
     paths = {"context": str(owner["context"]), "plan": str(state.phase_paths(part)["plan"])}
-    if subs:
-        paths["subplans"] = {name: str(state.phase_paths(os.path.join(part, name))["plan"]) for name in subs}
+    if subplans:
+        paths["subplans"] = subplans
     return data, owner, {"run": run, "part": os.path.basename(part), "folder": brief.folder_of(config.apex_dir(top), run), "paths": paths}
 
 
@@ -105,13 +96,14 @@ def _write(path, facts, text):
 
 # ---------------------------------------------------------------------------------------------------- wave review
 
-def parcel(top, data, cfg, base, to):
+def parcel(top, data, cfg, base, to, paths=None):
     """The parcel {severity, tags, why} of the part's own files over `base..to` (12.4): the highest floor of its paths in the catalogue the base holds, the
-    planner's tags of the plan's tasks, `protected_paths`, the trusted edits of the checks and a `ui` task. WaveError when it cannot be computed."""
+    planner's tags of the plan's tasks, `protected_paths`, the trusted edits of the checks and a `ui` task. `paths` are the files to judge when the caller has them
+    (a fix's), the catalogue still the base's. WaveError when it cannot be computed."""
     try:
         catalogue, _ = tags.load(top, base)
         planner = list(dict.fromkeys(t for task in data["tasks"] for t in task.get("tags") or []))
-        paths = integrate._changed(top, base, cfg, to)
+        paths = integrate._changed(top, base, cfg, to) if paths is None else paths
         edits = trusted.trusted_edits(paths, cfg["project"]["checks"])
         return tags.classify(paths, catalogue, tags=planner, protected=cfg["project"]["protected_paths"] or [], trusted=edits,
                              ui=any(task["ui"] for task in data["tasks"]))
@@ -127,19 +119,6 @@ def seats(severity, security=False):
 
 
 UNIT = {"reviewer": ("", "review-%s"), "council": ("-review", "review-%s-review"), "security-reviewer": ("-sec", "review-%s-sec"), "recheck": ("-recheck", "review-%s-recheck")}
-
-
-def _critical_floor(top, cfg, base, frm, to):
-    """Whether the paths of `frm..to` alone reach a critical floor in the base's catalogue (a protected path included), whatever the phase's own tags are."""
-    paths = integrate._changed(top, frm, cfg, to)
-    if not paths:
-        return False
-    try:
-        catalogue, _ = tags.load(top, base)
-        edits = trusted.trusted_edits(paths, cfg["project"]["checks"])
-        return tags.classify(paths, catalogue, protected=cfg["project"]["protected_paths"] or [], trusted=edits)["severity"] == "critical"
-    except tags.TagsError as e:
-        raise WaveError("the parcel of %s..%s cannot be computed: %s" % (frm[:8], to[:8], e))
 
 
 def review(cwd, part_dir, run, frm, to, security, steps):
@@ -165,7 +144,10 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     fixed = bool(prior) and (last or {}).get("next") == "fix"
     check = next(((r.get("result") or {}).get("findings_check") or {} for r in reversed(steps) if r.get("step") == "integrate" and (r.get("args") or {}).get("findings")), {}) if fixed else {}
     left = check.get("open") or []
-    p = parcel(top, data, cfg, base, to)
+    # one answer of git per start, however many seats start there
+    changed = functools.cache(lambda since: integrate._changed(top, since, cfg, to))
+    names = functools.cache(lambda since: integrate._diff_names(top, "%s..%s" % (since, to)))
+    p = parcel(top, data, cfg, base, to, changed(base))
     tag = "r%d" % (1 + len(prior))
     gate_line = _gate_line(top, part_dir, out(top, "rev-parse", "--verify", "--quiet", to + "^{commit}"))
     why = (["--security"] if security else []) + asked
@@ -173,7 +155,8 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     why += ["the parcel is critical"] * (p["severity"] == "critical")
     goal = plan.section(owner["context"], "Intent")
     prototypes = plan.section(owner["context"], "Approved UI") if any(x["ui"] for x in data["tasks"]) else None
-    made, seen, protected = [], [], set()
+
+    made, seen = [], []
     globbed = plan_form.protected_paths(cfg)
     owed = seats(p["severity"], wants)
     plan_ = []  # (seat, start, whole)
@@ -186,27 +169,26 @@ def review(cwd, part_dir, run, frm, to, security, steps):
             plan_.append((seat, base, True))
         elif not fixed:
             plan_.append((seat, frm, False))
-        elif seat == "security-reviewer" and (any((last.get("seat_of") or {}).get(i) == seat for i in last.get("ids") or []) or _critical_floor(top, cfg, base, frm, to)):
+        elif seat == "security-reviewer" and (any((last.get("seat_of") or {}).get(i) == seat for i in last.get("ids") or []) or changed(frm) and parcel(top, {"tasks": []}, cfg, base, to, changed(frm))["severity"] == "critical"):  # the fix's paths alone, whatever the phase's tags
             plan_.append((seat, frm, False))
 
+    @functools.cache
     def of_fix(since):
         """The files of the part in a fix since `since`: `_changed`, and those of its diff its own commits touch, which holds one it removed or put back as the default branch
         has it. What a merge of the default branch brought in or deleted is not the fix's. With none of its own, every file of the diff."""
-        diff = integrate._diff_names(top, "%s..%s" % (since, to))
-        return sorted(set(integrate._changed(top, since, cfg, to)) | (integrate._committed(top, since, cfg, to) & diff)) or sorted(diff)
+        return sorted(set(changed(since)) | (integrate._committed(top, since, cfg, to) & names(since))) or sorted(names(since))
 
     for seat, start, whole in plan_:
         suffix, name = UNIT[seat]
         kind = "security-reviewer" if seat == "security-reviewer" else "reviewer"
         unit = tag + suffix
         recheck = seat == "recheck"
-        diff_files = of_fix(start) if fixed and not whole else integrate._changed(top, start, cfg, to)
+        diff_files = of_fix(start) if fixed and not whole else changed(start)
         # an earlier recheck stops counting once the head moves, so a later one lists every file the fixes changed since the first review, not only its own round's
         own = of_fix((prior[0].get("result") or {}).get("to") or start) if recheck else diff_files
-        only = diff_files if diff_files != sorted(integrate._diff_names(top, "%s..%s" % (start, to))) else None
+        only = diff_files if diff_files != sorted(names(start)) else None
         want_crit = kind == "reviewer" and not recheck
         guarded = [f for f in diff_files if globs.matches_any(f, globbed, nocase=True)]
-        protected.update(guarded)
         facts = brief.review_facts(kind, tag, unit, start, to, ctx, criteria=data["criteria"] if want_crit else (), protected=guarded, only=only,
                                    goal=goal if want_crit else None, prototypes=prototypes if want_crit else None, whole=whole, files=own, evidence=gate_line,
                                    fixed=[f for f in last.get("fix") or [] if f["id"] not in left] if fixed and not whole else (),
@@ -214,7 +196,7 @@ def review(cwd, part_dir, run, frm, to, security, steps):
         row = {"role": kind, "unit": unit, "brief": _write(brief.review_path(ctx["folder"], name % tag), facts, brief.render_review(facts))}
         made.append(dict(row, seat=seat) if seat == "council" else dict(row, recheck=True, left=left) if recheck else dict(row, recheck=True) if fixed and not whole else row)
         seen.append(seat)
-    common = {"pass": tag, "from": frm, "to": to, "reviewers": made, "seats": seen, "security": " and ".join(why) or "not asked for", "protected": sorted(protected), "parcel": p}
+    common = {"pass": tag, "from": frm, "to": to, "reviewers": made, "seats": seen, "security": " and ".join(why) or "not asked for", "parcel": p}
     if not made:
         return 0, dict(common, next="done", why="the parcel is %s: no review is owed" % p["severity"])
     return 0, dict(common, next="launch", why="launch each reviewer with its brief, then `apex wave findings --run %s --report \"<last line of each reply>\"...`" % run)
@@ -316,7 +298,7 @@ def _as_finding(ident, o):
 def _items(tag, units, reports):
     """(items, outside_of, criteria, seat_of): the findings of the pass in order, ids prefixed by it (`r1-F1`: a reviewer numbers from F1 every time, and
     `wave merge --findings` finds a commit by its id); an `outside` item of a reviewer is one too, numbered `O<k>` (`SO<k>` for the
-    security reviewer's). `seat_of` is the seat each id came from."""
+    security reviewer's). `seat_of` is the seat each id came from, which a later pass reads to seat the lens whose finding was fixed."""
     items, outside_of, seen, criteria, seat_of = [], {}, set(), {}, {}
 
     def take(role, f, o=None):
@@ -359,9 +341,9 @@ def _uncommittable(top, it, outside_of):
     return r.returncode == 0
 
 
-def _route(top, items, outside_of, by):
+def _route(items, outside_of, by, held):
     """(groups, routes, severities) of the items. `by` is {id: verdict} from the verifier, or None below the threshold: every item is then to fix, but a
-    `low` one and one no commit can carry (listed for the owner). `severities` is the severity each id ended with."""
+    `low` one and one no commit can carry (`held`: `_uncommittable`, listed for the owner). `severities` is the severity each id ended with."""
     groups = {"fix": [], "consider": [], "note": [], "dismissed": [], "file": []}
     routes, severities = {}, {}
     for it in items:
@@ -370,7 +352,7 @@ def _route(top, items, outside_of, by):
         verdict = d["verdict"] if d else "fix"
         severity = d["severity"] if d and d["severity"] in brief.SEVERITY else it["severity"]
         severities[ident] = severity
-        forced = _uncommittable(top, it, outside_of)
+        forced = ident in held
         if _large(outside_of, ident) and verdict == "fix" and not forced:
             # too big for a fix round whatever its severity: returned for the session to file
             groups["file"].append(outside_of[ident])
@@ -411,7 +393,7 @@ def _fixer(top, part_dir, run, fix):
     data, _, ctx = _context(top, part_dir, run)
     cfg = config.load(top)
     unit, path = brief.next_unit(ctx["folder"], "fix")
-    ctx["previous"] = integrate.previous_report(ctx["folder"], unit, "review")  # the review fixer just before this one: one that goes blind oscillates between two defects
+    ctx["previous"] = integrate.previous_report(top, run, unit, "review")  # the review fixer just before this one: one that goes blind oscillates between two defects
     source = os.path.join(ctx["folder"], "briefs", "_findings-%s.json" % unit)
     os.makedirs(os.path.dirname(source), exist_ok=True)
     with open(source, "x", encoding="utf-8", newline="\n") as f:
@@ -431,10 +413,10 @@ def _fixer(top, part_dir, run, fix):
     return unit, path, out(top, "rev-parse", "HEAD")
 
 
-def _conclude(top, part_dir, run, tag, steps, items, outside_of, criteria, groups, routes, severities=None, **kw):
+def _conclude(top, part_dir, run, tag, steps, items, outside_of, criteria, groups, routes, severities, **kw):
     """The result of a pass whose items are routed: the fixer's brief for what is left to fix, else the end of the review. `record` holds the pass's findings as the
     record's rows (record_rows)."""
-    common = dict(items=items, outside_of=outside_of, criteria=criteria, reported=len(items), routes=routes, record=record_rows(items, groups, routes, severities or {}),
+    common = dict(items=items, outside_of=outside_of, criteria=criteria, reported=len(items), routes=routes, record=record_rows(items, groups, routes, severities),
                   parcel=((_newest(steps, "review") or {}).get("parcel")), **groups)
     common.update(kw)
     fix = groups["fix"]
@@ -447,9 +429,7 @@ def _conclude(top, part_dir, run, tag, steps, items, outside_of, criteria, group
             return _result("owner", tag, why="no brief could be written for the fixer (%s): %s" % (e, why), **common)
         # `unit` is the fixer's, which `wave report --unit` reads, and not the verifier's that `common` may carry
         return _result("fix", tag, why=why, ids=ids, brief=path, head=head, **dict(common, unit=unit))
-    protected = sorted({f for r in steps if r.get("step") == "review" for f in (r.get("result") or {}).get("protected") or []})  # a protected path makes the parcel critical (area:protected): the run goes on to the PR the gate holds for the owner, it does not stop here
-    why = "nothing is left to fix" + ("; protected path: %s" % ", ".join(protected) if protected else "")
-    return _result("done", tag, why=why, **common)
+    return _result("done", tag, why="nothing is left to fix", **common)
 
 
 # ---------------------------------------------------------------------------------------------------- wave findings
@@ -488,18 +468,16 @@ def findings(cwd, part_dir, run, lines, verdicts, steps):
     if misses:
         return 0, _missed(steps, tag, misses)
     items, outside_of, criteria, seat_of = _items(tag, units, reports)
-    looked = {u: list(r["looked_at"]) for u, r in reports.items()}  # and seat_of, which a later pass reads to seat the lens whose finding was fixed
-    seat_of = dict(seat_of)  # what each seat read: the closing record says it (`wave close` reads it back from the run's files)
-    if not items:
-        return 0, _conclude(top, part_dir, run, tag, steps, items, outside_of, criteria, _route(top, [], {}, None)[0], {}, looked_at=looked, seat_of=seat_of)
+    looked = {u: list(r["looked_at"]) for u, r in reports.items()}  # what each seat read: the closing record says it (`wave close` reads it back from the run's files)
     council = tags.rank((passed.get("parcel") or {}).get("severity") or "low") >= tags.rank("high")  # a high or critical parcel: every finding has a verdict, whatever the count
-    if council or sum(not _uncommittable(top, i, outside_of) for i in items) > THRESHOLD:  # what `_route` lists for the owner anyway is no reason to run a verifier
+    held = set() if council else {i["id"] for i in items if _uncommittable(top, i, outside_of)}
+    if items and (council or len(items) - len(held) > THRESHOLD):  # what `_route` lists for the owner anyway is no reason to run a verifier
         unit, ctx = tag + "-verifier", _context(top, part_dir, run)[2]
         facts = brief.review_facts("review-verifier", tag, unit, passed["from"], passed["to"], ctx, items=items, owes_record=_owes(steps))
         path = _write(brief.review_path(ctx["folder"], "verify-%s" % tag), facts, brief.render_review(facts))
         return 0, _result("verify", tag, why="launch the verifier with its brief, then `apex wave findings --run %s --verdicts \"<last line of its reply>\"`"
                           % run, unit=unit, brief=path, items=items, outside_of=outside_of, criteria=criteria, reported=len(items), looked_at=looked, seat_of=seat_of, parcel=passed.get("parcel"))
-    groups, routes, severities = _route(top, items, outside_of, None)
+    groups, routes, severities = _route(items, outside_of, None, held)
     return 0, _conclude(top, part_dir, run, tag, steps, items, outside_of, criteria, groups, routes, severities, looked_at=looked, seat_of=seat_of)
 
 
@@ -527,8 +505,8 @@ def _read_verdicts(top, line, run, unit, items, owes=True):
             bad = "`verdict` is one of %s, got %s" % (", ".join(VERDICTS), json.dumps(d.get("verdict")))
         elif d.get("severity") not in SEVERITIES:
             bad = "`severity` is one of %s, got %s" % (", ".join(SEVERITIES), json.dumps(d.get("severity")))
-        elif not isinstance(d.get("reason"), str) or ("catchable_by" in d and d["catchable_by"] not in CATCHABLE):
-            bad = "it needs a `reason` and, when it has `catchable_by`, one of %s" % ", ".join(CATCHABLE)
+        elif not isinstance(d.get("reason"), str):
+            bad = "it needs a `reason`"
         elif owes and d["verdict"] in ("consider", "note") and d["severity"] == "high":
             bad = "%s is a blocker (severity high): a blocker is fixed or dismissed with a reason, never `%s`" % (d["id"], d["verdict"])
         if bad:
@@ -550,5 +528,5 @@ def _judge(top, part_dir, run, line, steps):
     if by is None:
         miss = {"role": "review-verifier", "unit": unit, "brief": waiting["brief"], "rejected": None, "note": "\nYour last report was rejected, so write it again: %s." % note if note else ""}
         return _missed(steps, tag, [miss], unit=unit, brief=waiting["brief"], items=items, outside_of=outside_of, criteria=criteria, reported=len(items))
-    groups, routes, severities = _route(top, items, outside_of, by)
+    groups, routes, severities = _route(items, outside_of, by, {i["id"] for i in items if _uncommittable(top, i, outside_of)})
     return _conclude(top, part_dir, run, tag, steps, items, outside_of, criteria, groups, routes, severities, unit=unit, looked_at=waiting.get("looked_at"), seat_of=waiting.get("seat_of"))

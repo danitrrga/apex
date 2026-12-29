@@ -6,7 +6,7 @@ runs that ended done without a gate or a merge: 0 the gate passes, 1 it fails, 2
 
 The lines, always all of them (`none` when empty):
   part <folder>: <state of the newest run> (run <R>), rounds <used>/<cap>
-  gate: <pass|fail|none>[: <why>]: <the evidence line>
+  gate: <pass|fail|none>[ (the branch is at <tip>)][: <why>]: <the evidence line>
   runs: each run with its counts of findings, or `review: not run` when no review pass of it ended
   criteria: how many were checked, and each one not met or unproven with its evidence (`not run (no review)` when no run was reviewed;
       the same for `consider` and `to file`, and `not run (no executor report)` for `outside` when no executor's report was read: a count taken
@@ -44,11 +44,6 @@ def _same(a, b):
     return bool(a) and bool(b) and real(a) == real(b)
 
 
-def _line(text, n=160):
-    text = " ".join(str(text).split())
-    return text if len(text) <= n else text[:n - 3] + "..."
-
-
 def _count(found, group):
     v = found.get(group)
     return v if isinstance(v, int) else len(v or [])
@@ -68,7 +63,7 @@ def _filed(rows):
 def _keyed(o, filed):
     """`where - what - fix [KEY]` of one outside item: the key a stage row filed it under, or `not filed`."""
     key = filed.get(o.get("where"), "not filed")
-    return "%s - %s - %s [%s]" % (_line(o.get("where")), _line(o.get("what")), _line(o.get("fix")), key)
+    return "%s - %s - %s [%s]" % (integrate._oneline(o.get("where"), 160), integrate._oneline(o.get("what"), 160), integrate._oneline(o.get("fix"), 160), key)
 
 
 def _not_run(top, run, unit):
@@ -85,10 +80,16 @@ def build(top, part_dir, states, steps_of):
         raise WaveError("no run of %s (`apex wave list`): there is nothing a part left" % part_dir)
     newest = mine[-1]
     steps = {st["run"]: steps_of(st["run"]) for st in mine}
-    # a run that ended done with no gate and no merge (a clean close) leaves the run before it standing; one that failed, was cut or still runs decides
-    gated = next((st for st in reversed(mine) if st.get("state") != "done" or any(
+    # a newest run that ended done with no gate and no merge (a clean close) leaves the last run that has one standing; one that failed, was cut or still runs decides
+    gated = newest if newest.get("state") != "done" else next((st for st in reversed(mine) if any(
         r.get("step") == "integrate" and ((r.get("args") or {}).get("final") or (r.get("result") or {}).get("merged")) for r in steps[st["run"]])), newest)
-    code, gate = integrate.run_summary(part_dir, gated["run"], steps[gated["run"]], gated)
+    at = None  # the parts of a phase share its branch: once another part or the close moved it in the same checkout, the tip is no longer this part's
+    where = (gated.get("args") or {}).get("checkout")  # each repository of a phase has the branch under the same name
+    if any(st.get("branch") == gated.get("branch") and _same((st.get("args") or {}).get("checkout"), where) and not _same(st.get("part_dir"), part_dir)
+           and any(r.get("step") == "integrate" and ((r.get("result") or {}).get("merged") or (r.get("result") or {}).get("moved")) for r in steps_of(st["run"]))
+           for st in states[states.index(gated) + 1:]):
+        at = next(((r.get("result") or {}).get("head") for r in reversed(steps[gated["run"]]) if r.get("step") == "integrate" and (r.get("args") or {}).get("final")), None)
+    code, gate = integrate.run_summary(part_dir, gated["run"], steps[gated["run"]], gated, at)
     rows = state.read_rows(state.phase_paths(part_dir)["audit"])
     filed = _filed(rows)
     kept = {st["run"]: integrate._kept(top, steps[st["run"]], gate["head"], st["run"]) for st in mine}
@@ -96,8 +97,9 @@ def build(top, part_dir, states, steps_of):
     state_word = "running" if newest.get("state") == "active" else newest.get("state")
     out = ["part %s: %s (run %s), rounds %s" % (os.path.basename(os.path.normpath(part_dir)), state_word, newest["run"], gate["rounds"] or "unknown")]
     if newest.get("state") not in ("active", "done") and result.get("why"):
-        out[0] += ": " + _line(result["why"])
-    out.append("gate: %s%s: %s" % (gate["gate"], ": " + _line(gate["why"]) if gate["why"] else "", gate["evidence_line"] or "no evidence row"))
+        out[0] += ": " + integrate._oneline(result["why"], 160)
+    moved = " (the branch is at %s)" % gate["tip"][:8] if gate.get("tip") else ""
+    out.append("gate: %s%s%s: %s" % (gate["gate"], moved, ": " + integrate._oneline(gate["why"], 160) if gate["why"] else "", gate["evidence_line"] or "no evidence row"))
     reviewed = [st for st in mine if any(r.get("step") == "findings" and (r.get("result") or {}).get("next") in REVIEWED for r in steps[st["run"]])]
     merged = {run: list(dict.fromkeys((r.get("args") or {}).get("unit") for r in calls if r.get("step") == "report" and (r.get("result") or {}).get("next") == "merge"))
               for run, calls in steps.items()}
@@ -117,10 +119,10 @@ def build(top, part_dir, states, steps_of):
         protected += [p for p in k["protected"] if p not in protected]
     if reviewed:
         out.append("criteria: %d checked, %d not met" % (len(criteria), sum(1 for c in criteria.values() if c.get("met") != "yes")))
-        out += ["  %s %s: %s" % (c["id"], c.get("met"), _line(c.get("evidence"))) for c in criteria.values() if c.get("met") != "yes"]
+        out += ["  %s %s: %s" % (c["id"], c.get("met"), integrate._oneline(c.get("evidence"), 160)) for c in criteria.values() if c.get("met") != "yes"]
     else:
         out.append("criteria: not run (no review)")
-    for label, items, text, ran, why in (("consider", consider, lambda f: "%s:%s [%s] %s" % (f.get("file"), f.get("line"), f.get("severity"), _line(f.get("claim"))),
+    for label, items, text, ran, why in (("consider", consider, lambda f: "%s:%s [%s] %s" % (f.get("file"), f.get("line"), f.get("severity"), integrate._oneline(f.get("claim"), 160)),
                                           reviewed, "no review"),
                                          ("outside", outside, lambda o: _keyed(o, filed), read, "no executor report"),
                                          ("to file", to_file, lambda o: _keyed(o, filed), reviewed, "no review")):
@@ -134,7 +136,7 @@ def build(top, part_dir, states, steps_of):
                 seen.append(line)
         out.append("%s (%d):" % (label, len(seen)) if seen else "%s: none" % label)
         out += ["  " + line for line in seen]
-    out.append("not run: %s" % ("; ".join(_line(g) for g in gaps) or "none"))
-    out.append("tried: %s" % ("; ".join(_line(x, 100) for x in tried) or "none"))
-    out.append("protected: %s" % (", ".join(_line(x, 100) for x in protected) or "none"))
+    out.append("not run: %s" % ("; ".join(integrate._oneline(g, 160) for g in gaps) or "none"))
+    out.append("tried: %s" % ("; ".join(integrate._oneline(x, 100) for x in tried) or "none"))
+    out.append("protected: %s" % (", ".join(integrate._oneline(x, 100) for x in protected) or "none"))
     return code, "\n".join(out) + "\n"

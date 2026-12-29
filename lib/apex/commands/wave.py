@@ -22,8 +22,7 @@ branch, state, pid, whether an active one lives, open workers of the total, last
 and the last progress lines of each (the Orca sidebar reads `apex panel` instead); `wave list --open` prints one line per run an update must wait for (run.open_runs).
 
 `apex base <sha> [--worktree P]` is step 0 of every agent that writes: exit 0 when the current folder is a linked worktree
-(the one at `P`, when given) whose HEAD is `<sha>` (a fresh worktree, as Claude Code made it and nothing written in it, is first moved there: execute/base.py `_fresh`),
-42 when it is not (`wrong base: HEAD <x>, expected <sha>` or `not a linked
+(the one at `P`, when given) whose HEAD is `<sha>`, 42 when it is not (`wrong base: HEAD <x>, expected <sha>` or `not a linked
 worktree: <path>` on stderr), 2 for a usage error. `<sha>` is 7 to 40 hex digits. With the base right it then runs the project's
 `worktree_setup` (below), so that the agent's own checks find the dependencies: exit 43 when that fails, with `worktree setup
 failed: <command> (exit N, log PATH)` on stderr, which is the reason the agent reports, and in `.apex-agent/worktree-setup-failed.json`
@@ -210,9 +209,9 @@ def do_run(argv):
             return relaunch.run_in_terminal(top, argv, got)
         saved = None
         if "--resume" in got:
-            if not _RUN_NAME.match(got["--resume"]) or run_mod.load_state(top, got["--resume"]) is None:
+            saved = run_mod.load_state(top, got["--resume"]) if _RUN_NAME.match(got["--resume"]) else None
+            if saved is None:
                 raise base.WaveError("--resume %s: no such run (`apex wave list`)" % got["--resume"])
-            saved = run_mod.load_state(top, got["--resume"])
             if not run_mod.resumable(saved):
                 raise base.WaveError("run %s ended %s: there is nothing to resume" % (saved["run"], saved.get("state")))
             prep.need_orca()
@@ -510,7 +509,7 @@ def do_step(step, argv):
             code, result = integrate.integrate(".", part, run, branches, findings, "--final" in got, say, "--update" in got, run_mod.steps(top, run))
         elif step == "fix-round":
             args = {"part_dir": part, "why": got["--why"], "mechanical": "--mechanical" in got}
-            closing = ((run_mod.load_state(top, run) or {}).get("args") or {}).get("from") == "close" if run else False  # a closing run counts its own rounds
+            closing = bool(run) and integrate._closing(top, run)  # a closing run counts its own rounds
             code, result = integrate.fix_round(".", part, got["--why"], run_mod.steps(top, run) if closing or "--mechanical" in got else None, "--mechanical" in got)
             sys.stderr.write("rounds %s\n" % result["rounds"])
         elif step == "report":

@@ -59,28 +59,27 @@ def _tokens(usage):
             "write_5m": n(w5), "write_1h": n(w1)}
 
 
+def _usage(f):
+    """`(message, line, model, tokens)` of each line of the open transcript `f` that carries usage; `message` is its id, else the line's number."""
+    for n, line in enumerate(f):
+        try:
+            d = json.loads(line)
+            m = d.get("message")
+        except (ValueError, AttributeError):
+            continue
+        if isinstance(m, dict) and isinstance(m.get("usage"), dict) and isinstance(m.get("model"), str) and m["model"] != SYNTHETIC:
+            yield m.get("id") or "line%d" % n, d, m["model"], _tokens(m["usage"])
+
+
 def read_transcript(path):
     """None when the file cannot be read; {} when it holds no usage."""
     try:
         f = open(path, encoding="utf-8", errors="replace")
     except OSError:
         return None
-    seen = {}  # message id (or the line number of one without) -> (model, tokens): the last line wins
     with f:
-        for n, line in enumerate(f):
-            try:
-                m = json.loads(line).get("message")
-            except (ValueError, AttributeError):
-                continue
-            if not isinstance(m, dict) or not isinstance(m.get("usage"), dict) or not isinstance(m.get("model"), str) or m["model"] == SYNTHETIC:
-                continue
-            seen[m.get("id") or "line%d" % n] = (m["model"], _tokens(m["usage"]))
-    out = {}
-    for model, t in seen.values():
-        total = out.setdefault(model, dict.fromkeys(FIELDS, 0))
-        for k in FIELDS:
-            total[k] += t[k]
-    return out
+        seen = {key: (None, model, t) for key, _, model, t in _usage(f)}  # the last line of a message wins
+    return _sum(seen.values())
 
 
 def price(model, t):
@@ -208,9 +207,8 @@ def workers_cost(runs_dir, part_dir, projects=None):
             r["found"] += 1
             _add(r["tokens"], tokens)
     for r in out["roles"].values():
-        priced = [price(m, t) for m, t in r["tokens"].items()]
-        r["unpriced"] = sorted(m for m, p in zip(r["tokens"], priced) if p is None)
-        r["usd"] = sum(p for p in priced if p is not None) if any(p is not None for p in priced) else None
+        r["unpriced"] = sorted(m for m, t in r["tokens"].items() if price(m, t) is None)
+        r["usd"] = _usd(r["tokens"])
     out["passes"] = {k: len(v) for k, v in sorted(seats.items(), key=lambda x: int(x[0][1:]))}
     return out
 
@@ -307,19 +305,12 @@ def _calls(path, since, main_only, until=None):
         return None
     seen = {}
     with f:
-        for n, line in enumerate(f):
-            try:
-                d = json.loads(line)
-                m = d.get("message")
-            except (ValueError, AttributeError):
-                continue
-            if not isinstance(m, dict) or not isinstance(m.get("usage"), dict) or not isinstance(m.get("model"), str) or m["model"] == SYNTHETIC:
-                continue
+        for key, d, model, t in _usage(f):
             if main_only and d.get("isSidechain"):
                 continue
             at = _when(d.get("timestamp"))
             if at is not None and at >= since and (until is None or at <= until):
-                seen[m.get("id") or "line%d" % n] = (at, m["model"], _tokens(m["usage"]))
+                seen[key] = (at, model, t)
     return sorted(seen.values(), key=lambda c: c[0])
 
 
@@ -335,24 +326,22 @@ def _usd(tokens):
     return sum(p for p in priced if p is not None) if any(p is not None for p in priced) else None
 
 
-def _first_row(audit):
+def _rows(audit):
     try:
-        with open(audit, encoding="utf-8") as f:
-            rows = [r.split("\t")[0] for r in f.read().splitlines()[1:] if r.strip()]
+        return state.read_rows(audit)
     except OSError:
-        return None
-    return _when(rows[0]) if rows else None
+        return []
+
+
+def _first_row(audit):
+    rows = _rows(audit)
+    return _when(rows[0].get("date")) if rows else None
 
 
 def _closed_at(audit):
     """When the phase's last stage row names a closed stage (`closed`, `cancelled`), else None."""
-    try:
-        with open(audit, encoding="utf-8") as f:
-            rows = [r.split("\t") for r in f.read().splitlines()[1:] if r.strip()]
-    except OSError:
-        return None
-    stages = [r for r in rows if len(r) > 3 and r[1] == "stage"]
-    return _when(stages[-1][0]) if stages and stages[-1][3].split(" ", 1)[0] in state.CLOSED_STAGES else None
+    stages = [r for r in _rows(audit) if r.get("kind") == "stage"]
+    return _when(stages[-1].get("date")) if stages and stages[-1].get("detail", "").split(" ", 1)[0] in state.CLOSED_STAGES else None
 
 
 def _sessions(sessions, phase_rel, env_sid):
@@ -423,9 +412,9 @@ def orchestrator_cost(sessions, phase_rel, audit, projects=None, env_sid=None):
     found, tokens, subs = [], {}, {}
     n = 0
     rewrites = {"count": 0, "tokens": 0, "usd": 0.0, "unpriced": []}
-    bound = _sessions(sessions, phase_rel, env_sid)
+    bound, end = _sessions(sessions, phase_rel, env_sid), _closed_at(audit)
     for sid in bound:
-        got = _session(sid, start, projects, _closed_at(audit))
+        got = _session(sid, start, projects, end)
         if got is None:
             continue
         calls, rw, sub = got
