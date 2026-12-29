@@ -101,8 +101,8 @@ ca, cw = by_repo.get("path:" + a, []), by_repo.get("path:" + ws, [])
 s.eq("orca asked: the nested repository's name", flag(ca, "--name"), "a-v1-01-cross")
 s.eq("orca asked: the workspace's name", flag(cw, "--name"), "v1-01-cross")
 s.eq("orca asked: --branch", flag(ca, "--branch"), "apex/v1-01-cross")
-s.eq("orca asked: --base-branch (the repository's default branch, a name)", flag(ca, "--base-branch"), "main")
-s.eq("orca asked: --base-branch of the workspace", flag(cw, "--base-branch"), "master")
+s.eq("orca asked: --base-branch (the repository's default branch, its full ref)", flag(ca, "--base-branch"), "refs/heads/main")
+s.eq("orca asked: --base-branch of the workspace", flag(cw, "--base-branch"), "refs/heads/master")
 for c in (ca, cw):
     s.ok("orca asked: --no-parent and --setup skip", "--no-parent" in c and flag(c, "--setup") == "skip", " ".join(c))
 s.eq("the lines: the branch of each", [x["branch"] for x in got], ["apex/v1-01-cross"] * 2)
@@ -401,6 +401,22 @@ r = helpers.apex(ws, "worktree", "remove", "--path", missing, env=env)
 s.eq("remove of a path that does not exist: exit code", r.returncode, 1)
 s.ok("remove of a path that does not exist: stderr names it and says it is no seat", missing in r.stderr and "not a seat" in r.stderr, r.stderr)
 s.eq("remove of a path that does not exist: Orca was not asked to remove", len(calls(d, "worktree", "rm")), 0)
+
+# ---- git and Orca are handed the default branch by its full ref: a tag of its name is not it, and origin's is taken over the local one --------
+for label, with_orca in (("orca", True), ("no orca", False)):
+    for what, ref in (("beside a tag of the default branch's name", "refs/tags/master"), ("origin ahead of the local default branch", "refs/remotes/origin/master")):
+        ws, a, phase, d, env = world()
+        if not with_orca:
+            env["PATH"] = helpers.git_tools(helpers.mkdtemp("apex-wt-cli-git-"))
+        other = helpers.git(ws, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "other").strip()
+        helpers.git(ws, "update-ref", ref, other)
+        want = other if "origin" in ref else helpers.git(ws, "rev-parse", "refs/heads/master").strip()
+        r = helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env)
+        s.eq("%s (%s): the phase worktree starts at %s" % (what, label, "origin's" if "origin" in ref else "the branch"),
+             [helpers.git(x["path"], "rev-parse", "HEAD").strip() for x in lines(r.stdout)][1:], [want])
+        s.eq("%s (%s): the phase branch tracks nothing" % (what, label), helpers.git(ws, "config", "--default", "", "--get", "branch.apex/v1-01-cross.merge").strip(), "")
+        sp = seat_of(ws, phase, "premortem", env)
+        s.eq("%s (%s): the seat starts there too" % (what, label), helpers.git(sp, "rev-parse", "HEAD").strip() if sp else None, want)
 
 # usage
 r = helpers.apex(ws, "worktree", "seat", "--phase", phase, "--step", "bogus", env=env)
