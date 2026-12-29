@@ -1086,6 +1086,42 @@ helpers.write(ck, ".apex/x.json", "2\n")
 r = apex(ck, "docs", "commit", "-m", "docs")
 s.ok("tracked on the default branch: a changed .json stays out", "nothing to commit" in r.stdout, r.stdout + r.stderr)
 
+# ---- "tracked" is what the branch's own commit holds, whatever somebody staged or removed in the index ---------------------------
+# Seen red while the index was read: FAIL: index: ... got {... '.new': b'n\\n', 'new.json': b'n\\n', 'named.json': b'1\\n', 'old.json': b'1\\n', 'plain.json': b'1\\n'}
+bare_i = seed_world({"docs_branch": True}, docs={"project.md": "p\n", "named.json": "1\n", "plain.json": "1\n", "old.json": "1\n"})
+ci = clone(bare_i)
+s.eq("index: set up", docs_branch(ci).returncode, 0)
+wi = os.path.join(ci, ".apex")
+for rel in ("new.json", ".new"):
+    helpers.write(ci, ".apex/" + rel, "n\n")
+helpers.git(wi, "add", "-f", "new.json", ".new")
+helpers.git(wi, "rm", "-q", "named.json", "plain.json")
+r = apex(ci, "docs", "commit", "-m", "named", ".apex/named.json")
+s.eq("index, named: a `git rm`ed .json: exit code", (r.returncode, r.stderr), (0, ""))
+s.ok("index, named: a `git rm`ed .json is gone from origin", "named.json" not in tree_files(bare_i, "apex-docs"), r.stdout)
+helpers.git(wi, "mv", "old.json", "moved.json")
+r = apex(ci, "docs", "commit", "-m", "all")
+s.eq("index: a save with no PATH: exit code", (r.returncode, r.stderr), (0, ""))
+s.eq("index: the removed and the moved .json are gone, the staged new files stay out", tree_files(bare_i, "apex-docs"), {"project.md": b"p\n"})
+s.eq("index: what was staged stays staged", sorted(helpers.git(wi, "diff", "--cached", "--name-only").split()), [".new", "moved.json", "new.json"])
+# the same for a document on the default branch
+# Seen red: FAIL: index, default: ... got ['.apex/a.md', '.apex/b.md', '.apex/c.md'], want ['.apex/c.md']
+ci = clone(seed_world({}, files={".apex/a.md": "a\n", ".apex/b.md": "b\n"}))
+helpers.git(ci, "rm", "-q", ".apex/a.md")
+r = apex(ci, "docs", "commit", "-m", "gone", ".apex/a.md")
+s.eq("index, default, named: a `git rm`ed .md: exit code", (r.returncode, r.stderr), (0, ""))
+helpers.git(ci, "mv", ".apex/b.md", ".apex/c.md")
+r = apex(ci, "docs", "commit", "-m", "moved")
+s.eq("index, default: a save after `git mv`: exit code", (r.returncode, r.stderr), (0, ""))
+s.eq("index, default: the removed and the moved .md are gone", sorted(k for k in tree_files(ci, "HEAD") if k.startswith(".apex/")), [".apex/c.md"])
+# a branch with no commit yet
+ci = helpers.mkdtemp("apex-unborn-")
+helpers.git(ci, "init", "-q", "-b", "master")
+who(ci, A, "Ann Ay")
+helpers.write(ci, ".apex/notes.md", "n\n")
+r = apex(ci, "docs", "commit", "-m", "first")
+s.eq("index: no commit yet: the document is saved", (r.returncode, r.stderr, list(tree_files(ci, "HEAD"))), (0, "", [".apex/notes.md"]))
+
 # ---- Windows: a file held open, then a working directory inside .apex/ ---------------------------------------------------------
 if not WINDOWS:
     helpers.not_run_case("a stale .apex/ file held open and a working directory inside .apex/", "Windows only: a held handle blocks git's unlink there")
