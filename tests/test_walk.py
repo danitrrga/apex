@@ -604,6 +604,10 @@ with World(env={"FAKE_AB_CLOSE_LEAVES": "1"}) as w:
     helpers.write((w.json("run.json") or {}).get("socket_dir"), "w9.pid", "not a pid")
     r = w.stop()
     s.ok("stop with an unreadable pid file: exit %d, want 1" % r.returncode, r.returncode == 1 and "w9" in (w.json("down.json") or {}).get("sessions_left", []), out(r))
+    # the pid file of a session that is closed goes at once, though the folder stays for the one that is left. Red before:
+    #   FAIL: the pid files after a stop that left w9: got ['1-1-probe.pid', 'w9.pid'], want ['w9.pid']
+    sock = (w.json("run.json") or {}).get("socket_dir", "")
+    s.eq("the pid files after a stop that left w9", sorted(f for f in os.listdir(sock) if f.endswith(".pid")), ["w9.pid"])
     # a second stop tries the session that was left again. Red before:
     #   FAIL: a second stop with the session still left: got (0, []), want (1, ['w9'])
     r = w.stop()
@@ -625,6 +629,35 @@ with World(app_run={"down": "true", "ready_timeout_s": 4 * SCALE}) as w:
     s.eq("down.json says the app answers", (w.json("down.json") or {}).get("app_answers"), True)
     r = w.walk("stop", "--dir", w.phase)
     s.eq("stop --dir over a run whose app was left", (r.returncode, '"app_answers": true' in r.stdout), (1, True))
+
+# a second stop after one that brought the app down runs no `down` and asks the url nothing, so another app on the port is left alone. Red before:
+#   FAIL: a second stop beside another app: exit, `down` runs, app_answers, the other app answers: got (0, 2, False, False), want (0, 1, False, True)
+with World() as w:
+    s.eq("start before the second stop", w.start().returncode, 0)
+    s.eq("the first stop", w.stop().returncode, 0)
+    squat = subprocess.Popen([sys.executable, os.path.join(APPDIR, "app.py"), str(w.port)], env=helpers.clean_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        end = time.monotonic() + 10 * SCALE
+        while not answers(w.url) and time.monotonic() < end:
+            time.sleep(0.1)
+        r = w.stop()
+        s.eq("a second stop beside another app: exit, `down` runs, app_answers, the other app answers",
+             (r.returncode, w.count("down-runs"), (w.json("down.json") or {}).get("app_answers"), answers(w.url)), (0, 1, False, True))
+    finally:
+        quit_app(w.url)
+        if squat.poll() is None:
+            squat.kill()
+        squat.wait()
+
+# `down` runs in the walk's worktree or not at all: a record with no path, or whose folder is gone, never falls back to the repository. Red before:
+#   FAIL: a worktree record with no path: exit, `down` runs, what down.json says of it: got (0, 1, 'kept'), want (0, 0, 'kept')
+for label, path, said in (("with no path", None, "kept"), ("whose folder is gone", os.path.join(helpers.mkdtemp("apex-walk-gone-"), "wt"), "removed")):
+    with World() as w:
+        helpers.write(w.run_dir, "run.json", json.dumps({"armed": False, "run_dir": w.run_dir, "repo": w.repo, "url": w.url,
+                                                        "worktree": {"path": path, "branch": "apex-wt/none", "id": None}}))
+        r = w.stop()
+        s.eq("a worktree record %s: exit, `down` runs, what down.json says of it" % label,
+             (r.returncode, w.count("down-runs"), str((w.json("down.json") or {}).get("worktree"))[:len(said)]), (0, 0, said))
 
 # stop --dir: every run under <dir>/ui-walk/ with a run.json and no down.json, and no other
 with World() as w:

@@ -136,6 +136,15 @@ rc, got, r = panel(hwt)
 s.eq("a heal worker's worktree: exit 0, no phase, the open ones as candidates", (rc, (got or {}).get("phase"), sorted((got or {}).get("candidates") or [])),
      (0, None, ["01-alpha", "02-beta"]))
 
+# a part right under a heal's folder is no phase, though a milestone is two folders above. Red before:
+#   FAIL: a worker of a part under a heal's folder: exit 0, no phase, the open ones as candidates
+URUN = "heal02-abc1234-1"
+helpers.write(repo, ".git/apex/runs/%s/state.json" % URUN, json.dumps(dict(state, run=URUN, part_dir=os.path.join(repo, ".apex", "milestones", "v1", "heal", "02-x", "walk"))))
+uwt = helpers.add_worktree(repo, "apex-wt/%s-T1" % URUN)
+rc, got, r = panel(uwt)
+s.eq("a worker of a part under a heal's folder: exit 0, no phase, the open ones as candidates", (rc, (got or {}).get("phase"), sorted((got or {}).get("candidates") or [])),
+     (0, None, ["01-alpha", "02-beta"]))
+
 # ---- the PR decisions, in process: which PRs are the phase's, and what the owner may press (review round 1, F1 F2) ----------------------
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
 from apex.commands import panel as panel_mod  # noqa: E402
