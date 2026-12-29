@@ -52,11 +52,13 @@ test('a worker started again counts once, as its newest attempt', () => {
   assert.deepEqual(view(again, null, new Map(), 0).run!.workers.map((w) => [w.unit, w.model, w.state]), [['T1', 'Sonnet', 'working']])
 })
 
-test('a run that stopped for the owner needs him; one that died does not, nor one of a closed phase', () => {
+// Negative control, only `closed` left out: 1 !== 0 (the cancelled phase)
+test('a run that stopped for the owner needs him; one that died does not, nor one of a closed or cancelled phase', () => {
   const ended = (state: string, stage = 'executing') => needsYou(view({ ...DATA, phase: { ...DATA.phase!, stage }, run: { ...DATA.run!, alive: false, state, result: { status: state, why: 'a conflict' }, workers: [] } }, null, new Map(), 0))
   assert.equal(ended('needs-owner'), 1)
   assert.equal(ended('failed'), 0)
   assert.equal(ended('needs-owner', 'closed'), 0)
+  assert.equal(ended('needs-owner', 'cancelled'), 0)
 })
 
 test('a Gemini model keeps its name and loses its effort', () => {
@@ -121,11 +123,13 @@ test('the head of the plan: a cancelled phase says so, the others count their st
 })
 
 // Negative control, the X for a cancelled phase: actual 'failed', expected null
-test('the milestone\'s phases: a cancelled one has no mark', () => {
+// Negative control, `current` asked before `open`: actual 'current', expected 'done'
+test('the milestone\'s phases: a cancelled one has no mark, a closed one is done even in view', () => {
   const row = (stage: string | null, open: boolean, current = false) => rowState({ name: 'x', stage, open, current, parts: [] })
   assert.equal(row('cancelled', false), null)
   assert.equal(row('cancelled', false, true), null)
   assert.equal(row('closed', false), 'done')
+  assert.equal(row('closed', false, true), 'done')
   assert.equal(row('executing', true, true), 'current')
   assert.equal(row(null, true), 'upcoming')
 })
