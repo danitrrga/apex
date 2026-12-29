@@ -303,9 +303,9 @@ if has_cap:
         else:
             s.ok("%s: a ConfigError naming %s" % (what, needle), needle in str(c), str(c))
     # setup tools still write these: the file loads and nobody reads them
-    put(capdir, {"schema": 1, "factory": {"ui_bugs": True}, "project": {"factory_branch": "x"}, "limits": {"default_cap": {"unattended": None}}})
+    put(capdir, {"schema": 1, "factory": {"ui_bugs": True}, "critique_rounds_unattended": 2, "project": {"factory_branch": "x"}, "limits": {"default_cap": {"unattended": None}}})
     c, _ = load(capdir)
-    s.eq("the factory's keys and default_cap.unattended load and change no cap", config.cap(c, "executor") if isinstance(c, dict) else str(c), 3)
+    s.eq("the factory's keys, critique_rounds_unattended and default_cap.unattended load and change no cap", config.cap(c, "executor") if isinstance(c, dict) else str(c), 3)
     try:
         config.cap(cfg, "nosuch")
         s.ok("an unknown role raises", False, "returned")

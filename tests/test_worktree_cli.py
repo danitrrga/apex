@@ -234,6 +234,18 @@ for label, with_orca in (("orca", True), ("no orca", False)):
         s.eq("existing branch (orca): orca created both", len(calls(d, "worktree", "create")), 2)
         s.ok("existing branch (orca): --branch B asked, B not renamed", [flag(c, "--branch") for c in calls(d, "worktree", "create")] == ["job/1", "job/2"])
 
+# ---- the phase branch exists already and no worktree holds it: it is checked out as it is, Orca on PATH or not ------------------
+for label, with_orca in (("orca", True), ("no orca", False)):
+    ws, a, phase, d, env = world()
+    if not with_orca:
+        env["PATH"] = helpers.git_tools(helpers.mkdtemp("apex-wt-cli-git-"))
+    want = helpers.git(ws, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "ahead").strip()
+    helpers.git(ws, "branch", "apex/v1-01-cross", want)
+    r = helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env)
+    s.eq("phase branch there already (%s): exit code" % label, r.returncode, 0)
+    s.eq("phase branch there already (%s): the workspace's worktree is at its commit" % label,
+         [helpers.git(x["path"], "rev-parse", "HEAD").strip() for x in lines(r.stdout)][1:], [want])
+
 # ---- usage ---------------------------------------------------------------------------------------------------------------------
 r = helpers.apex(ws, "worktree", "phase", env=env)
 s.eq("no --phase: exit code", r.returncode, 2)
