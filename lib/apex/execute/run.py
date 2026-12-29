@@ -1125,7 +1125,7 @@ class Run:
                 changed = True
             if changed:
                 self.save()
-        if time.time() - rec["started"] > self.limit(rec["role"]):
+        if time.time() - rec["started"] > self.limit(rec["role"]) and not rec.get("looked"):  # the second look's window runs out first
             self.stop_over(rec, state, "ran past its limit of %d s" % self.limit(rec["role"]))
         quiet = _quiet_s(info)
         if quiet is not None and quiet >= STALL_S:  # working, but Orca has seen nothing from it for STALL_S: one notice, no stop, the limit goes on
