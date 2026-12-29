@@ -88,9 +88,9 @@ def _fresh(top):
     if not branch or out(top, "status", "--porcelain", "--untracked-files=normal") != "":
         return False
     default = {"main", "master"}
-    remote = out(top, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD")
+    remote = out(top, "symbolic-ref", "-q", "refs/remotes/origin/HEAD")
     if remote:
-        default.add(remote.split("/", 1)[-1])
+        default.add(remote[len("refs/remotes/origin/"):])
     if branch in default:
         return False
     log = out(top, "reflog", "show", "--format=%gs", "refs/heads/" + branch) or ""
