@@ -85,8 +85,8 @@ def build(top, part_dir, states, steps_of):
         raise WaveError("no run of %s (`apex wave list`): there is nothing a part left" % part_dir)
     newest = mine[-1]
     steps = {st["run"]: steps_of(st["run"]) for st in mine}
-    # a run that ended done with no gate and no merge (a clean close) leaves the run before it standing; one that failed, was cut or still runs decides
-    gated = next((st for st in reversed(mine) if st.get("state") != "done" or any(
+    # a newest run that ended done with no gate and no merge (a clean close) leaves the last run that has one standing; one that failed, was cut or still runs decides
+    gated = newest if newest.get("state") != "done" else next((st for st in reversed(mine) if any(
         r.get("step") == "integrate" and ((r.get("args") or {}).get("final") or (r.get("result") or {}).get("merged")) for r in steps[st["run"]])), newest)
     code, gate = integrate.run_summary(part_dir, gated["run"], steps[gated["run"]], gated)
     rows = state.read_rows(state.phase_paths(part_dir)["audit"])
