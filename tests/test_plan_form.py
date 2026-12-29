@@ -382,6 +382,15 @@ case("a part alone, a blocker in the phase's post-mortem that says ok", lone_bes
      ["../postmortem.md: findings: verdict ok with a blocker finding"], exact=(1, 0))
 case("a part alone, a file of the post-mortem's name in the part's folder is not read", lone_beside(POST_BODY, "## Other\n"), exact=(0, 0))
 
+# `true` is no number of parts, and a phase with a part's plan not there yet is not asked for the key: that part may not be small. Red before:
+#   FAIL: size.parts true: no security_review error: got ['plan.md: security_review: missing: ...'], want []   (one part of two the same)
+for label, d in (
+        ("size.parts true", phase(lambda f: f["size"].update(tag="small", parts=True), post=None, pre=None)),
+        ("one part of two not there yet", phase(top, body=GOAL + "## Approach\nT1, then T2; D1 and C1.\n\n" + SIZE, post=None, pre=None,
+                                                extra={"01.1-a/plan.md": fm_text(SUB(1, 1)) + SBODY}))):
+    r = plan.check_phase(d)
+    s.eq("%s: no security_review error" % label, [e for e in r["errors"] if "security_review" in e], [])
+
 # ---- a workspace whose code lives in nested repositories (`project.repos`): a part is judged against the repository it works in.
 # Red before the code, quoted (the part_repo cases left out, since the module has no part_repo: AttributeError: module
 # 'apex.plan_form' has no attribute 'part_repo'):
