@@ -3,7 +3,8 @@
 
 Parcel: apex.core.tags classifies the PR's changed paths (both names of a rename, from GitHub's file listing) by the catalogue
 `.github/tags.json` as HEAD of this checkout holds it, with the PR's labels (a `sev:` label or a catalogue tag only raise) and
-apex.core.trusted's edits to what the checks run (the recipe `.claude/apex.json` at HEAD, when one is committed). The rules,
+apex.core.trusted's edits to what the checks run and the project's `protected_paths` (both of the recipe `.claude/apex.json` at HEAD,
+when one is committed). The rules,
 this script and the catalogue are all the default branch's: .github/workflows/review-gate.yml (beside this folder, at the root of apex's
 repository, which is also the root of this script's checkout: apex's package is in lib/) runs on pull_request_target and
 issue_comment, checks out the base or default branch and never the PR, and reads the PR through the API alone.
@@ -47,14 +48,19 @@ def rules():
 
 
 def recipe(root, tags):
-    """The checks of the recipe committed at HEAD of `root` as written, None when it has none or there is no recipe; `tags` reads it."""
+    """(checks, protected_paths) of the recipe committed at HEAD of `root`: the checks as written, None when it has none; the globs, []
+    when it has none. No recipe is (None, []); `tags` reads it."""
     text = tags.read(root, "HEAD", RECIPE)
     if text is None:
-        return None
+        return None, []
     project = json.loads(text).get("project")
     if project is not None and not isinstance(project, dict):
         raise ValueError("project is %r, not a table" % (project,))
-    return (project or {}).get("checks")
+    project = project or {}
+    protected = project.get("protected_paths")
+    if protected is not None and not (isinstance(protected, list) and all(isinstance(x, str) for x in protected)):
+        raise ValueError("project.protected_paths is %r, not a list of globs" % (protected,))
+    return project.get("checks"), protected or []
 
 
 def describe(head_part, what, tail=""):
@@ -109,10 +115,10 @@ def evaluate_head(prs, catalogue_root=None, commits=lambda meta: []):
     comments = sorted((c for _, _, cs in prs for c in cs), key=lambda c: c.get("created_at") or "")
     paths = list(dict.fromkeys(files + [f["previous_filename"] for f in listed if f.get("previous_filename")]))
     catalogue, source = tags.load(catalogue_root, "HEAD")
-    checks = recipe(catalogue_root, tags)
+    checks, protected = recipe(catalogue_root, tags)
     if checks in (None, []):
         print("checks: NOT RUN, NOT ARMED (no checks in a committed %s)" % RECIPE)
-    parcel = tags.classify(paths, catalogue, labels=labels, trusted=trusted.trusted_edits(paths, checks))
+    parcel = tags.classify(paths, catalogue, labels=labels, protected=protected, trusted=trusted.trusted_edits(paths, checks))
     print("catalogue %s: %s" % (source, tags.line(parcel)))
     reaches = tags.rank(parcel["severity"]) >= tags.rank(tags.owner_merges(catalogue))
     return decide(parcel, labels, head, files, comments, record, reaches, [m for m, _, _ in prs], commits)

@@ -334,7 +334,7 @@ BREAKS = [
     ("[x.lower() for x in labels]", "labels", "a reviewed PR labelled Review"),
     ("tags.rank(tags.owner_merges(catalogue))", 'tags.rank("critical")', "owner_merges medium, a valid record"),
     (' + [f["previous_filename"] for f in listed if f.get("previous_filename")]', "", "a rename out of hooks/"),
-    ("checks = recipe(catalogue_root, tags)", "checks = []", "an edit of what the recipe's checks run"),
+    ("checks, protected = recipe(catalogue_root, tags)", "checks, protected = [], []", "an edit of what the recipe's checks run"),
     ('.get("checks")', '.get("checks") or []', "a recipe whose checks are False"),
     ("if project is not None and not isinstance(project, dict):", "if False:", "a recipe whose project is []"),
     ("trusted=trusted.trusted_edits(paths, checks)", "trusted=()", "an edit of a package.json, whatever the checks are"),
