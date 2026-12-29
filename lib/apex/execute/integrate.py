@@ -718,7 +718,7 @@ def row_line(row):
     """The evidence line of an `evidence` row of an audit."""
     sha = row.get("sha", "")
     try:
-        return verify.evidence_line(sha, json.loads(row.get("detail", ""))["commands"])
+        return state._CONTROL.sub("\ufffd", verify.evidence_line(sha, json.loads(row.get("detail", ""))["commands"]))  # decoded after `read_rows` cleaned the file
     except (ValueError, KeyError, TypeError):
         return "evidence %s rc=%s" % (sha, row.get("rc", "").strip())
 
