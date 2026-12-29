@@ -9,7 +9,7 @@ Coding agents and skills call most of these commands behind the scenes while you
 
 ## `apex verify`
 
-Run your project checks for the current commit, recording the result when the session has a phase or with `--dir`; requires a clean working tree. If your `checks` setting is empty, it falls back to `test`, `lint`, `typecheck`, and `build` scripts in `package.json`, or exits `2` with `no checks defined: ...` (exits `0` on pass, `1` on failure).
+Run your project checks for the current commit, recording the result when the session has a phase; requires a clean working tree. If your `checks` setting is empty, it falls back to `test`, `lint`, `typecheck`, and `build` scripts in `package.json`, or exits `2` with `no checks defined: ...` (exits `0` on pass, `1` on failure).
 
 ```sh
 apex verify
@@ -19,7 +19,6 @@ apex verify
 |---|---|
 | `--json` | Print the verification result as JSON. |
 | `--pr` | Post the verification result as a comment on this pull request; on a GitHub repository with `.github/workflows/ci.yml`, it reads the finished GitHub result instead of running checks locally. |
-| `--dir` | Record the verification result in this folder's log instead of the session's phase. |
 
 ## `apex session`
 
@@ -337,7 +336,7 @@ apex rounds .apex/milestones/v1/phases/01-checkout-page
 
 ### `apex stage`
 
-Move a phase to the next allowed stage (`discuss`, `premortem`, `planning`, `postmortem`, `executing`, `reviewing`, `phase-review`, `closed`, or `cancelled`). Refuses disallowed transitions such as `apex stage: discuss -> closed is not in data/stages.json`, where retrying changes nothing.
+Move a phase to the next allowed stage (`discuss`, `premortem`, `planning`, `postmortem`, `executing`, `reviewing`, `phase-review`, `closed`, or `cancelled`). Refuses disallowed transitions such as `apex stage: discuss -> executing is not in data/stages.json`, where retrying changes nothing. For work finished outside the steps, and only at the word of the owner, `closed --why "<where the result lives>"` is taken on a phase folder (never a part nested in it) from any stage that is not already `closed` or `cancelled`.
 
 ```sh
 apex stage .apex/milestones/v1/phases/01-checkout-page premortem
@@ -688,7 +687,6 @@ apex worktree phase --phase .apex/milestones/v1/phases/01-checkout-page
 | Flag | What it does |
 |---|---|
 | `--phase PHASE` | Phase folder; required. |
-| `--branch BRANCH` | Check out an existing branch instead of creating a new one. |
 
 ### `apex worktree seat`
 

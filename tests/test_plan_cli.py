@@ -5,8 +5,8 @@ finished step says about itself.
 Every case builds a toy repo (tests/helpers.toy_repo) with a phase folder under `.apex/`, writes the `stage` rows with
 `state.append_audit`, and runs the real `bin/apex`. The brief of the three steps, its absolute paths (also when launched from a
 worktree, and when `dir` is the worktree's copy), `model` equal to `apex model`, no model name in a brief, `--head` without the
-brief, the owner-accepted ids, the round starting again after a `discuss` row, `critique_rounds_unattended: 1`, and every
-row of the status table of the plan's Appendix C, supervised and unattended.
+brief, the owner-accepted ids, the round starting again after a `discuss` row, and every row of the status table of the
+plan's Appendix C.
 
 Seen red with plan_step.py written but `apex plan` knowing only `check` (362 of 455 checks failed, the first:
   FAIL: status premortem missing (): exit: got 2, want 0
@@ -17,21 +17,13 @@ Added by 3.3 U4 (a U2 file), seen red against plan_step.py before the change:
 
 Added by 3.2 U5 follow-up (a `back-to-discuss` status said nothing about why), seen red against plan_step.py before the change:
   FAIL: premortem back-to-discuss: the reason is the Verdict sentence on one line: got 'back-to-discuss', want 'back-to-discuss: the owner asked whether to add sub(), and D1 records it as decided, so the ask was misread.'
-  FAIL: premortem unattended back-to-discuss: the reason holds the Verdict sentence: back-to-discuss: what was decided has to be reopened with the owner
-  (the same two for the postmortem; the case with no `## Verdict` section keeps the bare word and is its own control)
+  (the same for the postmortem; the case with no `## Verdict` section keeps the bare word and is its own control)
 
 Controls, each seen red on a copy of the repo with one thing changed (FAIL lines quoted):
-  - a `status` without the cap on unattended rounds (the control the plan names: it would let the factory loop a third time):
-      FAIL: status postmortem unattended objections round 2: status: got 'done', want 'needs-owner'
-      FAIL: status postmortem unattended, critique_rounds_unattended 1, round 1: status: got 'done', want 'needs-owner'
   - a critique_round that does not start again at a `discuss` row (5 FAIL lines):
       FAIL: round after a discuss row: got 3, want 1
   - a premortem.md `round` that is not compared with the rounds counted:
       FAIL: status premortem round 2 in the file, 1 counted: status: got 'done', want 'failed'
-  - an unattended `back-to-discuss` that stays `back-to-discuss`:
-      FAIL: status premortem unattended back-to-discuss: status: got 'back-to-discuss', want 'needs-owner'
-  - an unattended postmortem `ok` that does not read `## Needs from the owner before executing`:
-      FAIL: status postmortem unattended ok with a need: status: got 'done', want 'needs-owner'
   - the folder given used as it is, not moved to its place in the main checkout (20 FAIL lines):
       FAIL: status premortem given the worktree's copy: status: got 'failed', want 'done'
       FAIL: status given the worktree's copy: phase_dir is the main checkout's: got '<worktree>/.apex/...', want '<main>/.apex/...'
@@ -96,7 +88,7 @@ CONTEXT = ("# context\n\n## Decisions\n<!-- - a comment is not a line. -->\n"
            "- Keep the cap. Owner: \"the cap stays\". Rejected: none.\n  A second line of the same decision.\n\n"
            "## Assumptions\n- English only.\n\n## Surfaces\nnone\n")
 
-CONFIG = {"schema": 1, "critique_rounds_unattended": 2,
+CONFIG = {"schema": 1,
           "models": {"pre-mortem": {"normal": "fable"}, "planner": {"small": "haiku", "normal": "sonnet", "big": "opus"},
                      "post-mortem": {"small": "haiku", "normal": "fable", "big": "opus"}}}
 
@@ -177,8 +169,7 @@ s.eq("round ignores round and evidence rows", plan_step.critique_round(ph, "post
 repo, ph = world()
 rows(repo, ph, "premortem")
 for step in ("premortem", "plan", "postmortem"):
-    for flag in ((), ("--unattended",)):
-        status("%s missing %s" % (step, flag), repo, ph, step, "failed", *flag)
+    status("%s missing" % step, repo, ph, step, "failed")
 repo, ph = world({"premortem.md": "no frontmatter\n", "plan.md": "---\nnot json\n---\n", "postmortem.md": "---\n{}\n---\n"})
 rows(repo, ph, "premortem", "planning", "postmortem")
 for step in ("premortem", "plan", "postmortem"):
@@ -186,12 +177,10 @@ for step in ("premortem", "plan", "postmortem"):
     s.ok("status %s invalid: the reason names the file" % step, ("%s.md" % step) in d.get("reason", ""), d.get("reason", ""))
 
 # the premortem
-for verdict, sup, unat in (("ok", "done", "done"), ("objections", "done", "done"),
-                           ("back-to-discuss", "back-to-discuss", "needs-owner")):
+for verdict, want in (("ok", "done"), ("objections", "done"), ("back-to-discuss", "back-to-discuss")):
     repo, ph = world({"premortem.md": premortem(verdict)})
     rows(repo, ph, "premortem")
-    status("premortem %s" % verdict, repo, ph, "premortem", sup, first=verdict)
-    status("premortem unattended %s" % verdict, repo, ph, "premortem", unat, "--unattended", first=verdict if unat == "done" else None)
+    status("premortem %s" % verdict, repo, ph, "premortem", want, first=verdict)
 repo, ph = world({"premortem.md": premortem("ok", rnd=2)})
 rows(repo, ph, "premortem")
 d = status("premortem round 2 in the file, 1 counted", repo, ph, "premortem", "failed")
@@ -206,32 +195,21 @@ status("premortem round 2 in the file after a discuss row", repo, ph, "premortem
 # the plan
 repo, ph = world({"plan.md": good_plan()})
 rows(repo, ph, "planning")
-for flag in ((), ("--unattended",)):
-    status("plan clean %s" % (flag,), repo, ph, "plan", "done", *flag)
+status("plan clean", repo, ph, "plan", "done")
 bad = good_plan([{"id": "T1", "part": 1, "type": "feature", "wave": 1, "files": [], "depends_on": [], "tests": [{"run": "python3 t.py", "measures": "the thing", "red": "x fails"}], "size": "small", "ui": False}])
 repo, ph = world({"plan.md": bad})
 rows(repo, ph, "planning")
-for flag in ((), ("--unattended",)):
-    d = status("plan with an error %s" % (flag,), repo, ph, "plan", "failed", *flag)
-    s.ok("plan with an error: the reason carries the checker's line", "tasks[T1].files: empty" in d.get("reason", ""), d.get("reason", ""))
+d = status("plan with an error", repo, ph, "plan", "failed")
+s.ok("plan with an error: the reason carries the checker's line", "tasks[T1].files: empty" in d.get("reason", ""), d.get("reason", ""))
 
 # the postmortem
-for verdict, sup, unat in (("ok", "done", "done"), ("back-to-discuss", "back-to-discuss", "needs-owner")):
+for verdict, want in (("ok", "done"), ("back-to-discuss", "back-to-discuss")):
     repo, ph = world({"postmortem.md": postmortem(verdict)})
     rows(repo, ph, "postmortem")
-    status("postmortem %s" % verdict, repo, ph, "postmortem", sup, first=verdict)
-    status("postmortem unattended %s" % verdict, repo, ph, "postmortem", unat, "--unattended")
-for needs in ("None", "none.", "None.\n"):
-    repo, ph = world({"postmortem.md": postmortem("ok", needs=needs)})
-    rows(repo, ph, "postmortem")
-    status("postmortem unattended ok, needs %r" % needs, repo, ph, "postmortem", "done", "--unattended")
+    status("postmortem %s" % verdict, repo, ph, "postmortem", want, first=verdict)
 repo, ph = world({"postmortem.md": postmortem("ok", needs="Which database to use.")})
 rows(repo, ph, "postmortem")
-status("postmortem supervised ok with a need", repo, ph, "postmortem", "done")
-status("postmortem unattended ok with a need", repo, ph, "postmortem", "needs-owner", "--unattended")
-repo, ph = world({"postmortem.md": front({"verdict": "ok", "security_review": False, "round": 1}, "## Verdict\nok\n")})
-rows(repo, ph, "postmortem")
-status("postmortem unattended ok with no needs section", repo, ph, "postmortem", "needs-owner", "--unattended")
+status("postmortem ok with a need", repo, ph, "postmortem", "done")
 
 # a back-to-discuss carries the reason the critique wrote under `## Verdict` (the session tells the owner why without reading the file)
 WHY = "the owner asked whether to add sub(), and D1 records it as decided"
@@ -243,8 +221,6 @@ for step, mk in (("premortem", premortem), ("postmortem", postmortem)):
     want = "back-to-discuss: %s, so the ask was misread." % WHY
     d = status("%s back-to-discuss carries its reason" % step, repo, ph, step, "back-to-discuss", first="back-to-discuss")
     s.eq("%s back-to-discuss: the reason is the Verdict sentence on one line" % step, d.get("reason"), want)
-    d = status("%s unattended back-to-discuss carries its reason" % step, repo, ph, step, "needs-owner", "--unattended")
-    s.ok("%s unattended back-to-discuss: the reason holds the Verdict sentence" % step, WHY in d.get("reason", ""), d.get("reason", ""))
 repo, ph = world({"premortem.md": front({"verdict": "back-to-discuss", "size_tag": "small", "parts": 1, "round": 1}, "## Size\nSmall.\n")})
 rows(repo, ph, "premortem")
 d = status("premortem back-to-discuss with no Verdict section", repo, ph, "premortem", "back-to-discuss", first="back-to-discuss")
@@ -262,26 +238,14 @@ lint = run(repo, "plan", "lint", ph)
 s.ok("premortem value reason: no lint error names premortem.md", "premortem.md" not in (lint.stdout + lint.stderr), lint.stdout + lint.stderr)
 d = status("premortem back-to-discuss value reason", repo, ph, "premortem", "back-to-discuss", first="back-to-discuss")
 s.eq("premortem back-to-discuss value reason", d.get("reason"), "back-to-discuss: " + VALUE)
-d = status("premortem unattended back-to-discuss value reason", repo, ph, "premortem", "needs-owner", "--unattended")
-s.ok("premortem unattended back-to-discuss value reason: both sentences", VALUE in d.get("reason", ""), d.get("reason", ""))
 
-# the cap of unattended rounds: objections in round 1 go to the planner, in round 2 to the owner
+# objections go to the planner, in every round
 repo, ph = world({"postmortem.md": postmortem("objections", rnd=1)})
 rows(repo, ph, "postmortem")
-status("postmortem supervised objections", repo, ph, "postmortem", "done", first="objections")
-status("postmortem unattended objections round 1", repo, ph, "postmortem", "done", "--unattended", first="objections")
+status("postmortem objections", repo, ph, "postmortem", "done", first="objections")
 repo, ph = world({"postmortem.md": postmortem("objections", rnd=2)})
 rows(repo, ph, "postmortem", "planning", "postmortem")
-status("postmortem supervised objections round 2", repo, ph, "postmortem", "done")
-status("postmortem unattended objections round 2", repo, ph, "postmortem", "needs-owner", "--unattended")
-one = dict(CONFIG, critique_rounds_unattended=1)
-repo, ph = world({"postmortem.md": postmortem("objections", rnd=1)}, config=one)
-rows(repo, ph, "postmortem")
-status("postmortem unattended, critique_rounds_unattended 1, round 1", repo, ph, "postmortem", "needs-owner", "--unattended")
-three = dict(CONFIG, critique_rounds_unattended=3)
-repo, ph = world({"postmortem.md": postmortem("objections", rnd=2)}, config=three)
-rows(repo, ph, "postmortem", "planning", "postmortem")
-status("postmortem unattended, critique_rounds_unattended 3, round 2", repo, ph, "postmortem", "done", "--unattended")
+status("postmortem objections round 2", repo, ph, "postmortem", "done")
 
 # a worktree finds the same folder; a folder that is not one cannot be read
 repo, ph = world({"premortem.md": premortem("ok")}, tracked=True)
@@ -354,6 +318,13 @@ repo, ph = world()
 rows(repo, ph, "premortem")
 chain("nothing has run", repo, ph, ["chain: not finished: the stage is premortem", "premortem: not run", "plan: not run", "postmortem: not run",
                                     "size: none", "parcel: none (no planned file)", "parts: none"])
+
+# closed before it had a plan: closed is all there is to say. Seen red before the fix:
+#   FAIL: chain, closed with no plan: stdout: got 'chain: past the chain (stage closed), but the plan is not run\n...
+repo, ph = world()
+rows(repo, ph, "discuss", "closed")
+chain("closed with no plan", repo, ph, ["chain: closed (the phase has no plan)", "premortem: not run", "plan: not run", "postmortem: not run",
+                                        "size: none", "parcel: none (no planned file)", "parts: none"])
 
 repo, ph = world({"premortem.md": premortem("ok"), "plan.md": "---\nnot json\n---\n"})
 rows(repo, ph, "premortem", "planning")
@@ -472,18 +443,15 @@ common = {"PROJECT.md": os.path.join(repo, ".apex", "PROJECT.md"), "durable/": o
           "research/": os.path.join(ph, "research"), "demo/": os.path.join(ph, "demo"),
           ".claude/apex.json": os.path.join(repo, ".claude", "apex.json")}
 for step, out_file in (("premortem", "premortem.md"), ("plan", "plan.md"), ("postmortem", "postmortem.md")):
-    for flags in ((), ("--unattended",)):
-        r = brief("%s %s" % (step, flags), repo, ph, step, *flags)
-        t = r.stdout
-        for name, p in common.items():
-            s.ok("brief %s %s: names %s by its absolute path" % (step, flags, name), p in t, p)
-        s.ok("brief %s %s: names the file to write" % (step, flags), os.path.join(ph, out_file) in t)
-        s.ok("brief %s %s: no model name" % (step, flags), not MODEL_NAME.search(t), str(MODEL_NAME.search(t)))
-        s.ok("brief %s %s: states the mode" % (step, flags), ("unattended" if flags else "supervised") in first(t))
-        s.ok("brief %s %s: returns under 100 words" % (step, flags), "under 100 words" in t)
-        s.ok("brief %s %s: no relative path to the folder" % (step, flags), not re.search(r"(?<![/\w.])\.apex/", t), t)
-        # the brief carries no count of decisions: the agent reads `## Decisions` and `## Assumptions` of the context.md it names (review of PR 309)
-        s.ok("brief %s %s: names no decisions.tsv" % (step, flags), "decisions.tsv" not in t, t)
+    t = brief(step, repo, ph, step).stdout
+    for name, p in common.items():
+        s.ok("brief %s: names %s by its absolute path" % (step, name), p in t, p)
+    s.ok("brief %s: names the file to write" % step, os.path.join(ph, out_file) in t)
+    s.ok("brief %s: no model name" % step, not MODEL_NAME.search(t), str(MODEL_NAME.search(t)))
+    s.ok("brief %s: returns under 100 words" % step, "under 100 words" in t)
+    s.ok("brief %s: no relative path to the folder" % step, not re.search(r"(?<![/\w.])\.apex/", t), t)
+    # the brief carries no count of decisions: the agent reads `## Decisions` and `## Assumptions` of the context.md it names (review of PR 309)
+    s.ok("brief %s: names no decisions.tsv" % step, "decisions.tsv" not in t, t)
 
 # the project file is `project.md`, or `PROJECT.md` in a project not yet renamed (the toy above is the upper-case one)
 # Seen red before the lookup (the lowercase toy's brief lists no project file; Linux is case-sensitive):
@@ -546,26 +514,18 @@ t = brief("plan supervised with a postmortem", repo, ph, "plan").stdout
 # a replan sends the planner to the lines of `## Decisions` (the objections the owner accepted at the stop are written there)
 # Seen red on master: FAIL: brief plan supervised with a postmortem: points at the lines of ## Decisions
 s.ok("brief plan supervised with a postmortem: points at the lines of ## Decisions", REPLAN in this_round(t) and "## Decisions" in REPLAN, t)
-s.ok("brief plan supervised: does not hand the blockers rule to a planner with an owner", plan_step.REPLAN_UNATTENDED not in t, t)
 s.ok("brief plan with a postmortem: the counts of the plan being replaced", "1 plan file(s): 1 tasks, 1 waves, 1 parts; 0 errors" in t, t)
-t = brief("plan unattended with a postmortem", repo, ph, "plan", "--unattended").stdout
-s.ok("brief plan unattended with a postmortem: blockers and warnings", plan_step.REPLAN_UNATTENDED in t, t)
-s.ok("brief plan unattended with a postmortem: the counts of the plan being replaced", "1 plan file(s): 1 tasks, 1 waves, 1 parts; 0 errors" in t, t)
-s.ok("brief plan unattended with a postmortem: no premortem rule (the planner already met it)", plan_step.PREMORTEM_OBJECTIONS not in t, t)
-
 repo2, ph2 = world({"premortem.md": premortem("objections")})
 rows(repo2, ph2, "premortem", "planning")
-t = brief("plan unattended after premortem objections", repo2, ph2, "plan", "--unattended").stdout
-s.ok("brief plan unattended after premortem objections: addresses them", plan_step.PREMORTEM_OBJECTIONS in t, t)
 t = brief("plan supervised after premortem objections", repo2, ph2, "plan").stdout
 # Phase 02 lane 4 (D9): the chain runs on after the pre-mortem in an owner session too, so the planner absorbs its objections and the stop shows them.
-# Seen red on the code before the change (`unattended and` in plan_step._variants):
+# Seen red on the code before the change (the objections' line was held back in an owner session):
 #   FAIL: brief plan supervised after premortem objections: addresses them
 s.ok("brief plan supervised after premortem objections: addresses them", plan_step.PREMORTEM_OBJECTIONS in t, t)
 repo3, ph3 = world({"premortem.md": premortem("ok")})
 rows(repo3, ph3, "premortem", "planning")
-t = brief("plan unattended after a clean premortem", repo3, ph3, "plan", "--unattended").stdout
-s.ok("brief plan unattended after a clean premortem: nothing to address", plan_step.PREMORTEM_OBJECTIONS not in t and "## This round" not in t, t)
+t = brief("plan after a clean premortem", repo3, ph3, "plan").stdout
+s.ok("brief plan after a clean premortem: nothing to address", plan_step.PREMORTEM_OBJECTIONS not in t and "## This round" not in t, t)
 
 t = brief("postmortem", repo, ph, "postmortem").stdout
 s.ok("brief postmortem: carries the checker's count line", "checked 1 plan file(s): 1 tasks, 1 waves, 1 parts; 0 errors, " in t, t)

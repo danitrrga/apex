@@ -16,7 +16,6 @@ Orchestrator steering (`--orchestrator`; case_steer*; Orca 1.4.273 live probe), 
   FAIL: a question reaches the orchestrator once -> 0 sends over many ticks: got 0, want 1
   FAIL: lines: the run is done -> usage: apex wave run --part-dir D ...
   FAIL: unreachable: needs-owner naming the address, exit 3 -> exit 2, got ''
-  FAIL: refusals: --plane factory: stderr names the orchestrator: stderr 'usage: apex wave run ...'
 
 Visible runs (case_own_terminal, case_fenced), seen red on the code before them (the first lines):
   FAIL: own terminal (success): no terminal was created -> got ['term_8']: got ['term_8'], want []

@@ -195,4 +195,13 @@ s.ok("--phase of the phase B took: names B", "b@example.test" in r.stderr, r.std
 r = helpers.apex(tr, "discuss", "--json", "--phase", str(p42))
 s.ok("--phase as a path of another person's phase: exit 2 naming its author", r.returncode == 2 and "b@example.test" in r.stderr, r.stderr)
 
+# a part has no close of its own: a part of a closed phase reads the phase's `closed`. Seen red before the fix:
+#   FAIL: --phase of a part of a closed phase: stage: got ('discuss', True), want ('closed', False)
+done = toy()
+big = state.new_phase("big", cwd=done)
+state.append_audit(state.new_subphase(str(big), "one"), "stage", "discuss", cwd=done)
+state.append_audit(big, "stage", "closed why", cwd=done)
+b = json.loads(helpers.apex(done, "discuss", "--json", "--phase", "v1", "1.1").stdout or "{}").get("bound", {})
+s.eq("--phase of a part of a closed phase: stage", (b.get("stage"), b.get("reentry")), ("closed", False))
+
 s.done()

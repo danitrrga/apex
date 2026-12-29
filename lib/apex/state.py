@@ -515,7 +515,7 @@ def summary(resolved, cwd=None):
     """What a status chip shows, for a `resolve()` result: `{project, stage, part, parts, branch, part_stages}`. `project` is the
     `project.name` of `.claude/apex.json`, None where that file is missing or cannot be read. With no phase the rest is None.
     The stage rows read are the phase's and each subphase's (parts running in parallel write their own), oldest `date` first,
-    the phase's before the subphases' on a tie. `stage` is the target of the last row. `part` is N of the last row whose detail
+    the phase's before the subphases' on a tie. `stage` is the target of the last row, or of the phase's own last row when that one is an end. `part` is N of the last row whose detail
     says `part <N>`, `parts` the phase's subphases or 1, and both are None while no row names a part. `branch` is B of the last
     row that says `branch <B>`, else None. `part_stages` is `[{part, stage, branch}]`, one per part named, in part order, each
     with the stage of its last row and the branch of its last row that names one; None while no row names a part."""
@@ -546,6 +546,9 @@ def summary(resolved, cwd=None):
             if part:
                 by_part[n]["branch"] = branch.group(1)
     out["part_stages"] = [by_part[n] for n in sorted(by_part)] or None
+    ended = last_stage(phase)
+    if ended in CLOSED_STAGES:  # a part's run can end after the phase was closed, and its row is the later one
+        out["stage"] = ended
     return out
 
 
