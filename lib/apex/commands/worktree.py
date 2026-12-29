@@ -63,9 +63,18 @@ def _phase(path):
 
 
 def _made(repo, entry, name, branch, comment):
-    """Make the worktree of one repository: its `{path, branch, id}`."""
+    """Make the worktree of one repository: its `{path, branch, id}`. A failure leaves no branch behind that was not there."""
+    had = git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0
+    try:
+        return _add(repo, entry, name, branch, comment, had)
+    except Exception:
+        if not had:  # the next call would check it out as it is, however far origin has moved
+            git(repo, "branch", "-q", "-D", branch)
+        raise
+
+
+def _add(repo, entry, name, branch, comment, exists):
     base = entry["default_branch"]
-    exists = git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0
     pushed = "refs/remotes/origin/" + branch
     if not exists and git(repo, "show-ref", "--verify", "--quiet", pushed).returncode == 0:  # begun in another clone: never made again from the default branch
         r = git(repo, "branch", "-q", branch, pushed)

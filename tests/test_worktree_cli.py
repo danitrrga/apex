@@ -230,6 +230,31 @@ for label, with_orca in (("orca", True), ("no orca", False)):
     s.eq("phase branch on origin alone (%s): the workspace's worktree is at its commit" % label,
          [helpers.git(x["path"], "rev-parse", "HEAD").strip() for x in lines(r.stdout)][1:], [want])
 
+# ---- and when that worktree is not made, the branch the call made does not stay (the next call would check it out as it is, however stale) ---
+# Seen red before the fix:
+#   FAIL: branch from origin, orca failing: no local branch stays: got 'apex/v1-01-cross', want ''
+#   FAIL: branch from origin, git worktree add failing: no local branch stays: got 'apex/v1-01-cross', want ''
+#   FAIL: branch from the default branch, git worktree add failing: no local branch stays: got 'apex/v1-01-cross', want ''
+# Control, seen red with the branch deleted whether this call made it or not: FAIL: branch there before, orca failing: it stays
+for label, with_orca, source in (("from origin, orca failing", True, "origin"), ("from origin, git worktree add failing", False, "origin"),
+                                 ("from the default branch, git worktree add failing", False, None)):
+    ws, a, phase, d, env = world(**({"worktree_create_fail": "boom"} if with_orca else {}))
+    repo = a if with_orca else ws  # the repository whose worktree fails
+    if not with_orca:
+        env["PATH"] = helpers.git_tools(helpers.mkdtemp("apex-wt-cli-git-"))
+        helpers.write(ws, ".claude/worktrees/v1-01-cross/in-the-way", "x\n")
+    if source:
+        helpers.git(repo, "remote", "add", "origin", "https://example.test/x.git")
+        helpers.git(repo, "update-ref", "refs/remotes/origin/apex/v1-01-cross", "HEAD")
+    r = helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env)
+    s.eq("branch %s: exit code" % label, r.returncode, 1)
+    s.eq("branch %s: no local branch stays" % label, helpers.git(repo, "branch", "--list", "apex/*").strip(), "")
+ws, a, phase, d, env = world(worktree_create_fail="boom")
+helpers.git(a, "branch", "apex/v1-01-cross")
+helpers.git(a, "update-ref", "refs/remotes/origin/apex/v1-01-cross", "HEAD")
+helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env)
+s.eq("branch there before, orca failing: it stays", helpers.git(a, "branch", "--list", "apex/*").strip(), "apex/v1-01-cross")
+
 # ---- usage ---------------------------------------------------------------------------------------------------------------------
 r = helpers.apex(ws, "worktree", "phase", env=env)
 s.eq("no --phase: exit code", r.returncode, 2)
