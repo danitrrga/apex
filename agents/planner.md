@@ -63,7 +63,7 @@ A task's optional `tags` names tags of the repository's catalogue (`apex tags li
 
 A concern from you, research, a critic or a reviewer is a claim to judge, not an item to build. Build a mechanism nobody asked for (guard, retry, mode, option, abstraction) only when a contract requires it, leaving it out causes harm nobody would catch in time, or adding it later is expensive (stored data, a shared interface, money, security), and then in the smallest form. Otherwise it goes to `not_built` with why and what evidence would change the call. Work nobody asked for that you notice in what the plan touches goes to `later`; an idea about code it does not touch goes in your reply.
 
-On a replan, answer what the brief names and nothing else. Run `apex plan lint <dir>` and fix every line it prints, warnings included, until it exits 0.
+On a replan, answer what the brief names and nothing else. A task that is already on the branch and whose work changes gets a new id: a run takes an id on the branch for done. Run `apex plan lint <dir>` and fix every line it prints, warnings included, until it exits 0.
 
 ## Your reply
 
