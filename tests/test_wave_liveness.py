@@ -42,6 +42,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 ROOT = helpers.ROOT
+sys.path.insert(0, os.path.join(ROOT, "lib"))
 PY = sys.executable
 
 s = helpers.Suite()  # no /proc gate: cleanup reads a pid's liveness through apex.sysutil without it (10.6 T3)
@@ -347,6 +348,21 @@ def case_retire_asks_once():
     s.ok("orca down: each one is named", rem.returncode == 0 and "dsp_T1" in rem.stdout and "dsp_T2" in rem.stdout, "got %r" % ((rem.returncode, rem.stdout[-400:], rem.stderr[-200:]),))
 
 
+def case_listed_command_lines():
+    """The command line of a process left in a worktree is listed as a check's output is: through `verify.redact`, then cut. `/proc` is a folder of the test's here."""
+    from apex.execute import cleanup
+    proc, work = helpers.mkdtemp("apex-proc-"), helpers.mkdtemp("apex-left-")
+    word = "ghp_" + "a1" * 20
+    helpers.write(os.path.join(proc, "7"), "cmdline", "tool\0" + "x " * 90 + word)
+    real = cleanup.PROC, os.readlink
+    cleanup.PROC, os.readlink = proc, lambda p: work
+    try:
+        got = [x["cmd"] for x in cleanup.leftover([work])]
+    finally:
+        cleanup.PROC, os.readlink = real
+    s.ok("listed command line: one process, redacted before the cut -> %r" % got, len(got) == 1 and got[0].startswith("tool x") and "ghp_" not in got[0])
+
+
 def case_unreadable_state():
     """A state file that is there and holds no readable object may be a live run's: `wave remove` refuses it, naming the file, asks Orca nothing and leaves the scratch folder."""
     for text in ("{", "[]"):
@@ -458,6 +474,7 @@ def case_open_runs_git_calls():
 case_stale_active_reused_pid()
 case_dead_run_retired()
 case_retire_asks_once()
+case_listed_command_lines()
 case_unreadable_state()
 case_live_lock_holder()
 case_missing_branch_fails_closed()
