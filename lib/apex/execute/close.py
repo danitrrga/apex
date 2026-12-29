@@ -202,9 +202,8 @@ def _fresh(top, cfg, phase, data, base, head, say, orchestrator=None):
         raise WaveError("the checkout %s is on no branch (detached HEAD): the closing review runs on the phase branch" % top)
     prepare.need_orca()
     size, tasks = data["size"]["tag"], data["tasks"]
-    run = prepare._run_id(top, phase, head, "-close")
     args = {
-        "run": run, "cap": config.cap(cfg, "executor"), "part_dir": phase,
+        "run": None, "cap": config.cap(cfg, "executor"), "part_dir": phase,
         "checkout": top, "branch": branch, "base": base,
         "models": {"executor": {}, "fixer": config.model(cfg, "executor", size),
                    "reviewer": prepare._apart(cfg, "reviewer", size, tasks), "council": config.model(cfg, "council", size),
@@ -215,8 +214,11 @@ def _fresh(top, cfg, phase, data, base, head, say, orchestrator=None):
     lock = run_mod.lock_branch(top, branch)  # held to the end of the process, as `wave run` holds it
     try:
         for st in run_mod.all_states(top, phase):  # under the branch lock, an `active` close run of the phase is a paused or a cut one: a second one pays its review again
-            if run_mod.resumable(st) and (st.get("args") or {}).get("from") == "close":
+            theirs = (st.get("args") or {}).get("checkout") or ""
+            if (run_mod.resumable(st) and (st.get("args") or {}).get("from") == "close" and st.get("branch") == branch and os.path.isdir(theirs)
+                    and os.path.realpath(config.repo_checkout(theirs)) == os.path.realpath(config.repo_checkout(top))):  # as `--resume` compares them
                 raise WaveError("closing run %s is paused or was cut: `apex wave run --resume %s` carries it on (`apex wave remove --run %s` drops it)" % ((st["run"],) * 3))
+        args["run"] = run = prepare._run_id(top, phase, head, "-close")  # after the refusal, which takes no number
         status, line, kept = run_mod.drive(args, top, {"orchestrator": orchestrator}, None)
     finally:
         lock.close()

@@ -1050,8 +1050,10 @@ class Run:
             raise
         state = info.get("state")
         rec["state"] = state
-        if rec.get("paused") and state not in ("stopping", "stop_unknown"):  # until Orca knows whether the pause stopped it, it is only polled
-            if state == "stopped":
+        gone = info.get("liveness") == "exited" and state not in orca.SETTLED  # a session that exited unsettled never settles
+        stopped = state == "stopped" or gone
+        if rec.get("paused") and (stopped or state not in ("stopping", "stop_unknown")):  # until Orca knows whether the pause stopped it, it is only polled
+            if stopped:
                 self.unpause(rec)
                 self.unhold()
                 if rec["line"] is not None:
@@ -1059,10 +1061,12 @@ class Run:
                 return rec["line"]
             rec["paused"] = False
         waiting = _waiting(info)
-        if state in orca.SETTLED or info.get("liveness") == "exited" and not rec.get("paused"):  # an exited session never settles: judged now
+        asked = [r for r in (self.st.get("relay") or {}).values() if r["dispatch"] == rec["dispatch"]]
+        waits = rec.get("asking") and not (asked and all(r.get("answer") or r.get("refused") for r in asked))
+        if state in orca.SETTLED or gone and not waits:
             rec["asking"] = rec["asked_idle"] = rec["ask_since"] = None
             line = rec.get("start_failed") or self.reply(rec)
-            if state == "succeeded" and not self.answered(rec, line):
+            if (state == "succeeded" or gone) and not rec.get("start_failed") and not self.answered(rec, line):  # its last line may not be there yet
                 now = time.time()
                 if not rec.get("settled_since"):
                     rec["settled_since"] = now
