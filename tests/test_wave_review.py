@@ -144,11 +144,9 @@ def case_review(R, S):
     for label, want in (("the diff of the pass", "%s..%s" % (W.frm, W.to)), ("the whole of the run on the first pass", "the whole of this run"),
                         ("the plan's first criterion", "C1"), ("its measure", "m1"), ("the second criterion", "C2"),
                         ("context.md", os.path.join(W.S.phase, "context.md")), ("plan.md", os.path.join(W.S.part, "plan.md")),
-                        ("the scratch order", "apex scratch new %s r1" % RUN), ("report.json in the scratch folder", "report.json"),
-                        ("the reply line it must give", "reviewed <report path> looked_at=")):
+                        ("the scratch order", "apex scratch new %s r1" % RUN)):
         S.ok("wave review: the reviewer's brief names %s" % label, want in text, "missing %r" % want)
     S.ok("wave review: the reviewer's brief names no decisions.tsv", "decisions.tsv" not in text, text[:300])
-    S.ok("wave review: the reviewer's REPORT says the file-write tool is enough, naming no harness tool (08-steering's wording)", "file-write tool" in text and "Write tool" not in text, text[-600:])
     S.ok("wave review: no security brief without a reason", all("sec" not in f for f in W.files("briefs")), str(W.files("briefs")))
     S.eq("wave review: the call is recorded", W.files(), ["1-review.json", "briefs"])
     # the second pass reviews only the commits of a fix, and its units are r2
@@ -204,8 +202,8 @@ def case_security(R, S):
     S.eq("--security launches the security reviewer too", got, both)
     sec = next((x["brief"] for x in v.get("reviewers", []) if x["role"] == "security-reviewer"), "")
     text = read(sec) if os.path.isfile(sec) else ""
-    S.ok("the security reviewer's brief names its diff, `report.json` and the scratch order for r1-sec",
-         all(w in text for w in ("%s..%s" % (W.frm, W.to), "report.json", "apex scratch new %s r1-sec" % RUN)), text[:300])
+    S.ok("the security reviewer's brief names its diff and the scratch order for r1-sec",
+         all(w in text for w in ("%s..%s" % (W.frm, W.to), "apex scratch new %s r1-sec" % RUN)), text[:300])
     got, _ = roles(World(security=True))
     S.eq("the post-mortem's security_review launches the security reviewer", got, both)
     # what the seat reads decides, with no final merge in the run; the glob is matched as the gate matches it, whatever its case. Seen red while the list was the
@@ -307,7 +305,7 @@ def case_threshold(R, S):
     S.ok("4 findings: the verifier's brief is a file of the run", os.path.isfile(vb), vb)
     text = read(vb) if os.path.isfile(vb) else ""
     for label, want in (("every finding id", "r1-F4"), ("a claim", "claim of F3"), ("its diff", "%s..%s" % (W.frm, W.to)),
-                        ("the scratch order of the verifier", "apex scratch new %s r1-verifier" % RUN), ("the reply line", "verdicts <report path>")):
+                        ("the scratch order of the verifier", "apex scratch new %s r1-verifier" % RUN)):
         S.ok("4 findings: the verifier's brief names %s" % label, want in text, "missing %r" % want)
     S.eq("4 findings: the unit of the verifier", v.get("unit"), "r1-verifier")
     S.eq("4 findings: the items are in the result", [i["id"] for i in v.get("items") or []], ["r1-F1", "r1-F2", "r1-F3", "r1-F4"])
@@ -773,10 +771,6 @@ def case_routes(R, S):
     W.review(R)
     r, v = W.find(R, W.reply("r1", [finding("F1", severity="low")]))
     nxt(S, "a pass of one low finding is done", v, "done")
-    W = World()
-    r, v = W.review(R)
-    text = read(v["reviewers"][0]["brief"])
-    S.ok("the reviewer's brief says `.apex/` files are not reviewable", "not reviewable" in text, text[-500:])
 
 
 def case_uncommittable(R, S):

@@ -314,10 +314,12 @@ def _unasked(f, seen):
     parts = _size_of(seen["plan.md"]).get("parts")
     read = [r for r in seen if r != "plan.md"] or ["plan.md"]
     small = [r for r in read if _size_of(seen[r]).get("tag") == "small"]
+    # the parts the index's tasks give the folders read (one folder may hold several); plan.md alone is one
+    held = {str(t.get("part")) for t in plan._tasks_of(seen["plan.md"]) if "%s/plan.md" % t.get("subphase") in read}
     for r in small:
         if seen[r].get("security_review") is False and r != "plan.md":  # plan.md's own is judged by `check`
             _security(f, r, {r: seen[r]})
-        elif "security_review" not in seen[r] and plan._int(parts) and len(small) == len(read) >= parts:
+        elif "security_review" not in seen[r] and plan._int(parts) and len(small) == len(read) and max(len(held), 1) >= parts:
             f.error(r, "security_review", "missing: a small plan that skips the post-mortem says whether it needs the security review (true or false)")
 
 

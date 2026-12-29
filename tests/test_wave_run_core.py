@@ -338,21 +338,23 @@ def case_spec_caps(root, S):
 
 
 def case_beside_rule(root, S):
-    """The BESIDE line gives an executor the test of a big defect before it acts (Principle 12, DTC-417): a fix is its own only when it changes one file outside its task,
-    not a file a task beside it lists, and not a file whose floor in `.github/tags.json` is above its task's severity (`apex wave report` sends that change back).
-    Seen red on the text before: FAIL: beside: the executor reads the three tests of a big defect -> ' BESIDE YOU, ... when it is small and its file is not one of these ...'"""
+    """An executor is told once which files run beside it (its brief) and when a defect outside its task is its own (its standing orders): its fix changes one file
+    outside the task, no file of a task beside it, and no file whose floor in `.github/tags.json` is above the task's severity (`apex wave report` sends that back).
+    Seen red while the run added its own form of the rule to the prompt: FAIL: beside: the prompt carries no second form of the rule"""
     w = world()
     r = w.run(root=root)
     S.ok("beside: the run is done", bool(line_of(r)) and line_of(r).group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
     spec = (w.starts() or [{"spec": ""}])[0]["spec"]
-    at = spec.find("BESIDE YOU, the files")
-    S.ok("beside: the executor reads the three tests of a big defect -> %r" % spec[at - 1:at + 420],
-         "BESIDE YOU, the files of the other tasks of this wave: src/b.py." in spec and "one file outside your task" in spec
-         and "floor in `.github/tags.json` is above your task's severity" in spec and "playbooks/principles.md rule 12" in spec)
+    S.ok("beside: the prompt carries no second form of the rule", "BESIDE YOU" not in spec)
+    found = re.search(r"Your brief is (.+?)\. Read it first", spec)
+    with open(found.group(1) if found else os.devnull, encoding="utf-8") as f:
+        brief = f.read()
+    S.ok("beside: the brief names the file of the task beside", "which you may not write: src/b.py" in brief, brief[:900])
+    S.ok("beside: the standing orders give the test of a small defect and what the task's severity is",
+         "changes one file outside your task" in spec and "the highest floor in `.github/tags.json` of your task's files" in spec
+         and "not above your task's severity" in spec)
     # Lane L2 (DTC-414) keeps a done report whose `outside` items are malformed: the executor is no longer told such a report is rejected.
-    # Seen red on the text before: FAIL: beside: the standing orders no longer say a malformed `outside` is rejected, and give the floor in "Beyond your task" too
-    S.ok("beside: the standing orders no longer say a malformed `outside` is rejected, and give the floor in \"Beyond your task\" too",
-         "rejects a report whose items lack that shape" not in spec and "its floor in `.github/tags.json` is not above your task's severity" in spec)
+    S.ok("beside: the standing orders no longer say a malformed `outside` is rejected", "rejects a report whose items lack that shape" not in spec)
 
 
 def case_retry(root, S):

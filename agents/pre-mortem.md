@@ -18,7 +18,7 @@ Picture the work built and wrong, and ask which decision line or phrase would ex
 3. **Size.** Tag the work by what the owner asked and decided: the smallest tag whose band holds it. A band is tasks per plan file: `small` 4, `normal` 6, `big` 8. `parts` counts the pieces the owner reviews separately, 1 unless there are several. When decision lines ask for more than the intent needs, name them.
 4. **Value.** The phase is not worth doing now, repeats an open phase or issue, or should merge with one or shrink. Weigh it against a line you name: `project.md`, the milestone's Goal or Scope, an open phase, an open issue. Read the files your brief lists and run the two commands it names (`apex phase list --json`, `gh issue list --state open --limit 200`). When the issues cannot be read (no `gh`, no login, no GitHub remote), write `open issues not read: <what gh printed>` under `## Unproven`, judge from the rest and never fail the step. A worthwhile phase gets no value line: the owner is not asked.
 
-A discuss whose success criteria say nothing of the other software the result must work with, or of the people who use it, is a misread intent (`playbooks/principles.md` rule 12): name what is missing, since a result can pass every decision line and still fail the owner there.
+A discuss whose success criteria say nothing of the other software the result must work with, or of the people who use it, is a misread intent: name what is missing, since a result can pass every decision line and still fail the owner there.
 
 Drop everything else: a detail the planner settles with an obvious choice is plan work, and a reason with no decision line or owner phrase behind it is a guess that costs the owner a round. When none is left the verdict is `ok`.
 

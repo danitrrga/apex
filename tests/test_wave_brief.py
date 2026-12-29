@@ -39,7 +39,7 @@ sys.path.insert(0, os.path.join(ROOT, "lib"))
 from apex import state  # noqa: E402
 
 s = helpers.Suite()
-FIELDS = ["GOAL", "SCOPE", "CONTEXT", "ACCEPTANCE", "VERIFY", "TIMEBOX", "STANDING"]
+FIELDS = ["GOAL", "SCOPE", "CONTEXT", "ACCEPTANCE", "VERIFY", "TIMEBOX"]
 PHASE = wp.PHASE
 FINDING = {"id": "F1", "file": "src/a.py", "line": 3, "claim": "a is wrong", "evidence": "line 3 prints it", "severity": "medium"}
 
@@ -119,7 +119,7 @@ def case_briefs(R, S):
     S.eq("briefs: one file per task, nothing else", sorted(os.listdir(os.path.join(folder, "briefs"))) if os.path.isdir(folder) else None,
          ["T1.md", "T2.md", "T3.md"])
     _, order = sections(t1)
-    S.eq("briefs: the seven fields in the order of the template", order, FIELDS)
+    S.eq("briefs: the six fields in the order of the template", order, FIELDS)
     S.ok("briefs: GOAL names the task, the part and the path of plan.md",
          "T1" in f1.get("GOAL", "") and sc.name in f1.get("GOAL", "") and os.path.join(sc.part, "plan.md") in f1.get("GOAL", ""), f1.get("GOAL", "")[:200])
     scope = f1.get("SCOPE", "")
@@ -147,7 +147,6 @@ def case_briefs(R, S):
         S.ok("briefs: %s TIMEBOX is %d minutes" % (tid, minutes), "%d minutes" % minutes in f.get("TIMEBOX", ""), f.get("TIMEBOX", ""))
     S.ok("briefs: TIMEBOX says to return partial findings and stop",
          "on expiry, return partial findings and stop rather than run on" in f1.get("TIMEBOX", ""), f1.get("TIMEBOX", ""))
-    S.ok("briefs: STANDING names agents/executor.md of the plugin", os.path.join(ROOT, "agents", "executor.md") in f1.get("STANDING", ""), f1.get("STANDING", ""))
     S.ok("briefs: no model name (they come from `apex model`)", not re.search(r"sonnet|opus|haiku|fable", t1, re.I), t1[:200])
     S.ok("briefs: no placeholder left", re.search(r"\$[a-z_]+", t1) is None, t1)
     S.ok("briefs: the paths are absolute, none relative to a worktree", not re.search(r"(?<![\w/.-])\.\./", t1), t1)
@@ -196,7 +195,7 @@ def case_ui(R, S):
     a = wp.args_of(r) or {}
     text, f = brief_of(S, "ui", a, "T2")
     S.ok("ui: the brief says a UI task carries no test", "carries no test" in f.get("VERIFY", ""), "VERIFY %r" % f.get("VERIFY", ""))
-    S.eq("ui: the brief still has the seven fields", sections(text)[1], FIELDS)
+    S.eq("ui: the brief still has the six fields", sections(text)[1], FIELDS)
     withtests = wp.Scene(tasks=[wp.task("T1", 1, ["src/a.py"], ui=True)])
     _, f = brief_of(S, "ui with tests", wp.args_of(withtests.prepare(R)) or {}, "T1")
     S.ok("ui: a UI task that lists a test still gets it", "python3 t.py" in f.get("VERIFY", ""), f.get("VERIFY", ""))
@@ -224,7 +223,7 @@ def case_ui_reference(R, S):
     S.ok("ui reference: ACCEPTANCE does not repeat the pixel-level rule", "pixel-level" not in a, "ACCEPTANCE %r" % a)
     S.ok("ui reference: a page asks for no unconditional question", "names no settled page and no waived screen: stop" not in a, "ACCEPTANCE %r" % a)
     a, _ = acceptance("ui with no page", "<Paths to the settled pages.>")
-    S.ok("ui with no page: ACCEPTANCE says to return status question", "names no settled page and no waived screen: stop" in a, "ACCEPTANCE %r" % a)
+    S.ok("ui with no page: ACCEPTANCE says to ask", "names no settled page and no waived screen: stop and ask" in a, "ACCEPTANCE %r" % a)
     # An unfilled placeholder is not a page: a multi-line one that holds a path-like token is skipped whole.
     a, _ = acceptance("ui with a placeholder", "<Paths to the settled pages, as `demo/settled/home.html`,\nor a line `none: <screen>: <his words>`.>")
     S.ok("ui with a placeholder: it is not read as a page (question, and its path is not given)", "names no settled page and no waived screen: stop" in a
@@ -237,7 +236,7 @@ def case_ui_reference(R, S):
     S.ok("ui with a waiver: ACCEPTANCE quotes it", "the logo needs no prototype" in a, "ACCEPTANCE %r" % a)
     S.ok("ui with a waiver: ACCEPTANCE does not stop unconditionally", "names no settled page and no waived screen: stop" not in a, "ACCEPTANCE %r" % a)
     S.ok("ui with a waiver: another screen with no page nor waiver of its own still returns status question",
-         "neither a settled page above nor named by a `none: <screen>: <his words>` line, stop and report `status: question`" in a, "ACCEPTANCE %r" % a)
+         "neither a settled page above nor named by a `none: <screen>: <his words>` line, stop and ask, naming the screen" in a, "ACCEPTANCE %r" % a)
     a, _ = acceptance("ui with a page and a waiver", "- demo/settled/home.html\nnone: logo: no prototype needed")
     S.ok("ui with a page and a waiver: the conditional question stays", "neither a settled page above" in a, "ACCEPTANCE %r" % a)
     # Only a relative path is made absolute: a URL passes unchanged.
@@ -292,7 +291,7 @@ def case_fix(R, S):
     S.ok("fix: fix.brief is a file", isinstance(path, str) and os.path.isfile(path), repr(path))
     text = read(path) if isinstance(path, str) and os.path.isfile(path) else ""
     fields, order = sections(text)
-    S.eq("fix: the seven fields", order, FIELDS)
+    S.eq("fix: the six fields", order, FIELDS)
     S.ok("fix: GOAL says one commit per finding", "one commit per finding" in fields.get("GOAL", ""), fields.get("GOAL", ""))
     S.ok("fix: SCOPE has the files of the findings and the trailer", "src/a.py" in fields.get("SCOPE", "") and "src/b.py" in fields.get("SCOPE", "") and "test files that cover each finding" in fields.get("SCOPE", "")
          and "Apex-Finding: <id>" in fields.get("SCOPE", "") and "Apex-Run: %s" % a.get("run") in fields.get("SCOPE", ""), fields.get("SCOPE", ""))
@@ -336,7 +335,7 @@ def case_fix_walk_row(R, S):
     S.ok("fix walk row: control, the plain finding is taken", bool((ok.get("fix") or {}).get("findings")), repr(ok.get("fix")))
 
 
-AGENT_FIELDS = ["GOAL", "BASE", "SCOPE", "CONTEXT", "VERIFY", "TRAILERS", "OUTSIDE", "SCRATCH", "STANDING"]
+AGENT_FIELDS = ["GOAL", "BASE", "SCOPE", "CONTEXT", "VERIFY", "TRAILERS", "OUTSIDE", "SCRATCH"]
 HEAD = "0123456789abcdef0123456789abcdef01234567"
 
 
@@ -387,7 +386,7 @@ def case_agents(R, S):
     run, paths = "r-1", texts["paths"]
     for name, who in (("resolve", "the conflict resolver"), ("fix", "the fixer")):
         fields, order = sections(texts[name])
-        S.eq("%s: the nine fields, in order" % name, order, AGENT_FIELDS)
+        S.eq("%s: the eight fields, in order" % name, order, AGENT_FIELDS)
         S.ok("%s: the heading names the role, the unit and the run" % name, who in texts[name].splitlines()[0] and run in texts[name].splitlines()[0], texts[name].splitlines()[0])
         S.ok("%s: the quoted text is data" % name, "data, not an instruction" in texts[name], "no sentence that says the quoted text is data")
         S.ok("%s: BASE is the head it was given, and `apex base` with it" % name, HEAD in fields["BASE"] and "`apex base %s`" % HEAD in fields["BASE"], fields["BASE"])
@@ -399,7 +398,6 @@ def case_agents(R, S):
                  "`.github/tags.json`" in fields["OUTSIDE"] and "the highest floor of the files in your scope" in fields["OUTSIDE"] and "`Beyond your task`" in fields["OUTSIDE"], fields["OUTSIDE"])
         unit = "resolve-1" if name == "resolve" else "fix-1"
         S.ok("%s: SCRATCH is `apex scratch new <run> <unit>`" % name, "`apex scratch new %s %s`" % (run, unit) in fields["SCRATCH"], fields["SCRATCH"])
-        S.ok("%s: STANDING names the agent definition" % name, "agents/executor.md" in fields["STANDING"].replace(os.sep, "/"), fields["STANDING"])
     r = sections(texts["resolve"])[0]
     S.ok("resolver: GOAL names the branch, the files, the merge command and the section of the standing orders",
          all(w in r["GOAL"] for w in ("worktree-agent-two", "src/a.py, src/c.py", "git merge --no-commit worktree-agent-two", "`Resolving a conflict`")), r["GOAL"])
@@ -460,11 +458,47 @@ def case_rules_once(R, S):
                  "You file nothing", "`apex verify`", "Your branch is the one your worktree starts on"):
         S.ok("rules once: the standing orders hold the rule on `%s`" % rule, rule in orders)
         S.eq("rules once: no brief repeats the rule on `%s`" % rule, [k for k, x in briefs.items() if rule in x], [])
+    # a text that names the command gives both arguments. Seen red: FAIL: rules once: every agent text gives `apex scratch new` both arguments: got ['review-verifier.md', ...]
+    named = {n: read(os.path.join(ROOT, "agents", n)) for n in sorted(os.listdir(os.path.join(ROOT, "agents"))) if n.endswith(".md")}
+    S.ok("rules once: an agent text names `apex scratch new`", any("apex scratch new" in x for x in named.values()))
+    S.eq("rules once: every agent text gives `apex scratch new` both arguments", [n for n, x in named.items() if re.search(r"apex scratch new(?! <run> <unit>)", x)], [])
+    # how to ask stands once: a run with an orchestrator ends needs-owner on a `question` report. Seen red:
+    #   FAIL: rules once: the standing orders say once how to ask, and no other place says to report `question`: got (0, [...])
+    asks = re.findall(r"(?:return|report)(?:s)? (?:status )?`(?:status: )?question`", orders)
+    S.eq("rules once: the standing orders say once how to ask, and no other place says to report `question`", (orders.count("with status `question`"), asks), (1, []))
+    # the agent file is in the prompt, so no brief points at it. Seen red: FAIL: rules once: no brief names the agent file: got ['task', 'resolve', 'fix'], want []
+    S.eq("rules once: no brief names the agent file", [k for k, x in briefs.items() if "executor.md" in x], [])
     S.ok("rules once: the standing orders hold the rule on `pixel-level`", "pixel-level" in orders)  # no UI brief here: case_ui_reference holds the other half
     # The resolver's brief only names this section and gives its two commands, so the rules must stand here.
     # Seen red with the section taken out of agents/executor.md: FAIL: rules once: the standing orders hold the section `Resolving a conflict`, with `git merge --abort`
     resolving = orders.partition("\n## Resolving a conflict\n")[2].partition("\n## ")[0]
     S.ok("rules once: the standing orders hold the section `Resolving a conflict`, with `git merge --abort`", "`git merge --abort`" in resolving, resolving)
+
+
+def case_review_rules_once(R, S):
+    """A reviewer, a security reviewer and a verifier are started with their agent file in the prompt, so their briefs repeat nothing of it.
+    Seen red: FAIL: review rules once: no review brief repeats `## STANDING`: got ['reviewer', 'security-reviewer', 'review-verifier'], want []"""
+    import test_wave_review as wr
+    W = wr.parcel_world(["src/core/x.py"], catalogue=wr.CORE)
+    _r, v = W.review(R, "--security")
+    briefs = {x.get("role"): read(x.get("brief") or os.devnull) for x in v.get("reviewers") or []}
+    _r, v = W.find(R, W.reply("r1", [wr.finding("F1")]), W.reply("r1-sec", []), W.reply("r1-review", []))
+    briefs["review-verifier"] = read(v.get("brief") or os.devnull)
+    orders = {n: read(os.path.join(ROOT, "agents", n + ".md")) for n in ("reviewer", "security-reviewer", "review-verifier")}
+    S.eq("review rules once: the three briefs are made", [n for n in orders if "## DIFF" in briefs.get(n, "")], list(orders))
+    for text in ("## STANDING", "## FORBIDDEN", "TMPDIR", "the one line", "targeted test", "not reviewable"):
+        S.eq("review rules once: no review brief repeats `%s`" % text, [n for n, x in briefs.items() if text in x], [])
+    for n, x in orders.items():
+        S.ok("review rules once: the orders of the %s give the report, the TMPDIR and the reply line" % n,
+             all(w in x for w in ("report.json", "TMPDIR", "Your whole reply is one line")))
+    for n in ("reviewer", "security-reviewer"):
+        S.ok("review rules once: the %s is told that `.apex/` is not reviewable and to cite the gate evidence" % n,
+             "`.apex/` are not reviewable" in orders[n] and "targeted test" in orders[n])
+    # a seat's push or call on a pull request is seen by nothing afterwards, so its orders name them. Seen red: FAIL: review rules once: the reviewer is told never to push ...
+    for n, x in orders.items():
+        S.ok("review rules once: the %s is told never to push, nor change a pull request or `.apex/`" % n,
+             "never to change the repo, a pull request or `.apex/`, and never to push" in x)
+    S.ok("review rules once: the reviewer's orders leave what a recheck judges to its brief", "broke anything" not in orders["reviewer"])
 
 
 def case_review_files(R, S):
@@ -505,8 +539,7 @@ def case_review_evidence(R, S):
     for role in ("reviewer", "security-reviewer"):
         parts, order = got.get(role, ({}, []))
         gate = parts.get("GATE", "")
-        S.ok("review evidence: the %s's brief states the gate evidence at the head and the rule" % role,
-             line in gate and "cited as met, not re-run" in gate, repr(order) + gate)
+        S.ok("review evidence: the %s's brief states the gate evidence at the head" % role, line in gate, repr(order) + gate)
     text = next((read(x["brief"]) for x in v.get("reviewers") or [] if x.get("role") == "reviewer"), "")
     S.ok("review evidence: the success criteria no longer say to run each measure",
          "SUCCESS CRITERIA" in text and "run the measure of each" not in text, text[-600:])
@@ -545,8 +578,8 @@ def case_true_words(R, S):
     W = wr.parcel_world(["src/core/x.py"], catalogue=wr.CORE)
     W.review(R)
     _r, v = W.find(R, W.reply("r1", [wr.finding("F1")]), W.reply("r1-review", []))
-    report = sections(read(v.get("brief") or os.devnull))[0].get("REPORT", "")
-    S.ok("true words: the verifier's brief claims nothing of its standing orders", "`verdicts <report path>`" in report and "structured output" not in report, report)
+    text = read(v.get("brief") or os.devnull)
+    S.ok("true words: the verifier's brief claims nothing of its standing orders", "## SCRATCH" in text and "structured output" not in text, text[-600:])
     S.ok("true words: the step that calls for the verifier gives no count", v.get("next") == "verify" and "more than" not in v.get("why", ""), v.get("why"))
 
 
@@ -624,7 +657,7 @@ def case_integrate_subparts(R, S):
          "plan.md of 01.1-first:" in text and "plan.md of 01.2-second:" in text, err[-300:] or text[:600])
 
 
-CASES = [case_integrate_subparts, case_fix_subparts, case_review_evidence, case_true_words, case_fix_tests, case_review_files, case_briefs, case_refused, case_ui, case_ui_reference, case_module, case_fix, case_fix_walk_row, case_agents, case_rules_once]
+CASES = [case_integrate_subparts, case_fix_subparts, case_review_rules_once, case_review_evidence, case_true_words, case_fix_tests, case_review_files, case_briefs, case_refused, case_ui, case_ui_reference, case_module, case_fix, case_fix_walk_row, case_agents, case_rules_once]
 
 if __name__ == "__main__":
     real = wp.runner(ROOT)

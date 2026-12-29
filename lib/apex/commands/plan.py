@@ -9,7 +9,7 @@ printed), 1 with errors (a plan with no task is one), 2 when it cannot run: a us
 `--json` the output is one JSON object: check_phase's result and the count line as `summary`.
 
 `brief <dir> <step> [--head]` (step: premortem, plan or postmortem) prints the brief the
-agent of that step runs as its first action; with `--head` only `{agent, model, round}` as one JSON line, which is what the
+agent of that step runs as its first action; with `--head` only `{agent, model, round, launch}` as one JSON line, which is what the
 step's skill reads so the brief never passes through the orchestrator. Exit 0, 1 when what the step needs is missing (the
 reason on stderr, nothing on stdout), 2 for a usage error or a folder or configuration that cannot be used.
 `status <dir>` with no step prints where the whole chain stands, a few lines of text (plan_step.chain says which): finished or not, each

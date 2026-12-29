@@ -76,13 +76,17 @@ def linked(top):
     return len(dirs) == 2 and os.path.realpath(dirs[0]) != os.path.realpath(dirs[1])
 
 
+def unlinked(cwd):
+    """(the working tree `cwd` is in or None, why it is no linked worktree or None): the refusal of `apex base` and `apex scratch new`."""
+    top = toplevel(cwd)
+    return top, None if top is not None and linked(top) else "not a linked worktree: %s" % (top or cwd)
+
+
 def check_base(sha, cwd, worktree=None):
     """(0, "") when `cwd` is a linked worktree (that is `worktree`, when given) with HEAD `sha`; else (42, why)."""
-    top = toplevel(cwd)
-    if top is None:
-        return WRONG_BASE, "not a linked worktree: %s" % cwd
-    if not linked(top):
-        return WRONG_BASE, "not a linked worktree: %s" % top
+    top, why = unlinked(cwd)
+    if why:
+        return WRONG_BASE, why
     if worktree is not None and os.path.realpath(worktree) != os.path.realpath(top):
         return WRONG_BASE, "wrong worktree: %s, expected %s" % (top, worktree)
     head = out(top, "rev-parse", "HEAD") or ""
@@ -108,11 +112,13 @@ def agent_root(top):
 
 
 def scratch(cwd, run, unit):
-    """The folder `<worktree>/.apex-agent/<run>/<unit>` (made, with its `tmp/`) of the worktree `cwd` is in."""
+    """The folder `<worktree>/.apex-agent/<run>/<unit>` (made, with its `tmp/`) of the linked worktree `cwd` is in."""
     for what, name in (("run", run), ("unit", unit)):
         if not NAME.match(name):
             raise WaveError("the %s %r cannot name a folder" % (what, name))
-    top = require_top(cwd)
+    top, why = unlinked(cwd)
+    if why:
+        raise WaveError(why)
     folder = os.path.join(os.path.realpath(top), AGENT_DIR, run, unit)
     try:
         agent_root(top)
