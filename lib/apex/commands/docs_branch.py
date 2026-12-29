@@ -97,11 +97,15 @@ def checks(main):
         where = db.place(main, default)
     except db.FetchError as e:
         refuse("fetch from origin failed (%s): run this again when it is reachable" % e)
-    if where == "default" and db.remote(main, "ls-remote", "--exit-code", "origin", "refs/heads/" + OLD_BRANCH)[0] == 0:
-        refuse("origin still keeps the documents on the branch %s: rename that branch to %s on origin, then run this again" % (OLD_BRANCH, db.BRANCH))
+    if where == "default":
+        rc, line = db.remote(main, "ls-remote", "--exit-code", "origin", "refs/heads/" + OLD_BRANCH)
+        if rc == 0:
+            refuse("origin still keeps the documents on the branch %s: rename that branch to %s on origin, then run this again" % (OLD_BRANCH, db.BRANCH))
+        if rc != 2:  # 2: no such ref
+            refuse("fetch from origin failed (%s): run this again when it is reachable" % line)
     if where == "both":
         refuse("origin keeps .apex/ on its default branch and on apex-docs: finish the move in %s, then run this again" % db.SECTION)
-    if git(main, "ls-tree", "--name-only", "refs/remotes/origin/" + default, "--", state.PLAN_DIR)[1].strip():
+    if step(main, "ls-tree", "--name-only", "refs/remotes/origin/" + default, "--", state.PLAN_DIR).strip():
         refuse("origin's default branch still holds .apex/: move the documents as %s says, then run this again" % db.SECTION)
     if git(main, "ls-tree", "-r", "--name-only", "HEAD", "--", state.PLAN_DIR)[1].strip():
         refuse("this checkout still tracks files under .apex/: run `git pull` first (the move deletes them); when they are in a save origin refused, "
@@ -167,9 +171,10 @@ def hide(main):
 
 
 def step(main, *args, cwd=None):
-    rc, _, err = git(cwd or main, *args)
+    rc, out, err = git(cwd or main, *args)
     if rc:
         refuse("git %s failed: %s: run this again" % (args[0], err))
+    return out
 
 
 def make_worktree(main):
