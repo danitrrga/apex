@@ -338,6 +338,8 @@ with World(env={"AGENT_BROWSER_SESSION": "evil", "AGENT_BROWSER_HEADED": "1", "A
     s.eq("the probe session closes last", argvs[-1] if argvs else None, ["close"])
     s.eq("the default agent-browser folder gets nothing", os.listdir(w.default_dir), [])
     s.ok("login.json holds the cookies `up` wrote", os.path.exists(login))
+    if os.name != "nt":  # Windows has no mode bits
+        s.eq("the run folder is its owner's alone", oct(os.stat(w.run_dir).st_mode & 0o777), oct(0o700))
     w.stop()
 
 # heal 08 lane C: start reads app_run from the repo --repo names, as stop does, not from the current directory. Red at 5c74626: FAIL: start --repo
