@@ -349,21 +349,10 @@ s.ok("and the error names the key", "project.check_timeout_s" in r.stderr, r.std
 # ---- the default branch's names --------------------------------------------------------------------------------------
 
 
-def on_branch(files):
-    """A toy repo on a new branch `work`, one commit past master, adding `files` ({path: text})."""
-    repo, phase = make(["true"])
-    helpers.git(repo, "checkout", "-q", "-b", "work")
-    for rel, text in files.items():
-        helpers.write(repo, rel, text)
-    helpers.git(repo, "add", "-A", "-f")
-    helpers.git(repo, "commit", "-q", "-m", "work")
-    return repo, phase
-
-
 # `default_names` stays: execute/prepare.py reads it. An origin/HEAD that points at a branch the remote no longer has does not replace
 # main and master.
 cfg0 = {"project": {"default_branch": None}}
-repo, phase = on_branch({"brief.md": "b\n"})
+repo = helpers.toy_repo()
 helpers.git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/gone")
 s.eq("a dangling origin/HEAD: the names are the fallback ones", sorted(core_verify.default_names(repo, cfg0)), ["main", "master"])
 helpers.git(repo, "update-ref", "refs/remotes/origin/trunk", "master")
