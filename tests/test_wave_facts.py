@@ -228,7 +228,11 @@ r = sm.facts()
 s.ok("facts, control: a later run in another repository of the phase does not move the judgement", r.returncode == 1 and "\ngate: fail: " in r.stdout, r.stdout)
 place(later, "02-beta", sm.repo)
 r = sm.facts()
-s.ok("facts, a later part moved the shared branch: the earlier part's gate passes", r.returncode == 0 and "\ngate: pass: " in r.stdout, r.stdout)
+s.ok("facts, a later part moved the shared branch: the earlier part's gate passes", r.returncode == 0 and "\ngate: pass" in r.stdout, r.stdout)
+# the commit made by hand between the part's gate and the later run was gated by nobody, and the line says where the branch is. Seen red:
+#   FAIL: facts, the judged commit is not the tip: the gate line names the tip: ... gate: pass: evidence ... true=0
+tip = helpers.git(sm.repo, "rev-parse", "HEAD").strip()
+s.ok("facts, the judged commit is not the tip: the gate line names the tip", "\ngate: pass (the branch is at %s): evidence %s " % (tip[:8], sm.head) in r.stdout, r.stdout)
 helpers.git(sm.repo, "reset", "-q", "--hard", "HEAD~1")
 helpers.git(sm.repo, "commit", "-q", "--amend", "--allow-empty", "-m", "rewritten")
 r = sm.facts()
