@@ -928,10 +928,9 @@ class Run:
     def cut_off(self, rec, e):
         """The worker of a best-effort job whose follow-up Orca did not answer (`e`): the job gives up (`judge`), and a resume finds that in the record. Its dispatch is released first
         (`settle`: one Orca will not release ends the run), and its worktree is kept, since the follow-up may have reopened it under a dispatch nobody knows."""
-        rec.update(released=False, paused=False)
-        self.settle(rec, rec["state"])
         self.st.setdefault("held", {})[rec["worktree"]] = "Orca did not answer a follow-up to %s, which may still be working there" % rec["unit"]
-        rec.update(line="failed: " + e.reason, gave_up=e.reason)
+        rec.update(released=False, paused=False, line="failed: " + e.reason, gave_up=e.reason)  # before `settle`: it may pause the run, and the resume reads this
+        self.settle(rec, rec["state"])
         self.save()
         self.unhold()
 
