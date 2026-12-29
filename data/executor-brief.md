@@ -1,4 +1,4 @@
-<!-- referent: pstack plugins/pstack/skills/poteto-mode/playbooks/orchestrate.md @36885ea (lines 40-53: its fields in their order; the TIMEBOX clause "on expiry, return partial findings and stop rather than run on" word for word). Differs: no FORBIDDEN and no REPORT, which are the same for every task and so are said once, in agents/executor.md; markdown headings, because `apex wave new` fills the slots and its test reads the fields back; STANDING is a path, since the agent definition is the agent's own prompt. -->
+<!-- referent: pstack plugins/pstack/skills/poteto-mode/playbooks/orchestrate.md @36885ea (lines 40-53: its fields in their order; the TIMEBOX clause "on expiry, return partial findings and stop rather than run on" word for word). Differs: no FORBIDDEN and no REPORT, which are the same for every task and so are said once, in agents/executor.md; markdown headings, because `apex wave new` fills the slots and its test reads the fields back; no STANDING, since the agent definition is the agent's own prompt. -->
 <!-- Everything above the first heading is dropped when a brief is written. A `$name` is a slot `lib/apex/execute/brief.py` fills; a missing or an unused slot fails the test. -->
 # Brief: $heading
 
@@ -25,6 +25,3 @@ $verify
 
 ## TIMEBOX
 $minutes minutes: a guide; far past it the run stops you and ends failed; on expiry, return partial findings and stop rather than run on: commit what is sound, report `failed` with the reason `timebox`.
-
-## STANDING
-Your standing orders are your agent definition, $standing; they hold beside everything above.
