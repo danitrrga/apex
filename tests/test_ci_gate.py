@@ -275,6 +275,12 @@ def case_runs(R, S):
     r = w.final(R)
     S.eq("a run path that carries its ref is the workflow's", (r.returncode, [x["source"] for x in w.rows()]), (0, ["ci"]))
     stop_scenes()
+    # Seen red:
+    #   FAIL: a cancelled run a newer one of the same event replaced is not counted: got (1, []), want (0, [...run-102...])
+    w = World(polls=[[run_of(101, "completed", "cancelled"), run_of(102, "completed", "success")]])
+    r = w.final(R)
+    S.eq("a cancelled run a newer one of the same event replaced is not counted", (r.returncode, [x["commands"] for x in w.rows()]), (0, [[{"cmd": "ci:%s:run-102" % CI, "rc": 0}]]))
+    stop_scenes()
 
 
 def case_quick_red(R, S):
