@@ -35,6 +35,9 @@ import helpers  # noqa: E402
 import test_wave_prepare as wp  # noqa: E402
 
 ROOT = helpers.ROOT
+sys.path.insert(0, os.path.join(ROOT, "lib"))
+from apex import state  # noqa: E402
+
 s = helpers.Suite()
 FIELDS = ["GOAL", "SCOPE", "CONTEXT", "ACCEPTANCE", "VERIFY", "TIMEBOX", "STANDING"]
 PHASE = wp.PHASE
@@ -482,29 +485,51 @@ def case_review_files(R, S):
 
 
 def case_review_evidence(R, S):
-    """A reviewer's and a security reviewer's brief state the gate evidence that passed at the head (the run's last `wave merge --final`), so a criterion it
-    covers is cited as met, not re-run (heal 09: seats spent 29% of their calls on tests). Evidence of another commit is not stated. Seen red before the brief
-    carried it (python3 tests/test_wave_brief.py):
-      FAIL: review evidence: the reviewer's brief states the gate evidence at the head and the rule: <no GATE section; SUCCESS CRITERIA said `run the measure of each`>"""
+    """A reviewer's and a security reviewer's brief state the gate evidence that passed at the head (the newest `evidence` row of that commit in the audit of the part
+    or of its subparts, whichever run wrote it), so a criterion it covers is cited as met, not re-run (heal 09: seats spent 29% of their calls on tests). Evidence
+    of another commit, or a newer red row, is not stated. Seen red while only the run's own `wave merge --final` was read (python3 tests/test_wave_brief.py):
+      FAIL: review evidence: the reviewer's brief states the gate evidence at the head and the rule: ... No gate evidence is recorded at the head."""
     import test_wave_review as wr
+
+    def row(folder, sha, rc=0):
+        state.append_audit(folder, "evidence", detail=json.dumps({"commands": [{"cmd": "t", "rc": rc}]}), rc=rc, sha=sha)
+
+    def gates(W, *extra):
+        _r, v = W.review(R, *extra)
+        return v, {x.get("role"): sections(read(x.get("brief") or os.devnull)) for x in v.get("reviewers") or []}
+
     W = wr.World()
+    row(W.S.part, W.to)
     line = "evidence %s t=0" % W.to
-    W.step_file("1-integrate.json", {"step": "integrate", "exit": 0, "args": {"part_dir": W.S.part, "run": wr.RUN, "branches": [], "findings": [], "final": True},
-                                     "result": {"ok": True, "protected": [], "verify": {"ran": True, "rc": 0, "line": line}}})
-    _r, v = W.review(R, "--security")
-    texts = {x.get("role"): read(x.get("brief") or os.devnull) for x in v.get("reviewers") or []}
+    v, got = gates(W, "--security")
     for role in ("reviewer", "security-reviewer"):
-        gate = sections(texts.get(role, ""))[0].get("GATE", "")
+        parts, order = got.get(role, ({}, []))
+        gate = parts.get("GATE", "")
         S.ok("review evidence: the %s's brief states the gate evidence at the head and the rule" % role,
-             line in gate and "cited as met, not re-run" in gate, repr(sections(texts.get(role, ""))[1]) + gate)
+             line in gate and "cited as met, not re-run" in gate, repr(order) + gate)
+    text = next((read(x["brief"]) for x in v.get("reviewers") or [] if x.get("role") == "reviewer"), "")
     S.ok("review evidence: the success criteria no longer say to run each measure",
-         "SUCCESS CRITERIA" in texts.get("reviewer", "") and "run the measure of each" not in texts.get("reviewer", ""), texts.get("reviewer", "")[-600:])
+         "SUCCESS CRITERIA" in text and "run the measure of each" not in text, text[-600:])
+
+    def gate_of(W):
+        return gates(W)[1].get("reviewer", ({}, []))[0].get("GATE", "")
+
     W = wr.World()
-    W.step_file("1-integrate.json", {"step": "integrate", "exit": 0, "args": {"part_dir": W.S.part, "run": wr.RUN, "branches": [], "findings": [], "final": True},
-                                     "result": {"ok": True, "protected": [], "verify": {"ran": True, "rc": 0, "line": "evidence %s t=0" % W.frm}}})
-    _r, v = W.review(R)
-    gate = sections(read((v.get("reviewers") or [{}])[0].get("brief") or os.devnull))[0].get("GATE", "")
+    sub = os.path.join(W.S.part, "01.1-first")
+    helpers.write(sub, "plan.md", wp.front({"size": {"tag": "normal", "parts": 1, "agents": 1}, "criteria": [{"id": "C1", "text": "t", "measure": "m"}],
+                                            "tasks": [wp.task("T1", 1, ["src/a.py"])], "not_built": [], "later": []}))
+    row(sub, W.to)
+    gate = gate_of(W)
+    S.ok("review evidence: a row in a subpart's audit counts", "evidence %s t=0" % W.to in gate, gate)
+    W = wr.World()
+    row(W.S.part, W.frm)
+    gate = gate_of(W)
     S.ok("review evidence, control: evidence of another commit is not stated", W.frm not in gate and "no gate evidence" in gate.lower(), gate)
+    W = wr.World()
+    row(W.S.part, W.to)
+    row(W.S.part, W.to, rc=1)
+    gate = gate_of(W)
+    S.ok("review evidence, control: a newer red row of the head is not stated as passed", "no gate evidence" in gate.lower(), gate)
 
 
 def case_fix_tests(R, S):

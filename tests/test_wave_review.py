@@ -214,17 +214,18 @@ def case_security(R, S):
          all(w in text for w in ("%s..%s" % (W.frm, W.to), "report.json", "apex scratch new %s r1-sec" % RUN)), text[:300])
     got, _ = roles(World(security=True))
     S.eq("the post-mortem's security_review launches the security reviewer", got, both)
+    # what the seat reads decides, with no final merge in the run; the glob is matched as the gate matches it, whatever its case. Seen red while the list was the
+    # last final merge's: FAIL: a protected file in the diff is named in the security reviewer's brief
+    W = World(config={"project": {"protected_paths": ["N.TXT"]}})
+    got, v = roles(W)
+    S.eq("a protected file in the diff launches the security reviewer", [g for g in got if g[0] == "security-reviewer"], [("security-reviewer", "r1-sec")])
+    S.eq("the protected paths are in the result", v.get("protected"), ["n.txt"])
+    sec = next((x["brief"] for x in v.get("reviewers", []) if x["role"] == "security-reviewer"), "")
+    S.ok("a protected file in the diff is named in the security reviewer's brief", os.path.isfile(sec) and "The diff touches: n.txt." in read(sec), sec)
     W = World()
     W.final_merge(["src/secret/k.py"])
-    got, v = roles(W)
-    S.eq("a protected path of the last final merge launches the security reviewer", got, both)
-    S.eq("the protected paths are in the result", v.get("protected"), ["src/secret/k.py"])
-    sec = next((x["brief"] for x in v.get("reviewers", []) if x["role"] == "security-reviewer"), "")
-    S.ok("the security reviewer's brief names the protected paths", os.path.isfile(sec) and "src/secret/k.py" in read(sec), sec)
-    W = World()
-    W.final_merge([])
     got, _ = roles(W)
-    S.eq("a final merge that named none asks for no security reviewer", got, [("reviewer", "r1")])
+    S.eq("a path outside the diff that a final merge named asks for no security reviewer", got, [("reviewer", "r1")])
 
 
 # ---------------------------------------------------------------------------------------------------- wave findings: the threshold
