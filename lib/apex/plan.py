@@ -31,7 +31,7 @@ REVIEWS = ("blocking", "async")
 BAND = {"small": 4, "normal": 6, "big": 8}  # tasks per plan file (Every's bands)
 CRITERIA = (2, 5)
 
-_SUBPHASE = re.compile(r"\d+\.\d+-[^/\\]+\Z")
+_SUBPHASE = re.compile(r"\d+\.\d+-[A-Za-z0-9._-]+\Z")  # the letters state._NAME takes for a folder
 _SUBPHASE_DIR = re.compile(r".*[/\\]\d+(\.\d+)*-[^/\\]+[/\\]\d+\.\d+-[^/\\]+\Z")  # in a phase's folder: a phase may be named 08.1-slug too
 _OPEN_FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 _CLOSE_FENCE = re.compile(r"^[ \t]*(`+|~+)[ \t]*$")
