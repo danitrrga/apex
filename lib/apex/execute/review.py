@@ -83,6 +83,20 @@ def _context(top, part_dir, run):
     return data, owner, {"run": run, "part": os.path.basename(part), "folder": brief.folder_of(config.apex_dir(top), run), "paths": paths}
 
 
+def security_asked(part, data, subplans, cfg):
+    """Why the plan or the post-mortem of the part folder `part` asks for the security review, [] when neither does; `data` and `subplans` are `integrate.whole_plan`'s.
+    As `wave new` decides it: with no post-mortem each part's own plan answers, judged with the whole phase's tasks, and the index's beside them for a part with no
+    plan. WaveError as prepare._security_why."""
+    post = state.phase_paths(integrate._owner_dir(part))["postmortem"]
+    judged = [] if os.path.exists(post) else [dict(plan.load_plan(p), tasks=data["tasks"]) for p in subplans.values()]
+    if not judged or len(judged) < len(state.subphases(part)):
+        judged.append(data)
+    why = [w for d in judged for w in prepare._security_why(d, post, cfg)]
+    if not os.path.exists(post) and data.get("security_review"):  # the index's own `true` counts even when every part answers
+        why.append("plan.md security_review is true")
+    return list(dict.fromkeys(why))
+
+
 def _write(path, facts, text):
     missing = [p for p in facts["context_files"] if not os.path.isfile(p)]
     if missing:
@@ -134,11 +148,7 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     data, owner, ctx = _context(top, part_dir, run)
     try:
         cfg = config.load(top)
-        # as `wave new` decides it: with no post-mortem, a part's own plan answers for it; `whole_plan` keeps the index's answer in `data`
-        subplans = [] if os.path.exists(owner["postmortem"]) else list((ctx["paths"].get("subplans") or {}).values())
-        asked = [w for d in [plan.load_plan(p) for p in subplans] or [data] for w in prepare._security_why(d, owner["postmortem"], cfg)]
-        asked += ["plan.md security_review is true"] if subplans and data.get("security_review") else []
-        asked = list(dict.fromkeys(asked))
+        asked = security_asked(integrate._resolve_part(part_dir), data, ctx["paths"].get("subplans") or {}, cfg)
     except (config.ConfigError, state.StateError) as e:
         raise WaveError(str(e))
     prior = [r for r in steps if r.get("step") == "review"]
