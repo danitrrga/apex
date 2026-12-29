@@ -336,7 +336,8 @@ def _stop_run(run_dir):
         app, limit = None, 30
     wt = run.get("worktree")
     if app:
-        p = _sh(app["down"], (wt or {}).get("path") or run["repo"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cwd = (wt or {}).get("path")  # an earlier stop may have removed it
+        p = _sh(app["down"], cwd if cwd and os.path.isdir(cwd) else run["repo"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             p.wait(timeout=60)
         except subprocess.TimeoutExpired:
