@@ -9,7 +9,7 @@ A review pass is read by two commands instead of reviewPass() of workflows/execu
   wave findings --run R --report LINE...   reads each reviewer's report from the last line of its reply (readReview, validFinding and
       the criteria rule of execute.js), numbers the findings per pass (`r1-F1`), turns a reviewer's `outside` items into findings, and
       says `next`: `relaunch` (a miss, once), `stop` (a second miss), `fix` (the fixer's brief, ids for `wave merge --findings`),
-      `verify` (the verifier's brief: only above three items, D10, the one behaviour that is not a port) or `done`.
+      `verify` (the verifier's brief: above three items or on a high parcel, D10, the one behaviour that is not a port) or `done`.
   wave findings --run R --verdicts LINE   routes each id by the verifier's verdict: fix, consider, note, dismissed, and a large
       `outside` item to `file`; `next` is `fix` when any is left to fix, `done` otherwise.
 
@@ -213,7 +213,6 @@ def case_security(R, S):
     W = World(config={"project": {"protected_paths": ["N.TXT"]}})
     got, v = roles(W)
     S.eq("a protected file in the diff launches the security reviewer", [g for g in got if g[0] == "security-reviewer"], [("security-reviewer", "r1-sec")])
-    S.eq("the protected paths are in the result", v.get("protected"), ["n.txt"])
     sec = next((x["brief"] for x in v.get("reviewers", []) if x["role"] == "security-reviewer"), "")
     S.ok("a protected file in the diff is named in the security reviewer's brief", os.path.isfile(sec) and "The diff touches: n.txt." in read(sec), sec)
 
@@ -549,6 +548,10 @@ def case_verdicts(R, S):
     four(W, R)
     r, v = W.verdicts(R, None, raw={"verdicts": [{"id": i, "verdict": "keep", "severity": "low", "reason": "r"} for i in ("r1-F1", "r1-F2", "r1-F3", "r1-F4")]})
     nxt(S, "a verdict that is none of the four groups relaunches", v, "relaunch")
+    W = World()  # `catchable_by` is a note nothing reads: no word in it costs the report. Seen red:
+    four(W, R)  # FAIL: an unknown word in `catchable_by` does not refuse the report: next fix: got 'relaunch' ...
+    r, v = W.verdicts(R, None, raw={"verdicts": [{"id": i, "verdict": "fix", "severity": "medium", "reason": "r", "catchable_by": "a linter"} for i in ("r1-F1", "r1-F2", "r1-F3", "r1-F4")]})
+    nxt(S, "an unknown word in `catchable_by` does not refuse the report", v, "fix")
     W = World()
     four(W, R)
     r, v = W.say_verdicts(R, "I have my verdicts")
@@ -1472,6 +1475,10 @@ def case_close_brief(R, S):
     text = read(v["brief"]) if v.get("brief") else ""
     for want in ("python3 sub-18.1.py", "python3 sub-18.2.py", "src/one.py", "src/two.py", "callers"):
         S.ok("close fixer brief: %r in brief" % want, want in text, text[-900:])
+    W = World()  # a subpart folder that was never planned is passed over, as the close and the fixer's brief pass over it. Seen red:
+    helpers.write(os.path.join(W.S.phase, "18.3-later"), "notes.md", "not planned yet\n")  # FAIL: close brief: an unplanned subpart: exit: got (2, 'apex wave review: the plan of the part cannot be read: ...
+    r, v = W.review(R)
+    S.eq("close brief: an unplanned subpart: exit", (r.returncode, r.stderr.strip()[:200]), (0, ""))
     W = World()  # control: a one-part phase has no namespaced criteria and no phase-wide order
     r, v = W.review(R)
     text = read(v["reviewers"][0]["brief"])

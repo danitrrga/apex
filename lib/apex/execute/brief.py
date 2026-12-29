@@ -94,7 +94,7 @@ def fix_facts(findings, source, tasks, checks, size, ctx, unit=None, subparts=()
                   "tests": [{"run": c, "measures": None, "red": None} for c in list(checks) + [r for r in runs if r not in checks]],
                   "trailers": ["Apex-Finding: <id>, the id of the one finding that commit fixes", "Apex-Run: %s" % ctx["run"]]})
     facts["context"] += ["- The findings file: %s" % source] + [
-        "- %s evidence: %s" % (f["id"], " ".join(str(f["evidence"]).split())) for f in findings]
+        "- %s evidence: %s" % (f["id"], _line(f["evidence"])) for f in findings]
     facts["context_files"].append(source)
     return facts
 
@@ -143,14 +143,14 @@ def _ui_reference(facts):
 def _acceptance(facts):
     if facts["kind"] == "fix":
         return ["- %s (%s:%s, %s): %s" % (f["id"], f["file"], f["line"], f["severity"],
-                                       " ".join(str(f["claim"]).split())) for f in facts["findings"]]
-    return (_ui_reference(facts) if facts["ui"] else []) + ["- %s" % " ".join(t["measures"].split()) for t in facts["tests"]]
+                                       _line(f["claim"])) for f in facts["findings"]]
+    return (_ui_reference(facts) if facts["ui"] else []) + ["- %s" % _line(t["measures"]) for t in facts["tests"]]
 
 
 def _verify(facts):
     if facts["kind"] == "fix":
         return ["- `%s`" % t["run"] for t in facts["tests"]]
-    return ["- `%s`  (red, before the code: %s)" % (t["run"], " ".join(t["red"].split())) for t in facts["tests"]]
+    return ["- `%s`  (red, before the code: %s)" % (t["run"], _line(t["red"])) for t in facts["tests"]]
 
 
 def missing(facts):

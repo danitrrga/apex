@@ -189,6 +189,68 @@ for state_ in ("failed", "needs-owner", "active"):
     s.ok("facts, a newer run that ended %s with no gate of its own fails" % state_,
          r.returncode == 1 and "gate: fail: run %s has not run its gate" % rd2 in r.stdout, r.stdout)
 
+# only the newest run's state decides: a close that failed, followed by one that ended done, leaves the part's gate standing. Seen red:
+#   FAIL: facts, a failed run between the gate and a clean close: the gate passes: ... gate: fail: run 01-alpha-9999999-2 has not run its gate and merged no worker's branch
+sf = Scene()
+rp3 = sf.run("01-alpha-9999999-1", 1)
+sf.call(rp3, "integrate", {"ok": True, "merged": ["worktree-agent-x"], "verify": {"rc": 0}}, {"final": True})
+for number, state_ in ((2, "failed"), (3, "done")):
+    rf = sf.run("01-alpha-9999999-%d" % number, number, run_state=state_)
+    sf.call(rf, "integrate", {"ok": True, "merged": []}, {"update": True})
+sf.evidence(0)
+r = sf.facts()
+s.ok("facts, a failed run between the gate and a clean close: the gate passes", r.returncode == 0 and "\ngate: pass: " in r.stdout, r.stdout)
+
+# a phase of several parts shares its branch: once another part or the close ran on it, a part's gate is judged at the commit its own final merge left. Seen red:
+#   FAIL: facts, a later part moved the shared branch: the earlier part's gate passes: ... gate: fail: evidence ... true=0
+sm = Scene()
+rm1 = sm.run("01-alpha-6666666-1", 1)
+sm.call(rm1, "integrate", {"ok": True, "head": sm.head, "merged": ["worktree-agent-x"], "verify": {"rc": 0}}, {"final": True})
+sm.evidence(0)
+helpers.git(sm.repo, "commit", "-q", "--allow-empty", "-m", "the next part")
+r = sm.facts()
+s.ok("facts, control: a commit after the gate with no later run fails", r.returncode == 1 and "\ngate: fail: " in r.stdout, r.stdout)
+later = sm.run("02-beta-6666666-1", 2)
+
+
+def place(run, part, checkout):
+    """The run's state says it worked on the part folder `part` in the checkout `checkout`."""
+    st = json.load(open(os.path.join(sm.runs, run, "state.json"), encoding="utf-8"))
+    helpers.write(os.path.join(sm.runs, run), "state.json", json.dumps(dict(
+        st, part_dir=os.path.join(os.path.dirname(sm.part), part), args=dict(st["args"], checkout=checkout))))
+
+
+place(rm1, "01-alpha", sm.repo)
+# a later run that did not move the branch (cut before any merge, a clean close) says nothing about the tip. Seen red:
+#   FAIL: facts, control: a later run cut before any merge does not move the judgement: ... gate: pass (the branch is at 1f0c...): evidence ...
+place(later, "02-beta", sm.repo)
+r = sm.facts()
+s.ok("facts, control: a later run cut before any merge does not move the judgement", r.returncode == 1 and "\ngate: fail: " in r.stdout, r.stdout)
+sm.call(later, "integrate", {"ok": True, "merged": []}, {"update": True})
+r = sm.facts()
+s.ok("facts, control: a later clean close that merged nothing does not move the judgement", r.returncode == 1 and "\ngate: fail: " in r.stdout, r.stdout)
+sm.call(later, "integrate", {"ok": True, "merged": ["worktree-agent-y"]}, {})
+# every repository of a phase has the branch under the same name: a run in another one says nothing about this one's. Seen red:
+#   FAIL: facts, control: a later run in another repository of the phase does not move the judgement: ... gate: pass: evidence ... true=0
+place(later, "02-beta", helpers.toy_repo())
+r = sm.facts()
+s.ok("facts, control: a later run in another repository of the phase does not move the judgement", r.returncode == 1 and "\ngate: fail: " in r.stdout, r.stdout)
+place(later, "02-beta", sm.repo)
+r = sm.facts()
+s.ok("facts, a later part moved the shared branch: the earlier part's gate passes", r.returncode == 0 and "\ngate: pass" in r.stdout, r.stdout)
+# the commit made by hand between the part's gate and the later run was gated by nobody, and the line says where the branch is. Seen red:
+#   FAIL: facts, the judged commit is not the tip: the gate line names the tip: ... gate: pass: evidence ... true=0
+tip = helpers.git(sm.repo, "rev-parse", "HEAD").strip()
+s.ok("facts, the judged commit is not the tip: the gate line names the tip", "\ngate: pass (the branch is at %s): evidence %s " % (tip[:8], sm.head) in r.stdout, r.stdout)
+sm.n[later] -= 1  # in place of the merge of a worker: the default branch merged in by an update, which merges no worker's branch
+sm.call(later, "integrate", {"ok": True, "merged": [], "moved": True}, {"update": True})
+r = sm.facts()
+s.ok("facts, a later update moved the shared branch: the earlier part's gate passes", r.returncode == 0 and "\ngate: pass (the branch is at " in r.stdout, r.stdout)
+helpers.git(sm.repo, "reset", "-q", "--hard", "HEAD~1")
+helpers.git(sm.repo, "commit", "-q", "--amend", "--allow-empty", "-m", "rewritten")
+r = sm.facts()
+s.ok("facts, control: a branch that no longer holds the gated commit fails", r.returncode == 1 and "\ngate: fail: " in r.stdout, r.stdout)
+
 # a run that merged a report but never reviewed (cut, or none ran)
 sv = Scene()
 rv = sv.run("01-alpha-fffffff-1", 1, run_state="needs-owner", why="cut")

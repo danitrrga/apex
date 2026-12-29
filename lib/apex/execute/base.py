@@ -3,8 +3,7 @@
 `check_base(sha, cwd, worktree)` says whether the directory is a linked worktree whose HEAD is exactly `sha`: an agent
 that starts from the default branch, from a moved phase branch or in the main checkout (a Bash call from an isolated agent
 can write there, so one writer per worktree is not assumed) must stop before it touches anything. It compares the HEAD,
-never the merge-base: a worktree that is ahead of the base is not on it. A FRESH worktree (`_fresh`) that is not on it is moved to it:
-Claude Code makes an agent's worktree at the main checkout's HEAD, which is not the wave's base after the first part of a phase branch. `sha` is 7 to 40 hex digits, never a name that
+never the merge-base: a worktree that is ahead of the base is not on it. It moves nothing. `sha` is 7 to 40 hex digits, never a name that
 git resolves (`HEAD` would always match).
 
 `scratch(cwd, run, unit)` makes the folder where an agent writes its report and its TMPDIR: `<worktree>/.apex-agent/<run>/<unit>/`
@@ -12,13 +11,15 @@ git resolves (`HEAD` would always match).
 `.gitignore` included. Nothing is written under `.git`: Claude Code asks permission for it as a sensitive path under
 `acceptEdits`, and refuses an isolated agent's write outside its worktree. The ignore file is written once and never rewritten.
 
-Imports the standard library and apex.config.
+`load_state(top, run)` is the read of a run's state.json for the steps of a wave (cleanup, cost and the lists keep their own).
+
+Imports only the standard library, apex.config and apex.sysutil.
 """
 import os
 import re
 import subprocess
 
-from apex import config
+from apex import config, sysutil
 
 WRONG_BASE = 42  # the exit of `apex base` for "do not start"
 SETUP_FAILED = 43  # the exit of `apex base` when the base is right but the worktree's setup failed: do not start either
@@ -60,11 +61,19 @@ def require_top(cwd):
     return top
 
 
+def load_state(top, run):
+    """The run's state.json, or None when there is none or it cannot be read."""
+    try:
+        data = sysutil.read_json(os.path.join(config.apex_dir(top), "runs", run, "state.json"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def linked(top):
     """Whether `top` is a linked worktree: its git dir is not the common one."""
-    gitdir = out(top, "rev-parse", "--path-format=absolute", "--git-dir")
-    common = out(top, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    return bool(gitdir and common) and os.path.realpath(gitdir) != os.path.realpath(common)
+    dirs = (out(top, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir") or "").splitlines()
+    return len(dirs) == 2 and os.path.realpath(dirs[0]) != os.path.realpath(dirs[1])
 
 
 def check_base(sha, cwd, worktree=None):
@@ -78,30 +87,8 @@ def check_base(sha, cwd, worktree=None):
         return WRONG_BASE, "wrong worktree: %s, expected %s" % (top, worktree)
     head = out(top, "rev-parse", "HEAD") or ""
     if not head.startswith(sha):
-        if _fresh(top) and _move(top, sha):
-            return 0, ""
         return WRONG_BASE, "wrong base: HEAD %s, expected %s" % (head or "none", sha)
     return 0, ""
-
-
-def _fresh(top):
-    """Whether the worktree is exactly as Claude Code made it, with no work of the agent's in it: tree and index clean (ignored files,
-    the `.apex-agent` folder, do not show), on a branch that is not a default branch, and that branch's reflog is the one entry of its
-    creation. Any commit, reset, merge or checkout adds an entry, so a branch that was ever written to is not fresh, whatever its content."""
-    branch = out(top, "symbolic-ref", "--short", "-q", "HEAD")
-    if not branch or out(top, "status", "--porcelain", "--untracked-files=normal") != "":
-        return False
-    if branch in ("main", "master", config.default_branch(top)):
-        return False
-    log = out(top, "reflog", "show", "--format=%gs", "refs/heads/" + branch) or ""
-    return len(log.splitlines()) == 1 and log.startswith("branch: Created from")
-
-
-def _move(top, sha):
-    """Moves a fresh worktree's branch to `sha`, a commit of the repository: `--keep` refuses to overwrite a local change, as `--hard` would."""
-    full = out(top, "rev-parse", "--verify", "--quiet", sha + "^{commit}")
-    # a ref named like `sha` (a tag, a branch) wins over the hash prefix in rev-parse: the commit must be the one `sha` spells
-    return bool(full) and full.startswith(sha) and git(top, "reset", "--keep", full).returncode == 0
 
 
 def agent_root(top):

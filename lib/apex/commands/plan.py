@@ -35,16 +35,11 @@ def check(argv):
     except plan.PlanError as e:
         sys.stderr.write("apex plan: %s\n" % e)
         return 2
-    summary = "checked %d plan file(s): %d tasks, %d waves, %d parts; %d errors, %d warnings" % (
-        r["plans"], r["tasks"], r["waves"], r["parts"], len(r["errors"]), len(r["warnings"]))
+    lines = plan.report_lines(r)
     if "--json" in argv:
-        print(json.dumps(dict(r, summary=summary), indent=2))
+        print(json.dumps(dict(r, summary=lines[-1]), indent=2))
     else:
-        for e in r["errors"]:
-            print("error: " + e)
-        for w in r["warnings"]:
-            print("warning: " + w)
-        print(summary)
+        print("\n".join(lines))
     return 1 if r["errors"] else 0
 
 
