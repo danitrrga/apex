@@ -198,13 +198,8 @@ def read_report(file, worktree=None):
     wt = os.path.abspath(worktree) if worktree is not None else os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(abs_file))))
     wt_real = os.path.realpath(wt)
     file_real = os.path.realpath(abs_file)
-    try:
-        rel = os.path.relpath(abs_file, wt)
-        if rel.startswith("..") or os.path.normcase(os.path.commonpath([wt_real, file_real])) != os.path.normcase(wt_real):
-            return None, None
-        if os.path.normcase(file_real) != os.path.normcase(os.path.normpath(os.path.join(wt_real, rel))):
-            return None, None
-    except ValueError:  # two drives (Windows), or a NUL in a path: not comparable, so nothing was read
+    rel = os.path.relpath(abs_file, wt)
+    if rel.startswith("..") or os.path.normcase(file_real) != os.path.normcase(os.path.normpath(os.path.join(wt_real, rel))):
         return None, None
     try:
         with open(file_real, encoding="utf-8") as f:
@@ -309,17 +304,7 @@ def _miss(steps, unit, rejection):
 def _setup_line(worktree, rep):
     """The line of a failed worktree setup, or None. The first source is the record `apex base` leaves in the worktree (a fact the code wrote);
     the start of the reason is only the second net."""
-    rec = None
-    try:
-        wt_real = os.path.realpath(worktree)
-        path = os.path.join(worktree, SETUP_RECORD)
-        real = os.path.realpath(path)
-        expected = os.path.join(wt_real, SETUP_RECORD)
-        if os.path.normcase(real) == os.path.normcase(expected):
-            with open(real, encoding="utf-8") as f:
-                rec = json.load(f)
-    except (OSError, ValueError):
-        rec = None
+    rec = read_report_json(os.path.join(worktree, SETUP_RECORD), worktree)
     if isinstance(rec, dict) and nonblank(rec.get("setup_failed")):
         return one_line(rec["setup_failed"], 600)
     return one_line(rep.get("reason"), 600) if SETUP_FAILED.match(str(rep.get("reason"))) else None
