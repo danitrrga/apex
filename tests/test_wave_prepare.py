@@ -776,14 +776,14 @@ def case_base_ci(R, S):
     """A base sha that GitHub ran the CI workflow on, for a push to the default branch, with every such run completed and successful, is not
     run again here. The fake `gh` answers the run list, and
     only for the exact query wave new must send (`actions/runs?head_sha=<base>&event=push&branch=<default branch>`): any other query
-    makes it exit 1, so a return to a query that also sees pull request runs (they may skip suites) runs the checks here and fails the green case.
-    A CI answer writes no evidence row (no check ran here); anything but a lone green answer runs the checks as before.
+    makes it exit 1, so a return to a query that also sees pull request runs (they may skip suites) stops and fails the green case.
+    A CI answer writes no evidence row (no check ran here); with CI, anything but a green answer stops.
     Seen failing against the first version of this fix (the check-runs query, an ancestry test, a row with source ci; no origin/master in the toy):
       FAIL: ci green: the checks are not run here: got (0, 1), want (0, 0)
       FAIL: ci green: says CI passed: got 'apex wave new: base checks: CI not used (there is no origin/master here); running the checks here\\n'
       FAIL: ci green: no evidence row: got ['profile'], want []
       FAIL: ci green: runs of other workflows are ignored: got (0, 1, False), want (0, 0, True)
-    The fall-back cases hold at that head too (it never trusted the push query)."""
+    The checks run here only where the project has no CI."""
     url = "https://github.com/example/toy.git"
     runs = os.path.join(helpers.mkdtemp("apex-runs-"), "runs")
     CI = ".github/workflows/ci.yml"
@@ -858,11 +858,9 @@ def case_base_ci(R, S):
     tools = tool_dir(stub(sc, [ok]))
     r, n = go(sc, tools)
     S.eq("ci not used, no ci.yml at the base: gh is not asked and the checks run here", (r.returncode, n, asked(tools)), (0, 1, ""))
-    for label, origin, gh in [
-            ("the origin is not on GitHub", "https://git.example.org/o/r.git", True),
-            ("there is no origin", None, True)]:
+    for label, origin in [("the origin is not on GitHub", "https://git.example.org/o/r.git"), ("there is no origin", None)]:
         sc = scene(origin)
-        r, n = go(sc, tool_dir(stub(sc, [ok]) if gh else None))
+        r, n = go(sc, tool_dir(stub(sc, [ok])))
         S.eq("ci not used, %s: the checks run here" % label, (r.returncode, n), (0, 1))
         S.ok("ci not used, %s: one line says why" % label, r.stderr.count("base checks: CI not used") == 1 and "CI passed" not in r.stderr, r.stderr)
         S.eq("ci not used, %s: the row is the local one, not CI's" % label, source_rows(sc), ["profile"])
