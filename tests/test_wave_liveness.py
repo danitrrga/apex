@@ -325,6 +325,21 @@ def case_dead_run_retired():
     s.eq("wave list shows the run failed", [x.get("state") for x in rows], ["failed"])
 
 
+def case_unreadable_state():
+    """A state file that is there and holds no readable object may be a live run's: `wave remove` refuses it, naming the file, asks Orca nothing and leaves the scratch folder."""
+    for text in ("{", "[]"):
+        _, wt, _, _, run_id, run_dir = make_scene()
+        path = helpers.write(run_dir, "state.json", text)
+        scratch = helpers.write(os.path.join(wt, ".apex-agent", run_id, "r1"), "report.json", "{}\n")
+        calls = os.path.join(helpers.mkdtemp("apex-orca-calls-"), "calls.txt")
+        stub_bin = helpers.mkdtemp("apex-stub-orca-log-")
+        helpers.stub(stub_bin, "orca", "open(%r, 'a').write('called\\n')\n" % calls)
+        rem = helpers.apex(wt, "wave", "remove", "--run", run_id, env={"PATH": stub_bin + os.pathsep + os.environ.get("PATH", "")})
+        s.ok("a state file that holds %s: wave remove exits 2 naming it" % text, rem.returncode == 2 and os.path.basename(path) in rem.stderr and run_id in rem.stderr,
+             "got %r" % ((rem.returncode, rem.stdout[-200:], rem.stderr[-300:]),))
+        s.ok("a state file that holds %s: nothing is touched" % text, os.path.exists(scratch) and not os.path.exists(calls))
+
+
 def opened(cwd, **env):
     """`wave list --open` run in `cwd`: (exit code, its lines)."""
     r = helpers.apex(cwd, "wave", "list", "--open", env=env)
@@ -420,6 +435,7 @@ def case_open_runs_git_calls():
 
 case_stale_active_reused_pid()
 case_dead_run_retired()
+case_unreadable_state()
 case_live_lock_holder()
 case_missing_branch_fails_closed()
 case_broken_apex_json_wave_list()
