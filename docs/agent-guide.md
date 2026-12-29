@@ -590,7 +590,7 @@ usage error or outside a repository.
 worker, with the agent and model `.claude/apex.json` names for it, the body of `agents/<role>.md` and the brief as its spec, and prints
 `{dispatch, run}`. Exit 0, 2 for a usage error, an unknown role or an unusable configuration, 1 when Orca refused. `apex
 agent wait <dispatch> [--timeout S]` returns once the worker settled and prints `{state, line}`: exit 0 for
-`succeeded`, 1 for `failed` or `stopped` or an Orca that stopped answering, 124 past the timeout. It then closes
+`succeeded`, 1 for `failed` or `stopped`, for a worker whose session exited without settling, or for an Orca that stopped answering, 124 past the timeout. It then closes
 the tab `start` made as the sender, known by its title. While the worker has an open question, `wait` returns with exit 3 and prints
 `{state, question, answer}`: run the command in `answer` with your answer on stdin, then `wait` again. The poll pauses
 `APEX_AGENT_POLL_S` seconds (default 5). `apex agent answer <dispatch> --body-file FILE|-` replies to the worker's oldest open
