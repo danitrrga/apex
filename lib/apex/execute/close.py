@@ -15,7 +15,7 @@ labelled by `apex tags label` (a severity is only raised). With no GitHub origin
 the phase folder. Prints `Parcel: <severity> [<tags>]: <why>` first: the line that goes to the top of the PR body.
 
 `close(cwd, phase_dir, pr, say, emit, orchestrator=None)` is the exit code (the closing run steers `orchestrator`, as `wave run --orchestrator` does), each line given to `emit` as it is known (the `Parcel:` line is the first, before the closing review's own progress lines): 0 done, 1 the record does not pass (or the closing review failed), 3 needs-owner;
-WaveError for what stops it before anything is written. Imports the standard library, apex.config, apex.plan_step, apex.state, apex.core and
+WaveError for what stops it before anything is written. Imports the standard library, apex.config, apex.plan_step, apex.core and
 execute.base, integrate, orca, prepare, review and run.
 """
 import json
@@ -25,7 +25,7 @@ import re
 import subprocess
 import sys
 
-from apex import config, plan_step, state
+from apex import config, plan_step
 from apex.core import gh, record, tags, verify
 from apex.execute import integrate, orca, prepare, review, run as run_mod
 from apex.execute.base import WaveError, out, require_top
