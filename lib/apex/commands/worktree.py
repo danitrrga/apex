@@ -2,7 +2,7 @@
 apex worktree seat --phase DIR --step premortem|postmortem, apex worktree remove --path P.
 
 One worktree per distinct repository the phase's parts work in (`part_repos` of `apex session --json`; the workspace itself when the project has no
-`project.repos`), each on the phase branch `apex/[<subproject>/]<milestone>-<phase>` from the repository's default branch, or from `origin/<branch>` when the clone knows that one and no local branch of the name (nothing is fetched). With `orca` on PATH Orca makes the worktree (`--name`, `--branch`, `--base-branch`, `--no-parent`, `--setup skip`),
+`project.repos`), each on the phase branch `apex/[<subproject>/]<milestone>-<phase>` from the repository's default branch (the local one, else origin's), or from `origin/<branch>` when the clone knows that one and no local branch of the name (nothing is fetched). With `orca` on PATH Orca makes the worktree (`--name`, `--branch`, `--base-branch`, `--no-parent`, `--setup skip`),
 and its answer is the truth: path and id are Orca's, and an answer on another branch than the one asked (a taken branch comes back renamed) is removed
 and refused. Without `orca` it is the git worktree under `<main>/.claude/worktrees/`. A repository whose branch is already checked out somewhere is
 left as it is and reported, so a second call makes nothing; a repository that fails stops the command and leaves the ones already made, which the
@@ -13,10 +13,10 @@ nothing made for the repository that failed), 2 usage or no usable configuration
 
 `seat` makes a worktree for a read-only critique worker through spawn, never in the main checkout: at the default branch's head, a child of the worktree
 that holds the phase branch (a top-level row `<milestone>-<phase>-<step>` when none does yet), prepared as a worker's (role `pre-mortem` or `post-mortem`),
-and saves the guard's snapshot of the shared git setup, with the HEAD, under `<apex dir>/seats/` (keyed by the seat's real path; that folder is in the shared `.git`, outside the seat's own git dir, so not where a worker looks, but not out of reach: the guard
+and saves the guard's snapshot of the shared git setup, with the HEAD and the seat's branch, under `<apex dir>/seats/` (keyed by the seat's real path; that folder is in the shared `.git`, outside the seat's own git dir, so not where a worker looks, but not out of reach: the guard
 detects a change to the shared setup, it does not prevent one by a seat it cannot confine). Prints `{path, branch, id}`. `remove` compares
 that snapshot first: a change to the shared git setup exits 3 naming it, a stray file or a moved HEAD exits 1 naming it, and either keeps the worktree; a
-clean seat is removed with its branch (exit 0). Exit 1 too for a folder that is no seat or that Orca refuses to remove.
+clean seat is removed with the branch it was made on (exit 0), as is one whose folder is already gone, registration included (a note says what stays). Exit 1 too for a folder that is no seat or that Orca refuses to remove.
 """
 import argparse
 import hashlib
@@ -62,6 +62,12 @@ def _phase(path):
             "subproject": state.subproject_of(p), "subphases": [str(x) for x in state.subphases(Path(p))]}
 
 
+def _start(repo, name):
+    """The full ref a worktree starts from for the default branch `name`: the local one, which may hold commits not pushed yet, else origin's."""
+    local = "refs/heads/" + name
+    return local if git(repo, "rev-parse", "--verify", "--quiet", local + "^{commit}").returncode == 0 else "refs/remotes/origin/" + name
+
+
 def _made(repo, entry, name, branch, comment):
     """Make the worktree of one repository: its `{path, branch, id}`. A failure leaves no branch behind that was not there."""
     had = git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0
@@ -74,7 +80,7 @@ def _made(repo, entry, name, branch, comment):
 
 
 def _add(repo, entry, name, branch, comment, exists):
-    base = entry["default_branch"]
+    base = _start(repo, entry["default_branch"])
     pushed = "refs/remotes/origin/" + branch
     if not exists and git(repo, "show-ref", "--verify", "--quiet", pushed).returncode == 0:  # begun in another clone: never made again from the default branch
         r = git(repo, "branch", "-q", branch, pushed)
@@ -94,7 +100,7 @@ def _add(repo, entry, name, branch, comment, exists):
             raise WaveError("Orca made the worktree on branch %s, not %s (taken?): removed" % (got, branch))
         return {"path": os.path.realpath(row["path"]), "branch": branch, "id": row["id"]}
     path = entry["worktree"]
-    r = git(repo, "worktree", "add", "-q", *([path, branch] if exists else ["-b", branch, path, base]))
+    r = git(repo, "worktree", "add", "-q", *([path, branch] if exists else ["--no-track", "-b", branch, path, base]))
     if r.returncode:
         raise WaveError("git worktree add %s failed: %s" % (path, r.stderr.strip()))
     return {"path": os.path.realpath(path), "branch": branch, "id": None}
@@ -140,8 +146,10 @@ def cmd_phase(a):
 def cmd_seat(a):
     r = _phase(a.phase)
     main = r["main_checkout"]
-    names = sorted(verify.default_names(main, config.load(main, quiet=True)))
-    base = next((n for n in names if git(main, "rev-parse", "--verify", "--quiet", n + "^{commit}").returncode == 0), None)
+    cfg = config.load(main, quiet=True)
+    named = cfg["project"].get("default_branch")
+    names = sorted(verify.default_names(main, cfg), key=lambda n: (n != named, n))  # the configured one first
+    base = next((r for r in (_start(main, n) for n in names) if git(main, "rev-parse", "--verify", "--quiet", r + "^{commit}").returncode == 0), None)
     if base is None:
         raise WaveError("no default branch of %s exists (looked for %s)" % (main, ", ".join(names)))
     branch = phases.phase_branch(r)
@@ -159,7 +167,7 @@ def cmd_seat(a):
         keep = _baseline(main, os.path.realpath(rec["path"]))
         os.makedirs(os.path.dirname(keep), exist_ok=True)
         with open(keep, "w", encoding="utf-8", newline="\n") as f:
-            json.dump({"head": out(rec["path"], "rev-parse", "HEAD"), "snapshot": snap}, f)
+            json.dump({"head": out(rec["path"], "rev-parse", "HEAD"), "snapshot": snap, "branch": rec["branch"]}, f)
     except (WaveError, OSError) as e:
         try:
             spawn.remove(rec, main)
@@ -174,22 +182,34 @@ def cmd_remove(a):
     path = os.path.realpath(a.path)
     main = config.main_checkout()  # never taken from the baseline file: a relative core.hooksPath resolves against each worktree's own root, and the repository acted on is this one
     keep = _baseline(main, path)
-    try:
+    try:  # the file is one the seat can reach: anything in it that is not as written is no baseline
         with open(keep, encoding="utf-8") as f:
             saved = json.load(f)
-        saved["head"], saved["snapshot"]["phase"]
-    except (OSError, ValueError, KeyError, TypeError):
+        head, branch = saved["head"], saved["branch"]
+        if not isinstance(head, str) or not isinstance(branch, (str, type(None))) or not (branch or "").isprintable():
+            raise TypeError
+        changes = guard.compare(main, saved["snapshot"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         raise WaveError("%s is not a seat made by `apex worktree seat` (no baseline for it under %s)" % (a.path, os.path.dirname(keep)))
-    if not os.path.isdir(path):
-        raise WaveError("the seat %s is not a folder any more" % path)
-    changes = guard.compare(main, saved["snapshot"])
     if changes:
         raise Changed("the shared git setup changed while the seat %s lived: %s; the worktree is kept" % (path, "; ".join(changes)))
-    left = guard.stray(path, saved["head"], untracked=True)
+    there = os.path.isdir(path)
+    left = guard.stray(path, head, untracked=True) if there else []
     if left:
         raise WaveError("the seat %s is read-only and left %s; the worktree is kept" % (path, ", ".join(left)))
-    branch = out(path, "symbolic-ref", "--short", "-q", "HEAD") or None
-    notes = spawn.remove({"path": path, "branch": branch, "id": _id_of(path)}, main)
+    wid, notes = _id_of(path), []
+    if not there:  # spawn.remove passes a missing folder by, and its registration would bar the next seat of this step
+        try:
+            if wid:
+                orca.worktree_rm(wid)
+            else:
+                r = git(main, "worktree", "remove", path)
+                if r.returncode:
+                    notes.append("git worktree remove %s: %s" % (path, r.stderr.strip()))
+        except orca.OrcaError as e:
+            notes.append("Orca still lists %s: %s" % (path, e))
+    own = branch if branch and branch.rsplit("/", 1)[-1] == os.path.basename(path) else None  # Orca names a seat's branch after its folder
+    notes += spawn.remove({"path": path, "branch": own, "id": wid}, main)
     os.remove(keep)
     print(json.dumps({"removed": path, "notes": notes}))
     return 0

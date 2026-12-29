@@ -303,6 +303,16 @@ for key in ("checks", "checks_quick", "worktree_setup", "protected_paths"):
         put(tdir, {"schema": 1, "project": {key: value}})
         cfg, _ = load(tdir)
         s.eq("project.%s %r is read" % (key, value), cfg["project"][key] if isinstance(cfg, dict) else cfg, value)
+helpers.write(tdir, "src/a.txt", "a")
+for glob in ("", "  ", "src/{auth,pay}/**", "/vault/**", "./vault/**", "vault/", " vault/**"):
+    for where, value in (("project", {"protected_paths": ["lib/**", glob]}),
+                         ("project.repos.a", {"repos": {"a": {"path": "src", "protected_paths": [glob]}}})):
+        put(tdir, {"schema": 1, "project": value})
+        label = "%s.protected_paths %r" % (where, glob)
+        refuses(label, tdir, "%s.protected_paths: %r names no path (" % (where, glob))
+        cfg, _ = load(tdir)
+        s.ok("%s: the fix is at the source a setup tool copies" % label, "config/projects/" in str(cfg) and "shared file" in str(cfg),
+             "message: %s" % cfg)
 put(tdir, {"schema": 1, "project": {"protected_paths": [{"command": "make test"}]}})
 refuses("project.protected_paths with a command in it", tdir, "project.protected_paths is")
 

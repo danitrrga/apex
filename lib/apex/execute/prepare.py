@@ -7,8 +7,8 @@ written last, and the evidence row of a base that ran green (below).
 A red base that this part itself made is the exception to RedBase (below, `base_fix`).
 
 The part is `part_dir`: a phase folder or a subphase folder (it uses the `context.md` of the phase that
-holds it). Its `plan.md` and `postmortem.md` must load (`plan.load_plan`, `plan.load_postmortem`); a missing
-`postmortem.md` is accepted only for a `small` plan that says `security_review` (_security_why: the planner's answer and a task on a
+holds it). Its `plan.md` and `postmortem.md` must load (`plan.load_plan`, `plan.load_postmortem`); no
+`postmortem.md` that counts (`plan_step.postmortem_counts`) is accepted only for a `small` plan that says `security_review` (_security_why: the planner's answer and a task on a
 default protected path or a `project.protected_paths` glob stand in for the post-mortem's). Refused with
 exit 2, in this order of cost: no `orca` on PATH (`need_orca`, before anything is read); a plan that does not load; a checkout that is not a worktree of the repository the part works in (the plan's `repo`,
 else the workspace: nested repos, `project.repos`); the requested branch is a default branch, or is not the one the checkout is on; the checkout holds uncommitted work; a `--fix`
@@ -65,6 +65,7 @@ import os
 import posixpath
 import re
 import shlex
+from pathlib import Path
 
 from apex import config, plan, plan_form, plan_step, state, sysutil
 from apex.core import ci_gate, evidence, rounds, trusted, verify
@@ -72,7 +73,6 @@ from apex.execute import brief, integrate, worktree_setup
 from apex.execute.base import WaveError, git, linked, out, require_top
 
 STARTS = ("gate",)
-_PHASE_NAME = re.compile(r"\d+(\.\d+)*-.+\Z")
 
 
 def need_orca():
@@ -97,15 +97,6 @@ class RedBase(Exception):
         self.status, self.shown = status, shown
 
 
-def _is_subphase(part):
-    parent = os.path.dirname(part)
-    return bool(_PHASE_NAME.match(os.path.basename(parent))) and part in [str(p) for p in state.subphases(parent)]
-
-
-def _config(top):
-    return config.load(top)
-
-
 def _setup(top, cfg, say):
     """`project.worktree_setup` in the phase worktree, before any check runs there: a worktree made by `git worktree add` has none
     of the project's installed dependencies, so the base would be red for a reason that has nothing to do with the work. The main
@@ -127,14 +118,14 @@ def _load(loader, path, label):
 
 
 def _security_why(data, post_path, cfg):
-    """The reasons the security review is needed, from the post-mortem, or from the plan when a small plan skips it (a missing
-    postmortem.md is accepted only then, and the plan must say `security_review`: a default would let an unasked-for review through).
+    """The reasons the security review is needed, from a post-mortem that counts and the plan's own `true`, or from the plan when a small plan skips it (no
+    such postmortem.md is accepted only then, and the plan must say `security_review`: a default would let an unasked-for review through).
     A task on a default protected path (`plan_form.DEFAULT_PROTECTED_PATHS`) or a `project.protected_paths` glob forces the review in a plan with no post-mortem, whatever the planner wrote."""
-    if os.path.exists(post_path):
+    if plan_step.postmortem_counts(post_path):
         post = _load(plan.load_postmortem, post_path, "postmortem.md")
-        return ["postmortem.md security_review is true"] if post["security_review"] else []
+        return ["%s.md security_review is true" % f for f, asked in (("postmortem", post), ("plan", data)) if asked.get("security_review")]
     if data["size"]["tag"] != "small":
-        raise WaveError("%s is missing: only a small plan may skip the post-mortem, and this one is %s" % (post_path, data["size"]["tag"]))
+        raise WaveError("%s is missing or does not count (`premortem` runs the post-mortem; from `executing` on, `apex stage <phase> phase-review`, then `planning`, first): only a small plan may skip the post-mortem, and this one is %s" % (post_path, data["size"]["tag"]))
     if "security_review" not in data:
         raise WaveError("plan.md: security_review: missing: a small plan that skips the post-mortem says whether it needs the security review "
                         "(true or false), because nothing else would ask")
@@ -215,14 +206,9 @@ def _fix_files(top, findings):
     return found
 
 
-def _defaults(top, cfg):
-    """The names of the default branch (core.verify has the one copy)."""
-    return verify.default_names(top, cfg)
-
-
 def _made_by_part(top, branch, part_name, cfg):
     """Whether a commit of `branch` that no default branch holds carries this part's `Apex-Task: <part>/<task>` trailer: the red base is then the part's own."""
-    refs = [ref for n in sorted(_defaults(top, cfg)) for ref in ("refs/remotes/origin/" + n, "refs/heads/" + n)
+    refs = [ref for n in sorted(verify.default_names(top, cfg)) for ref in ("refs/remotes/origin/" + n, "refs/heads/" + n)
             if git(top, "rev-parse", "--verify", "--quiet", ref + "^{commit}").returncode == 0]
     if not refs:
         return False
@@ -246,9 +232,8 @@ def _part_base(top, branch, part_name):
         raise WaveError("git log %s failed: %s" % (branch, r.stderr.strip()))
     mine = re.compile(re.escape(part_name) + r"-([0-9a-f]{7})-\d+\Z")
     bases = {}
-    for line in r.stdout.splitlines():
-        m = mine.match(line.strip())
-        sha = m and out(top, "rev-parse", "--verify", "--quiet", m.group(1) + "^{commit}")
+    for short in dict.fromkeys(m.group(1) for m in map(mine.match, map(str.strip, r.stdout.splitlines())) if m):
+        sha = out(top, "rev-parse", "--verify", "--quiet", short + "^{commit}")
         if sha and git(top, "merge-base", "--is-ancestor", sha, ref).returncode == 0:
             bases[sha] = int(out(top, "rev-list", "--count", sha) or 0)
     if not bases:
@@ -309,33 +294,17 @@ def _briefs(data, ctx, fix, size, quick):
     return {k: (facts, brief.render(facts)) for k, facts in found.items()}
 
 
-def _model(cfg, role, size):
-    try:
-        return config.model(cfg, role, size)
-    except config.ConfigError as e:
-        raise WaveError(str(e))
-
-
 def _apart(cfg, role, size, tasks=()):
     """The model of a reviewing `role`. A Claude reviewer whose model is the executor's own (the plan's size, or any task's own size) is moved to the Claude model
     among Opus and Sonnet that no executor uses, Opus first, so the record's reviewer is never the author's; when both are an executor's the configured one stays."""
-    name = _model(cfg, role, size)
+    name = config.model(cfg, role, size)
     if config.agent(cfg, role) != "claude" or config.agent(cfg, "executor") != "claude":
         return name
-    authors = {_model(cfg, "executor", size)} | {_model(cfg, "executor", t["size"]) for t in tasks}
+    authors = {config.model(cfg, "executor", size)} | {config.model(cfg, "executor", t["size"]) for t in tasks}
     if name not in authors:
         return name
     free = [m for m in ("opus", "sonnet") if m not in authors]
     return free[0] if free else name
-
-
-def _cap(cfg):
-    """The most executors at once, from the configuration (`limits.per_project.executor`, else `limits.default_cap`): the workflow reads
-    it from the args and asks no command. A value that is no positive whole number refuses the run before anything is written."""
-    try:
-        return config.cap(cfg, "executor")
-    except config.ConfigError as e:
-        raise WaveError(str(e))
 
 
 def _record(base, recipe, folders):
@@ -365,18 +334,23 @@ def _record(base, recipe, folders):
     return None
 
 
-def _base_is_green(top, base, recipe, folders, say, timeout, part=None, cfg=None):
-    """None when the base passes (a check ran here, or a green evidence row says so), `[]` when a green CI run of the sha says so, else the red
-    results. NotRun when no check is red and one ran out of time (`timeout` seconds each: the project's `check_timeout_s`). `[]` is falsy, like
-    None, but the caller writes a row only for None: a CI answer leaves no row, since no check ran here and a row says one did (`integrate` and
+def _base_is_green(top, base, recipe, part, phase, say, timeout, cfg):
+    """None when a check ran here and the base passes, `[]` when a green evidence row or a green CI run of the sha says it does, else the red
+    results. A check that ran here and passed leaves its evidence row before the gate's lock is given back. NotRun when no check is red and one ran out of time (`timeout` seconds each: the project's `check_timeout_s`). `[]` is falsy, like
+    None, but a CI answer leaves no row, since no check ran here and a row says one did (`integrate` and
     the part report read it as verify evidence); the next `wave new` on the same base asks GitHub again."""
-    if _record(base, recipe, folders):
+    if _record(base, recipe, {part, phase}):
         say("base checks: reused the passing record of %s" % base[:7])
-        return None
+        return []
     if ci_gate.base_green(top, base, say, cfg):
         return []
     with verify.gate_lock(top):  # one recipe at a time per project, as `apex verify` does: two at once fail each other on load; `prepare` refuses an empty recipe
+        if _record(base, recipe, {part, phase}):  # asked again: the run this one waited for may have written it
+            return []
         results = [verify.run_check(c, top, timeout) for c in recipe]
+        if all(r["rc"] == 0 and not r["timed_out"] for r in results):  # before the lock is given back: the run that waits reads the row
+            _unmoved(top, base)
+            _remember(part, base, recipe, cfg)
     red = [r for r in results if r["rc"] != 0 and not r["timed_out"]]
     late = [r for r in results if r["timed_out"]]
     if not red and late:
@@ -399,11 +373,9 @@ def _unmoved(top, base):
                         % (base[:8], now[:8]))
 
 
-def _remember(part, base, recipe, folders, cfg):
-    """The evidence row of a base that ran green (shaped as `apex verify` writes it), unless a record already stands in for the run.
-    `clean` is True because `_unmoved` has just measured it, as `apex verify` does."""
-    if _record(base, recipe, folders):
-        return
+def _remember(part, base, recipe, cfg):
+    """The evidence row of a base that ran green (shaped as `apex verify` writes it). `clean` is True because `_unmoved` has just measured
+    it, as `apex verify` does."""
     source = ("profile" if trusted.commands(cfg["project"]["checks"]) else "package")
     ev = {"sha": base, "clean": True, "source": source, "commands": [{"cmd": c, "rc": 0} for c in recipe], "rc": 0}
     state.append_audit(part, "evidence", detail=json.dumps(ev), rc=0, sha=base)
@@ -441,20 +413,21 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
         raise WaveError("--from %s runs no fixer: it cannot go with --fix" % start)
     top = require_top(cwd)
     main = config.main_checkout(top)
-    cfg = _config(top)
-    cap = _cap(cfg)
+    cfg = config.load(top)
+    cap = config.cap(cfg, "executor")  # a value that is no positive whole number refuses the run before anything is written
     try:
         part = plan_step.resolve(part_dir)
     except plan_step.CannotRun as e:
         raise WaveError(str(e))
     _repo_checked(top, main, part, cfg)
-    phase = os.path.dirname(part) if _is_subphase(part) else part
+    phase = str(state._owner(Path(part)))
+    state.subphases(phase)  # a part beside this one whose name no command takes is refused here, by its name
     paths = state.phase_paths(part)
     data = _load(plan.load_plan, paths["plan"], "plan.md")
     owner = state.phase_paths(phase)  # context and the critique are the phase's; a subphase has its own plan and audit only
     tasks = data["tasks"]
     why = _security_why(data, owner["postmortem"], cfg)
-    if branch in _defaults(top, cfg):
+    if branch in verify.default_names(top, cfg):
         raise WaveError("%s is the default branch: execute works on a phase branch, never on it" % branch)
     on = out(top, "symbolic-ref", "--short", "-q", "HEAD")
     if on != branch:
@@ -466,10 +439,13 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
     if dirty:
         raise WaveError("the integration checkout %s has uncommitted changes: commit or stash them first" % top)
     fixing = {"source": fix, "findings": _findings(fix)} if fix else None
+    name = os.path.basename(part)
+    head = verify.head(top)  # read before the done tasks: a commit that lands after it moves HEAD off the base, which `_unmoved` refuses
+    done = _done(top, branch, name, tasks)
     if start != "gate":  # `--from gate` needs every task done (refused below), so no path is left to ask
         # `--fix` launches the fixer, whose files are the findings'; a run of the plan, the tasks'
         launched = [{"id": brief.FIX, "wave": 1, "files": _fix_files(top, fixing["findings"])}] if fixing else tasks
-        ignored = _ignored(top, launched, [] if fixing else _done(top, branch, os.path.basename(part), tasks))
+        ignored = _ignored(top, launched, [] if fixing else done)
         if ignored and fixing:
             raise WaveError("a finding of --fix names a file git ignores, so the fixer's commit would not hold it: %s (drop or correct the finding, or un-ignore the file)"
                             % ", ".join(ignored))
@@ -479,15 +455,14 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
     if not recipe:
         raise WaveError("no checks defined: `project.checks` in %s is empty and package.json has no test, lint, typecheck or build "
                         "script, so the base cannot be shown green" % os.path.join(main, config.FILE))
-    name = os.path.basename(part)
     gating = start == "gate"
     if gating:
-        todo = [t["id"] for t in tasks if t["id"] not in _done(top, branch, name, tasks)]
+        todo = [t["id"] for t in tasks if t["id"] not in done]
         if todo:
             raise WaveError("--from gate needs every task on %s, and %s is not: run the waves first" % (branch, ", ".join(todo)))
         base = _part_base(top, branch, name)
     else:
-        base = verify.head(top)
+        base = head
     run = _run_id(top, part, base)
     size = data["size"]["tag"]
     folder = brief.folder_of(config.apex_dir(top), run)
@@ -500,7 +475,7 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
     _setup(top, cfg, say)
     stopped = None  # (reason, shown) of a red base: the part's own goes to a fixer (`base_fix`), any other is RedBase
     try:
-        red = None if gating else _base_is_green(top, base, recipe, {part, phase}, say, cfg["project"]["check_timeout_s"], part, cfg)
+        red = None if gating else _base_is_green(top, base, recipe, part, phase, say, cfg["project"]["check_timeout_s"], cfg)
     except ci_gate.CiStop as e:  # the project has CI and it does not show the base green: needs-owner, never the recipe here in its place
         red, stopped = None, (str(e), e.detail, e.red)
     if red:
@@ -520,17 +495,15 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
         else:
             used, cap = rounds.count(state.read_rows(paths["audit"])), rounds.cap(top)
             raise RedBase({"status": "needs-owner", "reason": reason, "phase_dir": phase, "rounds": "%d/%d" % (used, cap)}, shown)
-    if not gating:
-        _unmoved(top, base)  # also after a CI answer: the wait for a run can be long
-    if not gating and red is None and not stopped:
-        _remember(part, base, recipe, {part, phase}, cfg)
+    if not gating and (red is not None or stopped):  # also after a CI answer: the wait for a run can be long
+        _unmoved(top, base)
     _write(made, folder)
     if base_fix:
         try:
             brief.put(base_fix["brief"], base_fix.pop("text"))
         except OSError as e:
             raise WaveError("cannot write the fixer's brief %s: %s" % (base_fix["brief"], e))
-    if not gating and not fixing and tasks and len(_done(top, branch, name, tasks)) == len(tasks):
+    if not gating and not fixing and tasks and len(done) == len(tasks):
         say("every task is already on %s: `execute` has nothing to run; to run the gate on it: "
             "apex wave run --part-dir %s --branch %s --from gate" % (branch, shlex.quote(part_dir), shlex.quote(branch)))
     clashes = plan._clashes("plan.md", data)
@@ -546,12 +519,12 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
         "part_dir": part, "phase_dir": phase, "checkout": top, "branch": branch, "base": base,
         "paths": {"context": str(owner["context"]),
                   "plan": str(paths["plan"]), "postmortem": str(owner["postmortem"]), "config": os.path.join(main, config.FILE)},
-        "models": {"executor": {t["id"]: _model(cfg, "executor", t["size"]) for t in tasks},
-                   "fixer": _model(cfg, "executor", size), "reviewer": _apart(cfg, "reviewer", size, tasks), "council": _model(cfg, "council", size),
-                   "review_verifier": _model(cfg, "review-verifier", "small"),
+        "models": {"executor": {t["id"]: config.model(cfg, "executor", t["size"]) for t in tasks},
+                   "fixer": config.model(cfg, "executor", size), "reviewer": _apart(cfg, "reviewer", size, tasks), "council": config.model(cfg, "council", size),
+                   "review_verifier": config.model(cfg, "review-verifier", "small"),
                    "security_reviewer": _apart(cfg, "security-reviewer", size, tasks)},
         "agents": {r: config.agent(cfg, r) for r in ("executor", "reviewer", "council", "review-verifier", "security-reviewer")},
-        "waves": waves, "done": _done(top, branch, name, tasks),
+        "waves": waves, "done": done,
         "security": {"needed": bool(why), "why": " and ".join(why) or "not asked for"},
         "criteria": data["criteria"],
         "fix": dict(fixing, brief=made[brief.FIX][0]["brief"]) if fixing else None,

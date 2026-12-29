@@ -13,7 +13,7 @@ has no file of its own, and the nearest enclosing folder that has one declares i
 `apex_dir`, where apex keeps what it writes; `repo_checkout` is the repository the folder is in; `load` reads the repository's
 own `checks`, `checks_quick`, `worktree_setup`, `protected_paths` and `default_branch` from its entry.
 
-Imports only the standard library.
+Imports apex.core.globs and the standard library.
 """
 import copy
 import json
@@ -21,6 +21,8 @@ import os
 import re
 import subprocess
 import sys
+
+from apex.core import globs
 
 SCHEMA = 1
 FILE = os.path.join(".claude", "apex.json")
@@ -166,11 +168,21 @@ def _read(path):
 
 
 def _strings(entry, key, where, path):
-    """`entry[key]`, a list of non-empty strings; no key, or an `entry` that is no table, is the empty list."""
+    """`entry[key]`, a list of non-empty strings (the globs of `protected_paths` are judged by _check_globs); no key, or an `entry`
+    that is no table, is the empty list."""
     v = entry.get(key, []) if isinstance(entry, dict) else []
-    if not isinstance(v, list) or not all(isinstance(c, str) and c.strip() for c in v):
+    if not isinstance(v, list) or not all(isinstance(c, str) and (key == "protected_paths" or c.strip()) for c in v):
         raise _bad(path, "%s.%s is %r, not a list of non-empty strings" % (where, key, v))
     return v
+
+
+def _check_globs(protected, where, path):
+    """A ConfigError for the first glob of `<where>.protected_paths` that globs.glob_problem refuses."""
+    for why in filter(None, map(globs.glob_problem, protected or [])):
+        # a setup tool copies the globs as they are, so a sync alone writes the same one again
+        raise _bad(path, "%s.protected_paths: %s" % (where, why),
+                   "correct protected_paths where the project sets it (its file under plasma's config/projects/, or the shared file that "
+                   "one names), then run `plasma sync --apply --all` (edit this file by hand only if you wrote it yourself)")
 
 
 def _declared(ws, project, path):
@@ -197,6 +209,7 @@ def _declared(ws, project, path):
             raise _bad(path, "%s.path is %r, and %s is not a folder" % (where, rel, real))
         for key in LIST_KEYS:
             _strings(entry, key, where, path)
+        _check_globs(entry.get("protected_paths"), where, path)
         branch = entry.get("default_branch")
         if branch is not None and (not isinstance(branch, str) or not branch.strip()):
             raise _bad(path, "%s.default_branch is %r, not null or a branch name" % (where, branch))
@@ -337,11 +350,13 @@ def _check_timeout(cfg, path):
 
 
 def _check_lists(cfg, path):
-    """The LIST_KEYS of the project: a list of strings, or null for none; a check may also be a dict with a `command`."""
+    """The LIST_KEYS of the project: a list of strings, or null for none; a check may also be a dict with a `command`. A check may be
+    blank, a setup command may not, and a glob is judged by _check_globs."""
     for key in LIST_KEYS:
         v, check = cfg["project"].get(key), key.startswith("checks")
-        if v is not None and not (isinstance(v, list) and all(isinstance(c.get("command") if check and isinstance(c, dict) else c, str) for c in v)):
+        if v is not None and not (isinstance(v, list) and all(isinstance(c.get("command") if check and isinstance(c, dict) else c, str) and (key != "worktree_setup" or c.strip()) for c in v)):
             raise _bad(path, "project.%s is %r, not a list of %s" % (key, v, "globs" if key == "protected_paths" else "commands"))
+    _check_globs(cfg["project"].get("protected_paths"), "project", path)
 
 
 def _flag(v, key, path):

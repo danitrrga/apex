@@ -3,7 +3,8 @@
 
 Parcel: apex.core.tags classifies the PR's changed paths (both names of a rename, from GitHub's file listing) by the catalogue
 `.github/tags.json` as HEAD of this checkout holds it, with the PR's labels (a `sev:` label or a catalogue tag only raise) and
-apex.core.trusted's edits to what the checks run (the recipe `.claude/apex.json` at HEAD, when one is committed). The rules,
+apex.core.trusted's edits to what the checks run and the project's `protected_paths` (both of the recipe `.claude/apex.json` at HEAD,
+when one is committed). The rules,
 this script and the catalogue are all the default branch's: .github/workflows/review-gate.yml (beside this folder, at the root of apex's
 repository, which is also the root of this script's checkout: apex's package is in lib/) runs on pull_request_target and
 issue_comment, checks out the base or default branch and never the PR, and reads the PR through the API alone.
@@ -36,6 +37,8 @@ CONTEXT = "Review gate"
 OWNER_LABEL = "review"
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 RECIPE = ".claude/apex.json"
+# Characters of `what` kept before a tag is dropped, as many as `review record valid at <sha>`: apex pr and the sidebar read that text.
+KEPT_WHAT = 30
 
 
 def rules():
@@ -47,22 +50,34 @@ def rules():
 
 
 def recipe(root, tags):
-    """The checks of the recipe committed at HEAD of `root` as written, None when it has none or there is no recipe; `tags` reads it."""
+    """(checks, protected_paths) of the recipe committed at HEAD of `root`: the checks as written, None when it has none; the globs, []
+    when it has none. No recipe is (None, []); `tags` reads it."""
     text = tags.read(root, "HEAD", RECIPE)
     if text is None:
-        return None
+        return None, []
     project = json.loads(text).get("project")
     if project is not None and not isinstance(project, dict):
         raise ValueError("project is %r, not a table" % (project,))
-    return (project or {}).get("checks")
+    project = project or {}
+    protected = project.get("protected_paths")
+    if protected is not None and not (isinstance(protected, list) and all(isinstance(x, str) for x in protected)):
+        raise ValueError("project.protected_paths is %r, not a list of globs" % (protected,))
+    for why in filter(None, map(tags.globs.glob_problem, protected or [])):
+        raise ValueError("project.protected_paths: %s" % why)
+    return project.get("checks"), protected or []
 
 
-def describe(head_part, what, tail=""):
-    """`<head_part>: <what><tail>` in GitHub's 140 characters, cutting `what` first."""
-    room = 140 - len(head_part) - 2 - len(tail)
+def describe(severity, tags, what, tail=""):
+    """`<severity> [<tags>]: <what><tail>` in GitHub's 140 characters, `tail` whole: `what` is cut first; to leave it KEPT_WHAT of them,
+    tags are dropped from the end, `...` standing for them."""
+    head_part, kept = "%s [%s]: " % (severity, ", ".join(tags)), len(tags)
+    while kept and len(head_part) + min(len(what), KEPT_WHAT) + len(tail) > 140:
+        kept -= 1
+        head_part = "%s [%s]: " % (severity, ", ".join(tags[:kept] + ["..."]))
+    room = 140 - len(head_part) - len(tail)
     if len(what) > room:
-        what = what[:max(room - 3, 0)] + "..."
-    return ("%s: %s%s" % (head_part, what, tail))[:140]
+        what = what[:room - 3] + "..."
+    return head_part + what + tail
 
 
 def decide(parcel, labels, head, files, comments, record, reaches, metas, commits):
@@ -70,27 +85,22 @@ def decide(parcel, labels, head, files, comments, record, reaches, metas, commit
     `owner_merges`; `commits(meta)` lists the commits of one of the pulls `metas`."""
     sev = parcel["severity"]
     owner = reaches or OWNER_LABEL in [x.lower() for x in labels]
-    head_part = "%s [%s]" % (sev, ", ".join(parcel["tags"]))
     tail = "; owner merges" if owner else ""
     if sev == "low":
-        return ("pending" if owner else "success"), describe(head_part, "CI alone", tail)
+        return ("pending" if owner else "success"), describe(sev, parcel["tags"], "CI alone", tail)
     rec, owed = record.judge(comments, sev, head, files)
     if owed == record.NOT_DEPENDABOT:
         why = next((w for m in metas if (w := record.not_dependabots(m, commits(m)))), None)
         rec, owed = (None, why) if why else record.judge(comments, sev, head, files, dependabot=True)
     what = "review record valid at %s" % head[:7] if rec else owed
     if owner:
-        return "pending", describe(head_part, what, tail)
-    return ("success" if rec else "pending"), describe(head_part, what)
-
-
-def evaluate(meta, files, comments, catalogue_root=None):
-    """(state, description) of a PR: `meta` GitHub's pull, `files` its file listing, `comments` its issue comments."""
-    return evaluate_head([(meta, files, comments)], catalogue_root)
+        return "pending", describe(sev, parcel["tags"], what, tail)
+    return ("success" if rec else "pending"), describe(sev, parcel["tags"], what)
 
 
 def evaluate_head(prs, catalogue_root=None, commits=lambda meta: []):
-    """(state, description) of one head commit from every open PR into the default branch at it, [(meta, files, comments)]: a
+    """(state, description) of one head commit from every open PR into the default branch at it, [(meta, files, comments)] (GitHub's
+    pull, its file listing, its issue comments): a
     status keys on the commit, not the PR, so their labels are united (a label only raises), their changed files too (the most
     restrictive class wins), and their collaborator records ordered by created_at (the newest at the head decides).
     `commits(meta)` lists a PR's commits; without it no change is Dependabot's."""
@@ -109,10 +119,10 @@ def evaluate_head(prs, catalogue_root=None, commits=lambda meta: []):
     comments = sorted((c for _, _, cs in prs for c in cs), key=lambda c: c.get("created_at") or "")
     paths = list(dict.fromkeys(files + [f["previous_filename"] for f in listed if f.get("previous_filename")]))
     catalogue, source = tags.load(catalogue_root, "HEAD")
-    checks = recipe(catalogue_root, tags)
+    checks, protected = recipe(catalogue_root, tags)
     if checks in (None, []):
         print("checks: NOT RUN, NOT ARMED (no checks in a committed %s)" % RECIPE)
-    parcel = tags.classify(paths, catalogue, labels=labels, trusted=trusted.trusted_edits(paths, checks))
+    parcel = tags.classify(paths, catalogue, labels=labels, protected=protected, trusted=trusted.trusted_edits(paths, checks))
     print("catalogue %s: %s" % (source, tags.line(parcel)))
     reaches = tags.rank(parcel["severity"]) >= tags.rank(tags.owner_merges(catalogue))
     return decide(parcel, labels, head, files, comments, record, reaches, [m for m, _, _ in prs], commits)

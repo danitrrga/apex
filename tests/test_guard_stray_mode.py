@@ -11,6 +11,8 @@ Seen red against `git status --porcelain -uall -z` as it was (Windows; there the
 shows tool.sh too; on Linux only the first line fails, the content, new-file and HEAD cases guard what still counts):
   FAIL: mode-only change: stray lists: got ['tool.sh'], want []
   FAIL: new file: stray lists it: got ['tool.sh', 'new.txt'], want ['new.txt']
+A staged rename, seen red:
+  FAIL: staged rename: stray lists both paths whole: got ['l.sh', 'moved.sh'], want ['moved.sh', 'tool.sh']
 A seat's own chmod on a tracked file is no longer seen: accepted, a seat has no reason to change one.
 """
 import os
@@ -60,6 +62,9 @@ def main():
         S.eq("staged file: stray lists it", guard.stray(wt, head), ["new.txt"])
         git(wt, "rm", "-q", "--cached", "new.txt")
         os.remove(os.path.join(wt, "new.txt"))
+        git(wt, "mv", "tool.sh", "moved.sh")
+        S.eq("staged rename: stray lists both paths whole", sorted(guard.stray(wt, head)), ["moved.sh", "tool.sh"])
+        git(wt, "mv", "moved.sh", "tool.sh")
         git(wt, "commit", "-q", "--allow-empty", "-m", "moved")
         S.ok("moved HEAD: stray says so", any(s.startswith("HEAD moved") for s in guard.stray(wt, head)), repr(guard.stray(wt, head)))
 

@@ -333,7 +333,7 @@ def _dispatch(argv):
                 break
             k += 1
         os.makedirs(root, exist_ok=True)
-        made = git(repo, "worktree", "add", "-q", path, branch) if existing else git(repo, "worktree", "add", "-q", "-b", branch, path, base)
+        made = git(repo, "worktree", "add", "-q", path, branch) if existing else git(repo, "worktree", "add", "-q", "--no-track", "-b", branch, path, base)  # no upstream, as Orca leaves it with a remote ref for a base
         if made.returncode:
             done_log(refused="worktree_add")
             say(rc=1, error={"code": "internal", "message": made.stderr.strip()})
@@ -363,7 +363,7 @@ def _dispatch(argv):
         if behave.get("rm_fail"):
             done_log(refused="rm_fail")
             say(rc=1, error={"code": "internal", "message": behave["rm_fail"]})
-        if "--force" not in argv and git(row["path"], "status", "--porcelain").stdout.strip():  # as `git worktree remove` refuses a dirty one
+        if "--force" not in argv and os.path.isdir(row["path"]) and git(row["path"], "status", "--porcelain").stdout.strip():  # as `git worktree remove` refuses a dirty one
             done_log(refused="worktree_dirty")
             say(rc=1, error={"code": "worktree_dirty", "message": "%s has uncommitted changes; pass --force" % row["path"]})
         gone = git(row["repo"], "worktree", "remove", *(["--force"] if "--force" in argv else []), row["path"])

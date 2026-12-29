@@ -204,11 +204,11 @@ def _fresh(top, cfg, phase, data, base, head, say, orchestrator=None):
     size, tasks = data["size"]["tag"], data["tasks"]
     run = prepare._run_id(top, phase, head, "-close")
     args = {
-        "run": run, "cap": prepare._cap(cfg), "part_dir": phase,
+        "run": run, "cap": config.cap(cfg, "executor"), "part_dir": phase,
         "checkout": top, "branch": branch, "base": base,
-        "models": {"executor": {}, "fixer": prepare._model(cfg, "executor", size),
-                   "reviewer": prepare._apart(cfg, "reviewer", size, tasks), "council": prepare._model(cfg, "council", size),
-                   "review_verifier": prepare._model(cfg, "review-verifier", "small"), "security_reviewer": prepare._apart(cfg, "security-reviewer", size, tasks)},
+        "models": {"executor": {}, "fixer": config.model(cfg, "executor", size),
+                   "reviewer": prepare._apart(cfg, "reviewer", size, tasks), "council": config.model(cfg, "council", size),
+                   "review_verifier": config.model(cfg, "review-verifier", "small"), "security_reviewer": prepare._apart(cfg, "security-reviewer", size, tasks)},
         "agents": {r: config.agent(cfg, r) for r in ("executor", "reviewer", "council", "review-verifier", "security-reviewer")},
         "waves": [], "done": [], "fix": None, "from": "close",
     }

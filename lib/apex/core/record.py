@@ -1,7 +1,7 @@
 """The review record: what a PR comment must say for the review a parcel owes to count, the one set of rules the review gate
 imports from its base checkout and `apex tags record` checks before it posts.
 
-A record is a comment by a collaborator (OWNER, MEMBER, COLLABORATOR) holding MARKER and one ```json block (render writes it):
+A record is a comment by a collaborator (OWNER, MEMBER, COLLABORATOR) that starts with MARKER and holds one ```json block (render writes it):
 
     {"version": 1, "head": "<sha reviewed>", "severity": "low|medium|high|critical",
      "author": {"model": "<id>", "session": "<id>"},
@@ -27,7 +27,7 @@ author's, not another reviewer's), of a known family, not Haiku, not the author'
 nor the security lens, nor the "one reviewer" owed. `version` stays 1: a record with no `read_at` and no `recheck` is judged as before.
 
 Models are named by id and read by one parser, model_id, through the table MODELS, as (provider, family, tier): the maker from the
-front of the id, the model from the first word after it, or the version where there is no word; versions, dates, efforts and
+front of the id, the model from the first word after it (an OpenAI id with no such word: its version); versions, dates, efforts and
 variants are not read. Two ids of one (provider, tier) are one model; an id of no known maker cannot count. The newest collaborator
 record at the head decides (judge), malformed or not: a malformed
 record cannot show it is for another head, so it counts as one at the head, and an older passing record does not stand behind it.
@@ -50,7 +50,7 @@ MODELS = [
     (r"(opus|sonnet|haiku|fable)", "anthropic", "claude"),  # an alias of Claude Code
     (r"claude-(?:[\d.]+-)*([a-z]+)(?:[-@].*)?", "anthropic", "claude"),
     (r"gemini-(?:[\d.]+-)*([a-z]+)(?:[-@].*)?", "google", "gemini"),
-    (r"gpt-(?:[\d.]+-)*(?!(?:x?high|low|medium|max|latest|preview|thinking)\b)([a-z]+)(?:[-@].*)?", "openai", "openai"),
+    (r"gpt-(?:[\d.]+-)*(?!(?:x?high|low|medium|minimal|none|max|latest|preview|thinking)\b)([a-z]+)(?:[-@].*)?", "openai", "openai"),
     (r"(gpt-[\d.]+[a-z]?|codex|o\d+)(?:[-@].*)?", "openai", "openai"),
 ]
 _MODELS = [(re.compile(rx + r"\Z"), prov, fam) for rx, prov, fam in MODELS]
@@ -90,12 +90,12 @@ def render(rec):
 
 
 def parse_records(comments):
-    """[(comment, record or None, error or None)] for each collaborator's comment holding MARKER, oldest first. A comment from
+    """[(comment, record or None, error or None)] for each collaborator's comment that starts with MARKER, oldest first. A comment from
     anyone else is no record at all."""
     out = []
     for c in comments:
         body = c.get("body") or ""
-        if MARKER not in body or c.get("author_association") not in HUMAN:
+        if not body.startswith(MARKER) or c.get("author_association") not in HUMAN:
             continue
         m = JSON_BLOCK.search(body.split(MARKER, 1)[1])
         if not m:
@@ -106,12 +106,6 @@ def parse_records(comments):
         except ValueError as e:
             out.append((c, None, "not JSON (%s)" % e))
     return out
-
-
-def owed(files):
-    """The paths a reviewer must have read: every changed file, a plain path or GitHub's {filename, patch}. A file GitHub shows no
-    patch for (binary, or cut as too large) is owed too: a reviewer opens it, or the record cannot say it was read."""
-    return [f if isinstance(f, str) else (f.get("filename") or f.get("path")) for f in files]
 
 
 def not_dependabots(pull, commits):
@@ -163,8 +157,9 @@ def _unread(who, unread):
 
 
 def record_problems(rec, severity, head, files, dependabot=False):
-    """What makes `rec` fail as the review of a `severity` parcel at `head` changing `files`; empty when it passes. `dependabot` is the
-    caller's word that Dependabot wrote the whole change (not_dependabots)."""
+    """What makes `rec` fail as the review of a `severity` parcel at `head` changing `files`; empty when it passes. `files` are the paths of
+    every changed file, each owed: one GitHub shows no patch for (binary, or cut as too large) too, since a reviewer opens it or the record
+    cannot say it was read. `dependabot` is the caller's word that Dependabot wrote the whole change (not_dependabots)."""
     if not isinstance(rec, dict):
         return ["the record is not a JSON object"]
     out = []
@@ -193,7 +188,6 @@ def record_problems(rec, severity, head, files, dependabot=False):
     if not revs:
         out.append("no reviewer")
     fallback = isinstance(rec.get("fallback"), str) and rec["fallback"].strip()
-    need = owed(files)
     mine = author.get("session").strip() if isinstance(author.get("session"), str) else None
     sessions = []
     seats, rechecks, recheck_files, stale = [], [], [], []
@@ -208,7 +202,7 @@ def record_problems(rec, severity, head, files, dependabot=False):
         if family(r.get("model")) is None:
             out.append("%s: no known model family" % who)
         looked = [f for f in r["looked_at"] if isinstance(f, str) and f.strip()] if isinstance(r.get("looked_at"), list) else []
-        unread = [f for f in need if f not in looked]
+        unread = [f for f in files if f not in looked]
         has_read_at = "read_at" in r
         read_at = r.get("read_at")
         bad_read_at = has_read_at and not (isinstance(read_at, str) and read_at.strip())

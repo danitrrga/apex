@@ -197,6 +197,12 @@ code, out, err = run_inproc("record", "--post", "--pr", "7", good, "--base", "ma
 s.eq("record --post leaves the newest record alone when it is the same", (code, [c[0] for c in calls if c[0] != "pages"], out.strip()),
      (0, [], "record valid; comment unchanged on #7; it starts no gate run: if the PR's base was refreshed, run the gate's last job again"))
 
+calls.clear()
+existing.append({"id": 11, "body": "the record is under %s" % record.MARKER, "author_association": "MEMBER"})
+code, out, err = run_inproc("record", "--post", "--pr", "7", good, "--base", "master")
+s.eq("record --post: a comment that only mentions the marker is no record", (code, [c[0] for c in calls if c[0] != "pages"]), (0, []))
+existing.pop()
+
 # an author that is Dependabot: --check accepts it and says what the gate asks, --post asks GitHub itself. Red before:
 #   FAIL: record --check, author dependabot: got (1, "the author's model 'dependabot' is no model ..."), want (0, 'record valid; ...')
 BOT = {"login": "dependabot[bot]", "id": 49699333, "type": "Bot"}

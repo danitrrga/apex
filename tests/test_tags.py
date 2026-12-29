@@ -69,6 +69,22 @@ s.eq("a rename hooks/x.py -> docs/x.md: want critical", sev(["docs/x.md", "hooks
 for path in (".github/workflows/ci.yml", ".github/tags.json", ".github/scripts/gate.py"):
     s.eq("a catalogue giving .github/workflows/** the floor low: %s want critical, got" % path, sev([path]), "critical")
 s.ok("a hard-coded gate path carries area:gate", "area:gate" in tags.classify([".github/workflows/ci.yml"], cat())["tags"])
+# a changed path that is itself the folder a glob names (a submodule, a link) is covered by it
+p = tags.classify(["Vault"], cat(), protected=["vault/**"])
+s.eq("the folder a protected glob names", (p["severity"], p["tags"]), ("critical", ["area:protected"]))
+s.eq("a name the folder's only starts (control)", sev(["vaults"], protected=["vault/**"]), "medium")
+s.eq("the folder a default protected glob names", sev(["src/auth"]), "critical")
+s.eq("the folder a catalogue glob names", tags.path_tags("hooks", cat()), ["area:hooks"])
+# only a `dir/**` glob covers its folder's own name, and that only raises
+low = tags.validate({"schema": 1, "unmatched": "medium", "tags": {
+    "area:docs": {"floor": "low", "paths": ["docs/**"]}, "area:foo": {"floor": "low", "paths": ["foo/*"]},
+    "area:gen": {"floor": "low", "paths": ["gen", "gen/**"]}}}, "test")
+s.eq("a folder's name under a low glob", tags.classify(["docs"], low)["severity"], "medium")
+s.eq("a file under that folder (control)", tags.classify(["docs/a"], low)["severity"], "low")
+s.eq("a folder's name a glob covers by itself", tags.classify(["gen"], low)["severity"], "low")
+s.eq("`foo/*` covers no `foo`", tags.path_tags("foo", low), [])
+s.eq("`foo/*` protects no `foo`", sev(["foo"], protected=["foo/*"]), "medium")
+s.eq("`**/` covers no file", sev(["foo"], protected=["**/"]), "medium")
 # what raises, and nothing lowers
 s.eq("a planner tag raises", sev(["README.md"], tags=["area:hooks"]), "critical")
 s.eq("a planner tag never lowers", sev(["hooks/a.py"], tags=["area:docs"]), "critical")
@@ -263,6 +279,8 @@ CLASS = [
     ("sub/.husky/pre-commit", "critical", "area:hooks"), ("sub/.githooks/pre-push", "critical", "area:hooks"), ("src/hooks/useThing.ts", "medium", None),
     (".ENV", "critical", "area:secrets"), ("app/.env.local", "critical", "area:secrets"), ("CERT.PEM", "critical", "area:secrets"),
     ("deploy/ID.KEY", "critical", "area:secrets"),
+    # the catalogue names the two folders by their own name
+    (".claude", "critical", "area:hooks"), (".codex", "critical", "area:hooks"),
     ("README.md", "low", "area:docs"), ("readme.MD", "low", "area:docs"), ("LICENSE", "low", "area:docs"),
     ("requirements.txt", "medium", None), ("src/app.py", "medium", None),
 ]
@@ -273,6 +291,27 @@ for path, want, tag in CLASS:
 custom = tags.validate({"schema": 1, "unmatched": "low", "tags": {}}, "empty")
 for path in (".CLAUDE/apex.json", ".GITHUB/workflows/ci.yml", ".github/TAGS.json", "sub/.github/scripts/gate.py"):
     s.eq("an empty catalogue: the gate path %s is critical" % path, tags.classify([path], custom)["severity"], "critical")
+
+# a glob that names no path is refused, naming the field
+def one(glob):
+    return {"schema": 1, "unmatched": "medium", "tags": {"area:x": {"floor": "low", "paths": [glob]}}}
+
+
+for glob in ("", "  ", " vault/**", "vault/** ", "/vault/**", "./vault/**", "vault/", "**/", "{a,b}/**", "src\\auth\\**",
+             "a//b", "a/./b", "../x"):
+    try:
+        tags.validate(one(glob), "x.json")
+        s.ok("the catalogue glob %r is refused" % glob, False, "validate accepted it")
+    except tags.TagsError as e:
+        s.ok("the catalogue glob %r is refused naming the field and what to write" % glob,
+             "x.json: tags.area:x.paths: %r names no path (" % glob in str(e) and "write one from the repository's root" in str(e), str(e))
+try:
+    tags.validate(one("{{name}}/**"), "x.json")
+    s.ok("a brace in a name: the refusal says what to write", False, "validate accepted it")
+except tags.TagsError as e:
+    s.ok("a brace in a name: the refusal says what to write", "`?` for a brace in a name" in str(e), str(e))
+for glob in ("vault/**", "vault", ".claude", "**/.env", "a b/*.md", "??name??/**", "a/.hidden/..b"):
+    s.ok("control: the catalogue glob %r is accepted" % glob, tags.validate(one(glob), "x.json"))
 
 # round 3: schema true is not 1, and composite actions are gate files. Red on e85eef3:
 #   FAIL: schema true is refused naming schema   (validate accepted it)

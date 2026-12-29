@@ -395,9 +395,11 @@ A pull request's merge rule follows from the tags of what it changes. `.github/t
 path takes the highest floor of the tags that match it (`unmatched` when none does, `medium` by default), and a PR's severity is the
 highest of its paths, its planner tags and any `sev:` or tag label (a label only raises). A repository's own catalogue replaces the
 default one, except that the default's paths of `area:gate`, `area:hooks` and `area:secrets` stay `critical` in every repository: CI,
-the recipe and the shared settings, agent hooks and settings, keys. An edit to what the checks run
-(`trusted_edits`: the recipe or the shared settings, a workflow, any `package.json`, lock file or package manager's settings, a file a check names) or to the gate's own files is `critical`. Globs: `**` crosses `/`, `*` and `?` do not, no braces, every match
-ignores case. `apex tags check` prints the parcel, `<severity> [<tags>]: <why>`.
+the recipe and the shared settings, agent hooks and settings, keys. The `protected_paths` of the repository's own committed recipe
+`.claude/apex.json` count at the gate: a changed path one of them covers is `critical`. An entry of `project.repos` does not count
+there: put its globs under a `critical` tag of that repository's `.github/tags.json`. An edit to what the checks run
+(`trusted_edits`: the recipe or the shared settings, a workflow, any `package.json`, lock file or package manager's settings, a file a check names) or to the gate's own files is `critical`. Globs: `**` crosses `/`, `*` and `?` do not, a glob with an outer space, `{` or a backslash, or with an empty, `.` or `..` part, is refused (write `dir/**` for a folder, `?` for a brace in a name), every match
+ignores case, and `vault/**` also covers `vault` itself (a submodule or a link), which never takes that path below `unmatched`. `apex tags check` prints the parcel, `<severity> [<tags>]: <why>`.
 
 | Severity | Review | Passes when (at the head) | Merges |
 |---|---|---|---|
@@ -406,14 +408,15 @@ ignores case. `apex tags check` prints the parcel, `<severity> [<tags>]: <why>`.
 | `high` | a council: two model families, blind to each other (or Opus and Sonnet when the record's `fallback` says why; never Haiku) | a valid review record | armed by apex; GitHub merges |
 | `critical` | as `high`, one seat with the security lens | never: pending "owner merges" | the owner merges |
 
-`owner_merges` in the catalogue lists the severities that wait for the owner (`critical` when absent); a PR with a `review` label waits
+`owner_merges` in the catalogue is the severity from which a PR waits for the owner (`critical` when absent); a PR with a `review` label waits
 too. The workflow `.github/workflows/review-gate.yml` runs on `pull_request_target` and `issue_comment`, both checking out the default
 branch so a PR never judges itself, and `gate/review_gate.py` posts the status `Review gate` on the head commit. A status belongs to
 the commit, not the PR, so every open PR into the default branch at that head counts together: their labels and files united, the
 newest record deciding. A repository guarded by the setup tool calls this workflow from its own caller, pinned by commit; the
 manifest's `gate` section (`workflow`, `script`, `catalogue`, `lib`) tells the setup tool where the pieces are.
 
-**The record.** The evidence is a review record, a PR comment posted with `apex tags record --post --pr N FILE` after the same rules
+**The record.** The evidence is a review record, a PR comment that starts with `<!-- apex:review-record -->`, posted with
+`apex tags record --post --pr N FILE` after the same rules
 pass locally (`--check FILE`). The newest collaborator record at the head decides. It is valid when every reviewer read every changed
 file (one GitHub shows no patch for is included), no blocker is open and every fixed blocker was re-checked at that head; a new push
 makes the gate pending until the reviewers re-check. A reviewer may instead say `read_at` (the head it read): that seat must have a
@@ -629,8 +632,8 @@ there is none. Neither a phase nor a heal needs it first: each makes v1 by itsel
 
 ### apex docs
 
-`apex docs commit -m MESSAGE [PATH...]` commits the `.md` and `.tsv` files and the `demo/` pages of `.apex/` in the main checkout, and
-nothing else, except that with `project.docs_branch` a file that branch tracks already is committed whatever its name, changed or deleted. A file that `git rm --cached` took out and the ignore rules match is left as it is: the branch keeps its last saved text until you commit that removal with plain git. Several sessions share that checkout: name your phase's or heal's folder, and only the documents under the PATHs are
+`apex docs commit -m MESSAGE [PATH...]` commits the `.md` and `.tsv` files, the `demo/` pages and the `board/` files (`.excalidraw`, `.svg`, `.png`,
+`.jpg`: a phase's design boards; not a `board/` inside `demo/` or `research/`) of `.apex/` in the main checkout, and nothing else, except that with `project.docs_branch` a file that branch tracks already is committed whatever its name, changed or deleted. A file that `git rm --cached` took out and the ignore rules match is left as it is: the branch keeps its last saved text until you commit that removal with plain git. Several sessions share that checkout: name your phase's or heal's folder, and only the documents under the PATHs are
 committed, deleted ones included. A commit that git refuses (a hook) leaves the index as it was. In a team project, or with
 `project.docs_branch`, it then pushes them (section 4, which also says what to do when a pre-push hook refuses); in any other they stay local.
 
