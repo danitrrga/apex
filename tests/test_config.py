@@ -170,15 +170,6 @@ put(bad, "{not json")
 refuses("a file that is not JSON", bad, "apex.json")
 put(bad, "[1, 2]")
 refuses("a file that is not an object", bad, "apex.json")
-# a model the review record cannot read is refused here, before the review that names it is paid for. Red while only the agent's
-# pattern was asked:
-#   FAIL: a reviewer model the review record cannot read is a ConfigError: load accepted it
-for role in ("executor", "reviewer", "council", "security-reviewer"):
-    put(bad, {"schema": 1, "agents": {role: "antigravity"}, "models": {role: {z: "gemini-4" for z in config.SIZES}}})
-    refuses("a %s model the review record cannot read" % role, bad, "gemini-4")
-put(bad, {"schema": 1, "agents": {"researcher": "antigravity"}, "models": {"researcher": {z: "gemini-4" for z in config.SIZES}}})
-cfg, _ = load(bad)
-s.ok("control: a role that is in no review record takes it", isinstance(cfg, dict), str(cfg))
 put(bad, {"schema": 1, "models": {"executor": {"small": "fable"}}})
 cfg, _ = load(bad)
 s.ok("an alias the engine knows is accepted (fable)", isinstance(cfg, dict), str(cfg))

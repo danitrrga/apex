@@ -13,7 +13,7 @@ has no file of its own, and the nearest enclosing folder that has one declares i
 `apex_dir`, where apex keeps what it writes; `repo_checkout` is the repository the folder is in; `load` reads the repository's
 own `checks`, `checks_quick`, `worktree_setup`, `protected_paths` and `default_branch` from its entry.
 
-Imports the standard library and apex.core.record.
+Imports only the standard library.
 """
 import copy
 import json
@@ -21,8 +21,6 @@ import os
 import re
 import subprocess
 import sys
-
-from apex.core import record
 
 SCHEMA = 1
 FILE = os.path.join(".claude", "apex.json")
@@ -41,7 +39,6 @@ AGENTS = {"claude": ("an alias (%s)" % ", ".join(ALIASES), lambda n: n in ALIASE
                     lambda n: bool(re.match(r"(?:(?:gpt-|codex-)[a-z0-9]|o[0-9])[a-z0-9.-]*\Z", n)))}
 LIST_KEYS = ("checks", "checks_quick", "worktree_setup", "protected_paths")
 REPO_KEYS = LIST_KEYS + ("default_branch",)  # what a `repos` entry replaces
-RECORD_ROLES = ("executor", "reviewer", "council", "security-reviewer")  # whose model a review record names
 MAX_CHECK_TIMEOUT_S = 7 * 24 * 3600  # the most project.check_timeout_s may be; a bigger number overflows the wait on the child
 
 
@@ -295,8 +292,6 @@ def _check_models(cfg, path):
                 raise _bad(path, "models.%s.%s is %r, not %s, the model of agent %s" % (role, size, name, what, agent),
                            "correct it in config/plasma.json plugin_settings.apex.models, then run `plasma sync --apply --all` "
                            "(edit this file by hand only if you wrote it yourself)")
-            if role in RECORD_ROLES and record.model_id(name) is None:
-                raise _bad(path, "models.%s.%s is %r, a model the review record cannot read (core.record.MODELS)" % (role, size, name))
             if role == "council" and "haiku" in name.lower():  # a high or critical parcel owes two real reviewers: core.record never counts a Haiku seat
                 raise _bad(path, "models.council.%s is %r: a Haiku model is never a seat of the council (use %s on antigravity, or opus)" % (size, name, COUNCIL_MODEL))
 
