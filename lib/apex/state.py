@@ -290,6 +290,13 @@ def _refuse_old_copy(phase):
         raise StateError("%s is an old copy: the documents are on apex-docs, in %s: name the folder there" % (phase, root))
 
 
+def subproject_of(phase_dir):
+    """The subproject a phase folder, or a part of one, sits in (`.apex/subprojects/<name>/milestones/<m>/phases/<phase>`), or None at
+    the root. Counted from the end, so a checkout that lies inside another `.apex` folder does not mislead it."""
+    parts = _owner(Path(os.path.abspath(str(phase_dir)))).parts
+    return parts[-5] if parts[-7:-5] == (PLAN_DIR, "subprojects") else None
+
+
 def team_gate(cwd, action, phase=None, *, issue=None, take=False):
     """The one gate every path that makes, finds or binds a phase calls; returns `me` (`identity()`, or False in a project without
     `team`, which it answers before reading git config). `new` needs an issue key and a git identity. `find` refuses a phase

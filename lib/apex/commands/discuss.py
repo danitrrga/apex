@@ -13,7 +13,6 @@ unusable configuration, a `--phase` that is not a phase of this project, a flag 
 """
 import json
 import os
-import re
 import sys
 from pathlib import Path
 
@@ -26,11 +25,6 @@ class Refused(Exception):
     """The command cannot run; the message is one line for stderr (exit 2)."""
 
 
-def _subproject_of(root, phase_dir):
-    m = re.match(r"subprojects/([^/]+)/", os.path.relpath(phase_dir, str(root)).replace(os.sep, "/"))
-    return m.group(1) if m else None
-
-
 def _bound(cwd, session, phase):
     """`{subproject, phase_dir, stage, reentry}` of `--phase`, else of the session's bound phase; all empty for neither."""
     root = state.plan_root(cwd)
@@ -40,7 +34,7 @@ def _bound(cwd, session, phase):
         if len(found) > 1:
             raise Refused("%r names %d folders: %s" % (phase, len(found), ", ".join(str(p) for p in found)))
         phase = str(found[0])
-        subproject = _subproject_of(root, phase)
+        subproject = state.subproject_of(phase)
     else:
         b = state.read_session(cwd, session)
         if b and b["phase_dir"]:

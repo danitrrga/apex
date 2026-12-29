@@ -17,18 +17,12 @@ import tempfile
 from apex import config, docs_branch, plan_form, routes, state
 
 PROG = "apex state"  # main() sets it to the name the command ran under (`apex phase new`), for the messages
-SUB_OF_PATH = re.compile(r"/" + re.escape(state.PLAN_DIR) + r"/subprojects/([^/]+)/")
 
 
 class _Parser(argparse.ArgumentParser):
     def error(self, message):
         sys.stderr.write("%s: %s (%s --help)\n" % (self.prog, message.replace("\n", " "), self.prog))
         sys.exit(2)
-
-
-def _subproject_of(path):
-    m = SUB_OF_PATH.search(os.path.abspath(str(path)).replace(os.sep, "/"))
-    return m.group(1) if m else None
 
 
 def _dump(obj):
@@ -182,7 +176,7 @@ def cmd_use(a):
     else:
         phase = os.path.abspath(a.phase_dir)
         state._check_phase_dir(phase, "use")  # the state layer's own test of what a phase folder is
-        sub = _subproject_of(phase)
+        sub = state.subproject_of(phase)
     state.write_session(session=a.session, subproject=sub, phase_dir=phase, take=a.take)
     print("session %s: %s, phase %s" % (state.session_id(a.session), sub or "root", os.path.relpath(phase, os.path.dirname(str(state.plan_root()))) if phase else "none"))
     return 0

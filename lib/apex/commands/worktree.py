@@ -59,7 +59,7 @@ def _phase(path):
         raise state.StateError("%s is not a phase folder" % path)
     state.find_phase([p])  # refuses a folder outside the plan or of another teammate
     return {"main_checkout": config.main_checkout(), "phase_dir": p, "milestone": os.path.basename(os.path.dirname(os.path.dirname(p))),
-            "subproject": phases._subproject_of(p), "subphases": [str(x) for x in state.subphases(Path(p))]}
+            "subproject": state.subproject_of(p), "subphases": [str(x) for x in state.subphases(Path(p))]}
 
 
 def _made(repo, entry, name, branch, comment):
