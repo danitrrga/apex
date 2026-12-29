@@ -19,6 +19,8 @@ Seen red on the ci.yml whose scans skipped merge commits, for the parts in SCANS
   FAIL: a base that is no commit fails the new-commits step before docker: exit 0, docker ['run', '--rm', ...]: ... fatal: Invalid revision range
 Seen red on a ci.yml whose scans lost `2>&1 | tee "$RUNNER_TEMP/gitleaks.log"`, for the TEE rows (without them the suite passed):
   FAIL: ci.yml is sound: got ['gitleaks, new commits: does not log what git says in gitleaks', ...], want []
+Seen red on the ci.yml whose `pull_request` types listed `ready_for_review`:
+  FAIL: ci.yml is sound: got ['ci.yml starts a second run on a commit it has checked when a draft is marked ready'], want []
 The other added checks are negative controls on mutated text.
 """
 import glob
@@ -96,6 +98,8 @@ def judge(text):
         out.append("ci.yml has no uncommented `pull_request:` trigger")
     if re.search(r"^    uses: \./\.github/workflows/checks\.yml(\s|$)", code, re.M) is None:
         out.append("ci.yml does not call ./.github/workflows/checks.yml")
+    if re.search(r"^    types: .*\bready_for_review\b", code, re.M):
+        out.append("ci.yml starts a second run on a commit it has checked when a draft is marked ready")
     scans = steps(code)
     out += ["%s: %s" % (step, problem) for step, part, _, problem in SCANS if part not in scans.get(step, "")]
     js = jobs(code)
@@ -181,6 +185,7 @@ else:
     refused("a ci.yml that calls no checks.yml", ci.replace("checks.yml", "other.yml"), "does not call")
     refused("a ci.yml whose checks.yml call is commented out",
             ci.replace("    uses: ./.github/workflows/checks.yml", "    # uses: ./.github/workflows/checks.yml"), "does not call")
+    refused("a ci.yml that runs again on ready_for_review", ci.replace("reopened]", "reopened, ready_for_review]"), "marked ready")
     refused("a ci.yml whose pull_request trigger is commented out", ci.replace("\n  pull_request:", "\n  # pull_request:"), "pull_request")
     refused("an `All checks` without `if: always()`", ci.replace("    if: always()\n", ""), "always()")
     refused("`All checks` that lets a skipped job pass", ci.replace("contains(needs.*.result, 'skipped')", "contains(needs.*.result, 'nothing')"), "skipped")
