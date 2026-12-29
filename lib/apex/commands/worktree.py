@@ -2,7 +2,7 @@
 apex worktree seat --phase DIR --step premortem|postmortem, apex worktree remove --path P.
 
 One worktree per distinct repository the phase's parts work in (`part_repos` of `apex session --json`; the workspace itself when the project has no
-`project.repos`), each on the phase branch `apex/[<subproject>/]<milestone>-<phase>` from the repository's default branch. With `orca` on PATH Orca makes the worktree (`--name`, `--branch`, `--base-branch`, `--no-parent`, `--setup skip`),
+`project.repos`), each on the phase branch `apex/[<subproject>/]<milestone>-<phase>` from the repository's default branch, or from `origin/<branch>` when the clone knows\nthat one and no local branch of the name (nothing is fetched). With `orca` on PATH Orca makes the worktree (`--name`, `--branch`, `--base-branch`, `--no-parent`, `--setup skip`),
 and its answer is the truth: path and id are Orca's, and an answer on another branch than the one asked (a taken branch comes back renamed) is removed
 and refused. Without `orca` it is the git worktree under `<main>/.claude/worktrees/`. A repository whose branch is already checked out somewhere is
 left as it is and reported, so a second call makes nothing; a repository that fails stops the command and leaves the ones already made, which the
@@ -65,6 +65,13 @@ def _phase(path):
 def _made(repo, entry, name, branch, comment):
     """Make the worktree of one repository: its `{path, branch, id}`."""
     base = entry["default_branch"]
+    exists = git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0
+    pushed = "refs/remotes/origin/" + branch
+    if not exists and git(repo, "show-ref", "--verify", "--quiet", pushed).returncode == 0:  # begun in another clone: never made again from the default branch
+        r = git(repo, "branch", "-q", branch, pushed)
+        if r.returncode:
+            raise WaveError("git branch %s failed: %s" % (branch, r.stderr.strip()))
+        exists = True
     if sysutil.find_program("orca") is not None:  # a branch that exists is checked out by Orca as it is, never renamed (orca-probe.md step 4)
         orca.ensure_repo(repo)
         row = orca.worktree_create(repo, name, base, comment, branch)
@@ -78,7 +85,6 @@ def _made(repo, entry, name, branch, comment):
             raise WaveError("Orca made the worktree on branch %s, not %s (taken?): removed" % (got, branch))
         return {"path": os.path.realpath(row["path"]), "branch": branch, "id": row["id"]}
     path = entry["worktree"]
-    exists = git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0
     r = git(repo, "worktree", "add", "-q", *([path, branch] if exists else ["-b", branch, path, base]))
     if r.returncode:
         raise WaveError("git worktree add %s failed: %s" % (path, r.stderr.strip()))

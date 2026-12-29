@@ -214,6 +214,22 @@ for label, with_orca in (("orca", True), ("no orca", False)):
     s.eq("phase branch there already (%s): the workspace's worktree is at its commit" % label,
          [helpers.git(x["path"], "rev-parse", "HEAD").strip() for x in lines(r.stdout)][1:], [want])
 
+# ---- the phase branch is on origin alone (the phase was begun in another clone): the worktree starts at origin's commit ------------
+# Seen red before the fix, the branch made again from the default branch:
+#   FAIL: phase branch on origin alone (orca): the workspace's worktree is at its commit: got ['<default>'], want ['<origin>']
+#   FAIL: phase branch on origin alone (no orca): the workspace's worktree is at its commit: got ['<default>'], want ['<origin>']
+for label, with_orca in (("orca", True), ("no orca", False)):
+    ws, a, phase, d, env = world()
+    if not with_orca:
+        env["PATH"] = helpers.git_tools(helpers.mkdtemp("apex-wt-cli-git-"))
+    want = helpers.git(ws, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "pushed").strip()
+    helpers.git(ws, "remote", "add", "origin", "https://example.test/x.git")
+    helpers.git(ws, "update-ref", "refs/remotes/origin/apex/v1-01-cross", want)  # as a fetch leaves it
+    r = helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env)
+    s.eq("phase branch on origin alone (%s): exit code" % label, r.returncode, 0)
+    s.eq("phase branch on origin alone (%s): the workspace's worktree is at its commit" % label,
+         [helpers.git(x["path"], "rev-parse", "HEAD").strip() for x in lines(r.stdout)][1:], [want])
+
 # ---- usage ---------------------------------------------------------------------------------------------------------------------
 r = helpers.apex(ws, "worktree", "phase", env=env)
 s.eq("no --phase: exit code", r.returncode, 2)
