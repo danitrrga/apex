@@ -56,8 +56,7 @@ orchestrator once, with no reply asked for, and the worker's limits go on; the c
 question, or escalation a worker sent itself, is sent once to the orchestrator as one `status` message
 whose subject is `[<part> <unit> dispatch:<D>] <the question on one line>` and whose body has the whole text and the command that answers, a reply to that message
 (`orca orchestration reply --id <its id> --body-file -`; the progress line prints it with the id). `relay` gives the reply to the worker: the run keeps
-`{<status id>: question id, dispatch, unit, subject, question, answer}` in `state.json["relay"]`, peeks the inbox for `status` mail threaded on a status id it waits on (with no `thread_id`, one
-titled `Re: <its subject>` while it is the only question waiting), writes the answer to `told/`, replies with it to the worker's question from the run's terminal (`orca.reply`), which wakes the worker in its
+`{<status id>: question id, dispatch, unit, question, answer}` in `state.json["relay"]`, peeks the inbox for `status` mail threaded on a status id it waits on, writes the answer to `told/`, replies with it to the worker's question from the run's terminal (`orca.reply`), which wakes the worker in its
 worktree (a stable `--retry-request` id, saved first, so a repeat replays rather than delivers twice; a reply Orca refuses for good is told to the orchestrator). Each question and its answer is kept per unit in `state.json["qa"]`, and every later attempt of the unit reads them in its prompt (`spec`).
 While a worker has such a question open it is not counted idle and its limit does not run, until Orca shows it working again (or it settles). One more `status` line ends
 the run, before its terminal is closed; a wave's merge sends none (the panel notes it). A send that fails ends the run needs-owner naming the orchestrator. Without the flag none of this happens.
@@ -647,7 +646,7 @@ class Run:
                 rec["asking"] = rec["ask_since"] = now
                 rec["asked_idle"] = False
             if sid:
-                relay[sid] = {"question": m["id"], "dispatch": dispatch, "unit": rec["unit"] if rec else None, "subject": subject, "text": question, "answer": None}
+                relay[sid] = {"question": m["id"], "dispatch": dispatch, "unit": rec["unit"] if rec else None, "text": question, "answer": None}
                 self.note("%s of %s sent to the orchestrator; its answer: orca orchestration reply --id %s --body-file -" % (m["type"], who, sid))
             else:  # Orca named no id for the message: a reply to it cannot be matched, so the run cannot give it to the worker
                 self.note("%s of %s sent to the orchestrator, but Orca named no id for the message: its answer cannot be relayed" % (m["type"], who))
@@ -658,8 +657,7 @@ class Run:
         self.relay()
 
     def relay(self):
-        """The orchestrator's reply to a forwarded question (a `status` in the run's inbox threaded on the message the run sent; with no `thread_id`, one titled
-        `Re: <its subject>` while that is the only question waiting) is written to `told/`, given to the worker as the run's reply to its question (`orca.reply`) and kept with
+        """The orchestrator's reply to a forwarded question (a `status` in the run's inbox threaded on the message the run sent; no other message is an answer) is written to `told/`, given to the worker as the run's reply to its question (`orca.reply`) and kept with
         the question in `st["qa"][<unit>]` for the unit's later attempts. The reply carries a stable `--retry-request` id, saved as `giving` before it is sent: a repeat
         (a transient fault, a cut run) replays the first delivery instead of a second one. A worker that has ended (released, or settled when Orca is asked just before) is not
         reopened: the answer is only kept. A reply Orca refuses (it answered no) leaves the question unanswered and is told to the orchestrator; a reply with no answer
@@ -694,19 +692,9 @@ class Run:
                     self.note("a reply to %s matches no forwarded question the run can relay: not given" % thread)
                     self.save()
                 continue
-            if thread:
-                sid = thread if thread in waiting else None
-            else:
-                sid = next((k for k, r in waiting.items() if m.get("subject") == "Re: " + r["subject"]), None)
-                if sid is not None and len(waiting) > 1:  # with no thread, the subject is trusted only while one question waits: set aside for good, and said
-                    waiting[sid].setdefault("extra", []).append(m["id"])
-                    used.add(m["id"])
-                    self.note("an answer with no thread for %s %s was not given: %d questions wait, so only a reply to the run's message is" % (
-                        waiting[sid]["unit"] or "?", waiting[sid]["dispatch"], len(waiting)))
-                    self.save()
-                    continue
-            if sid is None:
+            if thread not in waiting:
                 continue
+            sid = thread
             r = waiting.pop(sid)
             used.add(m["id"])
             answer = m.get("body") if isinstance(m.get("body"), str) else ""
