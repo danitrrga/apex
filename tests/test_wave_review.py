@@ -262,6 +262,23 @@ def case_part_security(R, S):
     S.eq("the index answers for a part with no plan", (r.returncode, "postmortem.md" in r.stderr, r.stdout), (2, True, ""))
 
 
+def case_cancelled_part(R, S):
+    """A cancelled part's plan is not read for its phase: not its tasks or criteria, and it does not have to answer for the security review.
+    Seen red: FAIL: a cancelled part beside a small one: exit: got (2, '... only a small plan may skip the post-mortem, and this one is normal'), want (0, '')"""
+    sys.path.insert(0, os.path.join(ROOT, "lib"))
+    from apex import state
+    from apex.execute import integrate
+    W = World(postmortem=False, size="normal")
+    for name, size, task in (("01.1-a", "small", "S1"), ("01.2-b", "normal", "S2")):
+        helpers.write(os.path.join(W.S.part, name), "plan.md", wp.front({"size": {"tag": size, "parts": 1, "agents": 1}, "criteria": wp.CRIT,
+                      "tasks": [wp.task(task, 1, ["src/b.py"])], "not_built": [], "later": [], "security_review": False}))
+    state.append_audit(os.path.join(W.S.part, "01.2-b"), "stage", detail="cancelled", cwd=W.S.repo)
+    data, subplans = integrate.whole_plan(W.S.part)
+    S.eq("a cancelled part is not of the phase's plan", (sorted(subplans), "S2" in [t["id"] for t in data["tasks"]]), (["01.1-a"], False))
+    r, _ = W.review(R)
+    S.eq("a cancelled part beside a small one: exit", (r.returncode, r.stderr.strip()[-200:]), (0, ""))
+
+
 def case_context_unread(R, S):
     """A context.md that cannot be read is a one-line refusal, as in `wave new`. Red before: FAIL: context.md not UTF-8: exit 2, one line that names it: got (1, False, True), want (2, True, True)"""
     W = World()
@@ -1575,7 +1592,7 @@ def case_closing_seat_kept(R, S):
     S.eq("the executor's and the verifier's limits are unchanged", (run_mod.LIMIT_S["executor"], run_mod.LIMIT_S["review-verifier"]), (5400, 900))
 
 
-CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_part_security, case_context_unread, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected, case_other_drive, case_spaced_path, case_gate_line]
+CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_part_security, case_context_unread, case_cancelled_part, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected, case_other_drive, case_spaced_path, case_gate_line]
 
 if __name__ == "__main__":
     real = runner(ROOT)
