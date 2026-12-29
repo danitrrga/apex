@@ -216,7 +216,7 @@ def _pr_view(row, f):
     open_ = f["state"] == "open"
     said = pr.GATE_TEXT.fullmatch(gate_text or "")
     reviewed = gate_state == "success" or (gate_state == "pending" and said is not None and pr._passed(re.sub(r"; ?owner merges$", "", said.group("what"))))
-    ci_green = f["checks"][1] > 0 and not f["failed"] and not f["pending"] and not f["truncated"] and f["checks"][0] == f["checks"][1]
+    ci_green = (f["checks"][1] > 0 or f["required"]) and not f["failed"] and not f["pending"] and not f["truncated"] and f["checks"][0] == f["checks"][1]
     return {"number": f["number"], "title": row.get("title"), "url": row.get("url"), "head_ref": row.get("headRefName"), "state": f["state"],
             "head": f["head"], "severity": sev.group(1) if sev else None, "tags": [t for t in sev.group(2).split(", ") if t] if sev else [],
             "gate": {"state": gate_state, "text": gate_text} if f["gate"] else None,
