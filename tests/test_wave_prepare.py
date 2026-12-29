@@ -1030,6 +1030,8 @@ def case_base_ci_stops(R, S):
         sc.commit("own.txt", "a wave\n\nApex-Task: %s/T0" % os.path.basename(sc.part))
         r, n = go(sc, stub([[("completed", conclusion)]], jobs))
         S.eq("ci %s, own commit: still needs-owner, no fixer" % conclusion, (r.returncode, "base_fix" in r.stdout), (1, False))
+        # Seen red: FAIL: ci cancelled: the reason has the run's URL: ... run 55 ended cancelled
+        S.ok("ci %s: the reason has the run's URL" % conclusion, RUN in r.stderr, r.stderr)
     sc = scene()
     r, n = go(sc, stub([[("completed", "failure")]], jobs))
     S.eq("ci red, no commit of the part: still needs-owner, exit 1", (r.returncode, "base_fix" in r.stdout), (1, False))
