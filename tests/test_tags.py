@@ -75,6 +75,16 @@ s.eq("the folder a protected glob names", (p["severity"], p["tags"]), ("critical
 s.eq("a name the folder's only starts (control)", sev(["vaults"], protected=["vault/**"]), "medium")
 s.eq("the folder a default protected glob names", sev(["src/auth"]), "critical")
 s.eq("the folder a catalogue glob names", tags.path_tags("hooks", cat()), ["area:hooks"])
+# only a `dir/**` glob covers its folder's own name, and that only raises
+low = tags.validate({"schema": 1, "unmatched": "medium", "tags": {
+    "area:docs": {"floor": "low", "paths": ["docs/**"]}, "area:foo": {"floor": "low", "paths": ["foo/*"]},
+    "area:gen": {"floor": "low", "paths": ["gen", "gen/**"]}}}, "test")
+s.eq("a folder's name under a low glob", tags.classify(["docs"], low)["severity"], "medium")
+s.eq("a file under that folder (control)", tags.classify(["docs/a"], low)["severity"], "low")
+s.eq("a folder's name a glob covers by itself", tags.classify(["gen"], low)["severity"], "low")
+s.eq("`foo/*` covers no `foo`", tags.path_tags("foo", low), [])
+s.eq("`foo/*` protects no `foo`", sev(["foo"], protected=["foo/*"]), "medium")
+s.eq("`**/` covers no file", sev(["foo"], protected=["**/"]), "medium")
 # what raises, and nothing lowers
 s.eq("a planner tag raises", sev(["README.md"], tags=["area:hooks"]), "critical")
 s.eq("a planner tag never lowers", sev(["hooks/a.py"], tags=["area:docs"]), "critical")

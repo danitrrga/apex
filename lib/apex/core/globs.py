@@ -2,7 +2,7 @@
 """Path globs: `**` spans directories, `*` and `?` stay inside one, and a leading `**/` also matches the root.
 
 `vercel.json` names the root file only, `*.ts` a `.ts` file of the root, `**/migrations/**` a `migrations` directory at
-any depth, root included. A glob must cover the whole path (or the folder's name, see matches). Everything else, `[`, `{` and `+` among it, is literal. With
+any depth, root included. A glob must cover the whole path (`dir/**` also the name `dir`, see matches). Everything else, `[`, `{` and `+` among it, is literal. With
 `nocase` a glob ignores case (`**/.env` matches `.ENV`), for names a file system or a tool may spell either way.
 """
 import re
@@ -38,13 +38,13 @@ def brace_problem(glob):
     return "%r: no braces (apex's globs read `{` literally); write one glob per alternative" % glob if "{" in glob else None
 
 
-def matches(path, glob, nocase=False):
-    """True when the glob covers the whole path, or the path is the folder it names (`vault` for `vault/**`: a submodule, a link, which
-    git and GitHub list by that name alone)."""
+def matches(path, glob, nocase=False, folder=True):
+    """True when the glob covers the whole path, or, with `folder`, the glob is `dir/**` and the path is that folder's own name (a
+    submodule or a link, which git and GitHub list by that name alone)."""
     rx = glob_to_regex(glob, nocase)
-    return rx.match(path) is not None or rx.match(path + "/") is not None
+    return rx.match(path) is not None or folder and glob.endswith("/**") and rx.match(path + "/") is not None
 
 
-def matches_any(path, globs, nocase=False):
-    """True when any of the globs covers the path; False for no globs."""
-    return any(matches(path, g, nocase) for g in globs)
+def matches_any(path, globs, nocase=False, folder=True):
+    """True when any of the globs covers the path (see matches); False for no globs."""
+    return any(matches(path, g, nocase, folder) for g in globs)

@@ -399,7 +399,7 @@ the recipe and the shared settings, agent hooks and settings, keys. The `protect
 `.claude/apex.json` count at the gate: a changed path one of them covers is `critical`. An entry of `project.repos` does not count
 there: put its globs under a `critical` tag of that repository's `.github/tags.json`. An edit to what the checks run
 (`trusted_edits`: the recipe or the shared settings, a workflow, any `package.json`, lock file or package manager's settings, a file a check names) or to the gate's own files is `critical`. Globs: `**` crosses `/`, `*` and `?` do not, no braces, every match
-ignores case, and `vault/**` also covers `vault` itself (a submodule or a link). `apex tags check` prints the parcel, `<severity> [<tags>]: <why>`.
+ignores case, and `vault/**` also covers `vault` itself (a submodule or a link), which never takes that path below `unmatched`. `apex tags check` prints the parcel, `<severity> [<tags>]: <why>`.
 
 | Severity | Review | Passes when (at the head) | Merges |
 |---|---|---|---|

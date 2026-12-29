@@ -369,6 +369,7 @@ ws_phase = lambda change=None, **kw: phase(change, root=WS, body=GOAL + REPO_CIT
 sub_scope = lambda name: ".apex/subprojects/%s/milestones/v1/phases/01-x" % name
 
 from apex import config, plan_form  # noqa: E402
+s.eq("a task that names a folder whose files a glob covers is protected", plan_form.protected_glob(["src/*"], "src"), "src/*")
 cfg_ws = config.load(WS, quiet=True)
 repo_of = lambda change, **kw: plan_form.part_repo(ws_phase(change, **kw), cfg_ws)
 s.eq("part_repo: the plan's repo", repo_of(with_repo("a")), "a")
