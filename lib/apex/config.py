@@ -324,7 +324,7 @@ def _check_timeout(cfg, path):
 
 def _check_lists(cfg, path):
     """The LIST_KEYS of the project: a list of strings, or null for none; a check may also be a dict with a `command`."""
-    for key in [k for k in LIST_KEYS if k != "worktree_setup"]:  # `load` asked `_strings` of that one
+    for key in LIST_KEYS:
         v, check = cfg["project"].get(key), key.startswith("checks")
         if v is not None and not (isinstance(v, list) and all(isinstance(c.get("command") if check and isinstance(c, dict) else c, str) for c in v)):
             raise _bad(path, "project.%s is %r, not a list of %s" % (key, v, "globs" if key == "protected_paths" else "commands"))
