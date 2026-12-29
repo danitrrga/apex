@@ -68,8 +68,7 @@ def _catalogue(repo, default):
 
 def _gate(repo, sha):
     """The newest status `Review gate` of `sha` as (state, severity it names, whether it says owner merges), or (None, None, False) when it has none."""
-    got = gh.api("repos/{owner}/{repo}/commits/%s/status" % sha, cwd=repo) or {}
-    for st in got.get("statuses") or []:
+    for st in gh.pages("repos/{owner}/{repo}/commits/%s/status" % sha, key="statuses", cwd=repo):
         if st.get("context") == GATE:
             desc = st.get("description") or ""
             return st.get("state"), desc.split(" ", 1)[0], "owner merges" in desc.lower()
