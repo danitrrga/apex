@@ -168,6 +168,26 @@ for rel in COMMITTED + NOT_COMMITTED:
     helpers.write(shapes, rel, "x\n")
 s.eq("docs_files returns exactly the shapes plasma un-ignores", state_command.docs_files(shapes), sorted(COMMITTED))
 
+# A phase's board files are documents too: the drawings and pictures under a board/ folder. plasma's block does not un-ignore them, so a
+# project's own rule still keeps them local. Seen failing before DOCS took board/:
+#   FAIL: docs_files takes the drawings and pictures of a board/ folder, none outside one: got [], want [... 'board/logo/mark.svg', ...]
+#   FAIL: a docs commit takes only the board files the folder's .gitignore leaves in: got [], want ['.apex/milestones/v1/phases/01-x/board/pinned.excalidraw']
+BOARDS = [PH + "board/mood.excalidraw", PH + "board/logo/mark.svg", PH + "board/refs/a.png", PH + "board/refs/b.jpg"]
+NOT_BOARDS = [PH + "board/.hidden.png", PH + "board/notes.py", PH + "board/render.gif", PH + "onboard/x.png", PH + "board.png",
+              PH + "ui-walk/1-1/board/shot.png", ".apex/tree.excalidraw",
+              PH + "demo/board/shot.png", PH + "demo/3/board/shot.png", PH + "research/board/chart.png"]  # not a phase's board
+boards = helpers.mkdtemp("apex-boards-")
+for rel in BOARDS + NOT_BOARDS:
+    helpers.write(boards, rel, "x\n")
+s.eq("docs_files takes the drawings and pictures of a board/ folder, none outside one", state_command.docs_files(boards), sorted(BOARDS))
+kept = helpers.toy_repo({"notes.txt": "n\n"})
+for name, text in ((".gitignore", "*\n!pinned.excalidraw\n"), ("pinned.excalidraw", "{}\n"), ("other.excalidraw", "{}\n")):
+    helpers.write(kept, PH + "board/" + name, text)
+r = helpers.apex(kept, "docs", "commit", "-m", "boards", env=WHO)
+s.eq("a docs commit takes only the board files the folder's .gitignore leaves in",
+     helpers.git(kept, "show", "--name-only", "--format=", "HEAD").split() if r.returncode == 0 and "committed" in r.stdout else [],
+     [PH + "board/pinned.excalidraw"])
+
 # ---- several sessions share one checkout: PATH limits the commit, and a refused commit leaves the index as it was -----------
 # Red on a682fab, which staged every document and then let the hook refuse:
 #   FAIL: a refused docs commit: the index is as it was: got a list holding .apex/other/new.md and .apex/mine/a.md, want the one before

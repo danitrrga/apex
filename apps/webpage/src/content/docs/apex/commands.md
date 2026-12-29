@@ -125,7 +125,7 @@ apex audit .apex/milestones/v1/phases/01-checkout-page --last 5
 
 ## `apex docs commit`
 
-Commit `.apex/` documents without touching code. Only `.md` and `.tsv` files and the pages in `demo/` are saved; the review record, cost data, and screen-walk results stay local to this computer. Pass paths after the message to limit which files are committed when several sessions are active.
+Commit `.apex/` documents without touching code. Only `.md` and `.tsv` files, the pages in `demo/` and the drawings and pictures in `board/` (`.excalidraw`, `.svg`, `.png`, `.jpg`) are saved; the review record, cost data, and screen-walk results stay local to this computer. Pass paths after the message to limit which files are committed when several sessions are active.
 
 In a team project or when `docs_branch` is enabled, it also pushes them without a pull request. It refuses before committing if the documents would go to a branch listed in [`production.branches`](/docs/settings/#projectproductionbranches); enable `docs_branch` in that case. In a public repository anyone can read what is pushed, along with your git name and email address. If your clone's `pre-push` hook rejects the push, nothing is pushed and the output tells you how to undo the commit.
 
