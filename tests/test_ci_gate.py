@@ -151,7 +151,7 @@ class World:
         if origin:
             helpers.git(sc.repo, "remote", "add", "origin", origin)
             helpers.git(sc.repo, "config", "remote.origin.pushurl", self.bare)
-            # A fetch of the GitHub URL reaches the bare repository, never the network (`ci_gate._repo` reads the URL as configured, not as rewritten)
+            # A fetch of the GitHub URL reaches the bare repository, never the network (`gh.origin` reads the URL as configured, not as rewritten)
             helpers.git(sc.repo, "config", "url.%s.insteadOf" % self.bare.replace("\\", "/"), origin)
         self.tools = helpers.mkdtemp("apex-tools-")
         self.path = helpers.git_tools(self.tools)

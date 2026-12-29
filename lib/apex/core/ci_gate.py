@@ -57,14 +57,6 @@ def _first_line(text, limit=160):
     return ((text or "").strip().splitlines() or [""])[0][:limit]
 
 
-def _repo(root):
-    """((owner, repo), why not): the GitHub repository of `origin` (`gh.origin`)."""
-    found = gh.origin(root)
-    if found:
-        return found, None
-    return None, "no origin remote" if _git(root, "remote", "get-url", "origin").returncode else "the origin is not a GitHub repository"
-
-
 class CiStop(Exception):
     """The project has CI (`has_ci`) and CI cannot give the answer: the caller stops and the owner decides; the checks are never run here in its
     place. `detail` is the text for whoever reads the stop (the failed jobs of a red run)."""
@@ -82,9 +74,19 @@ class Conflict(Exception):
         self.number = number
 
 
+def _ci(root, sha):
+    """((owner, repo), None) when CI can be asked about `sha`: `origin` is a GitHub repository (`gh.origin`) and `CI_WORKFLOW` is in the tree of `sha`; else (None, why not)."""
+    found = gh.origin(root)
+    if not found:
+        return None, "no origin remote" if _git(root, "remote", "get-url", "origin").returncode else "the origin is not a GitHub repository"
+    if _git(root, "cat-file", "-e", "%s:%s" % (sha, CI_WORKFLOW)).returncode:
+        return None, "%s is not at %s" % (CI_WORKFLOW, sha[:7])
+    return found, None
+
+
 def has_ci(root, sha):
-    """True when the project has CI at `sha`: the origin is a GitHub repository and `CI_WORKFLOW` is in the tree of `sha`."""
-    return _repo(root)[0] is not None and _git(root, "cat-file", "-e", "%s:%s" % (sha, CI_WORKFLOW)).returncode == 0
+    """True when the project has CI at `sha` (`_ci`)."""
+    return _ci(root, sha)[0] is not None
 
 
 def _failed_jobs(top, found, run_id):
@@ -103,10 +105,8 @@ def base_green(top, base, say, cfg):
     `project.check_timeout_s`, and then judged. A project with no CI (`has_ci` false: no GitHub origin, no workflow at `base`) is not asked about: False,
     with one stderr line saying why, and the caller runs the checks here. With CI, a red run, no run, a gh that is missing
     or fails, or a run still going at the limit raises CiStop: the checks are never run here in its place. No row is written for a CI answer."""
-    found, why = _repo(top)
-    if found and not has_ci(top, base):
-        why = "%s is not at %s" % (CI_WORKFLOW, base[:7])
-    if why:
+    found, why = _ci(top, base)
+    if not found:
         say("base checks: CI not used (%s); running the checks here" % why)
         return False
 
@@ -211,19 +211,13 @@ def _verdict(root, owner, repo, sha, runs, say):
     return _evidence(sha, [{"cmd": "ci:%s:run-%s" % (CI_WORKFLOW, ids), "rc": 0}], 0), None
 
 
-def _open(root, owner, repo, branch, cfg, say, pushed="", hint=""):
-    """gh answers, then `branch` is pushed (never forced; `pushed` is said), then its open pull request is found or opened: the number. CiStop when gh does not answer
-    before the push (`hint` follows its message) or the push fails, gh.GhError afterwards."""
-    try:
-        info = gh.api("repos/%s/%s" % (owner, repo), cwd=root)
-    except gh.GhError as e:
-        raise CiStop(_first_line(str(e)) + hint)
+def _push(root, owner, repo, branch):
+    """gh answers, then `branch` is pushed (never forced): GitHub's answer for the repository. gh.GhError when gh does not answer, CiStop when the push fails."""
+    info = gh.api("repos/%s/%s" % (owner, repo), cwd=root)
     got = _git(root, "push", "origin", "refs/heads/%s:refs/heads/%s" % (branch, branch), timeout=PUSH_TIMEOUT_S)
     if got.returncode:
         raise CiStop("the push of %s failed: %s" % (branch, _first_line(got.stderr or got.stdout)))
-    if pushed:
-        say(pushed)
-    return _pull(root, owner, repo, branch, cfg, say, info)
+    return info
 
 
 def _look(root, owner, repo, number, sha):
@@ -249,12 +243,8 @@ def _ready(root, sha, protected):
         return None, "the checkout is on no branch"
     if branch in protected:
         return None, "%s is a default or a production branch: the gate never pushes it" % branch
-    found, why = _repo(root)
-    if not found:
-        return None, why
-    if _git(root, "cat-file", "-e", "%s:%s" % (sha, CI_WORKFLOW)).returncode:
-        return None, "%s is not at %s" % (CI_WORKFLOW, sha[:7])
-    return found + (branch,), None
+    found, why = _ci(root, sha)
+    return (found + (branch,) if found else None), why
 
 
 def run(root, sha, cfg, say, timeout, protected):
@@ -276,10 +266,14 @@ def run(root, sha, cfg, say, timeout, protected):
     owner, repo, branch = found
     poll, patience = env_seconds("APEX_CI_POLL_S", POLL_S), env_seconds("APEX_CI_NO_RUN_S", NO_RUN_S)
     try:
-        try:
-            number = _open(root, owner, repo, branch, cfg, say, pushed="pushed %s at %s" % (branch, sha[:7]), hint=" (install or log in to gh)")
-        except CiStop as e:
-            return stop(str(e))
+        info = _push(root, owner, repo, branch)
+    except gh.GhError as e:
+        return stop("%s (install or log in to gh)" % _first_line(str(e)))
+    except CiStop as e:
+        return stop(str(e))
+    say("pushed %s at %s" % (branch, sha[:7]))
+    try:
+        number = _pull(root, owner, repo, branch, cfg, say, info)
         started = time.monotonic()
         say("waiting for CI on pull request #%d" % number)
         told = False
@@ -303,10 +297,11 @@ def run(root, sha, cfg, say, timeout, protected):
 
 def read(root, sha, say):
     """CI's verdict on `sha`, read and nothing else (`apex verify --pr N`, DTC-408): the evidence dict, green or red as `run` returns it, or None, after one `say` line, when the
-    project has no CI at `sha` (the caller runs the local checks). It composes `has_ci`, `_repo`, `_runs` and `_verdict` and never `run`: it pushes nothing, opens no pull request
+    project has no CI at `sha` (the caller runs the local checks). It composes `_ci`, `_runs` and `_verdict` and never `run`: it pushes nothing, opens no pull request
     and waits for nothing. CiStop, after a `say` line, when CI has no answer to give: `gh` does not answer, no run of `CI_WORKFLOW` is finished at `sha` (none, or one still going: push the commit
     and wait, or run `apex verify` again later), or the finished runs ended any way but success or failure. Never the local checks in its place, as in `run`."""
-    if not has_ci(root, sha):
+    found, _why = _ci(root, sha)
+    if not found:
         say("CI not read (the origin is no GitHub repository, or %s is not at %s); running the checks here" % (CI_WORKFLOW, sha[:7]))
         return None
 
@@ -314,7 +309,7 @@ def read(root, sha, say):
         say("CI not read (%s); the checks are not run here, the project has CI" % why)
         raise CiStop(why)
 
-    owner, repo = _repo(root)[0]
+    owner, repo = found
     try:
         runs = _runs(root, owner, repo, "head_sha=%s&event=pull_request" % sha)
         if not runs:
@@ -338,7 +333,7 @@ def start(root, sha, cfg, say, protected):
         return None
     owner, repo, branch = found
     try:
-        number = _open(root, owner, repo, branch, cfg, say)
+        number = _pull(root, owner, repo, branch, cfg, say, _push(root, owner, repo, branch))
     except (CiStop, gh.GhError) as e:
         say("wave CI not started (%s)" % (e if isinstance(e, CiStop) else _first_line(str(e))))
         return None
@@ -349,7 +344,7 @@ def start(root, sha, cfg, say, protected):
 def look(root, pend, say):
     """One look at the pending verdict of `start`: ("running", None), ("done", the evidence dict, green or red like `run`'s) or ("lost", why): the pull
     request conflicts, a run ended any other way, no run appeared in `NO_RUN_S`, or gh does not answer. A lost verdict is not a failure: the final gate decides."""
-    found, _why = _repo(root)
+    found = gh.origin(root)
     if not found:
         return "lost", "the origin is no GitHub repository"
     owner, repo = found
