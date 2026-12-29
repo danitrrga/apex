@@ -719,6 +719,7 @@ class Run:
                                   "Orca refused the run's reply that carries your answer to the worker of %s (%s). The worker still waits on its question until its limit; "
                                   "the answer is kept for its next attempt." % (who, why))
                     r["refused"] = why  # after the notice: with no answer to it the run pauses, and the resume comes here again
+                    r.setdefault("extra", []).append(m["id"])  # still unread in the inbox: kept, so the next tick does not take it for a second answer
                 else:
                     self.note("the orchestrator's answer given to %s" % who)
             if not r.get("refused"):
