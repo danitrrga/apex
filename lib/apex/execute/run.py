@@ -662,7 +662,7 @@ class Run:
         (a transient fault, a cut run) replays the first delivery instead of a second one. A worker that has ended (released, or settled when Orca is asked just before) is not
         reopened: the answer is only kept. A reply Orca refuses (it answered no) leaves the question unanswered and is told to the orchestrator; a reply with no answer
         from Orca leaves it waiting, asked again on the next tick under the same id. A second reply to an answered question, one threaded on a message the run
-        relays nothing for, a message with no thread and a reply from a worker of the run are each noted once and not given. While Orca refuses to say who a worker that has not ended is, a reply is not judged: it stays unread. The inbox is read while a question waits or a worker that asked still runs."""
+        relays nothing for, a message with no thread and a reply from a worker of the run are each noted once and not given. When Orca refuses to show the present dispatch of a worker that is not released, the error is raised before the reply is judged: it stays unread. The inbox is read while a question waits or a worker that asked still runs."""
         relay = self.st.get("relay") or {}
         waiting = {sid: r for sid, r in relay.items() if not r.get("answer") and not r.get("refused")}
         live = {w["dispatch"] for w in self.st["workers"].values() if w.get("dispatch") and not w["released"]}
@@ -674,7 +674,7 @@ class Run:
             self._check_sender()
             raise
         used = {x for r in relay.values() for x in [r.get("answer")] + list(r.get("extra") or []) if x}
-        senders = unnamed = None  # asked once, at the first reply to be judged: the names, or why Orca did not say them
+        senders = None  # the names, asked once, at the first reply to be judged
         for m in msgs:
             if m["id"] in used:
                 continue
@@ -682,18 +682,8 @@ class Run:
             strays = self.st.setdefault("relay_strays", [])
             if m["id"] in strays:
                 continue
-            if sid in relay and senders is None and unnamed is None:
-                try:
-                    senders = self.worker_senders()
-                except orca.OrcaError as e:
-                    if not orca.answered_no(e):
-                        raise
-                    unnamed = " ".join(str(e).split())[:200]
-            if sid in relay and unnamed:  # it stays unread, and the next tick asks again
-                if not relay[sid].get("unnamed"):
-                    relay[sid]["unnamed"] = unnamed
-                    self.note("a reply to %s is not judged yet: Orca does not say who a worker of the run is (%s)" % (sid, unnamed))
-                continue
+            if sid in relay and senders is None:
+                senders = self.worker_senders()
             own = sid in relay and str(m.get("from_handle")).removeprefix("dispatch:") in senders  # an Orca that names no sender: the reply counts
             if not own and sid in relay and sid not in waiting:  # a second reply to a question already answered (or refused)
                 relay[sid].setdefault("extra", []).append(m["id"])
@@ -757,8 +747,8 @@ class Run:
                 names.add(dispatch)
                 try:
                     terminal = orca.show(dispatch).get("terminal")
-                except orca.OrcaError as e:  # an unknown dispatch and a released worker count by the dispatch alone
-                    if not orca.answered_no(e) or not (rec["released"] or orca.unknown_dispatch(e)):
+                except orca.OrcaError as e:  # an unknown dispatch, an earlier one and a released worker count by the dispatch alone
+                    if not orca.answered_no(e) or not (rec["released"] or dispatch != rec.get("dispatch") or orca.unknown_dispatch(e)):
                         raise
                 else:
                     if terminal:
