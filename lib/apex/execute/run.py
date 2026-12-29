@@ -222,16 +222,17 @@ def copy_report(run, folder, worktree, unit, overwrite=True, attempt=1):
 
 def keep_reports(top, run, paths):
     """Before `apex wave cleanup` removes worktrees: copy the report.json of each worker worktree in `paths` that the run's state names, never over a copy
-    already in the run's folder (DTC-190: a coordinator killed outright released nobody). The list of what was not copied, with why."""
+    already in the run's folder (DTC-190: a coordinator killed outright released nobody), but for a worker whose record names none: that copy is an earlier dispatch's
+    (`new_dispatch`). The list of what was not copied, with why."""
     st = load_state(top, run) or {}
-    units = {os.path.realpath(w["path"]): (w["unit"], 1) for w in st.get("worktrees") or [] if isinstance(w, dict) and w.get("path") and w.get("unit")}
-    units.update({os.path.realpath(w["worktree"]): (w["unit"], w.get("attempt") or 1) for w in (st.get("workers") or {}).values()
+    units = {os.path.realpath(w["path"]): (w["unit"], 1, False) for w in st.get("worktrees") or [] if isinstance(w, dict) and w.get("path") and w.get("unit")}
+    units.update({os.path.realpath(w["worktree"]): (w["unit"], w.get("attempt") or 1, not w.get("report")) for w in (st.get("workers") or {}).values()
                   if isinstance(w, dict) and w.get("worktree") and w.get("unit")})
     errors = []
     for path in paths:
         got = units.get(os.path.realpath(path))
         if got:
-            errors.extend(e for e in [copy_report(run, os.path.join(runs_folder(top), run), path, got[0], overwrite=False, attempt=got[1])[1]] if e)
+            errors.extend(e for e in [copy_report(run, os.path.join(runs_folder(top), run), path, got[0], overwrite=got[2], attempt=got[1])[1]] if e)
     return errors
 
 
