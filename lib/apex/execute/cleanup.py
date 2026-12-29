@@ -289,6 +289,7 @@ def retire(top, run):
     for rec in (st.get("workers") or {}).values():
         if not isinstance(rec, dict) or rec.get("released") or not rec.get("dispatch"):
             continue
+        rec["paused"] = True  # as `Run.pause`: a run that stays `active` sends this worker on when it is resumed
         try:
             orca.release(rec["dispatch"], None, retry=False)  # one question each: the state is written after the loop, so a wait here is lost when cut
             rec["released"] = True
