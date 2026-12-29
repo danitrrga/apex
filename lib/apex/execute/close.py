@@ -214,6 +214,9 @@ def _fresh(top, cfg, phase, data, base, head, say, orchestrator=None):
     }
     lock = run_mod.lock_branch(top, branch)  # held to the end of the process, as `wave run` holds it
     try:
+        for st in run_mod.all_states(top):  # under the branch lock, an `active` close run of the phase is a paused or a cut one: a second one pays its review again
+            if run_mod.resumable(st) and (st.get("args") or {}).get("from") == "close" and os.path.realpath(st["args"].get("part_dir") or "") == os.path.realpath(phase):
+                raise WaveError("closing run %s is paused or was cut: `apex wave run --resume %s` carries it on (`apex wave remove --run %s` drops it)" % ((st["run"],) * 3))
         status, line, kept = run_mod.drive(args, top, {"orchestrator": orchestrator}, None)
     finally:
         lock.close()
