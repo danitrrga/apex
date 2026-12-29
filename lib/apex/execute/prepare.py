@@ -334,20 +334,23 @@ def _record(base, recipe, folders):
     return None
 
 
-def _base_is_green(top, base, recipe, folders, say, timeout, cfg):
+def _base_is_green(top, base, recipe, part, phase, say, timeout, cfg):
     """None when a check ran here and the base passes, `[]` when a green evidence row or a green CI run of the sha says it does, else the red
-    results. NotRun when no check is red and one ran out of time (`timeout` seconds each: the project's `check_timeout_s`). `[]` is falsy, like
-    None, but the caller writes a row only for None: a CI answer leaves no row, since no check ran here and a row says one did (`integrate` and
+    results. A check that ran here and passed leaves its evidence row before the gate's lock is given back. NotRun when no check is red and one ran out of time (`timeout` seconds each: the project's `check_timeout_s`). `[]` is falsy, like
+    None, but a CI answer leaves no row, since no check ran here and a row says one did (`integrate` and
     the part report read it as verify evidence); the next `wave new` on the same base asks GitHub again."""
-    if _record(base, recipe, folders):
+    if _record(base, recipe, {part, phase}):
         say("base checks: reused the passing record of %s" % base[:7])
         return []
     if ci_gate.base_green(top, base, say, cfg):
         return []
     with verify.gate_lock(top):  # one recipe at a time per project, as `apex verify` does: two at once fail each other on load; `prepare` refuses an empty recipe
-        if _record(base, recipe, folders):  # asked again: the run this one waited for may have written it
+        if _record(base, recipe, {part, phase}):  # asked again: the run this one waited for may have written it
             return []
         results = [verify.run_check(c, top, timeout) for c in recipe]
+        if all(r["rc"] == 0 and not r["timed_out"] for r in results):  # before the lock is given back: the run that waits reads the row
+            _unmoved(top, base)
+            _remember(part, base, recipe, cfg)
     red = [r for r in results if r["rc"] != 0 and not r["timed_out"]]
     late = [r for r in results if r["timed_out"]]
     if not red and late:
@@ -472,7 +475,7 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
     _setup(top, cfg, say)
     stopped = None  # (reason, shown) of a red base: the part's own goes to a fixer (`base_fix`), any other is RedBase
     try:
-        red = None if gating else _base_is_green(top, base, recipe, {part, phase}, say, cfg["project"]["check_timeout_s"], cfg)
+        red = None if gating else _base_is_green(top, base, recipe, part, phase, say, cfg["project"]["check_timeout_s"], cfg)
     except ci_gate.CiStop as e:  # the project has CI and it does not show the base green: needs-owner, never the recipe here in its place
         red, stopped = None, (str(e), e.detail, e.red)
     if red:
@@ -492,10 +495,8 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
         else:
             used, cap = rounds.count(state.read_rows(paths["audit"])), rounds.cap(top)
             raise RedBase({"status": "needs-owner", "reason": reason, "phase_dir": phase, "rounds": "%d/%d" % (used, cap)}, shown)
-    if not gating:
-        _unmoved(top, base)  # also after a CI answer: the wait for a run can be long
-    if not gating and red is None and not stopped:
-        _remember(part, base, recipe, cfg)
+    if not gating and (red is not None or stopped):  # also after a CI answer: the wait for a run can be long
+        _unmoved(top, base)
     _write(made, folder)
     if base_fix:
         try:
