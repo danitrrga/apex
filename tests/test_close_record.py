@@ -224,6 +224,19 @@ def case_reuse_close(wr):
         wr._cleanup_world(w)
 
 
+def case_reuse_seats(wr):
+    """A closing review stands only with the seats the phase owes when the close runs: the post-mortem is read again, at the same head."""
+    w = two_part(wr)
+    try:
+        close(w)
+        before = len(w.starts())
+        helpers.write(w.part, "postmortem.md", wp.front({"verdict": "ok", "security_review": True, "round": 1}))
+        r = close(w)
+        s.eq("reuse, seats: a fresh review with the security seat", (r.returncode, sorted(x["unit"] for x in w.starts()[before:])), (0, ["r1", "r1-sec"]))
+    finally:
+        wr._cleanup_world(w)
+
+
 FINDING = {"id": "F1", "file": "src/a.py", "line": 1, "claim": "a.py drops the last row", "evidence": "line 1", "severity": "medium"}
 
 
@@ -737,6 +750,7 @@ if __name__ == "__main__":
     case_reuse_base()
     case_default_first()
     case_reuse_close(wr)
+    case_reuse_seats(wr)
     case_low(wr)
     case_low_asked(wr)
     case_github(wr)
