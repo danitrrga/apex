@@ -676,16 +676,19 @@ def _numbers(parent, subphases):
 
 
 def _claim(parent, make_name, subphases=False):
-    """`os.mkdir` the folder `make_name(n)`, n the highest number in use plus one. The mkdir creates or fails, it never shares: a
-    name another writer took since the listing is answered by a fresh listing."""
+    """`os.mkdir` the folder `make_name(n)`, n the highest number in use plus one, under a lock that makes the listing and the mkdir
+    one step. The mkdir creates or fails, it never shares: a name taken since the listing is answered by a fresh listing."""
     os.makedirs(str(parent), exist_ok=True)
-    for _ in range(1000):
-        d = Path(parent) / make_name(max(_numbers(parent, subphases), default=0) + 1)
-        try:
-            os.mkdir(str(d))
-            return d
-        except FileExistsError:
-            continue
+    held = config.apex_dir(str(parent))
+    os.makedirs(held, exist_ok=True)
+    with sysutil.lock(os.path.join(held, "number.lock")):
+        for _ in range(1000):
+            d = Path(parent) / make_name(max(_numbers(parent, subphases), default=0) + 1)
+            try:
+                os.mkdir(str(d))
+                return d
+            except FileExistsError:
+                continue
     raise StateError("no free number in %s after 1000 tries" % parent)
 
 
