@@ -70,6 +70,35 @@ for team in (True, False):
     if team:
         s.eq("team, B, stage on a part: exit code", run(repo, "stage", part, "planning").returncode, 2)
         s.eq("team, B, no stage row written on the part", state.last_stage(part), None)
+# a converted phase named `NN.M-slug` directly under phases/ is a phase, not a part: its own author counts. Red while it was read as
+# a part, whose author is that of the folder above:
+#   FAIL: B, a phase of A named NN.M-slug: stage, rounds --use and subphase new are refused: got [0, 0, 1], want [2, 2, 1]
+repo, phase = world(True)
+converted = os.path.join(os.path.dirname(phase), "02.5-converted")
+os.rename(phase, converted)
+who(repo, B)
+s.eq("B, a phase of A named NN.M-slug: stage, rounds --use and subphase new are refused",
+     [run(repo, "stage", converted, "premortem").returncode, run(repo, "rounds", converted, "--use", "a motive").returncode,
+      run(repo, "subphase", "new", converted, "first").returncode], [2, 2, 1])
+who(repo, A)
+s.eq("control: A is let through", run(repo, "rounds", converted, "--use", "a motive").returncode, 0)
+# a control character of an audit cell is read as the replacement character, U+FFFD
+repo, _ = world(True)
+helpers.git(repo, "config", "user.name", "Per\x1b[2Json")
+phase = run(repo, "phase", "new", "second", "--issue", "VIT-43").stdout.strip()
+
+
+def shown(label, r):
+    text = r.stdout + r.stderr
+    s.eq("%s: the author, its control character replaced" % label, ("\x1b" in text, "Per\ufffd[2Json" in text), (False, True))
+
+
+shown("phase list", run(repo, "phase", "list"))
+shown("audit", run(repo, "audit", phase))
+who(repo, B)
+shown("a refusal", run(repo, "stage", phase, "premortem"))
+helpers.git(repo, "config", "user.email", "")
+shown("a refusal in a clone with no identity", run(repo, "stage", phase, "premortem"))
 # a folder outside any repository: the team switch cannot be read; a clean message and exit 2, no traceback (seen red: got a traceback, exit 1)
 plain = helpers.mkdtemp_nogit()
 os.makedirs(os.path.join(plain, "p"))

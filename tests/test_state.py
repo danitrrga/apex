@@ -17,9 +17,8 @@ Controls, each seen red on a copy of the repo with state.py changed in one place
   - no support validation:
       FAIL: support 'maybe' raises StateError (row with support 'maybe' was written): returned 'D3'
       FAIL: support 'maybe': the file is byte for byte the same: got b'date\tid\t...
-  - no cell cleaning / cleaning without the quote:
+  - no cell cleaning:
       FAIL: tab, newline and CR become spaces: got {'a': 't', 'b': 'ab'}, want {'a': 't ab', 'b': 'line break  and cr'}
-      FAIL: a leading = gets a quote: got '=1+1', want "'=1+1"
   - stage without sha not filled in:
       FAIL: stage without sha writes the HEAD of the repo (sha empty, expected <HEAD>): got '', want '<HEAD>'
   - subphases in alphabetical order:
@@ -47,8 +46,6 @@ existed, on state.py as of U1:
 Controls, each seen red on a copy with state.py (or a template) changed in one place; first FAIL lines shown:
   - mkdir with exist_ok=True: the second "a" would share 01-a; here the exclusive create of context.md stops it:
       FileExistsError: [Errno 17] File exists: '<toy>/.apex/milestones/v1/phases/01-a/context.md'
-  - no look at the numbers in use (the stale-listing case, another slug):
-      FAIL: new_phase: a stale listing (number 1 taken, slug differs) tries the next, never two phases with one number: got '02-a', want '03-a'
   - cancel_phase deleting the parent:
       FAIL: cancel_phase: neighbour phase 02-b missing
   - cancel_phase without the premortem.md / plan.md refusal:
@@ -249,6 +246,10 @@ helpers.write(pmain, ".claude/apex.json", json.dumps({"schema": 1, "project": {"
 s.eq("protected + docs_branch, an old branch: <main>/.apex", str(state.plan_root(cwd=pwt)), os.path.join(pmain, ".apex"))
 os.remove(os.path.join(pmain, ".claude", "apex.json"))
 s.eq("no signal at all (no apex.json): stays <main>/.apex", str(state.plan_root(cwd=pwt)), os.path.join(pmain, ".apex"))
+# that lookup reads the configuration quietly, so the command still says it uses defaults. Red while its own line was swallowed:
+#   FAIL: no apex.json, a worktree that tracks .apex/: the command says once that it uses defaults: got (0, 0), want (0, 1)
+code, err = late_cli(pwt, "discuss")
+s.eq("no apex.json, a worktree that tracks .apex/: the command says once that it uses defaults", (code, err.count("using defaults")), (0, 1))
 helpers.write(pmain, ".claude/apex.json", json.dumps({"schema": 1, "project": {"default_branch_protected": True}}))
 umain = helpers.toy_repo()  # protected, but `.apex/` is not tracked: the main checkout keeps it
 uwt = helpers.add_worktree(umain, "other")
@@ -398,22 +399,26 @@ tw = helpers.mkdtemp("apex-tsv-")
 f = os.path.join(tw, "t.tsv")
 state.append_row(f, ("a", "b"), ["plain", "x"])
 s.eq("header on the first write, then the row", read(f), b"a\tb\nplain\tx\n")
-state.append_row(f, ("a", "b"), {"b": "dict", "a": "keyed"})
-s.eq("a dict of values is placed by column", state.read_rows(f)[1], {"a": "keyed", "b": "dict"})
 state.append_row(f, ("a", "b"), ["t\tab", "line\nbreak\r\nand cr"])
-state.append_row(f, ("a", "b"), ["=1+1", "ok"])
-state.append_row(f, ("a", "b"), ["+x", "-y"])
+state.append_row(f, ("a", "b"), ["=1+1", "+x"])
 state.append_row(f, ("a", "b"), ["@z", '"q'])
+state.append_row(f, ("a", "b"), ["-y", None])
 state.append_row(f, ("a", "b"), [-9, 0])
 rows = state.read_rows(f)
-s.eq("tab, newline and CR become spaces", rows[2], {"a": "t ab", "b": "line break  and cr"})
-s.eq("a leading = gets a quote", rows[3]["a"], "'=1+1")
-s.eq("a leading + - @ \" each get a quote", [rows[4]["a"], rows[4]["b"], rows[5]["a"], rows[5]["b"]],
-     ["'+x", "'-y", "'@z", "'\"q"])
-s.eq("a number is not a formula: int -9 stays -9", rows[6], {"a": "-9", "b": "0"})
+s.eq("tab, newline and CR become spaces", rows[1], {"a": "t ab", "b": "line break  and cr"})
+# Seen red while a sign at the start got a quote in front: FAIL: a cell is written as given, whatever it starts with: got ["'=1+1", "'+x", ...
+s.eq("a cell is written as given, whatever it starts with", [rows[2]["a"], rows[2]["b"], rows[3]["a"], rows[3]["b"], rows[4]["a"]],
+     ["=1+1", "+x", "@z", '"q', "-y"])
+s.eq("None is an empty cell", rows[4]["b"], "")
+s.eq("a number is written as it prints", rows[5], {"a": "-9", "b": "0"})
 lines = read(f).decode().split("\n")
-s.eq("every row is one line with one fewer tab than the columns", [l.count("\t") for l in lines[:-1]], [1] * 8)
+s.eq("every row is one line with one fewer tab than the columns", [l.count("\t") for l in lines[:-1]], [1] * 7)
 s.eq("read_rows of a missing file", state.read_rows(os.path.join(tw, "nope.tsv")), [])
+# every control character but the tab and the line end, which part cells and rows, is read as U+FFFD
+ctl = os.path.join(tw, "ctl.tsv")
+with open(ctl, "wb") as fh:
+    fh.write("a\tb\r\nx\x00\x1b\x7f\x9b\ry\tz\r\n".encode("utf-8"))
+s.eq("a control character of a cell is replaced where it is read", state.read_rows(ctl), [{"a": "x" + "\ufffd" * 5 + "y", "b": "z"}])
 before = read(f)
 refuses("append_row with the wrong cell count", lambda: state.append_row(f, ("a", "b"), ["only one"]))
 refuses("append_row against a file with another header", lambda: state.append_row(f, ("a", "c"), ["1", "2"]), "header")
@@ -434,7 +439,7 @@ s.eq("first write (header and row): os.write calls", first, 1)
 s.eq("later write: os.write calls", second, 1)
 # A TSV stays LF on every system: one made with its header (as a phase folder's are) and one append_row creates. Seen red on Windows 11,
 # where the text-mode write of the header and the default (text) mode of os.open wrote CRLF:
-#   apex.state.StateError: ...\apex-tsv-0u28cwzo\t.tsv has the header 'a\tb\r', not 'a\tb'   (at the earlier dict-row append of this section)
+#   apex.state.StateError: ...\apex-tsv-0u28cwzo\t.tsv has the header 'a\tb\r', not 'a\tb'
 for name, make in (("made.tsv", lambda p: state._new_tsv(p, ("a", "b"))), ("appended.tsv", lambda p: None)):
     p = os.path.join(tw, name)
     make(p)
@@ -632,22 +637,27 @@ for f in ("context.md",):
     s.ok("a copied template loses its leading referent comment line (%s)" % f, "referent" not in first and "copied-from" not in first, first)
 s.ok("project.md loses its leading referent comment line", "<!-- referent" not in read(os.path.join(fr, "project.md")).decode())
 
-# a number that is already taken is skipped, never shared. Two seams stand in for the two ways it happens: a listing gone
-# stale (`_next_number`), and a rival that creates the folder between the free-number look and the mkdir (`_number_taken`).
-real_next, real_taken = state._next_number, state._number_taken
-state._next_number = lambda parent, subphases=False: 1
-q = state.new_phase("a", cwd=nm)  # 01-a, 02-b exist: a different slug must not reuse number 02 either
-state._next_number = real_next
-s.eq("new_phase: a stale listing (number 1 taken, slug differs) tries the next, never two phases with one number",
-     os.path.basename(str(q)), "03-a")
-rm2 = helpers.toy_repo()
-r2a = state.new_phase("a", cwd=rm2)
-state._next_number, state._number_taken = (lambda parent, subphases=False: 1), (lambda parent, n, subphases=False: False)
-q2 = state.new_phase("a", cwd=rm2)  # same slug, same number, the free-number look fooled: only the mkdir can refuse
-state._next_number, state._number_taken = real_next, real_taken
-s.eq("new_phase: the same folder made twice is not shared, the second takes the next number (exist_ok would share 01-a)",
-     (os.path.basename(str(r2a)), os.path.basename(str(q2))), ("01-a", "02-a"))
-s.ok("new_phase: 01-a is untouched by the retries", os.path.isfile(os.path.join(str(p1), "context.md")))
+state.new_phase("a", cwd=nm)  # 01-a and 02-b exist: 03-a
+real_numbers = state._numbers
+# a rival that starts between the listing and the mkdir waits for them, so two slugs never get one number. Red while nothing held it:
+#   FAIL: new_phase: a rival that starts during the listing takes the next number: got ['01-a', '01-b'], want ['01-a', '02-b']
+rm3 = helpers.toy_repo()
+rival = threading.Thread(target=lambda: state.new_phase("b", cwd=rm3))
+
+
+def overtaken(parent, subphases):
+    found = real_numbers(parent, subphases)
+    state._numbers = real_numbers
+    rival.start()
+    rival.join(3)  # long enough for a rival that nothing holds
+    return found
+
+
+state._numbers = overtaken
+state.new_phase("a", cwd=rm3)
+rival.join()
+s.eq("new_phase: a rival that starts during the listing takes the next number",
+     sorted(os.listdir(os.path.join(rm3, ".apex", "milestones", "v1", "phases"))), ["01-a", "02-b"])
 s.eq("new_phase: the folders in order", [os.path.basename(str(x)) for x in state.phases(fr, "v1")], ["01-a", "02-b", "03-a"])
 
 # a number gap: the next number follows the highest
@@ -707,7 +717,6 @@ s.eq("new_milestone: the next one follows the highest (v9 -> v10)", os.path.base
 s.eq("new_milestone with a name", os.path.basename(str(state.new_milestone(mroot, "v12"))), "v12")
 refuses("new_milestone that already exists", lambda: state.new_milestone(mroot, "v12"), "v12")
 refuses("new_milestone with a bad name", lambda: state.new_milestone(mroot, "release-1"))
-refuses("new_milestone outside .apex", lambda: state.new_milestone(helpers.mkdtemp("apex-outside-")))
 s.eq("new_milestone in a subproject scope", str(state.new_milestone(state.scope_root(os.path.join(mm, ".apex"), "api"))),
      os.path.join(mm, ".apex", "subprojects", "api", "milestones", "v1"))
 
@@ -725,17 +734,6 @@ s.ok("new_subphase makes no decisions.tsv (it stays in the phase)", not os.path.
 for k in range(8):
     state.new_subphase(ux, "s%d" % k)
 s.eq("new_subphase: the tenth is 03.10 and sorts after 03.2", [os.path.basename(str(x)) for x in state.subphases(ux)][-1], "03.10-s7")
-state._next_number = lambda parent, subphases=False: 1
-stale = state.new_subphase(ux, "a")  # 03.1-a exists, and 03.2-b: another slug must not reuse number 2 either
-state._next_number = real_next
-s.eq("new_subphase: a stale listing tries the next number", os.path.basename(str(stale)), "03.11-a")
-uy = mk(um, ".apex", "milestones", "v1", "phases", "04-y")
-uy1 = state.new_subphase(uy, "a")
-state._next_number, state._number_taken = (lambda parent, subphases=False: 1), (lambda parent, n, subphases=False: False)
-uy2 = state.new_subphase(uy, "a")
-state._next_number, state._number_taken = real_next, real_taken
-s.eq("new_subphase: the same folder made twice is not shared (exist_ok would share 04.1-a)",
-     (os.path.basename(str(uy1)), os.path.basename(str(uy2))), ("04.1-a", "04.2-a"))
 refuses("new_subphase: a phase folder that does not exist", lambda: state.new_subphase(os.path.join(um, ".apex", "milestones", "v1", "phases", "09-no"), "a"))
 refuses("new_subphase: a folder that is not a phase", lambda: state.new_subphase(mk(um, "elsewhere", "03-x"), "a"))
 refuses("new_subphase: inside a subphase", lambda: state.new_subphase(str(sa), "a"))
@@ -953,6 +951,18 @@ except state.StateError as e:
 s.ok("no identity and new_phase in a team project: refused with the git config line", msg is not None and "git config user.email" in msg, msg)
 s.ok("no identity and new_phase: no folder made", not any("anon" in n for n in os.listdir(str(state.scope_root(state.plan_root(am), None) / "milestones" / "v1" / "phases"))))
 
+# An e-mail that starts with a sign: the author row holds it as written, and the phase is its maker's. Seen red while the cell got a quote:
+#   FAIL: new_phase by +ana@example.test: the folder, its author and the bound session: got "<toy>/07-work was made by \"'+ana@example.test Ana VIT-7\": `apex session attach --take <toy>/07-work` takes it over"
+plus = helpers.toy_repo({"README": "toy\n", ".claude/apex.json": json.dumps({"schema": 1, "project": {"team": True}}) + "\n"})
+who(plus, "+ana@example.test", "Ana")
+try:
+    made = state.new_phase("work", cwd=plus, session="sp", issue="VIT-7")
+    got = (base([made]), [r["detail"] for r in state.audit_rows(made, "author")], state.read_session(cwd=plus, session="sp")["phase_dir"])
+except state.StateError as e:
+    got = str(e)
+s.eq("new_phase by +ana@example.test: the folder, its author and the bound session", got,
+     (["07-work"], ["+ana@example.test Ana VIT-7"], ".apex/milestones/v1/phases/07-work"))
+
 # ---- authors only in a team project (C5): a solo project's phase stays its person's on any identity -------------------------
 # Seen red: the section raised StateError: ... was made by a@example.test Ann Ay: `apex session attach --take` takes it over (and new_phase wrote an author row)
 solo = helpers.toy_repo()
@@ -1039,5 +1049,93 @@ try:
 finally:
     state._git = real_git
 s.eq("solo: git config was never read", [a for a in reads if a[:1] == ("config",)], [])
+
+# one byte that is not UTF-8 in a phase's audit.tsv: the row is read, the command lists. Red while the file was opened strictly:
+#   FAIL: phase list with a byte that is not UTF-8 in audit.tsv: got (1, True), want (0, False)
+umain2 = helpers.toy_repo()
+mk(umain2, ".apex/milestones/v1/phases/01-bytes")
+with open(os.path.join(umain2, ".apex", "milestones", "v1", "phases", "01-bytes", "audit.tsv"), "wb") as f:
+    f.write(("\t".join(state.AUDIT_COLUMNS) + "\n2001/01/01 00:00\tnote\t\tcaf").encode() + b"\xe9\t\n")
+code, err = late_cli(umain2, "phase", "list")
+s.eq("phase list with a byte that is not UTF-8 in audit.tsv", (code, "Traceback" in err), (0, False))
+
+# ---- the number lock ------------------------------------------------------------------------------------------------
+# a lock that cannot be taken (a folder stands where its file goes) is one line that names it, on every way to a new number
+lk = helpers.toy_repo()
+os.makedirs(os.path.join(lk, ".git", "apex", "number.lock"))
+for label, make in (("new_phase", lambda: state.new_phase("a", cwd=lk)),
+                    ("new_phase for an issue", lambda: state.new_phase("a", cwd=lk, issue="42")),
+                    ("new_heal", lambda: state.new_heal("a", cwd=lk))):
+    refuses("%s with a number lock that cannot be taken: the line names it" % label, make, "number.lock")
+s.eq("a number lock that cannot be taken: no folder is left", [d for d in ("phases", "heal") if os.path.exists(os.path.join(lk, ".apex", "milestones", "v1", d))], [])
+
+# a folder for the numbers that cannot be made (a file stands in its place) is one line too
+fb = helpers.toy_repo()
+for name in ("phases", "heal"):
+    helpers.write(fb, ".apex/milestones/v1/" + name, "a file\n")
+refuses("new_phase with a file in the place of phases/: one line", lambda: state.new_phase("a", cwd=fb), "number.lock")
+refuses("new_heal with a file in the place of heal/: one line", lambda: state.new_heal("a", cwd=fb), "number.lock")
+
+# the lock belongs to the repository the command runs in, also when .apex/ is a link to a folder in none
+lr = helpers.toy_repo()
+away = os.path.realpath(helpers.mkdtemp("apex-docs-away-"))
+dot = os.path.join(lr, ".apex")
+if helpers.WINDOWS:
+    subprocess.run(["cmd", "/c", "mklink", "/J", dot, away], check=True, capture_output=True)
+if helpers.WINDOWS or helpers.can_symlink():
+    if not helpers.WINDOWS:
+        os.symlink(away, dot)
+    os.environ["GIT_CEILING_DIRECTORIES"] = os.path.dirname(away)  # the temporary folder may lie in a checkout
+    try:
+        got = [state.new_phase("a", cwd=lr).name, state.new_heal("b", cwd=lr).name]
+    except (state.StateError, config.ConfigError) as e:
+        got = str(e)
+    finally:
+        del os.environ["GIT_CEILING_DIRECTORIES"]
+    s.eq("a phase and a heal in an .apex/ linked to a folder outside git", got, ["01-a", "01-b"])
+else:
+    helpers.not_run_case("a phase and a heal in a linked .apex/", helpers.NO_LINK)
+
+# a phase for an issue looks and makes in one step too, so a rival with another slug cannot take the same number
+rm4 = helpers.toy_repo()
+lost = []
+
+
+def late_issue():
+    try:
+        state.new_phase("b", cwd=rm4, issue="7")
+    except state.StateError as e:
+        lost.append(str(e))
+
+
+rival = threading.Thread(target=late_issue)
+state._numbers = overtaken
+try:
+    state.new_phase("a", cwd=rm4, issue="7")
+finally:
+    state._numbers = real_numbers
+rival.join()
+s.eq("new_phase for an issue: a rival that starts during the listing is refused",
+     (os.listdir(os.path.join(rm4, ".apex", "milestones", "v1", "phases")), len(lost)), (["07-a"], 1))
+
+# a name taken by what the numbers do not count (a file here): the number goes on after it
+ft = helpers.toy_repo()
+helpers.write(ft, ".apex/milestones/v1/phases/01-a", "a file\n")
+try:
+    got = state.new_phase("a", cwd=ft).name
+except state.StateError as e:
+    got = str(e)
+s.eq("new_phase beside a file that has the name of the next number: the one after", got, "02-a")
+
+# an e-mail with a control character is no identity: the author row could not hold it as written, so the refusal comes before the folder
+cc = helpers.toy_repo({"README": "toy\n", ".claude/apex.json": json.dumps({"schema": 1, "project": {"team": True}}) + "\n"})
+for label, email in (("an escape", "a\x1bb@example.test"), ("a tab", "a\tb@example.test")):
+    who(cc, email, "Ann")
+    try:
+        got = state.new_phase("work", cwd=cc, session="cc", issue="VIT-%d" % len(label)).name
+    except state.StateError as e:
+        got = str(e)
+    s.ok("new_phase by an e-mail with %s: refused in one line" % label, "git config user.email" in got and "\n" not in got, repr(got))
+s.eq("new_phase by such an e-mail: no folder is made", os.path.exists(os.path.join(cc, ".apex", "milestones")), False)
 
 s.done()

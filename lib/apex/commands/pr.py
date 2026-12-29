@@ -14,7 +14,9 @@ been posted; auto-merge on when GitHub holds a request). A check counts when the
 classic protection require (read from GitHub: the branch's `protection`, which needs read access only), and a name is met only by a context
 GitHub says is the required one (`isRequired` on a check run or status context, `Review gate` included). A required name that has not reported
 is not in the PR's list of checks: it is pending, never green. When no check is required, when the required names cannot be read, or when the
-PR is held to a name that list lacks, every check counts (and every name either gives still has to report). A name is read once per workflow (or app) and event, from its newest run.
+PR is held to a name that list lacks, every check counts (and every name either gives still has to report). A check run of an older run of a
+workflow and event counts only when the newest run has its name too (`_newest`), and a name is read once per workflow (or app) and event,
+from the run of it that started last.
 `wait` reads again every `APEX_PR_POLL_S` (30 s) and, on the first read that decides (or at the timeout), writes the PR's status comment (below),
 prints that line with ` -> <outcome>` and exits:
 
@@ -28,8 +30,8 @@ prints that line with ` -> <outcome>` and exits:
 A check that is not seen yet (no check run, no gate status, a required name that has not reported, a page of contexts that could not be read,
 or a push while the pages were read twice: that read decides nothing and writes no comment) is pending, never green.
 
-The status comment is the first comment of the PR that starts with `<!-- apex:pr-status -->` (a comment that only quotes it is left alone),
-created or edited in place in the repository the read used (core.gh.upsert_comment; an unchanged one is not written again): what to do (the
+The status comment is the first collaborator's comment of the PR that starts with `<!-- apex:pr-status -->` (a comment that only quotes it is
+left alone), created or edited in place in the repository the read used (core.gh.upsert_comment; an unchanged one is not written again): what to do (the
 owner merges, auto-merge is armed, a required check is failing, waiting), the severity and tags the `Review gate` status gives, what is still
 owed, and each check with whether it is required and its state. A comment that cannot be written is a line on stderr; it never changes the exit code.
 """
@@ -56,7 +58,7 @@ QUERY = """query($owner: String!, $name: String!, $number: Int!, $after: String)
         totalCount pageInfo { hasNextPage endCursor } nodes {
         __typename
         ... on CheckRun { name status conclusion startedAt completedAt isRequired(pullRequestNumber: $number)
-          checkSuite { app { slug } workflowRun { event workflow { name } } } }
+          checkSuite { app { slug } workflowRun { databaseId event workflow { databaseId name } } } }
         ... on StatusContext { context state description createdAt isRequired(pullRequestNumber: $number) }
       } } } } } }
     }
@@ -140,15 +142,31 @@ def _key(c):
         return ("StatusContext", _name(c), None, None, None)
     suite = c.get("checkSuite") or {}
     run = suite.get("workflowRun") or {}
-    return ("CheckRun", _name(c), (run.get("workflow") or {}).get("name"), (suite.get("app") or {}).get("slug"), run.get("event"))
+    flow = run.get("workflow") or {}  # by its id: two workflow files can carry one `name:`
+    return ("CheckRun", _name(c), flow.get("databaseId") or flow.get("name"), (suite.get("app") or {}).get("slug"), run.get("event"))
 
 
 def _newest(nodes):
-    """The newest context of each key (see `_key`), in the order first seen: a rerun replaces the run before it, whatever order GitHub lists them in."""
+    """The context that speaks for each key (see `_key`), in the order first seen: of the runs that have it, the one that started last. A key
+    the newest run of its workflow, app and event lacks is left out: a job that reports only at its run's end (`needs`, `always()`) is not yet
+    there, so an older run's result would stand for it (`read` still waits for its name if it is required or nothing is). The newest run is
+    the one whose first check run started last (the higher id when equal), since an older run can be started again and keeps its id;
+    with only its failed jobs started again the old jobs keep their times, so it stays the older one. A status has no run."""
+    def run(c):
+        return ((c.get("checkSuite") or {}).get("workflowRun") or {}).get("databaseId") or 0
+
+    first, last = {}, {}
+    for c in nodes:
+        at = (_key(c)[2:], run(c))
+        first[at] = min(_stamp(c), first.get(at, "~"))  # "~": no start time yet, after every time
+    for (flow, n), start in first.items():
+        last[flow] = max((start, n), last.get(flow, ("", 0)))
+    there = {_key(c) for c in nodes if run(c) == last[_key(c)[2:]][1]}
     seen = {}
     for c in nodes:
-        if _key(c) not in seen or _stamp(c) >= _stamp(seen[_key(c)]):
-            seen[_key(c)] = c
+        key = _key(c)
+        if key in there and (key not in seen or _stamp(c) >= _stamp(seen[key])):
+            seen[key] = c
     return list(seen.values())
 
 
@@ -235,10 +253,10 @@ def read(number):
     state = {"MERGED": "merged", "CLOSED": "closed"}.get(pr.get("state"), "draft" if pr.get("isDraft") else "open")
     seen = _newest(nodes)
     known = _base_required(where, pr.get("baseRefName"))  # None: cannot be read, so every check counts (fail closed)
-    flagged = {_name(c) for c in seen if c.get("isRequired") is True}
+    flagged = {_name(c) for c in nodes if c.get("isRequired") is True}  # an older run dropped above still names what is required
     incomplete = known is not None and not flagged <= known  # the PR is held to a name the list lacks: the list is not the whole truth
     required = known if known is not None and not incomplete else set()  # else every check counts
-    must = (known or set()) | flagged  # but every name either one gives still has to report
+    must = (known or set()) | (flagged if required else {_name(c) for c in nodes})  # but every name that counts still has to report
     names = [_name(c) for c in seen]
 
     def counts(c):

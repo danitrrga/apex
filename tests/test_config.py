@@ -124,6 +124,14 @@ s.ok("DEFAULTS has no linear table", "linear" not in config.DEFAULTS, "present: 
 s.ok("DEFAULTS.project has no linear_project key", "linear_project" not in config.DEFAULTS["project"],
      "present: %r" % config.DEFAULTS["project"].get("linear_project"))
 
+# --- default_branch: a local branch spelled `origin/<default>` leaves the name of the default branch as it is.
+# Seen red while the short ref name was read: FAIL: default_branch beside a local branch `origin/develop`: got 'origin/develop', want 'develop'
+dup = helpers.toy_repo()
+helpers.git(dup, "update-ref", "refs/remotes/origin/develop", "HEAD")
+helpers.git(dup, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop")
+helpers.git(dup, "branch", "origin/develop")
+s.eq("default_branch beside a local branch `origin/develop`", config.default_branch(dup), "develop")
+
 # --- no file: defaults, one line per process
 bare = helpers.toy_repo()
 bare_wt = helpers.add_worktree(bare, "side")
@@ -152,6 +160,12 @@ put(bad, {"schema": 1, "models": {"executor": {"huge": "sonnet"}}})
 refuses("an unknown size", bad, "huge")
 put(bad, {"schema": 1, "models": {"executor": {"small": "claude-sonnet-5-5"}}})
 refuses("a full model id", bad, "claude-sonnet-5-5")
+# plasma copies the models as they are, so the fix is at their source, not a sync alone. Red while the line named the sync:
+#   FAIL: a full model id, fixed at its source: the message names 'config/plasma.json plugin_settings.apex.models': message: ...
+#   not an alias (sonnet, opus, haiku, fable), the model of agent claude; run `plasma sync --apply --all`, or edit the file by hand ...
+refuses("a full model id, fixed at its source", bad, "config/plasma.json plugin_settings.apex.models")
+put(bad, {"schema": 1, "agents": {"council": "claude"}, "models": {"council": {"small": "opus", "normal": "haiku", "big": "opus"}}})
+refuses("a Haiku seat of the council, fixed at its source", bad, "config/plasma.json plugin_settings.apex.models")
 put(bad, {"schema": 1, "models": {"executor": "sonnet"}})
 refuses("a role that is not a table of sizes", bad, "executor")
 put(bad, "{not json")

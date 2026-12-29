@@ -122,7 +122,7 @@ if a[:2] == ["api", "--method"] and len(a) > 3 and a[3] != "graphql":
         per, page = int(m.group(3) or 30), int(m.group(4) or 1)
         print(json.dumps(items[(page - 1) * per:page * per]))
     elif method == "POST" and m and m.group(1) == "7" and not m.group(2):
-        items.append({"id": 100 + len(items), "body": json.loads(body)["body"]})
+        items.append({"id": 100 + len(items), "body": json.loads(body)["body"], "author_association": "OWNER"})
         json.dump(items, open(sc["comments"], "w"))
         print(json.dumps(items[-1]))
     elif method == "PATCH" and c:
@@ -171,11 +171,15 @@ def ts(hour):
 
 def check(name, state="SUCCESS", status="COMPLETED", req=False, at=ts(0), suite=None):
     """A check run as the query asks for it: `req` is its isRequired, `at` the time it started (a newer run of a name has a later one),
-    `suite` the (workflow name, event, app slug) of the check suite it belongs to (None: no suite given)."""
+    `suite` the (workflow name, event, app slug) of the check suite it belongs to (None: no suite given), and after them, when the case needs
+    them, the workflow run's databaseId and the workflow's."""
     node = {"__typename": "CheckRun", "name": name, "status": status, "conclusion": None if status != "COMPLETED" else state,
             "startedAt": at, "completedAt": at if status == "COMPLETED" else None, "isRequired": req}
     if suite:  # a suite with no workflow and no event is a non-Actions app's: its workflowRun is null
         node["checkSuite"] = {"app": {"slug": suite[2]}, "workflowRun": {"event": suite[1], "workflow": {"name": suite[0]}} if suite[0] or suite[1] else None}
+        if len(suite) > 3:
+            node["checkSuite"]["workflowRun"]["databaseId"] = suite[3]
+            node["checkSuite"]["workflowRun"]["workflow"]["databaseId"] = suite[4]
     return node
 
 
@@ -354,9 +358,57 @@ wait("a rerun in the same workflow and event still replaces its older run", [pul
 wait("the same name, both runs green, in two workflows: both pass", [pull(checks=[check("build", at=OLD, suite=CI), check("build", at=NEW, suite=DOCS)], gate_=GREEN_GATE, armed=False)], 3, "checks 2/2")
 code, out, err, calls = ask("status", "7", answers=[pull(checks=[check("build", at=OLD, suite=CI)], gate_=GREEN_GATE)])
 body = json.loads(calls[0]["body"])
-s.ok("the read asks each check run's workflow, app and event", all(x in body["query"] for x in ("checkSuite", "app { slug }", "workflowRun { event workflow { name } }")), body["query"])
+s.ok("the read asks each check run's workflow, app and event", all(x in body["query"] for x in ("checkSuite", "app { slug }", "workflowRun { databaseId event workflow { databaseId name } }")), body["query"])
 code, out, err, calls = ask("wait", "7", "--timeout", "0", answers=[pull(checks=[check("build", "FAILURE", at=OLD, suite=CI), check("build", at=NEW, suite=DOCS)], gate_=GREEN_GATE)])
 s.ok("the table tells two rows of one name apart", "| build (CI, pull_request) |" in FIRST() and "| build (Docs, pull_request) |" in FIRST(), FIRST())
+
+# of one workflow's runs at the commit only the newest one's check runs count: a job of it that reports at its end (`All checks`) is not there yet.
+# Seen red:
+#   FAIL: an older run's red check beside a newer run still going: pending: exit: got 1, want 124
+def ran(run, workflow=1, event="pull_request"):
+    return ("CI", event, "github-actions", run, workflow)
+
+
+BIG = 50000000000  # run ids are past 32 bits
+STALE = check("All checks", "FAILURE", req=True, suite=ran(BIG))
+GOING = check("build", status="IN_PROGRESS", suite=ran(BIG + 1))
+wait("an older run's red check beside a newer run still going: pending", [pull(checks=[STALE, GOING], gate_=GATE_REQ)], 124, "still waiting", rules=["All checks", "Review gate"])
+wait("an older run that started later is still the older one", [pull(checks=[check("build", suite=ran(BIG)), dict(STALE, startedAt=ts(2)), dict(GOING, startedAt=ts(1))], gate_=GATE_REQ)], 124, "still waiting", rules=["All checks", "Review gate"])
+wait("the newest run's own red check counts", [pull(checks=[STALE, check("build", "FAILURE", req=True, suite=ran(BIG + 1))], gate_=GATE_REQ)], 1, "failed: build", rules=["All checks", "Review gate", "build"])
+wait("another workflow of the same name is not an older run", [pull(checks=[STALE, check("build", suite=ran(BIG + 1, workflow=2))], gate_=GATE_REQ)], 1, "failed: All checks")
+wait("another event's run is not an older run", [pull(checks=[STALE, check("build", suite=ran(BIG + 1, event="push"))], gate_=GATE_REQ)], 1, "failed: All checks")
+# a name both runs have is read from the one that started last: an older run that somebody starts again counts
+# Seen red:
+#   FAIL: an older run's check started again and red beside a newer green one: exit: got 3, want 1
+#   FAIL: a cancelled check of the newest run beside a later green one of an older run: passed: exit: got 1, want 3
+wait("an older run's check started again and red beside a newer green one", [pull(checks=[dict(STALE, startedAt=ts(2)), check("All checks", req=True, at=ts(1), suite=ran(BIG + 1))], gate_=GATE_REQ, armed=False)], 1, "failed: All checks")
+wait("a cancelled check of the newest run beside a later green one of an older run: passed", [pull(checks=[check("All checks", req=True, at=ts(2), suite=ran(BIG)), check("All checks", "CANCELLED", req=True, at=ts(1), suite=ran(BIG + 1))], gate_=GATE_REQ, armed=False)], 3, "not armed")
+
+# the newest run is the one whose first check run started last, so a run started again counts even with a check only it has
+# Seen red:
+#   FAIL: the newest run cancelled, an older one started again and red: exit: got 124, want 1
+#   FAIL: the newest run cancelled, an older one started again and green: exit: got 124, want 3
+CUT = check("build", "CANCELLED", at=ts(1), suite=ran(BIG + 1))
+AGAIN = check("build", at=ts(2), suite=ran(BIG))
+RULED = ["All checks", "Review gate"]
+wait("the newest run cancelled, an older one started again and red", [pull(checks=[AGAIN, dict(STALE, startedAt=ts(3)), CUT], gate_=GATE_REQ, armed=False)], 1, "failed: All checks", rules=RULED)
+wait("the newest run cancelled, an older one started again and green", [pull(checks=[AGAIN, check("All checks", req=True, at=ts(3), suite=ran(BIG)), CUT], gate_=GATE_REQ, armed=False)], 3, "not armed", rules=RULED)
+wait("a queued job with no start time beside a finished older run: pending", [pull(checks=[AGAIN, check("All checks", req=True, at=ts(3), suite=ran(BIG)), dict(check("build", status="QUEUED", suite=ran(BIG + 1)), startedAt=None)], gate_=GATE_REQ, armed=False)], 124, "still waiting", rules=RULED)
+
+# the required names unread: a name only the older run reported, flagged as required, still has to report
+# Seen red:
+#   FAIL: a required name only the older run reported, the rules unreadable: pending: exit: got 3, want 124
+wait("a required name only the older run reported, the rules unreadable: pending", [pull(checks=[STALE, check("build", suite=ran(BIG + 1))], gate_=GATE_REQ, armed=False)], 124, "still waiting", rules_fail=True)
+
+# nothing required: every check counts, so a name only the older run reported still has to report
+# Seen red:
+#   FAIL: nothing required, a name only the older run reported: pending: exit: got 3, want 124
+wait("nothing required, a name only the older run reported: pending", [pull(checks=[check("All checks", "FAILURE", suite=ran(BIG)), check("build", suite=ran(BIG + 1))], gate_=GREEN_GATE, armed=False)], 124, "still waiting", rules=[])
+
+# two workflow files of one `name:` are two workflows
+# Seen red:
+#   FAIL: two workflow files of one name: the older red one is not hidden by the newer green one: exit: got 3, want 1
+wait("two workflow files of one name: the older red one is not hidden by the newer green one", [pull(checks=[check("build", "FAILURE", at=OLD, suite=ran(BIG)), check("build", at=NEW, suite=ran(BIG + 1, workflow=2))], gate_=GREEN_GATE, armed=False)], 1, "failed: build")
 
 # the gate's row shows whether GitHub requires it
 code, out, err, calls = ask("wait", "7", "--timeout", "0", answers=[pull(checks=OK, gate_=GREEN_GATE, armed=False)], rules=["All checks"])
@@ -465,7 +517,7 @@ text = COMMENTS[0]["body"] if COMMENTS else ""
 for field in ("owner merges", "critical", "area:gate", "area:app", "Still owed", "| All checks | yes |", "| GitGuardian Security Checks | no | failed", "| CodeRabbit | no | running", "| Review gate | yes | pending"):
     s.ok("the comment has %r" % field, field.lower() in text.lower(), text)
 s.eq("wait still prints its one line, and the comment is not on stdout", (len(out.splitlines()), "apex:pr-status" in out), (1, False))
-mine = {"id": 100, "body": text}
+mine = {"id": 100, "body": text, "author_association": "OWNER"}
 other = {"id": 5, "body": "looks good to me"}
 code, out, err, calls = ask("wait", "7", "--timeout", "0", comments=[other, mine], answers=[pull(checks=BUSY, gate_=OWNER, armed=False)])
 s.eq("the same answer again: the comment is read, not written", [r[0] for r in REST], ["GET"])

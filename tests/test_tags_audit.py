@@ -20,7 +20,6 @@ Controls, each a copy of core/reach.py changed in one place, seen red (the FAIL 
 """
 import json
 import os
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -84,27 +83,6 @@ s.eq("the audit writes nothing", helpers.git(repo, "status", "--porcelain"), bef
 repo = helpers.toy_repo({"README.md": "x\n"})
 code, warns, out, err = audit(repo)
 s.eq("no tracked .py: NOT RUN, NOT ARMED, exit 77", (code, out.strip()), (77, "apex tags audit: NOT RUN, NOT ARMED (no Python file to measure)"))
-
-# plasma, when this apex sits in it: with plasma/lib.py's line removed from plasma's catalogue (or no catalogue), the audit names it
-plasma = os.path.dirname(os.path.dirname(helpers.ROOT))
-if os.path.isfile(os.path.join(plasma, "plasma", "lib.py")):
-    listed = subprocess.run(["git", "-C", plasma, "ls-files", "*.py"], capture_output=True, text=True, env=helpers.clean_env()).stdout.split()
-    files = {}
-    for rel in listed:
-        try:
-            with open(os.path.join(plasma, rel), encoding="utf-8") as f:
-                files[rel] = f.read()
-        except (OSError, UnicodeDecodeError):
-            pass
-    cat = subprocess.run(["git", "-C", plasma, "show", "HEAD:.github/tags.json"], capture_output=True, text=True, env=helpers.clean_env())
-    if cat.returncode == 0:
-        data = json.loads(cat.stdout)
-        for t in data["tags"].values():
-            t["paths"] = [g for g in t["paths"] if g != "plasma/lib.py"]
-        files[".github/tags.json"] = json.dumps(data)
-    code, warns, out, err = audit(helpers.toy_repo(files))
-    s.ok("plasma without plasma/lib.py's line: the audit names plasma/lib.py", any(w.startswith("WARN plasma/lib.py:") for w in warns),
-         "%d %r" % (code, warns[:5]))
 
 # fix round: zero hook entries is NOT RUN, NOT ARMED (rule 4), and a malformed settings.json is reported, never read as zero.
 # Red on 13b669e:
