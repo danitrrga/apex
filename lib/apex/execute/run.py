@@ -1096,7 +1096,7 @@ class Run:
                 return rec["line"]
             rec["paused"] = False
         waiting = _waiting(info)
-        if state in orca.SETTLED:
+        if state in orca.SETTLED or info.get("liveness") == "exited" and not rec.get("paused"):  # an exited session never settles: judged now
             rec["asking"] = rec["asked_idle"] = rec["ask_since"] = None
             line = rec.get("start_failed") or self.reply(rec)
             if state == "succeeded" and not self.answered(rec, line):
