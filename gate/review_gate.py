@@ -37,6 +37,8 @@ CONTEXT = "Review gate"
 OWNER_LABEL = "review"
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 RECIPE = ".claude/apex.json"
+# Characters of `what` kept before a tag is dropped, as many as `review record valid at <sha>`: apex pr and the sidebar read that text.
+KEPT_WHAT = 30
 
 
 def rules():
@@ -63,12 +65,17 @@ def recipe(root, tags):
     return project.get("checks"), protected or []
 
 
-def describe(head_part, what, tail=""):
-    """`<head_part>: <what><tail>` in GitHub's 140 characters, cutting `what` first."""
-    room = 140 - len(head_part) - 2 - len(tail)
+def describe(severity, tags, what, tail=""):
+    """`<severity> [<tags>]: <what><tail>` in GitHub's 140 characters, `tail` whole: `what` is cut first; to leave it KEPT_WHAT of them,
+    tags are dropped from the end, `...` standing for them."""
+    head_part, kept = "%s [%s]: " % (severity, ", ".join(tags)), len(tags)
+    while kept and len(head_part) + min(len(what), KEPT_WHAT) + len(tail) > 140:
+        kept -= 1
+        head_part = "%s [%s]: " % (severity, ", ".join(tags[:kept] + ["..."]))
+    room = 140 - len(head_part) - len(tail)
     if len(what) > room:
-        what = what[:max(room - 3, 0)] + "..."
-    return ("%s: %s%s" % (head_part, what, tail))[:140]
+        what = what[:room - 3] + "..."
+    return head_part + what + tail
 
 
 def decide(parcel, labels, head, files, comments, record, reaches, metas, commits):
@@ -76,18 +83,17 @@ def decide(parcel, labels, head, files, comments, record, reaches, metas, commit
     `owner_merges`; `commits(meta)` lists the commits of one of the pulls `metas`."""
     sev = parcel["severity"]
     owner = reaches or OWNER_LABEL in [x.lower() for x in labels]
-    head_part = "%s [%s]" % (sev, ", ".join(parcel["tags"]))
     tail = "; owner merges" if owner else ""
     if sev == "low":
-        return ("pending" if owner else "success"), describe(head_part, "CI alone", tail)
+        return ("pending" if owner else "success"), describe(sev, parcel["tags"], "CI alone", tail)
     rec, owed = record.judge(comments, sev, head, files)
     if owed == record.NOT_DEPENDABOT:
         why = next((w for m in metas if (w := record.not_dependabots(m, commits(m)))), None)
         rec, owed = (None, why) if why else record.judge(comments, sev, head, files, dependabot=True)
     what = "review record valid at %s" % head[:7] if rec else owed
     if owner:
-        return "pending", describe(head_part, what, tail)
-    return ("success" if rec else "pending"), describe(head_part, what)
+        return "pending", describe(sev, parcel["tags"], what, tail)
+    return ("success" if rec else "pending"), describe(sev, parcel["tags"], what)
 
 
 def evaluate(meta, files, comments, catalogue_root=None):
