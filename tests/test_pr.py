@@ -377,6 +377,12 @@ wait("an older run that started later is still the older one", [pull(checks=[dic
 wait("the newest run's own red check counts", [pull(checks=[STALE, check("build", "FAILURE", req=True, suite=ran(BIG + 1))], gate_=GATE_REQ)], 1, "failed: build", rules=["All checks", "Review gate", "build"])
 wait("another workflow of the same name is not an older run", [pull(checks=[STALE, check("build", suite=ran(BIG + 1, workflow=2))], gate_=GATE_REQ)], 1, "failed: All checks")
 wait("another event's run is not an older run", [pull(checks=[STALE, check("build", suite=ran(BIG + 1, event="push"))], gate_=GATE_REQ)], 1, "failed: All checks")
+# a name both runs have is read from the one that started last: an older run that somebody starts again counts
+# Seen red:
+#   FAIL: an older run's check started again and red beside a newer green one: exit: got 3, want 1
+#   FAIL: a cancelled check of the newest run beside a later green one of an older run: passed: exit: got 1, want 3
+wait("an older run's check started again and red beside a newer green one", [pull(checks=[dict(STALE, startedAt=ts(2)), check("All checks", req=True, at=ts(1), suite=ran(BIG + 1))], gate_=GATE_REQ, armed=False)], 1, "failed: All checks")
+wait("a cancelled check of the newest run beside a later green one of an older run: passed", [pull(checks=[check("All checks", req=True, at=ts(2), suite=ran(BIG)), check("All checks", "CANCELLED", req=True, at=ts(1), suite=ran(BIG + 1))], gate_=GATE_REQ, armed=False)], 3, "not armed")
 
 # the gate's row shows whether GitHub requires it
 code, out, err, calls = ask("wait", "7", "--timeout", "0", answers=[pull(checks=OK, gate_=GREEN_GATE, armed=False)], rules=["All checks"])
