@@ -269,16 +269,17 @@ def _ignored(main, paths):
 
 
 def _publishable(main, repo, strip, files):
-    """Which of `files` (relative to `repo`, whose paths lie under `strip` in the main checkout) `apex docs commit` stages, the same on
-    both paths: a document git already tracks in `repo` always (an ignore rule that arrived later must not strand its edits), an untracked
-    one only when the main checkout's rules do not ignore it, quietly. In the documents worktree (`strip` set) every file the branch's
-    commit holds is added, whatever its name, deleted ones included: all of that branch is documents. Tracked is what HEAD holds, never
-    the index: what is only staged is not the branch's, and what `git rm` took out of it still is."""
-    tracked = set(state._git(repo, "ls-tree", "-r", "--name-only", "-z", "HEAD").stdout.split("\0"))
-    new = [f for f in files if f not in tracked]
-    ignored = _ignored(main, [state.PLAN_DIR + "/" + f if strip else f for f in new]) if new else set()
-    kept = [f for f in files if f in tracked or (state.PLAN_DIR + "/" + f if strip else f) not in ignored]
-    return sorted(set(kept) | tracked - {""}) if strip else kept
+    """What `apex docs commit` saves of `files` (relative to `repo`, whose paths lie under `strip` in the main checkout) and, in the documents
+    worktree (`strip` set), of every file the branch's commit holds, whatever its name. The rule, the same on both paths: a save takes each
+    of them as the disk has it, a missing one as deleted, except that a file on the disk that HEAD and the index do not both hold stays as
+    it is when the main checkout's rules ignore it. HEAD says what is the branch's: what is only staged is not."""
+    tracked = set(state._git(repo, "ls-tree", "-r", "--name-only", "-z", "HEAD").stdout.split("\0")) - {""}
+    indexed = set(state._git(repo, "ls-files", "-z").stdout.split("\0"))
+    name = lambda f: state.PLAN_DIR + "/" + f if strip else f  # noqa: E731
+    files = set(files) | (tracked if strip else set())
+    ask = [name(f) for f in files if (f not in tracked or f not in indexed) and os.path.lexists(os.path.join(repo, f))]
+    ignored = _ignored(main, ask) if ask else set()
+    return sorted(f for f in files if name(f) not in ignored)
 
 
 def _under(paths, files, root, strip):
@@ -364,9 +365,9 @@ def cmd_commit_docs(a):
     files = [f[len(strip):] for f in docs_files(main)]
     files = _publishable(main, repo, strip, files)
     if not on_docs:  # a tracked document deleted on disk (a removed phase) is committed too, or it stays a dirty file the rebase refuses
-        # HEAD against the disk: `ls-files --deleted` misses what `git rm` already took out of the index
+        # HEAD against the disk: `ls-files --deleted` misses what `git rm` already took out of the index; a D that is on the disk is `--cached`
         gone = state._git(repo, "diff-index", "--name-only", "--diff-filter=D", "-z", "HEAD", "--", state.PLAN_DIR).stdout.split("\0")
-        files = sorted(set(files) | {f for f in gone if f and not os.path.basename(f).startswith(".") and DOCS.match(f[len(state.PLAN_DIR) + 1:])})
+        files = sorted(set(files) | {f for f in gone if f and not os.path.lexists(os.path.join(repo, f)) and not os.path.basename(f).startswith(".") and DOCS.match(f[len(state.PLAN_DIR) + 1:])})
     if a.paths:
         files = _under(a.paths, files, root, strip)
     if files and _commit(repo, files, a.message, docs_branch.main_hooks(main, repo)):
