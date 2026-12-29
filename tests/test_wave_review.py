@@ -237,6 +237,40 @@ def case_small_plan(R, S):
     S.eq("a refused call writes nothing", W.files(), [])
 
 
+def case_part_security(R, S):
+    """A phase with no post-mortem whose small parts have plans of their own: the review of the phase asks each part's plan, and the index's `true` still counts.
+    Red before: FAIL: a normal index with no key, its small part says false: exit: got (2, 'apex wave review: ... postmortem.md is missing: only a small plan may skip the post-mortem, and this one is normal'), want (0, '')"""
+    for label, size, index, part, sec in (("a part says true, the index false", "small", {"security_review": False}, True, True),
+                                          ("a normal index with no key, its small part says false", "normal", {}, False, False),
+                                          ("the index says true, its part false", "small", {"security_review": True}, False, True)):
+        W = World(postmortem=False, size=size, plan_extra=index)
+        helpers.write(os.path.join(W.S.part, "01.1-a"), "plan.md", wp.front({"size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": wp.CRIT,
+                      "tasks": [wp.task("S1", 1, ["src/a.py"])], "not_built": [], "later": [], "security_review": part}))
+        r, v = W.review(R)
+        S.eq("%s: exit" % label, (r.returncode, r.stderr.strip()[-200:]), (0, ""))
+        S.eq(label, [x.get("role") for x in v.get("reviewers") or []], ["reviewer"] + (["security-reviewer"] if sec else []))
+    part_plan = wp.front({"size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": wp.CRIT, "tasks": [wp.task("S1", 1, ["src/b.py"])],
+                          "not_built": [], "later": [], "security_review": False})
+    W = World(postmortem=False, size="small", plan_extra={"security_review": False}, tasks=[wp.task("T1", 1, ["src/auth/x.py"])])
+    helpers.write(os.path.join(W.S.part, "01.1-a"), "plan.md", part_plan)
+    r, v = W.review(R)
+    S.eq("the index's tasks are judged beside the part's", [x.get("role") for x in v.get("reviewers") or []], ["reviewer", "security-reviewer"])
+    W = World(postmortem=False, size="normal")
+    helpers.write(os.path.join(W.S.part, "01.1-a"), "plan.md", part_plan)
+    os.makedirs(os.path.join(W.S.part, "01.2-b"))
+    r, v = W.review(R)
+    S.eq("the index answers for a part with no plan", (r.returncode, "postmortem.md" in r.stderr, r.stdout), (2, True, ""))
+
+
+def case_context_unread(R, S):
+    """A context.md that cannot be read is a one-line refusal, as in `wave new`. Red before: FAIL: context.md not UTF-8: exit 2, one line that names it: got (1, False, True), want (2, True, True)"""
+    W = World()
+    with open(os.path.join(W.S.phase, "context.md"), "wb") as f:
+        f.write(b"\xff\n")
+    r, _ = W.review(R)
+    S.eq("context.md not UTF-8: exit 2, one line that names it", (r.returncode, len(r.stderr.strip().splitlines()) == 1 and "context.md" in r.stderr, r.stdout == ""), (2, True, True))
+
+
 def case_threshold(R, S):
     """D10: the verifier runs only on a review with more than three items. At d348f8d (execute.js:637) it ran on any."""
     W = World()
@@ -1248,8 +1282,9 @@ def case_verifier_always(R, S):
 
 
 def case_verifier_low(R, S):
-    """The blocker rule of the verifier holds for the parcels that owe a record, and its brief says so (council fix N3). Seen red on 53df866:
-      FAIL: low parcel (a security seat asked for): a high finding the verifier calls consider is accepted -> next relaunch: want next 'done'
+    """The blocker rule of the verifier holds for every run with a seat, since each closes with a record, and its brief says so (council fix N3). Seen red:
+      FAIL: low parcel with a seat: a high finding called consider is refused -> next done: want next 'relaunch', got 'done'
+    and on 53df866:
       FAIL: the verifier's brief of a medium parcel names the blocker rule -> missing
     and, while the rule followed the parcel of the pass alone:
       FAIL: a parcel made low by a fix: a high finding called consider is refused -> next done: want next 'relaunch', got 'done'"""
@@ -1258,7 +1293,7 @@ def case_verifier_low(R, S):
     W.review(R, "--security")
     W.find(R, W.reply("r1-sec", [finding(i, severity="high") for i in ("F1", "F2", "F3", "F4")]))
     r, v = W.verdicts(R, {i: "consider" for i in ids}, severity={i: "high" for i in ids})
-    nxt(S, "low parcel (a security seat asked for): a high finding the verifier calls consider is accepted", v, "done")
+    nxt(S, "low parcel with a seat: a high finding called consider is refused", v, "relaunch")
     W = parcel_world(["n2.txt"])
     W.review(R)
     r, v = W.find(R, W.reply("r1", [finding(i, severity="high") for i in ("F1", "F2", "F3", "F4")]))
@@ -1270,7 +1305,7 @@ def case_verifier_low(R, S):
     W = parcel_world(["README.md"])
     W.review(R, "--security")
     r, v = W.find(R, W.reply("r1-sec", [finding(i, severity="high") for i in ("F1", "F2", "F3", "F4")]))
-    S.ok("the verifier's brief of a low parcel does not name it (control)", "never `consider`" not in read(v.get("brief") or ""), "")
+    S.ok("the verifier's brief of a low parcel with a seat names the blocker rule", "never `consider`" in read(v.get("brief") or ""), "")
     # a run whose parcel was above low in any pass closes with a record: one a fix made low (its re-check), and one that rose (a control: the first pass alone would miss it)
     four_high = [finding(i, severity="high") for i in ("F1", "F2", "F3", "F4")]
     for label, first, flags, second, unit in (("made low by a fix", ["n2.txt", "README.md"], (), None, "r2-recheck"), ("risen from low", ["README.md"], ("--security",), "n2.txt", "r2")):
@@ -1541,7 +1576,7 @@ def case_closing_seat_kept(R, S):
     S.eq("the executor's and the verifier's limits are unchanged", (run_mod.LIMIT_S["executor"], run_mod.LIMIT_S["review-verifier"]), (5400, 900))
 
 
-CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected, case_other_drive, case_spaced_path, case_gate_line]
+CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_part_security, case_context_unread, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected, case_other_drive, case_spaced_path, case_gate_line]
 
 if __name__ == "__main__":
     real = runner(ROOT)

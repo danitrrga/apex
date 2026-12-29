@@ -212,7 +212,7 @@ class World:
         helpers.write(folder, "plan.md", "---\n%s\n---\n\nbody\n" % json.dumps({"tasks": [{
             "id": "T1", "part": 1, "type": "feature", "wave": 1, "files": ["README.md"], "depends_on": [],
             "tests": [{"run": "python3 t.py", "measures": "m", "red": "r"}], "size": "small", "ui": False}],
-            "size": {"tag": "small", "parts": 1, "agents": 2}, "criteria": [{"id": "C1", "text": "it works", "measure": "m1"}, {"id": "C2", "text": "it is tested", "measure": "m2"}], "not_built": [], "later": []}))
+            "size": {"tag": "small", "parts": 1, "agents": 2}, "criteria": [{"id": "C1", "text": "it works", "measure": "m1"}, {"id": "C2", "text": "it is tested", "measure": "m2"}], "not_built": [], "later": [], "security_review": False}))
         return folder
 
     def close(self, *flags, **env):

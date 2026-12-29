@@ -176,11 +176,13 @@ def case_default_first():
 def case_reuse_base():
     """`_reuse` stands a run's review for the phase only when the review began at the phase's base: its first review's `from` is compared with `base`. A run whose
     review began later covers fewer commits than base..head, whatever its `to` says (PR 369: `base` was a parameter nothing read). Seen red before the fix:
-      FAIL: reuse: a review that began at another commit than the base is not reused: got ('rec', 'run-1'), want None"""
+      FAIL: reuse: a review that began at another commit than the base is not reused: got ('rec', 'run-1'), want None
+    and, while only the security seat was looked for:
+      FAIL: reuse: a review with only the security seat is not reused for a medium parcel: got ('rec', 'run-1'), want None"""
     from apex.execute import close as close_mod
     st = {"run": "run-1", "state": "done", "args": {"part_dir": "/p", "from": "close"}}
-    def steps(frm):
-        return [{"step": "review", "result": {"from": frm, "to": "H"}}, {"step": "findings", "result": {"next": "done"}}]
+    def steps(frm, seats=("reviewer",)):
+        return [{"step": "review", "result": {"from": frm, "to": "H", "seats": list(seats)}}, {"step": "findings", "result": {"next": "done"}}]
     saved = (close_mod.run_mod.all_states, close_mod.run_mod.steps, close_mod.record_of_run, close_mod.record.record_problems)
     close_mod.run_mod.all_states = lambda top: [st]
     close_mod.record_of_run = lambda top, st, head, parcel: "rec"
@@ -189,7 +191,9 @@ def case_reuse_base():
         for label, frm, want in (("a review that began at the base is reused (control)", "B", ("rec", "run-1")),
                                  ("a review that began at another commit than the base is not reused", "X", None)):
             close_mod.run_mod.steps = lambda top, run, frm=frm: steps(frm)
-            s.eq("reuse: " + label, close_mod._reuse("/t", "/p", "B", "H", {"severity": "medium"}, []), want)
+            s.eq("reuse: " + label, close_mod._reuse("/t", "/p", "B", "H", {"severity": "medium"}, [], []), want)
+        close_mod.run_mod.steps = lambda top, run: steps("B", ["security-reviewer"])
+        s.eq("reuse: a review with only the security seat is not reused for a medium parcel", close_mod._reuse("/t", "/p", "B", "H", {"severity": "medium"}, [], ["asked"]), None)
     finally:
         close_mod.run_mod.all_states, close_mod.run_mod.steps, close_mod.record_of_run, close_mod.record.record_problems = saved
 
@@ -221,6 +225,19 @@ def case_reuse_close(wr):
         r = close(w)
         s.ok("reuse a closing run, control: after a new commit a fresh closing review runs",
              r.returncode == 0 and "record: closing review run " in r.stdout and len(w.starts()) == before + 1, "exit %d, %r" % (r.returncode, r.stdout[-400:]))
+    finally:
+        wr._cleanup_world(w)
+
+
+def case_reuse_seats(wr):
+    """A closing review stands only with the seats the phase owes when the close runs: the post-mortem is read again, at the same head."""
+    w = two_part(wr)
+    try:
+        close(w)
+        before = len(w.starts())
+        helpers.write(w.part, "postmortem.md", wp.front({"verdict": "ok", "security_review": True, "round": 1}))
+        r = close(w)
+        s.eq("reuse, seats: a fresh review with the security seat", (r.returncode, sorted(x["unit"] for x in w.starts()[before:])), (0, ["r1", "r1-sec"]))
     finally:
         wr._cleanup_world(w)
 
@@ -284,6 +301,21 @@ def case_low(wr):
         r = close(w, "--issue", "42")
         s.eq("--issue is refused: exit 2, nothing done, the usage line", (r.returncode, r.stdout, r.stderr),
              (2, "", "usage: apex wave close --phase D [--pr N] [--orchestrator orca_session_id:<uuid>]\n"))
+    finally:
+        wr._cleanup_world(w)
+
+
+def case_low_asked(wr):
+    """A low parcel whose post-mortem asks for the security review gets it: the security reviewer alone, and a record that passes."""
+    w = wr.world(tasks=[wp.task("T1", 1, ["README.md"])], behave={"files": {"T1": {"README.md": "x\n"}}}, security=True)
+    lookers(w)
+    try:
+        w.run(root=ROOT)
+        before = len(w.starts())
+        r = close(w, looked=("README.md",))
+        s.eq("low, asked: the security reviewer alone", (r.returncode, [x["unit"] for x in w.starts()][before:]), (0, ["r1-sec"]))
+        r = helpers.apex(w.cwd, "tags", "record", "--check", os.path.join(w.part, "research", "close-record.json"), "--base", "master", env=w.env())
+        s.eq("low, asked: the record passes the head check", (r.returncode, r.stdout.strip()), (0, "record valid"))
     finally:
         wr._cleanup_world(w)
 
@@ -723,7 +755,9 @@ if __name__ == "__main__":
     case_reuse_base()
     case_default_first()
     case_reuse_close(wr)
+    case_reuse_seats(wr)
     case_low(wr)
+    case_low_asked(wr)
     case_github(wr)
     case_reuse_failed(wr)
     s.done()

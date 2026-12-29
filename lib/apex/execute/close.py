@@ -3,7 +3,7 @@
 Every part's review was judged over its own diff, so the records of the parts alone cannot show that a reviewer read every file of the phase
 (core.record: `reviewer 1 (...) did not read <a file of the other part>`). The close computes the parcel of the whole phase (core.tags over the default branch's
 merge-base to HEAD, with the tasks' tags and `ui` of the phase plan and its subparts), and asks for the seats that parcel owes (review.seats):
-  - low: no record is owed, only the labels and the `Parcel:` line;
+  - low, when neither the plan nor the post-mortem asks for the security review: no record is owed, only the labels and the `Parcel:` line;
   - a closing review of this phase that already ended `done` at the head (finished by `apex wave run --resume`, or a close whose post failed): it stands, with no
     second pass (`reuse`): the record is built from the run's own files (the seats' last workers, what each read, the findings with their verdicts) and checked as the
     gate checks it;
@@ -174,9 +174,9 @@ def record_of_run(top, st, head, parcel):
     return rec
 
 
-def _reuse(top, phase, base, head, parcel, files):
+def _reuse(top, phase, base, head, parcel, files, asked):
     """A record from a closing review of `phase` (`args.from == "close"`, say one finished by `apex wave run --resume`) that ended `done`, whose first review began at `base`,
-    whose last review covers `head` and whose last findings concluded `done`, when it passes the gate's rules: (record, run id), else None. A run that failed or
+    whose last review covers `head` and whose last findings concluded `done`, which seated every seat the phase owes (`asked`: review.security_asked), when it passes the gate's rules: (record, run id), else None. A run that failed or
     stopped is never reused: its findings were not all fixed. A part's own run reviews nothing (it ends at its gate), so it has no review to reuse."""
     for st in reversed(run_mod.all_states(top)):
         args = st.get("args") or {}
@@ -186,6 +186,8 @@ def _reuse(top, phase, base, head, parcel, files):
         reviews = [r for r in steps if r.get("step") == "review"]
         done = [r for r in steps if r.get("step") == "findings"]
         if not reviews or reviews[0].get("result", {}).get("from") != base or reviews[-1].get("result", {}).get("to") != head or not done or (done[-1].get("result") or {}).get("next") != "done":
+            continue
+        if set(review.seats(parcel["severity"], bool(asked))) - {s for r in reviews for s in (r.get("result") or {}).get("seats") or []}:
             continue
         rec = record_of_run(top, st, head, parcel)
         if rec and not record.record_problems(rec, parcel["severity"], head, files):
@@ -265,15 +267,16 @@ def _close(cwd, phase_dir, pr, say, emit, orchestrator=None):
         raise WaveError(str(e))
     head = out(top, "rev-parse", "HEAD")
     base = _merge_base(top, cfg, head)
-    data = integrate.whole_plan(str(phase))[0]
+    data, subplans = integrate.whole_plan(str(phase))
     parcel = review.parcel(top, data, cfg, base, head)
     emit("Parcel: " + tags.line(parcel))
     files = _files(top, base, head)
     rec, how = None, None
-    if parcel["severity"] == "low":
+    asked = review.security_asked(str(phase), data, subplans, cfg)
+    if parcel["severity"] == "low" and not asked:
         emit("record: not owed (a low parcel needs no review)")
     else:
-        shut = _reuse(top, phase, base, head, parcel, files)
+        shut = _reuse(top, phase, base, head, parcel, files, asked)
         if shut:
             rec, how = shut[0], "reused the closing review of run %s (it covered %s)" % (shut[1], head[:8])
         else:
