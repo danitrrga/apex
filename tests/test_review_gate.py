@@ -196,6 +196,8 @@ CASES.update({
     "high, a record for an older head": ([pr(HIGH, [rec("high", HIGH, head=OLD)])], [("pending", "high [area:core]: " + STALE)], {}),
     "high, two reviewers of one family": ([pr(HIGH, [rec("high", HIGH, [SONNET, OPUS])])], [("pending", "high [area:core]: " + ONE_FAMILY)], {}),
     "high, an unread file": ([pr(HIGH, [rec("high", HIGH[:1])])], [("pending", "high [area:core]: " + UNREAD % "core/b.py")], {}),
+    # a file GitHub shows no patch for (binary, or cut as too large) is owed like any other
+    "a file with no patch, unread": ([pr([MEDIUM[0], {"filename": MEDIUM[1]}], [rec("medium", MEDIUM[:1])])], [MED_UNREAD], {}),
     "a valid record by a contributor": ([pr(MEDIUM, [rec("medium", MEDIUM, assoc="CONTRIBUTOR")])], [MED_NONE], {}),
     "a failing record after a valid one": ([pr(MEDIUM, [MED_OK, rec("medium", MEDIUM[:1], at=2)])], [MED_UNREAD], {}),
     "a comment with line separators other than the newline": (
@@ -340,7 +342,7 @@ BREAKS = [
     ("trusted=trusted.trusted_edits(paths, checks)", "trusted=()", "an edit of a package.json, whatever the checks are"),
     ('group = [m for m in open_prs if m["head"]["sha"] == head and str(m["number"]) != str(pr)]', "group = []",
      "a reviewed PR, its twin labelled review"),
-    ("return decide(parcel, labels, head, files, ", "return decide(parcel, labels, head, prs[0][1], ",
+    ("return decide(parcel, labels, head, files, ", 'return decide(parcel, labels, head, [f["filename"] for f in prs[0][1]], ',
      "a reviewed PR, its twin changes a file no reviewer read"),
     ("for meta, files, _ in prs:", "for meta, files, _ in prs[:1]:", "a low PR, its twin's file listing cut short"),
     ('base=%s&per_page=100" % (repo, default)', 'base=master&per_page=100" % repo',

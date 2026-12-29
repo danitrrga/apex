@@ -72,11 +72,6 @@ def scripts_of(package_json):
     return {k: v for k, v in scripts.items() if isinstance(v, str)}
 
 
-def _norm(path):
-    path = posixpath.normpath(path)
-    return path[2:] if path.startswith("./") else path
-
-
 def raw_commands(checks):
     """The commands of a list of checks (strings, or dicts with a `command`) that are not blank, as written; None is no checks, and
     any other value that is no list or tuple raises ValueError."""
@@ -129,7 +124,7 @@ def _list(files):
 
 def trusted_edits(changed_files, checks):
     """Why this PR edits what its checks trust, one reason each; empty when it doesn't."""
-    touched = list(dict.fromkeys(_norm(path) for path in changed_files))
+    touched = list(dict.fromkeys(posixpath.normpath(path) for path in changed_files))
     recipe = raw_commands(checks)
     reasons = []
 

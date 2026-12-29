@@ -39,9 +39,8 @@ except ImportError as e:
     s.done()
 
 HEAD = "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0"
-FILES = [{"filename": "lib/a.py", "patch": "@@ -1 +1 @@"}, {"filename": "README.md", "patch": "@@ -1 +1 @@"},
-         {"filename": "logo.png"}, {"filename": "big.lock", "patch": None}]
-READ = ["lib/a.py", "README.md", "logo.png", "big.lock"]
+FILES = ["lib/a.py", "README.md", "logo.png", "big.lock"]
+READ = list(FILES)
 
 
 def rec(severity="medium", reviewers=None, **kw):
@@ -70,7 +69,7 @@ def fails(label, r, severity, word):
     s.ok(label + " fails", any(word in p for p in got), "got %r, want a problem naming %r" % (got, word))
 
 
-passes("medium: one other-model reviewer who read every patched file", rec(), "medium")
+passes("medium: one other-model reviewer who read every changed file", rec(), "medium")
 fails("medium: stale head", rec(head="f" * 40), "medium", "stale")
 fails("medium: the record says low", rec(severity="low"), "medium", "the record says low")
 fails("medium: the reviewer's session is the author's", rec(reviewers=[seat("claude-sonnet-5-5", "s-author")]), "medium", "session")
@@ -79,14 +78,8 @@ fails("medium: the author named by alias, the reviewer by id of the same model",
       rec(author={"model": "opus", "session": "s-author"}, reviewers=[seat("claude-opus-5-5", "s-1")]), "medium", "author's own model")
 fails("medium: a model of no known family", rec(reviewers=[seat("mystery-1", "s-1")]), "medium", "family")
 fails("medium: no reviewer", rec(reviewers=[]), "medium", "no reviewer")
-fails("medium: a patched file not read", rec(reviewers=[seat("claude-sonnet-5-5", "s-1", looked=["README.md"])]), "medium",
+fails("medium: a changed file not read", rec(reviewers=[seat("claude-sonnet-5-5", "s-1", looked=["README.md"])]), "medium",
       "did not read lib/a.py")
-# A file with no patch (binary, or GitHub's large-diff cut) is owed: a high PR once passed with looked_at=[] over such files.
-# Red on the rule that skipped it: FAIL: medium: a binary file (no patch) not read fails: got [], want a problem naming 'did not read logo.png'
-fails("medium: a binary file (no patch) not read", rec(reviewers=[seat("claude-sonnet-5-5", "s-1", looked=["lib/a.py", "README.md", "big.lock"])]),
-      "medium", "did not read logo.png")
-fails("medium: a file whose patch is None not read", rec(reviewers=[seat("claude-sonnet-5-5", "s-1", looked=["lib/a.py", "README.md", "logo.png"])]),
-      "medium", "did not read big.lock")
 fails("medium: version 2", rec(version=2), "medium", "version")
 # model_id: one parser, one table. A new model of a known maker needs no change; a new maker is one row of record.MODELS.
 # Red on 8764441 (stem and family by prefix), among 25 such lines:
@@ -297,7 +290,7 @@ fails("a dismissal whose why is true", rec(findings=[finding(severity="should", 
 # wrong reason, the first one first):
 #   FAIL high: seats at H1 plus a recheck that read new.py passes: got ['reviewer 1 (claude-opus-5-5) did not read new.py', ...], want []
 H1 = "1" * 40
-NEW = FILES + [{"filename": "new.py", "patch": "@@ -0,0 +1 @@"}]
+NEW = FILES + ["new.py"]
 SAUTHOR = {"model": "claude-sonnet-5-5", "session": "s-author"}
 
 

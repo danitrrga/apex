@@ -96,13 +96,9 @@ def decide(parcel, labels, head, files, comments, record, reaches, metas, commit
     return ("success" if rec else "pending"), describe(sev, parcel["tags"], what)
 
 
-def evaluate(meta, files, comments, catalogue_root=None):
-    """(state, description) of a PR: `meta` GitHub's pull, `files` its file listing, `comments` its issue comments."""
-    return evaluate_head([(meta, files, comments)], catalogue_root)
-
-
 def evaluate_head(prs, catalogue_root=None, commits=lambda meta: []):
-    """(state, description) of one head commit from every open PR into the default branch at it, [(meta, files, comments)]: a
+    """(state, description) of one head commit from every open PR into the default branch at it, [(meta, files, comments)] (GitHub's
+    pull, its file listing, its issue comments): a
     status keys on the commit, not the PR, so their labels are united (a label only raises), their changed files too (the most
     restrictive class wins), and their collaborator records ordered by created_at (the newest at the head decides).
     `commits(meta)` lists a PR's commits; without it no change is Dependabot's."""

@@ -108,12 +108,6 @@ def parse_records(comments):
     return out
 
 
-def owed(files):
-    """The paths a reviewer must have read: every changed file, a plain path or GitHub's {filename, patch}. A file GitHub shows no
-    patch for (binary, or cut as too large) is owed too: a reviewer opens it, or the record cannot say it was read."""
-    return [f if isinstance(f, str) else (f.get("filename") or f.get("path")) for f in files]
-
-
 def not_dependabots(pull, commits):
     """Why the pull request `pull` (GitHub's object) with the listing `commits` is not Dependabot's whole work, or None when it is. GitHub
     maps a commit's e-mail to a user, so its author counts only on a verified commit that Dependabot or GitHub itself committed."""
@@ -163,8 +157,9 @@ def _unread(who, unread):
 
 
 def record_problems(rec, severity, head, files, dependabot=False):
-    """What makes `rec` fail as the review of a `severity` parcel at `head` changing `files`; empty when it passes. `dependabot` is the
-    caller's word that Dependabot wrote the whole change (not_dependabots)."""
+    """What makes `rec` fail as the review of a `severity` parcel at `head` changing `files`; empty when it passes. `files` are the paths of
+    every changed file, each owed: one GitHub shows no patch for (binary, or cut as too large) too, since a reviewer opens it or the record
+    cannot say it was read. `dependabot` is the caller's word that Dependabot wrote the whole change (not_dependabots)."""
     if not isinstance(rec, dict):
         return ["the record is not a JSON object"]
     out = []
@@ -193,7 +188,6 @@ def record_problems(rec, severity, head, files, dependabot=False):
     if not revs:
         out.append("no reviewer")
     fallback = isinstance(rec.get("fallback"), str) and rec["fallback"].strip()
-    need = owed(files)
     mine = author.get("session").strip() if isinstance(author.get("session"), str) else None
     sessions = []
     seats, rechecks, recheck_files, stale = [], [], [], []
@@ -208,7 +202,7 @@ def record_problems(rec, severity, head, files, dependabot=False):
         if family(r.get("model")) is None:
             out.append("%s: no known model family" % who)
         looked = [f for f in r["looked_at"] if isinstance(f, str) and f.strip()] if isinstance(r.get("looked_at"), list) else []
-        unread = [f for f in need if f not in looked]
+        unread = [f for f in files if f not in looked]
         has_read_at = "read_at" in r
         read_at = r.get("read_at")
         bad_read_at = has_read_at and not (isinstance(read_at, str) and read_at.strip())
