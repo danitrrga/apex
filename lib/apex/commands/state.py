@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -16,18 +17,12 @@ import tempfile
 from apex import config, docs_branch, plan_form, routes, state
 
 PROG = "apex state"  # main() sets it to the name the command ran under (`apex phase new`), for the messages
-SUB_OF_PATH = re.compile(r"/" + re.escape(state.PLAN_DIR) + r"/subprojects/([^/]+)/")
 
 
 class _Parser(argparse.ArgumentParser):
     def error(self, message):
         sys.stderr.write("%s: %s (%s --help)\n" % (self.prog, message.replace("\n", " "), self.prog))
         sys.exit(2)
-
-
-def _subproject_of(path):
-    m = SUB_OF_PATH.search(os.path.abspath(str(path)).replace(os.sep, "/"))
-    return m.group(1) if m else None
 
 
 def _dump(obj):
@@ -139,11 +134,11 @@ def cmd_list(a):
     for m in state.milestones(scope):
         rows = []
         for p in state.phases(scope, m):
-            stage = state.last_stage(p)
+            stage, author = state.last_stage(p), state.author(p)
             rows.append({"name": p.name, "dir": str(p), "stage": stage, "open": stage not in state.CLOSED_STAGES,
-                         "author": state.author(p), "subphases": [x.name for x in state.subphases(p)]})
+                         "author": author, "subphases": [x.name for x in state.subphases(p)]})
             if me is not False:
-                rows[-1]["yours"] = state.author(p) is not None and state.mine(p, me)
+                rows[-1]["yours"] = author is not None and state.mine(p, me)
         out["milestones"].append({"name": m, "phases": rows,
                                   "heals": [{"name": h.name, "dir": str(h), "open": state.heal_open(h)} for h in state.heals(scope, m)]})
     if a.json:
@@ -181,7 +176,7 @@ def cmd_use(a):
     else:
         phase = os.path.abspath(a.phase_dir)
         state._check_phase_dir(phase, "use")  # the state layer's own test of what a phase folder is
-        sub = _subproject_of(phase)
+        sub = state.subproject_of(phase)
     state.write_session(session=a.session, subproject=sub, phase_dir=phase, take=a.take)
     print("session %s: %s, phase %s" % (state.session_id(a.session), sub or "root", os.path.relpath(phase, os.path.dirname(str(state.plan_root()))) if phase else "none"))
     return 0
@@ -494,7 +489,7 @@ def _publish(main, default, asked):
         try:
             rc, line = docs_branch.remote(repo, "push", "-q", *lease, "origin", "HEAD:refs/heads/" + branch, options=docs_branch.main_hooks(main, repo))
         except docs_branch.HookRefused as e:
-            here = 'git -C "%s"' % repo.replace(os.sep, "/")
+            here = "git -C %s" % shlex.quote(repo.replace(os.sep, "/"))
             raise state.StateError("%s. The documents are committed here: correct them and run this again. When the hook reads every commit, the "
                                    "earlier ones keep the refused text: take them back first with `%s reset -q $(%s merge-base HEAD origin/%s)` "
                                    "(the files stay as they are)" % (e, here, here, branch))

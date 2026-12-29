@@ -76,6 +76,10 @@ table = {"repos/{owner}/{repo}/pulls/7": sc["pull"], "repos/{owner}/{repo}": sc[
          "repos/{owner}/{repo}/rules/branches/%s" % sc["repo"]["default_branch"]: sc["rules"],
          "repos/{owner}/{repo}/contents/.github/tags.json": {"content": base64.b64encode(sc["contents"].encode()).decode()} if sc.get("contents") else None,
          "repos/{owner}/{repo}/commits/%s/status" % sc["pull"]["head"]["sha"]: {"statuses": sc["statuses"]}}
+if route.endswith("/status"):  # paged as GitHub pages it, 30 a page unless asked
+    ask = dict(x.split("=") for x in path.partition("?")[2].split("&") if x)
+    per, page = int(ask.get("per_page", 30)), int(ask.get("page", 1))
+    table[route] = {"statuses": sc["statuses"][(page - 1) * per:page * per]}
 if table.get(route) is not None:
     out(table[route])
 fail("gh: Not Found (HTTP 404): %s" % route)
@@ -175,6 +179,13 @@ case("a PR labelled Review (GitHub's case)", plain, scenario(labels=["Review"]),
 case("a rename out of a critical path", plain, scenario(files=[{"filename": "app/y.py", "previous_filename": "hooks/y.py"}]), 1,
      "not armed: owner merges", [])
 
+# the project's `protected_paths` count here as they do in `apex tags check`
+guarded = world()
+helpers.write(guarded, ".claude/apex.json", json.dumps({"schema": 1, "project": {"protected_paths": ["app/secret/**"]}}))
+case("a PR that changes a path the project protects", guarded, scenario(files=[{"filename": "app/secret/x.py"}]), 1, "not armed: owner merges", [])
+case("control: the same project, a path it does not protect", guarded, scenario(files=[{"filename": "app/x.py"}]), 0, "armed",
+     ["graphql enablePullRequestAutoMerge"])
+
 # rules 3 and 4 hold: armed with one GraphQL enablePullRequestAutoMerge, MERGE, at the head
 code, out, err, calls = case("a docs PR, no status yet", plain, scenario(), 0, "armed", ["graphql enablePullRequestAutoMerge"])
 q = json.loads(calls[-1][1]) if calls and calls[-1][1] else {}
@@ -213,6 +224,11 @@ case("a catalogue that is not JSON", plain, scenario(contents="{"), 2, "not a ca
 case("a Review gate naming another severity", plain, scenario(statuses=status("high", "success")), 1, "not armed: Review gate says high", [])
 case("a Review gate that is an error", plain, scenario(statuses=[{"context": "Review gate", "state": "error",
                                                                     "description": "the gate could not decide: boom"}]), 1, "not armed: Review gate says", [])
+
+many = [{"context": "c%d" % i, "state": "success", "description": "ok"} for i in range(100)]
+case("a Review gate status past the first page of the commit's statuses", plain,
+     scenario(statuses=many + [{"context": "Review gate", "state": "pending", "description": "low [area:docs]: pending owner merges"}]), 1,
+     "not armed: Review gate says owner merges", [])
 
 # GitHub's clean-status answer: merge now, only on a success naming the severity, at this sha
 code, out, err, calls = case("clean, Review gate success at the head", plain, scenario(enable="clean", statuses=status("low", "success")), 0, "merged",

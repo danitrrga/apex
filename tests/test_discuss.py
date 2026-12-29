@@ -91,6 +91,8 @@ s.eq("open phases cover the root and every subproject", [(p["subproject"], p["st
      [(None, "discuss"), ("api", None)])
 d2 = discuss.build(cfg, cwd=repo, session="other", phase=fresh)
 s.eq("--phase finds its subproject by the path", d2["bound"]["subproject"], "api")
+d3 = discuss.build(cfg, cwd=repo, session="other", phase=str(state.new_subphase(fresh, "part")))
+s.eq("--phase of a part finds its subproject too", d3["bound"]["subproject"], "api")
 r = helpers.apex(repo, "discuss", "--json", "--phase", os.path.join(repo, "nowhere"))
 s.eq("--phase that is no phase: exit 2", (r.returncode, r.stdout), (2, ""))
 # --phase is a number as `apex phase find` reads it. Seen red before the code (--phase took a path only):

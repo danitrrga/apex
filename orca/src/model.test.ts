@@ -2,7 +2,7 @@
 import { join } from 'node:path'
 import { assert, test } from 'orca/testing'
 import { DATA } from './fixture'
-import { chip, modelName, needsYou, parsePanel, partState, samePath, span, stageState, toolSummary, usd, view, type Live } from './model'
+import { chip, modelName, needsYou, parsePanel, partState, planStep, rowState, samePath, span, stageState, toolSummary, usd, view, type Live } from './model'
 import { apexCommand } from './run'
 
 const WT = 'C:\\ws\\apex\\01-T1'
@@ -102,6 +102,32 @@ test('the plan rail\'s parts: all done in a closed phase; a cancelled one closes
   assert.deepEqual(rail('closed', 2, ['closed', 'executing', null]), ['done', 'done', 'done'])
   assert.deepEqual(rail('cancelled', null, ['closed', null, null]), ['done', 'upcoming', 'upcoming'])
   assert.deepEqual(rail('executing', 2, ['closed', 'executing', null]), ['done', 'current', 'upcoming'])
+})
+
+// Negative control, the part current in `executing` alone: actual [ 'done', 'upcoming', 'upcoming' ], expected [ 'done', 'current', 'upcoming' ]
+test('the plan rail\'s parts: a part in review is still the current one', () => {
+  for (const stage of ['reviewing', 'phase-review']) {
+    const rail = ['closed', stage, null].map((s, i) => partState(i + 1, s, { stage, part: 2 }))
+    assert.deepEqual(rail, ['done', 'current', 'upcoming'])
+  }
+})
+
+// Negative control, the step counted for every stage: actual 'step 0 of 7', expected 'cancelled'
+test('the head of the plan: a cancelled phase says so, the others count their step', () => {
+  assert.equal(planStep('cancelled'), 'cancelled')
+  assert.equal(planStep('executing'), 'step 5 of 7')
+  assert.equal(planStep('closed'), 'step 7 of 7')
+  assert.equal(planStep(null), 'step 1 of 7')
+})
+
+// Negative control, the X for a cancelled phase: actual 'failed', expected null
+test('the milestone\'s phases: a cancelled one has no mark', () => {
+  const row = (stage: string | null, open: boolean, current = false) => rowState({ name: 'x', stage, open, current, parts: [] })
+  assert.equal(row('cancelled', false), null)
+  assert.equal(row('cancelled', false, true), null)
+  assert.equal(row('closed', false), 'done')
+  assert.equal(row('executing', true, true), 'current')
+  assert.equal(row(null, true), 'upcoming')
 })
 
 test('a tool call in one line', () => {

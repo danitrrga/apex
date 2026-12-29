@@ -481,7 +481,7 @@ gate` and `--resume R` take a correction, the gate again and a cut run up. `--or
 that chat each worker's question (or escalation), a stall notice and one status line at the end. Orca's own `escalation` about a worker (a usage
 limit, a prompt a person must answer) is told once and asks for no reply; the council seat at its usage limit is stopped and starts on
 Claude, any other worker waits. The chat answers a worker by replying to the run's forwarded message (`orca orchestration reply --id <its id> --body-file -`; the run's progress line prints the
-id): the run hands the reply to the worker as its coordinator, and the worker carries on in its worktree. Each question and its
+id): the run hands the reply to the worker as its coordinator, and the worker carries on in its worktree. A reply sent by a worker of the run is no answer. Each question and its
 answer is kept per task in the run's `state.json`, and every later attempt of that task reads them in its prompt, the newest first
 and cut at a cap, with all of them in `state.json`. With an orchestrator, an executor is told to ask instead of ending `failed` when
 what stops it lies outside its code (its worktree, its scope, an owner step). A retry reads the reason of the failure first and
@@ -499,7 +499,7 @@ in `.github/tags.json` is above the task's own severity (Principle 12) has faile
 the new attempt is told to drop the change and report the defect in `outside`.
 
 A needs-owner stop is a pause (state `active`, workers kept, `--resume` carries on) when Orca gave a call no answer (a fault that passes is asked again first, for
-`APEX_ORCA_RETRY_S`, 300 s, and a stop Orca cannot confirm is no answer; a follow-up to a worker that gets no answer ends the run instead, and so does a worker that cannot be stopped after a change of the shared git setup), when Orca gave no clear answer to a worker's start (the resume asks it whether the worker is there) or to `worktree create` (the resume names the branch that may be left and makes another), when the shared git setup changed while a batch ran, and when a read-only seat changed tracked files (or HEAD) in its worktree twice; open
+`APEX_ORCA_RETRY_S`, 300 s, and a stop Orca cannot confirm is no answer, except that of a seat at its usage limit, which is asked again; a follow-up to a worker that gets no answer ends the run instead, and so does a worker that cannot be stopped after a change of the shared git setup), when Orca gave no clear answer to a worker's start (the resume asks it whether the worker is there) or to `worktree create` (the resume names the branch that may be left and makes another), when the shared git setup changed while a batch ran, and when a read-only seat changed tracked files (or HEAD) in its worktree twice; open
 review findings, a fixer with no commit, rounds or the mechanical limit (two fixers per failure) used up and a red base the part did not make are ends, and
 `--resume` refuses them. An interrupt is a pause too: to pause a run, interrupt its own terminal (`orca terminal send --terminal <handle>
 --interrupt`). Its workers are stopped and kept, `--resume` sends each on from where it was, and `apex wave remove --run R` drops the run
@@ -676,19 +676,24 @@ its text, auto-merge on or off, and the head. A check counts when the base branc
 (the base branch's rulesets and its classic protection, and `isRequired` on each check), a required name that has not reported yet is
 pending and never green, and a red check that is not required does not stop a PR reading green. Where no check is required, or the
 required names cannot be read, every check counts, and a read with nothing but `Review gate` to count is never green: unless something
-else decides (a failure, the owner's move), `wait` ends at the timeout (exit 124). A name is read once per workflow (or app) and event,
-from its newest run, so a rerun replaces only its own older run. The read is retried on a transient failure and goes page by page; a
+else decides (a failure, the owner's move), `wait` ends at the timeout (exit 124). Of a workflow's runs at the commit for one event, a
+check of an older run counts only when the newest run has a check of that name too; a name that only an older run reported still has
+to report when it is required or nothing is. The newest run is the one whose first check run started last (the higher run id when
+equal), so an older run started again as a whole is the newest. A name is read once per workflow (or app) and event, from the one of
+its check runs that started last, so a rerun replaces only its own older run. The read is retried on a transient failure and goes page by page; a
 page that cannot be read, or a push while it was read, decides nothing. `apex pr wait N [--timeout S]` polls every 30 s and, at the
 first read that decides (or at the timeout), writes the PR's status comment and prints that line with its outcome: exit 0 merged, 1 a
 failed required check or gate, a conflict or closed unmerged, 3 the owner's move (the gate says owner merges, a `review` label, or all
 green and not armed), 124 still waiting at the timeout (default 1500 s, so it ends before Claude Code's 30-minute background limit; run
 it again), 2 a usage error or no such PR, 77 without `gh` or its login.
 
-The status comment is the one comment of the PR that starts with `<!-- apex:pr-status -->`, created or edited in place and not
+The status comment is the first collaborator's comment of the PR that starts with `<!-- apex:pr-status -->`, created or edited in place and not
 written again when unchanged. It says what to do (the owner merges, auto-merge is armed, a required check is failing, or waiting),
 the severity and tags `Review gate` gives, what is still owed, the state and head, and a table of every check with whether it is
 required and its state. It refreshes each time a `wait` settles, and not on `status` or on a poll between; a read cut by a push
-writes none. A comment that cannot be written is a line on stderr and never changes the exit code.
+writes none. A comment that cannot be written is a line on stderr and never changes the exit code. For an account that is no
+collaborator of the repository, apex finds no comment of its own, so each `wait` adds a new one at its end, the timeout included,
+and so does each `apex verify --pr`.
 
 ### apex wave
 

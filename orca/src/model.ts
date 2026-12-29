@@ -244,10 +244,23 @@ export function stageState(stage: Stage, current: string | null): 'done' | 'curr
   return at < 0 ? 'upcoming' : i < at ? 'done' : i === at ? 'current' : 'upcoming'
 }
 
+/** What the head of the plan says: a cancelled phase has no step on the line. */
+export function planStep(stage: string | null): string {
+  if (stage === 'cancelled') return stage
+  const steps = STAGES.length - 1 // `closed` is no step
+  const at = stage ? STAGES.indexOf(stage as Stage) : 0
+  return `step ${Math.min(at + 1, steps)} of ${steps}`
+}
+
+/** A phase's mark in the milestone's list: a cancelled one, in view or not, has none. */
+export function rowState(r: RoadmapRow): 'done' | 'current' | 'upcoming' | null {
+  return r.stage === 'cancelled' ? null : r.current ? 'current' : r.open ? 'upcoming' : 'done'
+}
+
 /** Where part `n` (from 1), at its own `stage`, sits in the phase's plan. A closed phase closes them all, a cancelled one none. */
 export function partState(n: number, stage: string | null, phase: { stage: string | null; part: number | null }): 'done' | 'current' | 'upcoming' {
   if (phase.stage === 'closed' || stage === 'closed' || (phase.part !== null && n < phase.part)) return 'done'
-  return phase.part === n && phase.stage === 'executing' ? 'current' : 'upcoming'
+  return phase.part === n && ['executing', 'reviewing', 'phase-review'].includes(phase.stage ?? '') ? 'current' : 'upcoming'
 }
 
 /** `4s`, `12m`, `3h 5m`, `2d`: a short span. */

@@ -907,8 +907,6 @@ def case_update(R, S):
     S.ok("update, conflict: the resolver merges the full ref", "git merge --no-commit refs/remotes/origin/master" in runs_file(sd, v.get("brief")), runs_file(sd, v.get("brief"))[:300])
     # a local branch spelled like the remote one is not what conflicted: FAIL: update, conflict: the default branch gives the resolver no task trailer
     helpers.git(sd.repo, "branch", "origin/master", sd.agent("local", [("src/b.py", "b2\n", None)]))
-    # named, since that branch makes the short name of origin/HEAD a longer one
-    helpers.write(sd.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"checks": ["true"], "default_branch": "master"}}))
     again = J(sd.call(R, "integrate", "--part-dir", sd.part, "--run", sd.run, "--update")) or {}
     text = runs_file(sd, again.get("brief"))
     S.ok("update, conflict: the default branch gives the resolver no task trailer", "Apex-Run: %s" % sd.run in text and "Apex-Task:" not in text, text.partition("Trailers of every commit:")[2][:120])
@@ -1256,6 +1254,13 @@ def case_summary(R, S):
     S.eq("summary, green evidence of HEAD: gate", v.get("gate"), "pass")
     S.eq("summary: head, the evidence line, the rounds", (v.get("head"), v.get("evidence_line"), v.get("rounds")),
          (sc.head(), "evidence %s true=0 python3 t.py=0" % sc.head(), "0/3"))
+
+    # a command is decoded from the row's JSON, after the file was read: its control characters are replaced in the line too
+    se = Scene()
+    se.evidence(0, cmds=(("a\x1bb\nc", 0),))
+    plant(se, "integrate", {"final": True}, {"ok": True, "merged": [], "verify": {"rc": 0}})
+    v = ok_json(S, "summary, a command with control characters", summ(R, se, "--part-dir", se.part))
+    S.eq("summary: the control characters of a command are replaced in the line", v.get("evidence_line"), "evidence %s a\ufffdb\ufffdc=0" % se.head())
 
     # `apex wave --run R --json` is what the part report reads (09.5 C4, 09.6): JSON is the only output, so the flag changes nothing
     # Red before: apex wave --run R --json: exit: got 2, want 0   (stderr: usage: apex wave --run R [--part-dir D])
