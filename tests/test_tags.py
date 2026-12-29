@@ -69,6 +69,12 @@ s.eq("a rename hooks/x.py -> docs/x.md: want critical", sev(["docs/x.md", "hooks
 for path in (".github/workflows/ci.yml", ".github/tags.json", ".github/scripts/gate.py"):
     s.eq("a catalogue giving .github/workflows/** the floor low: %s want critical, got" % path, sev([path]), "critical")
 s.ok("a hard-coded gate path carries area:gate", "area:gate" in tags.classify([".github/workflows/ci.yml"], cat())["tags"])
+# a changed path that is itself the folder a glob names (a submodule, a link) is covered by it
+p = tags.classify(["Vault"], cat(), protected=["vault/**"])
+s.eq("the folder a protected glob names", (p["severity"], p["tags"]), ("critical", ["area:protected"]))
+s.eq("a name the folder's only starts (control)", sev(["vaults"], protected=["vault/**"]), "medium")
+s.eq("the folder a default protected glob names", sev(["src/auth"]), "critical")
+s.eq("the folder a catalogue glob names", tags.path_tags("hooks", cat()), ["area:hooks"])
 # what raises, and nothing lowers
 s.eq("a planner tag raises", sev(["README.md"], tags=["area:hooks"]), "critical")
 s.eq("a planner tag never lowers", sev(["hooks/a.py"], tags=["area:docs"]), "critical")
