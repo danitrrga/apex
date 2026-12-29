@@ -454,8 +454,10 @@ with World(app_run={"up": "%s %s" % (shlex.quote(SHELL_SAFE), shlex.quote(fwd(os
     if pid and sysutil.pid_alive(pid):
         os.kill(pid, signal.SIGTERM)
 
-# an url that cannot be sent is a usage error that names it
-for url in ("http://localhost:abc/", "http://127.0.0.1:1/a b"):
+# an url that cannot be sent is a usage error that names it. Red before, for the non-ASCII path and the unclosed bracket:
+#   FAIL: an url that cannot be sent (http://127.0.0.1:1/año): up never ran: got 1, want 0
+#   FAIL: an url that cannot be sent (http://[::1/): exit 2, named, not said to answer: got (1, False, False), want (2, True, False)
+for url in ("http://localhost:abc/", "http://127.0.0.1:1/a b", "http://127.0.0.1:1/a\u00f1o", "http://[::1/"):
     w = World(app_run={"url": url})
     r = w.start()
     s.eq("an url that cannot be sent (%s): exit 2, named, not said to answer" % url,
@@ -489,6 +491,33 @@ with World(env={"TOY_NO_LOGIN": "1"}) as w:
     r = w.start()
     s.eq("a login that leaves no cookie: exit %d, want 1" % r.returncode, r.returncode, 1)
     s.ok("a failed start brings the app down", not answers(w.url) and w.count("down-count") == 1)
+
+# a start that gave up never saw the app armed, so what comes up after it may be its own: the next stop runs `down` again. Red before:
+#   FAIL: an app that came up after a start gave up: stop exit, down runs, still answering: got (0, 1, True), want (0, 2, False)
+with World(env={"FAKE_AB_NO_CHROME": "1"}) as w:
+    s.eq("the start that gives up before the late app", w.start().returncode, 77)
+    late = subprocess.Popen([sys.executable, os.path.join(APPDIR, "app.py"), str(w.port)], env=helpers.clean_env(TOY_STATE=w.state),
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        end = time.monotonic() + 10 * SCALE
+        while not answers(w.url) and time.monotonic() < end:
+            time.sleep(0.1)
+        s.ok("the late app answers", answers(w.url))
+        r = w.stop()
+        s.eq("an app that came up after a start gave up: stop exit, down runs, still answering",
+             (r.returncode, w.count("down-runs"), answers(w.url)), (0, 2, False))
+    finally:
+        quit_app(w.url)
+        late.kill()
+        late.wait()
+
+# a start that fails and leaves the app says how to end it; one that brought it down says nothing of the kind. Red before:
+#   FAIL: a failed start, app left True: exit, lines that name the stop: ...: got (1, 0), want (1, 1)
+for down, left in (("exit 0", True), (None, False)):
+    with World(app_run=dict({"ready_timeout_s": 4 * SCALE}, **({"down": down} if down else {})), env={"TOY_NO_LOGIN": "1"}) as w:
+        r = w.start()
+        said = [x for x in r.stderr.splitlines() if "apex walk stop --run %s" % os.path.realpath(w.run_dir) in x]
+        s.eq("a failed start, app left %s: exit, lines that name the stop: %s" % (left, r.stderr[-300:]), (r.returncode, len(said)), (1, int(left)))
 
 # ---- stop --------------------------------------------------------------------------------------------------------------------
 
@@ -578,6 +607,27 @@ with World() as w:
         sysutil.spawn_group, tempfile.tempdir = real, tmp0
         os.environ.clear()
         os.environ.update(env0)
+
+# a file another process holds is tried again, and the error comes only after the last try. Red before:
+#   FAIL: a file held for 2 tries: (raised, tries, still there): got ('PermissionError', 1, True), want (None, 3, False)
+real_remove = os.remove
+for fails, want in ((2, (None, 3, False)), (99, ("PermissionError", 20, True))):
+    held, tries = helpers.write(helpers.mkdtemp("apex-walk-held-"), "f", "x"), []
+
+    def busy(path, fails=fails, tries=tries):
+        tries.append(path)
+        if len(tries) <= fails:
+            raise PermissionError("held")
+        real_remove(path)
+
+    os.remove, raised = busy, None
+    try:
+        walk_cmd._rm(held)
+    except PermissionError as e:
+        raised = type(e).__name__
+    finally:
+        os.remove = real_remove
+    s.eq("a file held for %d tries: (raised, tries, still there)" % fails, (raised, len(tries), os.path.exists(held)), want)
 
 # r2s-1: the ps fallback of process_started answers None when ps cannot run, and never raises. Red before: AttributeError: module
 # 'apex.sysutil' has no attribute '_ps_started'
