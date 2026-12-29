@@ -288,7 +288,7 @@ def case_close_closed(root, S):
         got = closed_result(cmd.do_close, ["--phase", phase, "--pr", "7", "--orchestrator", ORCH], common + [
             (close_mod, "require_top", lambda cwd: top), (close_mod, "out", lambda top, *a: "b"), (close_mod.config, "load", lambda top: {}), (close_mod.config, "apex_dir", lambda top: top),
             (close_mod.plan_step, "resolve", lambda d: d), (close_mod, "_merge_base", lambda *a: "a"), (close_mod.integrate, "whole_plan", lambda p: ({"tasks": []}, {})), (close_mod, "_files", lambda *a: []),
-            (close_mod.review, "parcel", lambda *a: parcel), (close_mod, "_reuse", lambda *a, reuse=reuse: reuse), (close_mod, "_fresh", lambda *a: ("needs-owner", "run r-1 needs-owner: a question", {})),
+            (close_mod.review, "parcel", lambda *a: parcel), (close_mod.review, "security_asked", lambda *a: []), (close_mod, "_reuse", lambda *a, reuse=reuse: reuse), (close_mod, "_fresh", lambda *a: ("needs-owner", "run r-1 needs-owner: a question", {})),
             (close_mod.record, "record_problems", lambda *a: []), (close_mod.gh, "is_github", lambda top: True), (close_mod, "_apex", apex),
             (close_mod.orca, "own_terminal", lambda: "t"), (close_mod.orca, "send_status", lambda *a, steps=steps, **kw: steps.append("mail" if kw == {"retry": False} else "mail %r" % kw)),
             (cmd, "_phase_cost", lambda d: (d, {})), (cmd.cost, "block", lambda c: ["cost: 1"])])
@@ -451,6 +451,92 @@ def case_limit_unanswered(root, S):
             except Exception as e:
                 got = (type(e).__name__, "was stopped" in str(e))
             S.eq("limit unanswered (%s): the run pauses on the error itself" % label, got, ("OrcaError", False))
+    finally:
+        orca.show, orca.release = real
+
+
+def case_idle_looked_twice(root, S):
+    """A worker that is idle for the window with no reply line may only have paused: it is looked at once more, a window later, before it is taken as ended and another
+    one may start. One seen working again in between is looked at twice the next time too.
+    Seen red: FAIL: idle (paused, then its line): got ['still waiting', 'done'], want [None, 'done']"""
+    from apex.execute import orca, run as run_mod
+    idle, busy = {"state": "ready", "activity": "idle", "waitingOnHuman": False}, {"state": "running"}
+    r = object.__new__(run_mod.Run)
+    r.st, r.save, r.limit, r.idle_s = {}, lambda: None, lambda role: 10 ** 10, 0
+    r.settle = lambda rec, state=None: None
+    done = "done /w/.apex-agent/r-1/T1/report.json commits=1"
+    real = orca.show
+    try:
+        for label, shows, texts, want in (("paused, then its line", [idle, idle], ["still waiting", done], [None, "done"]),
+                                          ("no line ever", [idle, idle], ["still waiting", "still waiting"], [None, "still waiting"]),
+                                          ("working in between", [idle, busy, idle, idle], ["still waiting"] * 3, [None, None, None, "still waiting"])):
+            rec = {"unit": "T1", "role": "executor", "dispatch": "ctx_1", "released": False, "started": time.time(), "idle_since": None, "line": None}
+            said, got = iter(texts), []
+            r.reply = lambda rec: next(said)
+            for info in shows:
+                orca.show = lambda d, retry=True, info=info: dict(info)
+                line = r.poll(rec)
+                got.append("done" if line == done else line)
+            S.eq("idle (%s)" % label, got, want)
+    finally:
+        orca.show = real
+
+
+def case_resume_idle_clock(root, S):
+    """A resumed run starts the idle clock of each worker anew: the window and the second look are those of the process that polls.
+    Seen red: FAIL: resumed: the idle clock is anew: got (1.0, True), want (None, None)"""
+    from apex.execute import run as run_mod
+    r = object.__new__(run_mod.Run)
+    rec = {"unit": "T1", "idle_since": 1.0, "looked": True}
+    r.st, r.counts, r.replay_repairs = {"workers": {"T1/1": rec}}, {}, lambda job, rec: None
+    got = r.launch(run_mod.Job("T1", "executor", "m", "b", "h", None))
+    S.eq("resumed: the idle clock is anew", (got["idle_since"], got.get("looked")), (None, None))
+
+
+def case_sent_on_line(root, S):
+    """A worker sent on writes in the same session, whose transcript still ends in the line it wrote before until it writes again: that line is not taken at
+    once, idle or settled. One that stays through the wait is judged, since a rewritten report may end in the same words.
+    Seen red: FAIL: sent on (ready): got ['old', 'new'], want [None, 'new']"""
+    from apex.execute import orca, run as run_mod
+    r = object.__new__(run_mod.Run)
+    r.st, r.save, r.limit, r.idle_s, r.settle = {}, lambda: None, lambda role: 10 ** 10, 0, lambda rec, state=None: None
+    old, new = ("done /w/.apex-agent/r-1/T1/report.json commits=%d" % n for n in (1, 2))
+    real = orca.show
+    try:
+        for state, idle_s, then, want in (("ready", 0, new, [None, "new"]), ("ready", 0, old, [None, "old"]), ("succeeded", 60, new, [None, "new"])):
+            orca.show = lambda d, retry=True, state=state: {"state": state, "activity": "idle", "waitingOnHuman": False}
+            r.idle_s = idle_s
+            rec = {"unit": "T1", "role": "executor", "dispatch": "ctx_2", "released": False, "started": time.time(), "idle_since": None, "line": None, "repaired_lines": [old]}
+            texts = iter([old, then])
+            r.reply = lambda rec: next(texts)
+            got = [{old: "old", new: "new"}.get(x, x) for x in (r.poll(rec), r.poll(rec))]
+            S.eq("sent on (%s)" % state, got, want)
+    finally:
+        orca.show = real
+
+
+def case_idle_window_past_limit(root, S):
+    """The window added for a second look is not ended by the worker's limit: the worker is settled and judged as after one window, and the run goes on. A worker
+    still waiting for its first look is stopped at its limit as ever.
+    Seen red: FAIL: limit in the second window: got 'Stop', want 'still waiting'"""
+    from apex.execute import orca, run as run_mod
+    r = object.__new__(run_mod.Run)
+    r.st, r.save, r.ending, r.idle_s, r.keep_report = {}, lambda: None, False, 0, lambda rec: None
+    r.reply, r.settle = lambda rec: "still waiting", lambda rec, state=None: None
+    real = orca.show, orca.release
+    orca.show, orca.release = lambda d, retry=True: {"state": "ready", "activity": "idle", "waitingOnHuman": False}, lambda *a: None
+    try:
+        for label, looks, want in (("limit in the second window", 1, "still waiting"), ("limit before the first look", 0, "Stop")):
+            r.limit = lambda role: 10 ** 10
+            rec = {"unit": "T1", "role": "executor", "dispatch": "ctx_1", "released": False, "started": time.time() - 100, "idle_since": None, "line": None}
+            for _ in range(looks):
+                r.poll(rec)
+            r.limit = lambda role: 1
+            try:
+                got = r.poll(rec)
+            except run_mod.Stop as e:
+                got = type(e).__name__
+            S.eq(label, got, want)
     finally:
         orca.show, orca.release = real
 
@@ -645,7 +731,7 @@ def case_gate_command_quoted(root, S):
          ["apex", "wave", "run", "--part-dir", part, "--branch", "apex/a&b", "--from", "gate"])
 
 
-CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_stop_unconfirmed, case_cut_off_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_idle_looked_twice, case_idle_window_past_limit, case_sent_on_line, case_resume_idle_clock, case_stop_unconfirmed, case_cut_off_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:

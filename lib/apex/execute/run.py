@@ -30,7 +30,8 @@ Each gets a worktree of the part's repository (the workspace's own, or the neste
 A worker is polled through `worker-show`. `succeeded` or `failed` is settled; when a `succeeded` worker's transcript does not yet match
 `orca.REPLY_LINE` (`worker_done` flips state inside the tool call before the final assistant reply line lands), `poll()` waits up to
 `min(idle_s, REPLY_GRACE_S)` and re-reads the transcript before settling and calling `worker-release`. `ready` and idle on two polls IDLE_S apart means it ended its turn
-without `worker_done`: its last line is read from its transcript, it is stopped and the line is judged as its reply. A worker that Orca says is
+without `worker_done`: its last line is read from its transcript (one that is no reply line is read once more IDLE_S later, since the worker may only have paused), it is
+stopped and the line is judged as its reply. A worker that Orca says is
 waiting on a prompt only a person can answer is left alone for the owner to answer in Orca, until its limit; past its limit (LIMIT_S, by role) a
 worker is stopped and the run ends failed. Every dispatch not settled gets `worker-stop` before `worker-release`: on a limit, on idle, and in
 `finally` after a failure or a raised error. The poll, the idle window and the limit are read from APEX_RUN_POLL_S, APEX_RUN_IDLE_S and
@@ -222,16 +223,17 @@ def copy_report(run, folder, worktree, unit, overwrite=True, attempt=1):
 
 def keep_reports(top, run, paths):
     """Before `apex wave cleanup` removes worktrees: copy the report.json of each worker worktree in `paths` that the run's state names, never over a copy
-    already in the run's folder (DTC-190: a coordinator killed outright released nobody). The list of what was not copied, with why."""
+    already in the run's folder (DTC-190: a coordinator killed outright released nobody), but for a worker whose record names none: that copy is an earlier dispatch's
+    (`new_dispatch`). The list of what was not copied, with why."""
     st = load_state(top, run) or {}
-    units = {os.path.realpath(w["path"]): (w["unit"], 1) for w in st.get("worktrees") or [] if isinstance(w, dict) and w.get("path") and w.get("unit")}
-    units.update({os.path.realpath(w["worktree"]): (w["unit"], w.get("attempt") or 1) for w in (st.get("workers") or {}).values()
+    units = {os.path.realpath(w["path"]): (w["unit"], 1, False) for w in st.get("worktrees") or [] if isinstance(w, dict) and w.get("path") and w.get("unit")}
+    units.update({os.path.realpath(w["worktree"]): (w["unit"], w.get("attempt") or 1, not w.get("report")) for w in (st.get("workers") or {}).values()
                   if isinstance(w, dict) and w.get("worktree") and w.get("unit")})
     errors = []
     for path in paths:
         got = units.get(os.path.realpath(path))
         if got:
-            errors.extend(e for e in [copy_report(run, os.path.join(runs_folder(top), run), path, got[0], overwrite=False, attempt=got[1])[1]] if e)
+            errors.extend(e for e in [copy_report(run, os.path.join(runs_folder(top), run), path, got[0], overwrite=got[2], attempt=got[1])[1]] if e)
     return errors
 
 
@@ -868,6 +870,7 @@ class Run:
         rec = self.st["workers"].get(key)
         if rec:
             self.replay_repairs(job, rec)
+            rec["idle_since"] = rec["looked"] = None  # a window is one this process saw, not one that began before a cut
             if rec.get("paused"):
                 rec["started"] = time.time()  # its limit did not run in the pause; `poll` looks at what became of it
             return rec
@@ -978,7 +981,7 @@ class Run:
     def new_dispatch(self, rec, new):
         """The worker of `rec` is on the dispatch `new`: its clocks start again, and the earlier dispatch stays one of its names (`worker_senders`)."""
         rec.setdefault("earlier", []).append(rec["dispatch"])
-        rec.update(dispatch=new, paused=False, released=False, state=None, line=None, report=None, started=time.time(), idle_since=None, settled_since=None, asking=None, asked_idle=None, ask_since=None)
+        rec.update(dispatch=new, paused=False, released=False, state=None, line=None, report=None, started=time.time(), idle_since=None, looked=None, settled_since=None, asking=None, asked_idle=None, ask_since=None)
 
     def replay_repairs(self, job, rec):
         """A resumed run: the lines this worker's reports had before it was repaired (`rec["repaired_lines"]`) go through `on_line` first, which takes the journal's rejection for each
@@ -1067,6 +1070,11 @@ class Run:
         ended = "could not be stopped (%s)" % " ".join(str(failed).split())[:150] if failed else "was stopped"
         raise Stop("failed", "%s %s and %s" % (rec["unit"], over, ended))
 
+    @staticmethod
+    def answered(rec, line):
+        """Whether `line` is a reply line, and not one the worker wrote before it was sent on: the transcript of its session still holds that one."""
+        return bool(orca.REPLY_LINE.match(line)) and line not in (rec.get("repaired_lines") or [])
+
     def poll(self, rec):
         """None while the worker goes on; else its last line (settled, or stopped for idling). Past its limit: Stop failed."""
         try:
@@ -1089,7 +1097,7 @@ class Run:
         if state in orca.SETTLED:
             rec["asking"] = rec["asked_idle"] = rec["ask_since"] = None
             line = rec.get("start_failed") or self.reply(rec)
-            if state == "succeeded" and not orca.REPLY_LINE.match(line):
+            if state == "succeeded" and not self.answered(rec, line):
                 now = time.time()
                 if not rec.get("settled_since"):
                     rec["settled_since"] = now
@@ -1123,7 +1131,7 @@ class Run:
                 changed = True
             if changed:
                 self.save()
-        if time.time() - rec["started"] > self.limit(rec["role"]):
+        if time.time() - rec["started"] > self.limit(rec["role"]) and not rec.get("looked"):  # the second look's window runs out first
             self.stop_over(rec, state, "ran past its limit of %d s" % self.limit(rec["role"]))
         quiet = _quiet_s(info)
         if quiet is not None and quiet >= STALL_S:  # working, but Orca has seen nothing from it for STALL_S: one notice, no stop, the limit goes on
@@ -1139,11 +1147,15 @@ class Run:
             now = time.time()
             rec["idle_since"] = rec["idle_since"] or now
             if now - rec["idle_since"] >= self.idle_s:
-                rec["line"] = self.reply(rec)
+                line = self.reply(rec)
+                if not rec.get("looked") and not self.answered(rec, line):  # it may only have paused: one window more before it is taken as ended
+                    rec["looked"], rec["idle_since"] = True, now
+                    return None
+                rec["line"] = line
                 self.settle(rec, state)
                 return rec["line"]
         else:
-            rec["idle_since"] = None
+            rec["idle_since"] = rec["looked"] = None
         return None
 
     def watch(self):

@@ -378,6 +378,23 @@ def case_released_report_kept(root, S):
     S.eq("released: the report is kept", kept, {"status": "done"})
 
 
+def case_dropped_report_kept(root, S):
+    """A run dropped by `wave remove` after a worker was sent on keeps what it wrote since: the copy in the run's folder is then an earlier dispatch's, and the record
+    names none. A copy the record names stands. Seen red: FAIL: dropped: the report written since the repair is kept: got {'status': 'rejected'}, want {'status': 'done'}"""
+    from apex.execute import run as run_mod
+    top = helpers.toy_repo({"README": "toy\n"})
+    wt = os.path.realpath(helpers.mkdtemp("apex-dropped-"))
+    folder = os.path.join(run_mod.runs_folder(top), "r-1")
+    copy = os.path.join(folder, "reports", "T1", "report.json")
+    for label, named, want in (("the report written since the repair is kept", None, "done"), ("a copy the record names stands", copy, "rejected")):
+        helpers.write(os.path.join(wt, ".apex-agent", "r-1", "T1"), "report.json", json.dumps({"status": "done"}))
+        helpers.write(os.path.dirname(copy), "report.json", json.dumps({"status": "rejected"}))
+        helpers.write(folder, "state.json", json.dumps({"workers": {"T1": {"unit": "T1", "worktree": wt, "attempt": 1, "report": named}}}))
+        run_mod.keep_reports(top, "r-1", [wt])
+        with open(copy, encoding="utf-8") as f:
+            S.eq("dropped: %s" % label, json.load(f), {"status": want})
+
+
 def case_cleanup_keeps_reports(root, S):
     """`apex wave remove --run R` (the `cleanup` step) keeps the workers' reports too (DTC-190 follow-up): a run whose coordinator was killed outright released nobody, so no report.json
     was copied, and the cleanup removed worktrees whose report.json (git-ignored, so not "uncommitted work") was the only copy. Two worker worktrees of a finished
@@ -672,7 +689,66 @@ def case_resume_after_cut_remove(root, S):
     S.eq("cut remove: no second worker is started", sorted(units(w)), ["T1", "T2"])
 
 
-CASES = [case_resume_after_cut_remove, case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
+# `apex wave remove`, with a resume of the same run started while it asks Orca: what the resume answered is the last line of stderr
+RESUME_MEANWHILE = """import json, subprocess, sys
+sys.path.insert(0, sys.argv[1])
+from apex.commands import wave
+from apex.execute import orca
+real, seen = orca.release, []
+def release(dispatch, state, retry=True):
+    r = subprocess.run([sys.executable, sys.argv[2], "wave", "run", "--resume", sys.argv[3]], capture_output=True, text=True, timeout=120)
+    seen.append([r.returncode, "starting or running" in r.stderr])
+    real(dispatch, state, retry)
+orca.release = release
+code = wave.main(["cleanup", "--run", sys.argv[3]])
+sys.stderr.write("\\n" + json.dumps(seen))
+sys.exit(code)
+"""
+
+
+def case_remove_holds_lock(root, S):
+    """A `wave remove` holds the branch's run lock from its check to its last write, so a resume started meanwhile is refused.
+    Seen red: FAIL: remove holds the lock: the resume started meanwhile is refused: got '[[1, false]]', want '[[2, true]]'"""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["hang", "ok"]}})
+    p = start_run(w, root, APEX_RUN_LIMIT_S=str(60 * T))
+    S.ok("remove holds the lock: the worker is recorded", bool(wait_for(lambda: recorded(w, "T1") or p.poll() is not None)) and p.poll() is None, "units %r" % units(w))
+    kill_group(p)
+    run = w.runs()[0] if w.runs() else ""
+    rem = subprocess.run([sys.executable, "-c", RESUME_MEANWHILE, os.path.join(root, "lib"), os.path.join(root, "bin", "apex"), run], cwd=w.cwd, env=w.env(),
+                         capture_output=True, text=True, timeout=240)
+    S.eq("remove holds the lock: the resume started meanwhile is refused", (rem.stderr.strip().splitlines() or [""])[-1], "[[2, true]]")
+    S.eq("remove holds the lock: the removal ends the run", (rem.returncode, w.state(run)["state"]), (0, "failed"))
+
+
+# `apex wave run --resume`, with a `wave remove` of the same run that runs to its end just before the resume takes the branch's lock
+REMOVE_MEANWHILE = """import subprocess, sys
+sys.path.insert(0, sys.argv[1])
+from apex.commands import wave
+from apex.execute import run
+real = run.lock_branch
+def lock_branch(top, branch):
+    subprocess.run([sys.executable, sys.argv[2], "wave", "remove", "--run", sys.argv[3]], capture_output=True, timeout=120, check=True)
+    return real(top, branch)
+run.lock_branch = lock_branch
+sys.exit(wave.main(["run", "--resume", sys.argv[3]]))
+"""
+
+
+def case_resume_reads_under_lock(root, S):
+    """A resume goes by the state as it is once it holds the branch's lock: a run that a `wave remove` ended just before is not driven again.
+    Seen red: FAIL: read under the lock: the resume is refused: got (0, False), want (2, True)"""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["hang", "ok"]}})
+    p = start_run(w, root, APEX_RUN_LIMIT_S=str(60 * T))
+    S.ok("read under the lock: the worker is recorded", bool(wait_for(lambda: recorded(w, "T1") or p.poll() is not None)) and p.poll() is None, "units %r" % units(w))
+    kill_group(p)
+    run = w.runs()[0] if w.runs() else ""
+    r = subprocess.run([sys.executable, "-c", REMOVE_MEANWHILE, os.path.join(root, "lib"), os.path.join(root, "bin", "apex"), run], cwd=w.cwd, env=w.env(),
+                       capture_output=True, text=True, timeout=240)
+    S.eq("read under the lock: the resume is refused", (r.returncode, "there is nothing to resume" in r.stderr), (2, True))
+    S.eq("read under the lock: the run stays ended and no worker starts", (w.state(run)["state"], units(w)), ("failed", ["T1"]))
+
+
+CASES = [case_resume_reads_under_lock, case_remove_holds_lock,case_resume_after_cut_remove,case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_dropped_report_kept, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
 
 if __name__ == "__main__":
     try:

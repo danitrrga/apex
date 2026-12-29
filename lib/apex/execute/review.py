@@ -83,6 +83,20 @@ def _context(top, part_dir, run):
     return data, owner, {"run": run, "part": os.path.basename(part), "folder": brief.folder_of(config.apex_dir(top), run), "paths": paths}
 
 
+def security_asked(part, data, subplans, cfg):
+    """Why the plan or the post-mortem of the part folder `part` asks for the security review, [] when neither does; `data` and `subplans` are `integrate.whole_plan`'s.
+    As `wave new` decides it: with no post-mortem each part's own plan answers, judged with the whole phase's tasks, and the index's beside them for a part with no
+    plan. WaveError as prepare._security_why."""
+    post = state.phase_paths(integrate._owner_dir(part))["postmortem"]
+    judged = [] if os.path.exists(post) else [dict(plan.load_plan(p), tasks=data["tasks"]) for p in subplans.values()]
+    if not judged or len(judged) < len(state.subphases(part)):
+        judged.append(data)
+    why = [w for d in judged for w in prepare._security_why(d, post, cfg)]
+    if not os.path.exists(post) and data.get("security_review"):  # the index's own `true` counts even when every part answers
+        why.append("plan.md security_review is true")
+    return list(dict.fromkeys(why))
+
+
 def _write(path, facts, text):
     missing = [p for p in facts["context_files"] if not os.path.isfile(p)]
     if missing:
@@ -134,8 +148,10 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     data, owner, ctx = _context(top, part_dir, run)
     try:
         cfg = config.load(top)
-        asked = prepare._security_why(data, owner["postmortem"], cfg)  # as `wave new` decides it: a small plan may have no post-mortem
-    except (config.ConfigError, state.StateError) as e:
+        asked = security_asked(integrate._resolve_part(part_dir), data, ctx["paths"].get("subplans") or {}, cfg)
+        goal = plan.section(owner["context"], "Intent")
+        prototypes = plan.section(owner["context"], "Approved UI") if any(x["ui"] for x in data["tasks"]) else None
+    except (config.ConfigError, state.StateError, plan.PlanError) as e:
         raise WaveError(str(e))
     prior = [r for r in steps if r.get("step") == "review"]
     base = ((prior[0].get("result") or {}).get("from") if prior else None) or frm
@@ -153,8 +169,6 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     why = (["--security"] if security else []) + asked
     wants = bool(why)
     why += ["the parcel is critical"] * (p["severity"] == "critical")
-    goal = plan.section(owner["context"], "Intent")
-    prototypes = plan.section(owner["context"], "Approved UI") if any(x["ui"] for x in data["tasks"]) else None
 
     made, seen = [], []
     globbed = plan_form.protected_paths(cfg)
@@ -482,8 +496,8 @@ def findings(cwd, part_dir, run, lines, verdicts, steps):
 
 
 def _owes(steps):
-    """Whether the run owes a review record: the parcel of any of its passes was above low (a fix may have made it low since). A blocker in it is fixed or dismissed, never considered."""
-    return any(((r.get("result") or {}).get("parcel") or {}).get("severity", "low") != "low" for r in steps if r.get("step") == "review")
+    """Whether the run owes a review record: a pass of it seated a reviewer. A blocker in it is fixed or dismissed, never considered."""
+    return any((r.get("result") or {}).get("reviewers") for r in steps if r.get("step") == "review")
 
 
 def _read_verdicts(top, line, run, unit, items, owes=True):
