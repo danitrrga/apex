@@ -175,6 +175,13 @@ case("a PR labelled Review (GitHub's case)", plain, scenario(labels=["Review"]),
 case("a rename out of a critical path", plain, scenario(files=[{"filename": "app/y.py", "previous_filename": "hooks/y.py"}]), 1,
      "not armed: owner merges", [])
 
+# the project's `protected_paths` count here as they do in `apex tags check`
+guarded = world()
+helpers.write(guarded, ".claude/apex.json", json.dumps({"schema": 1, "project": {"protected_paths": ["app/secret/**"]}}))
+case("a PR that changes a path the project protects", guarded, scenario(files=[{"filename": "app/secret/x.py"}]), 1, "not armed: owner merges", [])
+case("control: the same project, a path it does not protect", guarded, scenario(files=[{"filename": "app/x.py"}]), 0, "armed",
+     ["graphql enablePullRequestAutoMerge"])
+
 # rules 3 and 4 hold: armed with one GraphQL enablePullRequestAutoMerge, MERGE, at the head
 code, out, err, calls = case("a docs PR, no status yet", plain, scenario(), 0, "armed", ["graphql enablePullRequestAutoMerge"])
 q = json.loads(calls[-1][1]) if calls and calls[-1][1] else {}
