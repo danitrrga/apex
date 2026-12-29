@@ -549,7 +549,8 @@ def main():
         s.eq("%s decides no merge: its severity in apex's catalogue" % path, tags.classify([path], own)["severity"], want)
     # what every executor starts with is a prompt; what an installed plugin declares and allows is the owner's
     for path, want in (("data/executor-brief.md", "medium"), ("permissions.json", "critical"), (".claude-plugin/plugin.json", "critical"),
-                       (".claude-plugin/marketplace.json", "critical"), (".antigravity-plugin/plugin.json", "critical")):
+                       (".claude-plugin/marketplace.json", "critical"), (".antigravity-plugin/plugin.json", "critical"),
+                       ("orca/orca-plugin.json", "critical")):
         s.eq("%s: its severity in apex's catalogue" % path, tags.classify([path], own)["severity"], want)
     s.done()
 
