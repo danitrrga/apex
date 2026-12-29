@@ -25,14 +25,14 @@ with no repository or catalogue to read, give a
 `NOT RUN, NOT ARMED` warning (neither a pass nor an error). A cite or a protected path the plan does not have is nothing to look at
 and gives nothing.
 
-Imports the standard library, `config`, `plan`, `core.globs` and `core.tags`; the checks that need git or the configuration reach them only when
+Imports the standard library, `config`, `plan`, `plan_step`, `core.globs` and `core.tags`; the checks that need git or the configuration reach them only when
 a cite or a task asks.
 """
 import functools
 import os
 import re
 
-from apex import config, plan
+from apex import config, plan, plan_step
 from apex.core import globs, tags
 
 HEADINGS = {
@@ -383,9 +383,10 @@ def check(dir, seen, out, premortem, postmortem, post):
         f.headings(name, scanned)
         if data is not None:
             semantic(f, name, data, scanned[1])
-    if postmortem is not None and postmortem["security_review"] is False:
-        _security(f, post, seen)
-    elif not os.path.exists(os.path.join(dir, post)) and isinstance(seen.get("plan.md"), dict):
+    if plan_step.postmortem_counts(os.path.join(dir, post)):
+        if postmortem is not None and postmortem["security_review"] is False:
+            _security(f, post, seen)
+    elif isinstance(seen.get("plan.md"), dict):
         if seen["plan.md"].get("security_review") is False:
             _security(f, "plan.md", seen)  # a small plan skips the post-mortem: the planner's value gets the same rule
         _unasked(f, seen)

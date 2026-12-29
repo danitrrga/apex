@@ -82,6 +82,19 @@ def critique_round(dir, stage):
     return n
 
 
+def postmortem_counts(path):
+    """Whether the postmortem.md at `path` is there and of this round (`critique_round`): a file left by a round before a return to the discuss is none. With no
+    `discuss` or `postmortem` stage row there is no other round, and a file that does not load counts, so its reader says why."""
+    try:
+        data = plan.load_postmortem(path)
+    except plan.PlanError:
+        return os.path.exists(path)
+    d = os.path.dirname(os.path.abspath(path))
+    if data["round"] == critique_round(d, "postmortem"):
+        return True
+    return not any(r.get("kind") == "stage" and _destination(r) in ("discuss", "postmortem") for r in state.read_rows(state.phase_paths(d)["audit"]))
+
+
 def _config(d):
     try:
         return config.load(d)
