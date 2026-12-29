@@ -734,13 +734,15 @@ class Run:
             self.save()
 
     def worker_senders(self):
-        """Every name a worker of this run sends mail as now, asked of Orca when a reply waits to be judged and not kept: its dispatch and its terminal."""
+        """Every name a worker of this run sends mail as: each dispatch it has had, and the terminal Orca names for it when a reply waits to be judged."""
         names = set()
         for rec in self.st["workers"].values():
-            if rec.get("dispatch"):
-                names.add(rec["dispatch"])
+            for dispatch in [*rec.get("earlier", []), rec.get("dispatch")]:
+                if not dispatch:
+                    continue
+                names.add(dispatch)
                 try:
-                    names.add(orca.show(rec["dispatch"]).get("terminal"))
+                    names.add(orca.show(dispatch).get("terminal"))
                 except orca.OrcaError as e:
                     if not orca.answered_no(e):
                         raise
@@ -970,9 +972,14 @@ class Run:
             rec.update(paused=False, state="stopped", line="failed: stopped by the run's pause and not reopened")
             self.save()
             return
-        rec.update(dispatch=new, paused=False, released=False, state=None, line=None, started=time.time(), idle_since=None, settled_since=None, asking=None, asked_idle=None, ask_since=None)
+        self.new_dispatch(rec, new)
         self.note("worker %s was stopped when the run paused: sent on" % rec["unit"])
         self.save()
+
+    def new_dispatch(self, rec, new):
+        """The worker of `rec` is on the dispatch `new`: its clocks start again, and the earlier dispatch stays one of its names (`worker_senders`)."""
+        rec.setdefault("earlier", []).append(rec["dispatch"])
+        rec.update(dispatch=new, paused=False, released=False, state=None, line=None, started=time.time(), idle_since=None, settled_since=None, asking=None, asked_idle=None, ask_since=None)
 
     def replay_repairs(self, job, rec):
         """A resumed run: the lines this worker's reports had before it was repaired (`rec["repaired_lines"]`) go through `on_line` first, which takes the journal's rejection for each
@@ -1315,7 +1322,7 @@ class Run:
             self.unhold()
             return False
         rec.setdefault("repaired_lines", []).append(rec["line"])
-        rec.update(dispatch=new, released=False, state=None, line=None, started=time.time(), idle_since=None, settled_since=None, asking=None, asked_idle=None, ask_since=None)
+        self.new_dispatch(rec, new)
         job.reopened = True
         self.note("worker %s: its report was rejected, sent back to the same worker: %s" % (job.unit, report.one_line(why, 200)))
         self.save()
