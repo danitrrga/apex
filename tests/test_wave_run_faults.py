@@ -290,7 +290,7 @@ def case_close_closed(root, S):
             (close_mod.plan_step, "resolve", lambda d: d), (close_mod, "_merge_base", lambda *a: "a"), (close_mod, "_tasks", lambda p: ({}, [], [p], [])), (close_mod, "_files", lambda *a: []),
             (close_mod.review, "parcel", lambda *a: parcel), (close_mod, "_reuse", lambda *a, reuse=reuse: reuse), (close_mod, "_fresh", lambda *a: ("needs-owner", "run r-1 needs-owner: a question", {})),
             (close_mod.record, "record_problems", lambda *a: []), (close_mod.gh, "is_github", lambda top: True), (close_mod, "_apex", apex),
-            (close_mod.orca, "own_terminal", lambda: "t"), (close_mod.orca, "send_status", lambda *a, steps=steps: steps.append("mail")),
+            (close_mod.orca, "own_terminal", lambda: "t"), (close_mod.orca, "send_status", lambda *a, steps=steps, **kw: steps.append("mail" if kw == {"retry": False} else "mail %r" % kw)),
             (cmd, "_phase_cost", lambda d: (d, {})), (cmd.cost, "block", lambda c: ["cost: 1"])])
         S.ok("close, closed terminal, exit %d: the result: got %r" % (code, got), got["code"] == code and got["line"].startswith("close 01-alpha %s: Parcel: medium" % end))
         S.eq("close, closed terminal, exit %d: the steps after the first" % code,
@@ -367,6 +367,196 @@ def case_steer_down(root, S):
     last = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
     S.ok("steer down: the stop names Orca, not the terminal: got %r" % last[:200], "did not answer" in last and "was closed" not in last, last)
     S.eq("steer down: fenced (exit 3)", r.returncode, 3)
+
+
+def case_down_is_caught(root, S):
+    """Orca down past the bound where a run must not simply stop on it: the pause lists the worker it could not stop and goes on, and a resume that cannot ask which worker
+    a cut start made ends as a paused run does, not with a refusal of its own."""
+    from apex.execute import orca, run as run_mod
+    r = object.__new__(run_mod.Run)
+    r.st = {"workers": {"T1/1": {"unit": "T1", "dispatch": "ctx_1", "line": None, "released": False}}}
+    r.save, r.orca_run = lambda: None, "run_1"
+    real = orca.stop, orca.worker_in
+    orca.stop = orca.worker_in = raising(orca.OrcaDown("Orca did not answer: runtime_unavailable"))
+    try:
+        try:
+            live, failed = r.pause()
+        except orca.OrcaDown as e:
+            live, failed = None, [str(e)]
+        S.ok("down: the pause goes on and names the worker -> %s" % failed, live == [] and len(failed) == 1 and "ctx_1" in failed[0])
+        try:
+            r.cut_start(run_mod.Job("T1", "executor", "sonnet", "brief.md", "abc1234", None), 1, {"path": "p", "branch": "b"})
+            got = None
+        except Exception as e:
+            got = type(e).__name__
+        S.eq("down: a cut start lets Orca down through", got, "OrcaDown")
+    finally:
+        orca.stop, orca.worker_in = real
+
+
+def case_no_answer_pauses(root, S):
+    """A call Orca gave no answer to (the CLI died: no JSON, no word of TRANSIENT) pauses the run, whichever call it was: needs-owner, exit 3, state `active`.
+    Seen red: FAIL: no answer (check): paused -> '... failed: orca: orca orchestration check failed (exit 1): orca: program not found': got (1, 'failed'), want (3, 'active')
+      FAIL: no answer: a missing program is no word on a dispatch: got True, want False"""
+    from apex.execute import orca, run as run_mod
+    ask = {"mode": "ask", "question": "which colour?"}
+    for label, cmds, unit, orch in (("check", ["orchestration check", "terminal show"], "hang", True), ("worker-show", ["orchestration worker-show"], "ok", False),
+                                    ("worker-read", ["orchestration worker-read"], "ok", False), ("worker-release", ["orchestration worker-release"], "ok", False),
+                                    ("send", ["orchestration send"], ask, True), ("run-use", ["orchestration run-use"], "ok", False)):
+        w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": unit}, "no_answer": cmds})
+        args = ["--orchestrator", ORCH] if orch else []
+        if label == "run-use":  # asked by a resume only: the run is cut by another lost answer first
+            w.behave.update(no_answer=[], down_shows=10 ** 6)
+            w.set_behave()
+            w.run(root=root, APEX_ORCA_RETRY_S="1", **FAST)
+            run = w.runs()[0] if w.runs() else ""
+            w.behave.update(no_answer=cmds, down_shows=0)
+            w.set_behave()
+            args = ["--resume", run]
+        r = w.run(*args, root=root, **FAST)
+        last = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
+        run = w.runs()[0] if w.runs() else ""
+        st = w.state(run) if run else {}
+        S.eq("no answer (%s): paused -> %r" % (label, last[:200]), (r.returncode, st.get("state")), (3, "active"))
+
+    r = object.__new__(run_mod.Run)
+    r.st, r.save, r.orca_run = {"workers": {}}, lambda: None, "run_1"
+    real = orca.worker_in
+    orca.worker_in = raising(orca.OrcaError("orca orchestration worker-list: [Errno 32] Broken pipe"))
+    try:
+        r.cut_start(run_mod.Job("T1", "executor", "sonnet", "brief.md", "abc1234", None), 1, {"path": "p", "branch": "b"})
+        got = None
+    except Exception as e:
+        got = type(e).__name__
+    finally:
+        orca.worker_in = real
+    S.eq("no answer (cut start): the run pauses on the error itself", got, "OrcaError")
+    S.eq("no answer: a missing program is no word on a dispatch", orca.unknown_dispatch(orca.OrcaError("orca orchestration worker-show: [Errno 2] program not found on PATH: 'orca'")), False)
+
+
+def case_limit_unanswered(root, S):
+    """A worker past its limit or its question limit that Orca gives no answer about pauses the run; only one Orca answered about ends it failed."""
+    from apex.execute import orca, run as run_mod
+    r = object.__new__(run_mod.Run)
+    r.st, r.save, r.ending, r.limit, r.keep_report = {}, lambda: None, False, lambda role: 1, lambda rec: None
+    real = orca.show, orca.release
+    orca.release = raising(orca.OrcaError("orca orchestration worker-stop: [Errno 32] Broken pipe"))
+    try:
+        for label, info, more in (("run limit", {"state": "running"}, {}), ("question limit", {"state": "ready", "activity": "idle"}, {"asking": 1.0, "ask_since": 1.0, "asked_idle": True})):
+            orca.show = lambda d, retry=True, info=info: dict(info)
+            rec = dict({"unit": "T1", "role": "executor", "dispatch": "ctx_1", "released": False, "started": 0.0, "idle_since": None}, **more)
+            try:
+                r.poll(rec)
+                got = None
+            except Exception as e:
+                got = (type(e).__name__, "was stopped" in str(e))
+            S.eq("limit unanswered (%s): the run pauses on the error itself" % label, got, ("OrcaError", False))
+    finally:
+        orca.show, orca.release = real
+
+
+def case_stop_unconfirmed(root, S):
+    """A stop Orca cannot confirm is no answer: a worker past its limit pauses the run, not ends it. One Orca refused to stop ends it, and the reason does not say it was stopped.
+    Seen red: FAIL: stop (stop_unknown): got ('Stop', True, False), want ('OrcaRefused', False, False)
+      FAIL: stop (internal): got ('Stop', True, False), want ('Stop', False, True)"""
+    from apex.execute import orca, run as run_mod
+    r = object.__new__(run_mod.Run)
+    r.st, r.save, r.ending, r.limit, r.keep_report = {}, lambda: None, False, lambda role: 1, lambda rec: None
+    real = orca.show, orca.release
+    orca.show = lambda d, retry=True: {"state": "running"}
+    try:
+        for code, want in (("stop_unknown", ("OrcaRefused", False, False)), ("internal", ("Stop", False, True))):
+            orca.release = raising(orca.OrcaRefused("orca orchestration worker-stop failed (exit 1): %s: Stop of ctx_1 is unconfirmed." % code))
+            try:
+                r.poll({"unit": "T1", "role": "executor", "dispatch": "ctx_1", "released": False, "started": 0.0, "idle_since": None})
+                got = None
+            except Exception as e:
+                got = (type(e).__name__, "was stopped" in str(e), "could not be stopped (" in str(e) and code in str(e))
+            S.eq("stop (%s)" % code, got, want)
+    finally:
+        orca.show, orca.release = real
+
+
+def case_cut_off_unanswered(root, S):
+    """A best-effort job whose follow-up and whose release both get no answer pauses the run with the record whole: its line, why it gave up, and the hold on its worktree.
+    A resume then judges the record and starts no second worker.
+    Seen red: FAIL: cut off: the paused record is whole: got (None, None, []), want ('failed: no answer to the follow-up', 'no answer to the follow-up', ['wt'])"""
+    from apex.execute import orca, run as run_mod
+    saved = [{}]
+    r = object.__new__(run_mod.Run)
+    r.st, r.ending, r.poll_s, r.hold, r.signal, r.keep_report = {}, False, 0, True, None, lambda rec: None
+    rec = {"unit": "fix-1", "dispatch": "ctx_1", "worktree": "wt", "state": "succeeded", "released": True, "line": None}
+    r.save = lambda: saved.append(json.loads(json.dumps({"rec": rec, "st": r.st})))
+    real = orca.release
+    orca.release = raising(orca.OrcaError("orca orchestration worker-release: [Errno 32] Broken pipe"))
+    try:
+        try:
+            r.cut_off(rec, run_mod.NoAnswer("needs-owner", "no answer to the follow-up"))
+            got = None
+        except Exception as e:
+            got = type(e).__name__
+    finally:
+        orca.release = real
+    S.eq("cut off: the run pauses on the error itself", got, "OrcaError")
+    last = saved[-1]
+    S.eq("cut off: the paused record is whole", (last.get("rec", {}).get("line"), last.get("rec", {}).get("gave_up"), list(last.get("st", {}).get("held") or {})),
+         ("failed: no answer to the follow-up", "no answer to the follow-up", ["wt"]))
+
+
+def case_terminal_unanswered(root, S):
+    """Only a terminal Orca says is closed or detached fences the run; an Orca that does not answer `terminal show` does not. A follow-up with no answer then ends as any
+    other (case_repair_no_answer), the next worker starts, and at the end a terminal Orca would neither close nor show stays named in `release_errors`.
+    Seen red: FAIL: unanswered: the second worker starts and the run is done: got "... needs-owner: the run's terminal term_1 was closed; ..."
+      FAIL: unanswered: a terminal not closed and not shown stays in the state, named -> {..., 'terminal': None, ...}"""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "ok"]}, "send_timeout": ["T1"], "down_check": 1})
+    r = w.run(root=root)
+    m = line_of(r)
+    S.ok("unanswered: a follow-up with no answer ends needs-owner naming the dispatch", bool(m) and m.group(2) == "needs-owner" and "ctx_1" in m.group(3), "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
+    S.eq("unanswered: no second T1", units(w), ["T1"])
+    w = world(tasks=[task("T1", 1, ["src/a.py"]), task("T2", 2, ["src/b.py"])], behave={"units": {"T1": "ok", "T2": "ok"}, "down_check": 1})
+    r = w.run(root=root)
+    m = line_of(r)
+    S.ok("unanswered: the second worker starts and the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
+
+    from apex.execute import orca, run as run_mod
+    ns = run_mod.Run.__new__(run_mod.Run)
+    ns.orchestrator, ns.top = None, helpers.mkdtemp("apex-finish-")
+    st = {"run": "r-1", "workers": {}, "worktrees": [], "terminal": "term_1", "terminal_made": True}
+    real = orca.result
+    orca.result = raising(orca.OrcaError("orca terminal close failed (exit 1): runtime_unavailable: Orca is restarting"))
+    try:
+        run_mod.finish(ns, st, ns.top, "done", "")
+    finally:
+        orca.result = real
+    S.ok("unanswered: a terminal not closed and not shown stays in the state, named -> %r" % st, st.get("terminal") == "term_1" and any("term_1" in e for e in st.get("release_errors") or []))
+
+
+def case_sender_unanswered(root, S):
+    """The run's own terminal and the one of the environment are given up only for `closed` or `detached`: with no answer from Orca they stay and no terminal is made.
+    Seen red: FAIL: sender: recorded, no answer: got 'term_new', want 'term_1'"""
+    from apex.execute import orca, run as run_mod
+    real = orca.result, orca.terminal_create, os.environ.get("ORCA_TERMINAL_HANDLE")
+    orca.terminal_create = lambda *a, **k: "term_new"
+    r = object.__new__(run_mod.Run)
+    r.top, r.run, r.save = "top", "r-1", lambda: None
+    try:
+        for label, env, answer, want in (("recorded, no answer", "", orca.OrcaError("orca terminal show: the CLI died"), "term_1"),
+                                         ("environment, no answer", "term_env", orca.OrcaError("orca terminal show: the CLI died"), "term_env"),
+                                         ("the words with no refusal", "term_env", orca.OrcaError("orca terminal show failed (exit 1): terminal_not_found"), "term_env"),
+                                         ("closed", "term_env", orca.OrcaRefused("terminal_not_found: gone"), "term_new")):
+            def result(*args, answer=answer):
+                if args[1] == "show":
+                    raise answer
+                return {}
+            orca.result = result
+            os.environ["ORCA_TERMINAL_HANDLE"] = env
+            r.st = {"terminal": "term_1", "terminal_made": True}
+            S.eq("sender: %s" % label, r.sender(), want)
+    finally:
+        orca.result, orca.terminal_create = real[:2]
+        os.environ.pop("ORCA_TERMINAL_HANDLE", None)
+        if real[2] is not None:
+            os.environ["ORCA_TERMINAL_HANDLE"] = real[2]
 
 
 def case_worktree_list_retried(root, S):
@@ -454,7 +644,7 @@ def case_gate_command_quoted(root, S):
          ["apex", "wave", "run", "--part-dir", part, "--branch", "apex/a&b", "--from", "gate"])
 
 
-CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_stop_unconfirmed, case_cut_off_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:
