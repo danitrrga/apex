@@ -100,7 +100,7 @@ def case_reply_refused(root, S):
 
 
 def case_answer_matching(root, S):
-    """Two workers ask; an unthreaded `Re:` of T1's subject arrives while both wait (no `thread_id`, two questions waiting: set aside for good, and said), then the
+    """Two workers ask; an unthreaded `Re:` of T1's subject arrives while both wait (it is not an answer), then the
     orchestrator answers T2 first and T1 after. Each worker gets its own answer once (O1, S9, O3: review round 1 of PR 15).
     Seen red on the code before (the subject alone matched): FAIL: matching: each worker got its own answer -> {'T1': 'stray\n', 'T2': 'green\n'}"""
     w = ask_world({"T1": {"mode": "ask", "question": "which colour for one?"}, "T2": {"mode": "ask", "question": "which colour for two?"}})
@@ -110,7 +110,6 @@ def case_answer_matching(root, S):
     run = w.runs()[0] if w.runs() else ""
     orca_run = (w.state(run) or {}).get("orca_run") if run else None
     orchestra(w, "orchestration", "send", "--to", "run:%s" % orca_run, "--type", "status", "--subject", "Re: " + one, "--body", "stray")
-    wait_for(lambda: any("with no thread" in e for e in events(w)) or run_replies(w) or p.poll() is not None)
     orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "for two?")), "--body", "green")
     wait_for(lambda: len(run_replies(w)) >= 1 or p.poll() is not None)
     time.sleep(0.5 * T)
@@ -121,6 +120,29 @@ def case_answer_matching(root, S):
     got = {d["unit"]: d.get("answered") for d in w.dispatches().values()}
     S.eq("matching: each worker got its own answer -> %s" % got, got, {"T1": "red\n", "T2": "green\n"})
     S.eq("matching: one delivery each", sorted(x["body"] for x in run_replies(w)), ["green\n", "red\n"])
+
+
+def case_answer_is_a_reply(root, S):
+    """An answer is a reply on the run's message: a `status` with no `thread_id` is not given to the worker, though its subject is `Re: <the run's>` and one question waits.
+    Control: the same words as a reply are given."""
+    from apex.execute import orca as orca_m
+    saved = {k: getattr(orca_m, k) for k in ("peek_answers", "show", "reply")}
+    try:
+        folder = helpers.mkdtemp("apex-relay-")
+        entry = {"question": "q_1", "dispatch": "ctx_1", "unit": "T1", "text": "which?", "answer": None}
+        mail = {"id": "a_1", "type": "status", "subject": "Re: [p T1 dispatch:ctx_1] which?", "body": "blue"}
+        given = []
+        orca_m.show = lambda d, retry=True: {"state": "running"}
+        orca_m.reply = lambda term, q, path, req: given.append(q)
+        for thread, want in ((None, []), ("s_1", ["q_1"])):
+            del given[:]
+            orca_m.peek_answers = lambda term, run, t=thread: [dict(mail, thread_id=t)]
+            r = bare_run(folder, relay={"s_1": dict(entry, subject=mail["subject"][4:])})
+            r.relay()
+            S.eq("answer: thread %s: what was given" % thread, (given, bool(r.st["relay"]["s_1"]["answer"])), (want, bool(want)))
+    finally:
+        for k, v in saved.items():
+            setattr(orca_m, k, v)
 
 
 def case_answer_unknown_dispatch(root, S):
@@ -669,7 +691,7 @@ def case_steer_other_terminal(root, S):
     kill_group(q)
 
 
-CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:
