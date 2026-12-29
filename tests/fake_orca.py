@@ -335,7 +335,7 @@ def _dispatch(argv):
                 break
             k += 1
         os.makedirs(root, exist_ok=True)
-        made = git(repo, "worktree", "add", "-q", path, branch) if existing else git(repo, "worktree", "add", "-q", "-b", branch, path, base)
+        made = git(repo, "worktree", "add", "-q", path, branch) if existing else git(repo, "worktree", "add", "-q", "--no-track", "-b", branch, path, base)  # no upstream, as Orca leaves it with a remote ref for a base
         if made.returncode:
             done_log(refused="worktree_add")
             say(rc=1, error={"code": "internal", "message": made.stderr.strip()})

@@ -421,8 +421,7 @@ for label, with_orca in (("orca", True), ("no orca", False)):
         r = helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env)
         s.eq("%s (%s): the phase worktree starts at %s" % (what, label, "the local one" if local else "origin's"),
              [helpers.git(x["path"], "rev-parse", "HEAD").strip() for x in lines(r.stdout)][1:], [want])
-        if local or not with_orca:  # from origin's ref it is Orca that makes the branch, and the fake's choice says nothing about Orca's
-            s.eq("%s (%s): the phase branch tracks nothing" % (what, label), helpers.git(ws, "config", "--default", "", "--get", "branch.apex/v1-01-cross.merge").strip(), "")
+        s.eq("%s (%s): the phase branch tracks nothing" % (what, label), helpers.git(ws, "config", "--default", "", "--get", "branch.apex/v1-01-cross.merge").strip(), "")
         sp = seat_of(ws, phase, "premortem", env)
         s.eq("%s (%s): the seat starts there too" % (what, label), helpers.git(sp, "rev-parse", "HEAD").strip() if sp else None, want)
 
