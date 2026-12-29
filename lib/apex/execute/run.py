@@ -813,13 +813,13 @@ class Run:
         fb = self.st.get("fallback") if job.seat == "council" else None
         if fb:
             return "claude", fb["model"]
-        return self.args.get("agents", {}).get(job.seat or job.role, "claude"), job.model  # a run from before `agents`: claude
+        return self.args["agents"][job.seat or job.role], job.model
 
     def fall_back(self, error):
         """The council seat could not be started, or ended failed or stopped: Claude Opus beside the reviewer, or Sonnet when the reviewer is Opus (core.record's one pair; never Haiku)."""
         model = "sonnet" if self.args["models"]["reviewer"] == "opus" else "opus"
         why = "the council seat could not run (%s, %s): Claude %s stands in beside the reviewer, %s" % (
-            self.args.get("agents", {}).get("council", "claude"), self.args["models"].get("council"), model, " ".join(str(error).split())[:200])
+            self.args["agents"]["council"], self.args["models"].get("council"), model, " ".join(str(error).split())[:200])
         self.st["fallback"] = {"model": model, "why": why}
         self.save()
         self.note("council fallback: " + why)
@@ -1388,7 +1388,7 @@ class Run:
         """After wave `w` merged and its quick checks passed (and it is not the last): push the phase branch and keep the pending verdict in the state, under
         `wave_ci`; the next wave's executors start at once. Nothing when the switch is off or the project has no CI."""
         cfg = config.load(self.top)
-        recs = self.wave_ci_recs()
+        recs = self.st.setdefault("wave_ci", {})
         if cfg["project"].get("wave_ci") is not True or str(w["n"]) in recs:  # a resume replaying this wave has its record already: no second push
             return
         protected = verify.default_names(self.top, cfg) | set((cfg["project"].get("production") or {}).get("branches") or [])
@@ -1397,17 +1397,10 @@ class Run:
                              else {"wave": w["n"], "sha": self.head, "verdict": "none", "settled": True})  # no CI to ask: nothing to wait for
         self.save()
 
-    def wave_ci_recs(self):
-        """`st["wave_ci"]`: {wave: record}. A state written before the records were kept per wave (one record, or None) is not that shape and starts empty."""
-        recs = self.st.get("wave_ci")
-        if not isinstance(recs, dict) or not all(isinstance(v, dict) for v in recs.values()):
-            recs = self.st["wave_ci"] = {}
-        return recs
-
     def wave_ci_prev(self):
         """The record of the wave before the one being run (the one whose CI runs beside it), or None: the records are kept per wave under `wave_ci`, so a resume
         replaying an earlier wave finds that wave's own record and never the latest one."""
-        before = [r for r in self.wave_ci_recs().values() if r["wave"] < self.wave_now]
+        before = [r for r in self.st.get("wave_ci", {}).values() if r["wave"] < self.wave_now]
         return max(before, key=lambda r: r["wave"]) if before else None
 
     def next_files(self):
