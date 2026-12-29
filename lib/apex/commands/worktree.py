@@ -186,10 +186,10 @@ def cmd_remove(a):
         with open(keep, encoding="utf-8") as f:
             saved = json.load(f)
         head, branch = saved["head"], saved["branch"]
-        if not isinstance(head, str) or not isinstance(branch, (str, type(None))):
+        if not isinstance(head, str) or not isinstance(branch, (str, type(None))) or not (branch or "").isprintable():
             raise TypeError
         changes = guard.compare(main, saved["snapshot"])
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         raise WaveError("%s is not a seat made by `apex worktree seat` (no baseline for it under %s)" % (a.path, os.path.dirname(keep)))
     if changes:
         raise Changed("the shared git setup changed while the seat %s lived: %s; the worktree is kept" % (path, "; ".join(changes)))
