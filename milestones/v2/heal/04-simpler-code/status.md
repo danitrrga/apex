@@ -1,7 +1,7 @@
 # Status: 04-simpler-code
 
 ## Now
-- 103 (CI runs once per commit, two test files side by side: 4 min 16 s instead of 7 min 24 s) and 106 (the commands around the gate) wait for their last re-check. The files of 103 are critical, so the owner merges it.
+- 106 (the commands around the gate) is in its last re-check.
 - 108 (the state layer and the settings): the last repairs are being built.
 - Being built: judging what a wave leaves, simpler.
 - Areas 1 to 6 are read and sorted. What is left of their repairs is joined into about ten pull requests, by the files they touch.
@@ -29,6 +29,7 @@
 - 107, merged 2026-12-29: the sidebar shows all parts of a closed phase as done, by the owner's word.
 - 104, merged 2026-12-29: a run ends a question, a worker and a worktree cleanly, also when a removal is cut; two loose tests repaired.
 - 109, merged 2026-12-29: in the sidebar a part in review is the current one, and a cancelled phase says so and carries no mark, by the owner's word.
+- 103, merged 2026-12-29 by the owner's yes: CI runs once per commit and each runner takes two test files side by side: 3 min 48 s instead of 7 min 24 s, the same 73 files.
 
 ## Blocked
 Nothing.
