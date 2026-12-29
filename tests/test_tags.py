@@ -297,14 +297,20 @@ def one(glob):
     return {"schema": 1, "unmatched": "medium", "tags": {"area:x": {"floor": "low", "paths": [glob]}}}
 
 
-for glob in ("", "  ", " vault/**", "vault/** ", "/vault/**", "./vault/**", "vault/", "**/", "{a,b}/**"):
+for glob in ("", "  ", " vault/**", "vault/** ", "/vault/**", "./vault/**", "vault/", "**/", "{a,b}/**", "src\\auth\\**",
+             "a//b", "a/./b", "../x"):
     try:
         tags.validate(one(glob), "x.json")
         s.ok("the catalogue glob %r is refused" % glob, False, "validate accepted it")
     except tags.TagsError as e:
         s.ok("the catalogue glob %r is refused naming the field and what to write" % glob,
              "x.json: tags.area:x.paths: %r names no path: write one from the repository's root" % glob in str(e), str(e))
-for glob in ("vault/**", "vault", ".claude", "**/.env", "a b/*.md"):
+try:
+    tags.validate(one("{{name}}/**"), "x.json")
+    s.ok("a brace in a name: the refusal says what to write", False, "validate accepted it")
+except tags.TagsError as e:
+    s.ok("a brace in a name: the refusal says what to write", "`?` matches one character" in str(e), str(e))
+for glob in ("vault/**", "vault", ".claude", "**/.env", "a b/*.md", "??name??/**", "a/.hidden/..b"):
     s.ok("control: the catalogue glob %r is accepted" % glob, tags.validate(one(glob), "x.json"))
 
 # round 3: schema true is not 1, and composite actions are gate files. Red on e85eef3:

@@ -35,10 +35,10 @@ def glob_to_regex(glob, nocase=False):
 
 def glob_problem(glob):
     """Why a configured glob is refused, or None: it has to name a path as git lists one, and `{` is literal here."""
-    if glob and glob == glob.strip() and not glob.startswith(("/", "./")) and not glob.endswith("/") and "{" not in glob:
+    if glob == glob.strip() and not set("{\\") & set(glob) and {"", ".", ".."}.isdisjoint(glob.split("/")):
         return None
-    return ("%r names no path: write one from the repository's root (`dir/**` for a folder), with no outer space, leading `/` or `./`, "
-            "trailing `/` or `{` (one glob per alternative)" % glob)
+    return ("%r names no path: write one from the repository's root (`dir/**` for a folder), with no outer space, `{` or backslash "
+            "and no empty, `.` or `..` part (one glob per alternative; `?` matches one character, a brace in a name too)" % glob)
 
 
 def matches(path, glob, nocase=False, folder=True):

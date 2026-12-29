@@ -328,8 +328,8 @@ for bad in (False, 0, "", {}, "src/**", [5], ["src/**", None]):
         [pr(MEDIUM)], [("error", CANNOT + "project.protected_paths is %r, not a list of globs" % (bad,))],
         {"recipe": json.dumps({"project": {"protected_paths": bad}})})
 
-NO_PATH = ("%r names no path: write one from the repository's root (`dir/**` for a folder), with no outer space, "
-           "leading `/` or `./`, trailing `/` or `{` (one glob per alternative)")
+NO_PATH = ("%r names no path: write one from the repository's root (`dir/**` for a folder), with no outer space, `{` or "
+           "backslash and no empty, `.` or `..` part (one glob per alternative; `?` matches one character, a brace in a name too)")
 for bad in ("", "  ", "src/{a,b}", "vault/", "/vault/**"):  # a status description is cut at 140
     CASES["a recipe whose protected path is %r" % bad] = (
         [pr(MEDIUM)], [("error", (CANNOT + "project.protected_paths: " + NO_PATH % bad)[:140])], guarded(bad))
