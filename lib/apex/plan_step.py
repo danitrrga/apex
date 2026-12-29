@@ -282,7 +282,8 @@ def _verdict(d, step):
     data = _load(plan.load_premortem if step == "premortem" else plan.load_postmortem, path, "%s.md" % step)
     want = file_round(d, STAGE[step]) if critique_round(d, STAGE[step]) else 0
     if not (postmortem_counts(path) if step == "postmortem" else data["round"] == want):
-        raise Missing("%s.md: an old file (round: %d, %d counted): `premortem` makes this round's" % (step, data["round"], want))
+        late = "`discuss` or `planning`" if step == "postmortem" else "`discuss`"
+        raise Missing("%s.md: an old file (a later %s, or round %d where %d is counted)" % (step, late, data["round"], want))
     verdict = data["verdict"]
     if verdict == "back-to-discuss":
         why = _why(path)
