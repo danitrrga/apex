@@ -348,6 +348,33 @@ def case_retire_asks_once():
     s.ok("orca down: each one is named", rem.returncode == 0 and "dsp_T1" in rem.stdout and "dsp_T2" in rem.stdout, "got %r" % ((rem.returncode, rem.stdout[-400:], rem.stderr[-200:]),))
 
 
+def case_record_with_no_path():
+    """A worktree record with no path (a start cut inside `worktree create`) is one `kept` line naming its branch, from `wave remove` and from a run's end that could not clean up."""
+    from apex.execute import cleanup, run as run_mod
+    _, wt, head, part, run_id, run_dir = make_scene()
+    write_active_state(run_dir, run_id, "phase", part, wt, head, 0)
+    with open(os.path.join(run_dir, "state.json"), encoding="utf-8") as f:
+        st = json.load(f)
+    st.update(state="failed", worktrees=[{"path": None, "branch": "apex-wt/r-T1", "id": None, "unit": "T1"}])
+    helpers.write(run_dir, "state.json", json.dumps(st))
+    rem = helpers.apex(wt, "wave", "remove", "--run", run_id)
+    kept = json.loads(rem.stdout)["kept"] if rem.returncode == 0 else []
+    s.ok("no path: wave remove keeps one line naming the branch -> %r" % kept, len(kept) == 1 and "apex-wt/r-T1" in kept[0]["why"] and kept[0]["worktree"], rem.stderr[-200:])
+
+    r = run_mod.Run.__new__(run_mod.Run)
+    r.orchestrator, r.top = None, wt
+    real = cleanup.recorded_of
+
+    def cannot(*a):
+        raise OSError("disk")
+    cleanup.recorded_of = cannot
+    try:
+        kept = run_mod.finish(r, {"run": run_id, "workers": {}, "worktrees": st["worktrees"]}, run_dir, "failed", "")["kept"]
+    finally:
+        cleanup.recorded_of = real
+    s.ok("no path: a run's end that could not clean up says the same -> %r" % kept, len(kept) == 1 and "apex-wt/r-T1" in kept[0]["why"] and kept[0]["worktree"])
+
+
 def case_listed_command_lines():
     """The command line of a process left in a worktree is listed as a check's output is: through `verify.redact`, then cut. `/proc` is a folder of the test's here."""
     from apex.execute import cleanup
@@ -475,6 +502,7 @@ case_stale_active_reused_pid()
 case_dead_run_retired()
 case_retire_asks_once()
 case_listed_command_lines()
+case_record_with_no_path()
 case_unreadable_state()
 case_live_lock_holder()
 case_missing_branch_fails_closed()
