@@ -133,7 +133,6 @@ Every top-level key of `DEFAULTS`, with what it changes:
   does nothing. A value that is not a positive whole number is an error that names the key, never "no limit". The agents of other sessions
   are not counted; the older keys `on`, `ram_min_free_gb` and `ram_per_agent_mb` are ignored.
 - `rounds` (default `3`): the cap of rounds a job may use; `apex rounds <dir>` counts against it.
-- `critique_rounds_unattended` (default `2`): the cap of critique rounds of a plan when nobody is present.
 - `paths` (default `{}`): where a project's own tools are; `paths.verdict` is the verdict tool `apex discuss` reports to the demo agent.
 
 The `project` table:
@@ -639,7 +638,7 @@ save is pushed there, where everyone can read it if the repository is public.
 
 `apex plan lint <dir> [--json]` checks the structure of a phase's `plan.md` (and each subphase's), `premortem.md` and `postmortem.md`:
 a task lists at most 12 files (warning), 15 (error unless `## Size` says why), 25 (error); exit 1 on an error. `apex plan brief <dir>
-<premortem|plan|postmortem> [--unattended] [--head]` prints the brief the step's agent runs; `--head` prints the
+<premortem|plan|postmortem> [--head]` prints the brief the step's agent runs; `--head` prints the
 `launch` line. `apex plan status <dir> <step>` is the status line of a step once it ran; `<dir>` alone says where the whole chain stands.
 
 ### apex tags

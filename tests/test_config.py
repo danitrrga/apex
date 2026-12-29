@@ -82,8 +82,7 @@ if isinstance(cfg, dict):
     s.eq("a size the file lacks keeps the seed", cfg["models"]["executor"]["big"],
          config.DEFAULTS["models"]["executor"]["big"])
     s.eq("the file's project name", cfg["project"]["name"], "toyfw")
-    s.eq("a key the file lacks keeps its default", cfg["critique_rounds_unattended"],
-         config.DEFAULTS["critique_rounds_unattended"])
+    s.eq("a key the file lacks keeps its default", cfg["agents"], config.DEFAULTS["agents"])
 s.eq("main_checkout from a worktree subfolder", config.main_checkout(sub), main)
 s.eq("main_checkout from the main checkout", config.main_checkout(main), main)
 cfg2, _ = load(main)
