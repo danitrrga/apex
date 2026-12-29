@@ -396,7 +396,9 @@ def case_down_is_caught(root, S):
 
 def case_terminal_unanswered(root, S):
     """Only a terminal Orca says is closed or detached fences the run; an Orca that does not answer `terminal show` does not. A follow-up with no answer then ends as any
-    other (case_repair_no_answer), the next worker starts, and at the end a terminal Orca would neither close nor show stays named in `release_errors`."""
+    other (case_repair_no_answer), the next worker starts, and at the end a terminal Orca would neither close nor show stays named in `release_errors`.
+    Seen red: FAIL: unanswered: the second worker starts and the run is done: got "... needs-owner: the run's terminal term_1 was closed; ..."
+      FAIL: unanswered: a terminal not closed and not shown stays in the state, named -> {..., 'terminal': None, ...}"""
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "ok"]}, "send_timeout": ["T1"], "down_check": 1})
     r = w.run(root=root)
     m = line_of(r)

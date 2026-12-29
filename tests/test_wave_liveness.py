@@ -327,7 +327,8 @@ def case_dead_run_retired():
 
 
 def case_retire_asks_once():
-    """With Orca down, `wave remove` of a cut run asks once per open worker, not again for minutes, and names each one it could not release."""
+    """With Orca down, `wave remove` of a cut run asks once per open worker, not again for minutes, and names each one it could not release.
+    Seen red: FAIL: orca down: each worker is asked once: got ['dsp_T1', 'dsp_T1', ..., 'dsp_T2'], want ['dsp_T1', 'dsp_T2']"""
     _, wt, head, part, run_id, run_dir = make_scene()
     calls = os.path.join(helpers.mkdtemp("apex-orca-calls-"), "calls.txt")
     stub_bin = helpers.mkdtemp("apex-stub-orca-log-")
@@ -349,7 +350,9 @@ def case_retire_asks_once():
 
 
 def case_record_with_no_path():
-    """A worktree record with no path (a start cut inside `worktree create`) is one `kept` line naming its branch, from `wave remove` and from a run's end that could not clean up."""
+    """A worktree record with no path (a start cut inside `worktree create`) is one `kept` line naming its branch, from `wave remove` and from a run's end that could not clean up.
+    Seen red: FAIL: no path: wave remove keeps one line naming the branch -> []
+      FAIL: no path: a run's end that could not clean up says the same -> [{'worktree': None, ..., 'why': 'cleanup could not run: disk'}]"""
     from apex.execute import cleanup, run as run_mod
     _, wt, head, part, run_id, run_dir = make_scene()
     write_active_state(run_dir, run_id, "phase", part, wt, head, 0)
@@ -391,7 +394,9 @@ def case_listed_command_lines():
 
 
 def case_unreadable_state():
-    """A state file that is there and holds no readable object may be a live run's: `wave remove` refuses it, naming the file, asks Orca nothing and leaves the scratch folder."""
+    """A state file that is there and holds no readable object may be a live run's: `wave remove` refuses it, naming the file, asks Orca nothing and leaves the scratch folder.
+    Seen red: FAIL: a state file that holds {: wave remove exits 2 naming it: got (0, '{"removed": [], ...')
+      FAIL: a state file that holds []: wave remove exits 2 naming it: got (1, '', "... AttributeError: 'list' object has no attribute 'get'")"""
     for text in ("{", "[]"):
         _, wt, _, _, run_id, run_dir = make_scene()
         path = helpers.write(run_dir, "state.json", text)

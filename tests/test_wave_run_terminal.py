@@ -475,7 +475,9 @@ def case_never_started(w):
 
 
 def case_dead_pid(w):
-    """The run marked its start and is gone with no result, the terminal still live: as a closed terminal, whatever process has its pid by then."""
+    """The run marked its start and is gone with no result, the terminal still live: as a closed terminal, whatever process has its pid by then.
+    Seen red: FAIL: dead pid: exit 3: got None, want 3
+      FAIL: launch: the start marker is locked while the relaunched run lives: got False, want True"""
     r = w.new_run("--orchestrator", ORCH, timeout=30)
     S.eq("dead pid: exit 3", r.returncode, 3)
     S.eq("dead pid: the line", last(r.stdout), AGAIN)
