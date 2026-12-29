@@ -369,6 +369,19 @@ ON_CI = "01.1-a/plan.md: security_review: task S1 of 01.1-a/plan.md touches a pr
 case("no postmortem, a small part on a protected path says false", one_on_ci(("small", "small")), [ON_CI], exact=(1, 0))
 case("no postmortem, the same beside a part that is not small", one_on_ci(("small", "normal")), [ON_CI], exact=(1, 0))
 
+# the headings and findings of a part alone are read in the phase's post-mortem, not in a file of that name beside the part. Red before:
+#   FAIL: only these: ... a file of the post-mortem's name in the part's folder is not read: got (3, 0), want (0, 0)
+def lone_beside(phase_post, own):
+    extra = {"01-x/01.1-a/plan.md": fm_text(SUB(1, 1)) + SBODY, "01-x/postmortem.md": fm_text(POST) + phase_post}
+    if own:
+        extra["01-x/01.1-a/postmortem.md"] = own
+    return os.path.join(phase(post=None, extra=extra), "01-x", "01.1-a")
+
+
+case("a part alone, a blocker in the phase's post-mortem that says ok", lone_beside(POST_BODY.replace("None.", GOOD_B), None),
+     ["../postmortem.md: findings: verdict ok with a blocker finding"], exact=(1, 0))
+case("a part alone, a file of the post-mortem's name in the part's folder is not read", lone_beside(POST_BODY, "## Other\n"), exact=(0, 0))
+
 # ---- a workspace whose code lives in nested repositories (`project.repos`): a part is judged against the repository it works in.
 # Red before the code, quoted (the part_repo cases left out, since the module has no part_repo: AttributeError: module
 # 'apex.plan_form' has no attribute 'part_repo'):
