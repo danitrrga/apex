@@ -1582,7 +1582,7 @@ class Run:
         """One review of `frm..head`: the result of `wave findings` that asks for a fixer, or None when nothing is left to fix."""
         self.at("review")
         self.note("review started on %s..%s" % (str(frm)[:8], str(self.head)[:8]))
-        rc, r = self.wave("review", "--part-dir", self.part, "--from", frm, "--to", self.head, *(["--security"] if self.args["security"]["needed"] else []))
+        rc, r = self.wave("review", "--part-dir", self.part, "--from", frm, "--to", self.head)
         if rc != 0:
             raise Stop("failed", "wave review exited %d: %s" % (rc, r))
         self.council_owed = tags.rank((r.get("parcel") or {}).get("severity") or "low") >= tags.rank("high")

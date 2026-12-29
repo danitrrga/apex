@@ -218,29 +218,22 @@ def _reuse(top, phase, base, head, parcel, files):
     return None
 
 
-def _fresh(top, cfg, phase, data, tasks, criteria, base, head, say, orchestrator=None):
+def _fresh(top, cfg, phase, data, tasks, base, head, say, orchestrator=None):
     """The closing review: a run of its own, driven to its end. (status, line, state of the run)."""
-    paths = state.phase_paths(phase)
     branch = out(top, "symbolic-ref", "--short", "-q", "HEAD")
     if not branch:
         raise WaveError("the checkout %s is on no branch (detached HEAD): the closing review runs on the phase branch" % top)
     prepare.need_orca()
     size = data["size"]["tag"]
-    try:
-        asked = prepare._security_why(data, paths["postmortem"], cfg)
-    except WaveError:
-        asked = []
     run = prepare._run_id(top, phase, head, "-close")
     args = {
-        "run": run, "cap": prepare._cap(cfg), "part_dir": phase, "phase_dir": phase,
+        "run": run, "cap": prepare._cap(cfg), "part_dir": phase,
         "checkout": top, "branch": branch, "base": base,
-        "paths": {"context": str(paths["context"]), "plan": str(paths["plan"]), "postmortem": str(paths["postmortem"]), "config": os.path.join(config.main_checkout(top), config.FILE)},
         "models": {"executor": {}, "fixer": prepare._model(cfg, "executor", size),
                    "reviewer": prepare._apart(cfg, "reviewer", size, tasks), "council": prepare._model(cfg, "council", size),
                    "review_verifier": prepare._model(cfg, "review-verifier", "small"), "security_reviewer": prepare._apart(cfg, "security-reviewer", size, tasks)},
         "agents": {r: config.agent(cfg, r) for r in ("executor", "reviewer", "council", "review-verifier", "security-reviewer")},
-        "waves": [], "done": [], "security": {"needed": bool(asked), "why": " and ".join(asked) or "not asked for"},
-        "criteria": criteria, "fix": None, "from": "close",
+        "waves": [], "done": [], "fix": None, "from": "close",
     }
     lock = run_mod.lock_branch(top, branch)  # held to the end of the process, as `wave run` holds it
     try:
@@ -297,7 +290,7 @@ def _close(cwd, phase_dir, pr, say, emit, orchestrator=None):
         raise WaveError(str(e))
     head = out(top, "rev-parse", "HEAD")
     base = _merge_base(top, cfg, head)
-    data, tasks, _, criteria = _tasks(phase)
+    data, tasks, _, _ = _tasks(phase)
     parcel = review.parcel(top, {"tasks": tasks}, cfg, base, head)
     emit("Parcel: " + tags.line(parcel))
     files = _files(top, base, head)
@@ -309,7 +302,7 @@ def _close(cwd, phase_dir, pr, say, emit, orchestrator=None):
         if shut:
             rec, how = shut[0], "reused the closing review of run %s (it covered %s)" % (shut[1], head[:8])
         else:
-            status, line, st = _fresh(top, cfg, phase, data, tasks, criteria, base, head, say, orchestrator)
+            status, line, st = _fresh(top, cfg, phase, data, tasks, base, head, say, orchestrator)
             if status != "done" or not st:
                 emit("closing review: %s" % line)
                 return 3 if status == "needs-owner" else 1
