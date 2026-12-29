@@ -494,6 +494,10 @@ def case_review_rules_once(R, S):
     for n in ("reviewer", "security-reviewer"):
         S.ok("review rules once: the %s is told that `.apex/` is not reviewable and to cite the gate evidence" % n,
              "`.apex/` are not reviewable" in orders[n] and "targeted test" in orders[n])
+    # a seat's push or call on a pull request is seen by nothing afterwards, so its orders name them. Seen red: FAIL: review rules once: the reviewer is told never to push ...
+    for n, x in orders.items():
+        S.ok("review rules once: the %s is told never to push, nor change a pull request or `.apex/`" % n,
+             "never to change the repo, a pull request or `.apex/`, and never to push" in x)
     S.ok("review rules once: the reviewer's orders leave what a recheck judges to its brief", "broke anything" not in orders["reviewer"])
 
 
