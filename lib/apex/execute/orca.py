@@ -190,25 +190,16 @@ def own_terminal():
 
 
 def terminal_alive(handle):
-    """Whether Orca still has the terminal live: `show` answers ok even for a closed handle, with `connected: false` / `exitCause`
-    (Orca 1.4.285) or `orphaned: true` without `connected` (Orca 1.4.273); a background handle not adopted by a UI pane can report
-    `orphaned: true` while its PTY is still live (`connected: true`, no `exitCause`)."""
-    try:
-        got = result("terminal", "show", "--terminal", handle)
-    except OrcaError:
-        return False
-    term = got.get("terminal")
-    if not isinstance(term, dict) or term.get("exitCause"):
-        return False
-    if "connected" in term:
-        return term.get("connected") is True
-    return term.get("orphaned") is not True
+    """Whether Orca says the terminal is live: False for one that ended, and also when Orca did not answer."""
+    return terminal_state(handle) == "alive"
 
 
 def terminal_state(handle):
-    """What Orca says of the terminal, for a caller that must not take a doubt for an end (execute/relaunch.py): "alive"; "closed" when it says the
-    terminal ended (`exitCause`, `terminal_not_found`); "detached" when it is not connected or orphaned with no exit cause (closed, or made in the
-    background and not yet adopted by a pane); None when Orca did not answer (restarting, a CLI time-out)."""
+    """What Orca says of the terminal, for a caller that must not take a doubt for an end: "alive"; "closed" when it says the terminal ended (`exitCause`,
+    `terminal_not_found`); "detached" when it is not connected or orphaned with no exit cause (closed, or made in the background and not yet adopted by a pane);
+    None when Orca did not answer (restarting, a CLI time-out). `show` answers ok even for a closed handle, with `connected: false` / `exitCause` (Orca 1.4.285) or
+    `orphaned: true` without `connected` (Orca 1.4.273); a background handle not adopted by a UI pane can report `orphaned: true` while its PTY is still live
+    (`connected: true`, no `exitCause`)."""
     try:
         got = result("terminal", "show", "--terminal", handle)
     except OrcaError as e:

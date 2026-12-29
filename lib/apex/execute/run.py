@@ -581,7 +581,7 @@ class Run:
         return Stop("needs-owner", "cannot reach the orchestrator %s (%s), so %s" % (self.orchestrator, e, what))
 
     def _check_sender(self):
-        if not orca.terminal_alive(self.st["terminal"]):
+        if orca.terminal_state(self.st["terminal"]) in ("closed", "detached"):  # no answer from Orca is no such word: the call that follows says what it is
             raise Fenced("the run's terminal %s was closed; resume with `apex wave run --resume %s`" % (self.st["terminal"], self.run))
 
     def announce(self, key, subject, body, best_effort=False):
@@ -1842,10 +1842,10 @@ def finish(r, st, folder, status, why):
             orca.terminal_close(st["terminal"])
             st["terminal"] = None
         except orca.OrcaError as e:
-            if orca.terminal_alive(st["terminal"]):
-                st.setdefault("release_errors", []).append("terminal %s: %s" % (st["terminal"], e))
-            else:
+            if orca.terminal_state(st["terminal"]) in ("closed", "detached"):
                 st["terminal"] = None
+            else:
+                st.setdefault("release_errors", []).append("terminal %s: %s" % (st["terminal"], e))
     try:
         branches, paths = cleanup.recorded_of(config.apex_dir(r.top), st["run"])
         hold = {os.path.realpath(w["worktree"]): "its worker could not be released, so it may still be using it"
