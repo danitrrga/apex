@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """core.record: the rules a review record must meet to stand for the review a parcel owes, the one set the gate imports.
 
-A record is a PR comment by a collaborator holding MARKER and one ```json block: version 1, head (the SHA reviewed), severity,
+A record is a PR comment by a collaborator that starts with MARKER and holds one ```json block: version 1, head (the SHA reviewed), severity,
 author {model, session}, reviewers [{model, session, lens, looked_at}], findings [...], and `fallback` when Opus plus Sonnet
 stand for a two-family council. Each rule below has its negative control: a valid record with one property broken, named by
 its problem. Moved from 20f9bdf:.github/scripts/review_gate.py with severity in place of R0-R3 and these fixes: the fallback
