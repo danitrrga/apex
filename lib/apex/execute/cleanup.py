@@ -297,9 +297,9 @@ def retire(top, run):
         if not isinstance(rec, dict) or rec.get("released") or not rec.get("dispatch"):
             continue
         try:
-            orca.release(rec["dispatch"], None)
+            orca.release(rec["dispatch"], None, retry=False)  # one question each: the state is written after the loop, so a wait here is lost when cut
             rec["released"] = True
-        except (orca.OrcaError, orca.OrcaDown, OSError) as e:
+        except (orca.OrcaError, OSError) as e:
             errors.append("%s: %s" % (rec["dispatch"], e))
             if isinstance(rec.get("worktree"), str):
                 hold[os.path.realpath(rec["worktree"])] = "its worker %s could not be released: %s" % (rec["dispatch"], e)
