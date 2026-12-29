@@ -89,7 +89,7 @@ def security_asked(part, data, subplans, cfg):
     plan. WaveError as prepare._security_why."""
     post = state.phase_paths(integrate._owner_dir(part))["postmortem"]
     judged = [] if os.path.exists(post) else [dict(plan.load_plan(p), tasks=data["tasks"]) for p in subplans.values()]
-    if not judged or len(judged) < len(state.subphases(part)):
+    if not judged or len(judged) < len(integrate.live_parts(part)):
         judged.append(data)
     why = [w for d in judged for w in prepare._security_why(d, post, cfg)]
     if not os.path.exists(post) and data.get("security_review"):  # the index's own `true` counts even when every part answers

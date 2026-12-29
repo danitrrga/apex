@@ -327,16 +327,21 @@ def previous_report(top, run, unit, kind):
     return None
 
 
+def live_parts(part):
+    """The subpart folders of `part` that are not cancelled."""
+    return [s for s in state.subphases(part) if state.last_stage(s) != "cancelled"]
+
+
 def whole_plan(part):
     """(data, {subpart: the path of its plan}) of the part folder `part`: its plan's data with the tasks and criteria of every planned subpart behind its own, a
-    subpart's criteria namespaced `<part>/C<n>` (`18.2/C1`). A subpart folder with no plan.md is passed over."""
+    subpart's criteria namespaced `<part>/C<n>` (`18.2/C1`). A cancelled subpart, or one with no plan.md, is passed over."""
     try:
         data = plan.load_plan(state.phase_paths(part)["plan"])
     except (plan.PlanError, OSError) as e:
         raise WaveError("the plan of the part cannot be read: %s" % e)
     data = dict(data, tasks=list(data["tasks"]), criteria=list(data["criteria"]))
     subplans = {}
-    for sub in state.subphases(part):
+    for sub in live_parts(part):
         path = state.phase_paths(sub)["plan"]
         if not path.is_file():
             continue
