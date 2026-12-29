@@ -1258,7 +1258,8 @@ def case_summary(R, S):
     ok_json(S, "summary, setup: integrate", sf.integrate(R, b, extra=("--final",)))
     r = summ(R, sf)
     S.eq("summary, from the run files: gate: got %r" % (J(r) or {}).get("gate"), ((J(r) or {}).get("gate"), r.returncode), ("pass", 0))
-    S.eq("summary: its call is the second file of the run", sf.step_files(), ["1-integrate.json", "2-summary.json"])
+    # it only reads: the run's files are what they were. Seen red before: FAIL: summary: `wave --run R` writes nothing into the run: got ['1-integrate.json', '2-summary.json'], want ['1-integrate.json']
+    S.eq("summary: `wave --run R` writes nothing into the run", sf.step_files(), ["1-integrate.json"])
     r = summ(R, Scene())
     S.eq("summary, a run with no files and no --part-dir: gate none, exit 2", ((J(r) or {}).get("gate"), r.returncode), ("none", 2))
 
