@@ -45,7 +45,6 @@ REVIEW_LINE = re.compile(r"reviewed (%s) looked_at=(\d+) findings=(\d+) criteria
 VERDICT_LINE = re.compile(r"verdicts (%s)\Z" % REPORT_PATH)
 VERDICTS = ("fix", "consider", "note", "dismiss")
 SEVERITIES = ("none", "low", "medium", "high")
-CATCHABLE = ("code", "check", "rule", "none")
 # The one table from this module's findings onto core.record's (12.4 T3): a finding's severity (the verifier's, else the reviewer's) and the group its route put it in.
 RECORD_SEVERITY = {"high": "blocker", "medium": "should", "low": "nit", "none": "nit"}
 RECORD_DISPOSITION = {"fix": "fix", "consider": "consider", "note": "consider", "dismissed": "dismiss", "file": "consider"}
@@ -503,8 +502,8 @@ def _read_verdicts(top, line, run, unit, items, owes=True):
             bad = "`verdict` is one of %s, got %s" % (", ".join(VERDICTS), json.dumps(d.get("verdict")))
         elif d.get("severity") not in SEVERITIES:
             bad = "`severity` is one of %s, got %s" % (", ".join(SEVERITIES), json.dumps(d.get("severity")))
-        elif not isinstance(d.get("reason"), str) or ("catchable_by" in d and d["catchable_by"] not in CATCHABLE):
-            bad = "it needs a `reason` and, when it has `catchable_by`, one of %s" % ", ".join(CATCHABLE)
+        elif not isinstance(d.get("reason"), str):
+            bad = "it needs a `reason`"
         elif owes and d["verdict"] in ("consider", "note") and d["severity"] == "high":
             bad = "%s is a blocker (severity high): a blocker is fixed or dismissed with a reason, never `%s`" % (d["id"], d["verdict"])
         if bad:
