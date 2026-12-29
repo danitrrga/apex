@@ -272,9 +272,9 @@ def _publishable(main, repo, strip, files):
     """Which of `files` (relative to `repo`, whose paths lie under `strip` in the main checkout) `apex docs commit` stages, the same on
     both paths: a document git already tracks in `repo` always (an ignore rule that arrived later must not strand its edits), an untracked
     one only when the main checkout's rules do not ignore it, quietly. In the documents worktree (`strip` set) every file the branch's
-    commit holds is added, whatever its name, deleted ones included: all of that branch is documents. The index is not asked there: what
-    is only staged is not the branch's, and what `git rm` took out of it still is."""
-    tracked = set(state._git(repo, *(("ls-tree", "-r", "--name-only", "-z", "HEAD") if strip else ("ls-files", "-z"))).stdout.split("\0"))
+    commit holds is added, whatever its name, deleted ones included: all of that branch is documents. Tracked is what HEAD holds, never
+    the index: what is only staged is not the branch's, and what `git rm` took out of it still is."""
+    tracked = set(state._git(repo, "ls-tree", "-r", "--name-only", "-z", "HEAD").stdout.split("\0"))
     new = [f for f in files if f not in tracked]
     ignored = _ignored(main, [state.PLAN_DIR + "/" + f if strip else f for f in new]) if new else set()
     kept = [f for f in files if f in tracked or (state.PLAN_DIR + "/" + f if strip else f) not in ignored]
