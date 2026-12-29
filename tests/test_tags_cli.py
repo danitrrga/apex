@@ -469,6 +469,9 @@ ASCII = {"PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0", "LC_ALL": "POSIX"}
 home = helpers.toy_repo()
 far = os.path.join(helpers.mkdtemp("apex-far-"), "\u00c1")
 helpers.git(home, "worktree", "add", "-q", "-b", "fix/\u00c1", far)
+helpers.write(far, "\u00c1.txt", "x\n")
+helpers.git(far, "add", "-A")
+helpers.git(far, "commit", "-q", "-m", "a change")
 r = helpers.apex(far, "tags", "check", "--base", "master", env=ASCII)
 s.ok("a path outside the code page: tags check", r.returncode == 0, "got %d %s" % (r.returncode, r.stderr[-300:]))
 code = "import sys; sys.path.insert(0, sys.argv[1]); from apex.commands import panel; print(ascii(panel._branch(sys.argv[2])))"
