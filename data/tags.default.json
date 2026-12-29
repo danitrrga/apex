@@ -12,7 +12,7 @@
     "area:gate": {"floor": "critical", "paths": ["**/.github/**", "**/.claude/apex.json", "**/.claude/plasma-project.json"],
                   "description": "what decides whether a change may merge: CI, the review gate, apex's recipe and the project's shared settings"},
     "area:hooks": {"floor": "critical",
-                   "paths": ["**/.claude/settings.json", "**/.claude/settings.local.json", "**/.claude/hooks/**", "**/.mcp.json",
+                   "paths": ["**/.claude", "**/.codex", "**/.claude/settings.json", "**/.claude/settings.local.json", "**/.claude/hooks/**", "**/.mcp.json",
                              "**/.codex/hooks.json", "**/.codex/config.toml", "hooks/**", "githooks/**", "**/.githooks/**",
                              "**/.husky/**", "**/.pre-commit-config.yaml"],
                    "description": "what runs on every agent's or person's machine without being asked"},

@@ -33,9 +33,12 @@ def glob_to_regex(glob, nocase=False):
     return re.compile("".join(source) + r"\Z", re.DOTALL | (re.IGNORECASE if nocase else 0))
 
 
-def brace_problem(glob):
-    """Why a configured glob is refused, or None: `{` is literal here, so a glob with braces would not name what it looks like."""
-    return "%r: no braces (apex's globs read `{` literally); write one glob per alternative" % glob if "{" in glob else None
+def glob_problem(glob):
+    """Why a configured glob is refused, or None: it has to name a path as git lists one, and `{` is literal here."""
+    if glob and glob == glob.strip() and not glob.startswith(("/", "./")) and not glob.endswith("/") and "{" not in glob:
+        return None
+    return ("%r names no path: write one from the repository's root (`dir/**` for a folder), with no outer space, leading `/` or `./`, "
+            "trailing `/` or `{` (one glob per alternative)" % glob)
 
 
 def matches(path, glob, nocase=False, folder=True):
