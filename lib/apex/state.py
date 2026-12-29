@@ -219,23 +219,21 @@ def milestone_file(milestone_dir):
     return _doc(milestone_dir, "milestone")
 
 
+def _last(dir, kind, value):
+    """`value(detail)` of the last row of `kind` in the folder's audit.tsv where it is not empty, or None."""
+    rows = read_rows(os.path.join(str(dir), "audit.tsv"))
+    return next((v for row in reversed(rows) if row.get("kind") == kind and (v := value(row.get("detail", "")))), None)
+
+
 def last_stage(dir):
     """The target stage of the last `stage` row of the folder's audit.tsv (the first word of its detail), or None."""
-    found = None
-    for row in read_rows(os.path.join(str(dir), "audit.tsv")):
-        if row.get("kind") == "stage" and row.get("detail", "").split(" ", 1)[0]:
-            found = row["detail"].split(" ", 1)[0]
-    return found
+    return _last(dir, "stage", lambda detail: detail.split(" ", 1)[0])
 
 
 def author(dir):
     """The detail (`<email> <name>`) of the last `author` row of the folder's audit.tsv, or None: a phase made before authors
     were recorded, or by a clone with no git identity, belongs to anyone."""
-    found = None
-    for row in read_rows(os.path.join(str(dir), "audit.tsv")):
-        if row.get("kind") == "author" and row.get("detail", "").strip():
-            found = row["detail"].strip()
-    return found
+    return _last(dir, "author", str.strip)
 
 
 def _email(detail):
@@ -244,11 +242,9 @@ def _email(detail):
 
 def identity(cwd=None):
     """`<email> <name>` of the main checkout's git config, the person this session works as, or None when git has no
-    `user.email` there or the project is not a `project.team` one: authorship is a team's, a solo project's phases are
-    anyone's. Only the checkout's own configuration counts: an environment's GIT_AUTHOR_* does not."""
+    `user.email` there. Authorship is a team's: `team_gate` asks only in one. Only the checkout's own configuration counts: an
+    environment's GIT_AUTHOR_* does not."""
     main = config.main_checkout(cwd)
-    if not config.team(main):
-        return None
     email = _git(main, "config", "user.email").stdout.strip()
     if not email or " " in email:
         return None
@@ -329,10 +325,10 @@ def new_command(cwd=None):
     return "apex phase new SLUG --issue KEY" if config.team(cwd) else "apex phase new SLUG"
 
 
-def open_phases(scope, me=False):
-    """The phases of the current milestone whose last stage is neither `closed` nor `cancelled` and that are `mine(p, me)`; a phase
+def open_phases(scope, me=False, milestone=None):
+    """The phases of `milestone` (default: the current one) whose last stage is neither `closed` nor `cancelled` and that are `mine(p, me)`; a phase
     with no stage row yet (a new discuss) is open."""
-    m = current_milestone(scope)
+    m = milestone or current_milestone(scope)
     return [] if m is None else [p for p in phases(scope, m) if last_stage(p) not in CLOSED_STAGES and mine(p, me)]
 
 
@@ -446,8 +442,7 @@ FIND_FORMS = "a milestone and a phase number, as in `v1 --phase 8.1` (`.1` only 
 
 def _open_list(scope, milestone, me=False):
     """The open phases of `milestone` as a line; `me` as in `open_phases`: in a team project only this person's."""
-    rows = ["%s/%s [%s]" % (milestone, p.name, last_stage(p) or "no stage")
-            for p in phases(scope, milestone) if last_stage(p) not in CLOSED_STAGES and mine(p, me)] if milestone else []
+    rows = ["%s/%s [%s]" % (milestone, p.name, last_stage(p) or "no stage") for p in open_phases(scope, me, milestone)]
     return "; ".join(rows) if rows else "no open phase"
 
 

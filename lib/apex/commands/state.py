@@ -140,11 +140,11 @@ def cmd_list(a):
     for m in state.milestones(scope):
         rows = []
         for p in state.phases(scope, m):
-            stage = state.last_stage(p)
+            stage, author = state.last_stage(p), state.author(p)
             rows.append({"name": p.name, "dir": str(p), "stage": stage, "open": stage not in state.CLOSED_STAGES,
-                         "author": state.author(p), "subphases": [x.name for x in state.subphases(p)]})
+                         "author": author, "subphases": [x.name for x in state.subphases(p)]})
             if me is not False:
-                rows[-1]["yours"] = state.author(p) is not None and state.mine(p, me)
+                rows[-1]["yours"] = author is not None and state.mine(p, me)
         out["milestones"].append({"name": m, "phases": rows,
                                   "heals": [{"name": h.name, "dir": str(h), "open": state.heal_open(h)} for h in state.heals(scope, m)]})
     if a.json:
