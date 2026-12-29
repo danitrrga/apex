@@ -1,10 +1,11 @@
 # Status: 04-simpler-code
 
 ## Now
-- 111 (what the review gate counts, and what it says) is in review. Its files are critical, so the owner merges it.
-- Being built: judging what a wave leaves, simpler (`refactor/judging-a-wave`).
+- 111 (what the review gate counts, and what it says) is reviewed and green. Its files are critical, so the owner merges it.
+- 121 (the check of a plan says each rule once; its main test takes 10 s instead of 85) and 122 (judging what a wave leaves, 92 lines fewer) are in review.
+- Area 7, the texts that steer the agents: two of three reviewers are done.
 - Next: the gate on CI is written once (`refactor/checks-simpler`).
-- After them: the rest of areas 1 to 5 (a run, the preparing of a run, the check of a plan, tests with one case per rule), areas 7 and 8, then the three improvements (see `plan.md`).
+- After them: the rest of areas 1 to 5 (a run, the preparing of a run, tests with one case per rule), area 8, then the three improvements (see `plan.md`).
 
 ## Done
 - The order of the areas, in `plan.md`; the map of the code, in `research/context-map.md`, and its history, in `research/context-history.md`.
