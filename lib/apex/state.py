@@ -272,7 +272,7 @@ def mine(phase_dir, me):
 
 def _owner(p):
     """The phase folder whose author counts for `p`: a part has no author of its own."""
-    return p.parent if _PART_DIR.match(p.name) else p
+    return p.parent if _SUBPHASE.match(p.name) and _PHASE.match(p.parent.name) else p
 
 
 def _refusal(phase_dir, me):
@@ -443,7 +443,6 @@ def resolve(cwd=None, session=None):
 
 _FOLDER = re.compile(r"(subprojects/[^/]+/)?milestones/v\d+(\.\d+)?/phases/\d+(\.\d+)*-[^/]+(/\d+\.\d+-[^/]+)?\Z")  # a phase folder or a part folder, under .apex/
 _NUMBER = re.compile(r"\d+(\.\d+)?\Z")
-_PART_DIR = re.compile(r"\d+\.\d+-")
 FIND_FORMS = "a milestone and a phase number, as in `v1 --phase 8.1` (`.1` only for a part); nothing is the bound phase"
 
 
