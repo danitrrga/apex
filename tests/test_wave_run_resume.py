@@ -476,9 +476,7 @@ def case_release(root, S):
 
 def case_alive(root, S):
     """A pid whose signal 0 is refused (EPERM; ERROR_ACCESS_DENIED on Windows) is a live process (CodeRabbit 4696262805). Seen red on the code before the fix:
-    FAIL: alive(pid) when kill answers EPERM -> False"""
-    sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from apex.execute import run as run_mod
+    FAIL: pid_alive(pid) when kill answers EPERM -> False"""
     if sysutil.WINDOWS:
         import ctypes
         real_k32 = sysutil._kernel32
@@ -489,10 +487,10 @@ def case_alive(root, S):
                 return 0
         sysutil._kernel32 = lambda: FakeK32()
         try:
-            got = run_mod.alive(4)
+            got = sysutil.pid_alive(4)
         finally:
             sysutil._kernel32 = real_k32
-        S.eq("alive(pid) when OpenProcess answers ERROR_ACCESS_DENIED -> %s" % got, got, True)
+        S.eq("pid_alive(pid) when OpenProcess answers ERROR_ACCESS_DENIED -> %s" % got, got, True)
     else:
         real = os.kill
 
@@ -500,11 +498,11 @@ def case_alive(root, S):
             raise PermissionError(1, "Operation not permitted")
         os.kill = kill
         try:
-            got = run_mod.alive(1)
+            got = sysutil.pid_alive(1)
         finally:
             os.kill = real
-        S.eq("alive(pid) when kill answers EPERM -> %s" % got, got, True)
-    S.eq("a pid that is gone is not alive", run_mod.alive(2 ** 22 + 12345), False)
+        S.eq("pid_alive(pid) when kill answers EPERM -> %s" % got, got, True)
+    S.eq("a pid that is gone is not alive", sysutil.pid_alive(2 ** 22 + 12345), False)
 
 
 def case_settings_mode(root, S):

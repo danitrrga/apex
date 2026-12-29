@@ -544,7 +544,7 @@ def do_step(step, argv):
             if hold is None:  # the run stayed active: what a resume needs stays
                 result = {"removed": [], "kept": [], "leftover": [], "scratch": []}
             else:
-                result = cleanup.cleanup(where if where and os.path.isdir(where) else ".", run, *cleanup.recorded_of(config.apex_dir(top), run), hold=hold, keep=keep)
+                result = cleanup.cleanup(where if where and os.path.isdir(where) else ".", run, hold=hold, keep=keep)
             if release_errors:
                 result["release_errors"] = release_errors
             code = 0

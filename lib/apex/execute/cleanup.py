@@ -13,7 +13,7 @@ and left the worktree there (`trees` of its result). The branch alone says nothi
 commits (once the run is merged, every newer branch has them). So a worktree of a run driven by hand whose branch no recorded `wave merge`
 named, or one named by a step file with no `trees`, is neither removed nor listed.
 
-`cleanup(cwd, run, recorded, owned)` removes what is safe and says why for the rest: an unlocked, clean worktree whose branch is merged
+`cleanup(cwd, run)` removes what is safe and says why for the rest: an unlocked, clean worktree whose branch is merged
 into the checkout's branch goes (`git worktree remove`, never `--force`, then `git branch -d`); a live one, a dirty one, one with
 commits that are not merged (a detached one whose HEAD is not on the checkout's branch included), one on the default branch, one at a recorded
 path that holds another branch than the run recorded there and one whose lock could not be cleared stay, in `kept` with the reason. A stale lock is cleared
@@ -185,7 +185,7 @@ def _scratch(top, run):
 
 
 def recorded_of(apex_folder, run):
-    """({(path, branch)}, {path}) of the worktrees a run's own files record: those its `integrate` calls named and left, and those `apex wave run` made for it."""
+    """{(path, branch)} of the worktrees a run's own files record: those its `integrate` calls named and left, and those `apex wave run` made for it."""
     folder = os.path.join(apex_folder, "runs", run)
     found = set()
     for name in os.listdir(folder) if os.path.isdir(folder) else []:
@@ -200,7 +200,7 @@ def recorded_of(apex_folder, run):
             found.update((path, branch) for branch, path in ((rec.get("result") or {}).get("trees") or {}).items())
         if name == "state.json":
             found.update((os.path.realpath(w["path"]), w.get("branch")) for w in rec.get("worktrees") or [] if isinstance(w, dict) and w.get("path"))
-    return found, {path for path, _ in found}
+    return found
 
 
 def records(top, run):
@@ -236,6 +236,15 @@ def branch_locked(top, branch):
         return True
 
 
+def running(top, st):
+    """Whether the process of the run state `st` still runs: its state is `active`, its pid answers and its branch's lock is held, since a dead
+    run's pid reused by another process holds no lock; a state that names no branch has only its pid. An ended run is never probed."""
+    if st.get("state") != "active" or not sysutil.pid_alive(st.get("pid")):
+        return False
+    branch = st.get("branch")
+    return not (isinstance(branch, str) and branch.strip()) or branch_locked(top, branch)
+
+
 def _state(top, run):
     """(path, the run's state), the state None when there is no file. WaveError naming the file that is there and holds no readable object: that run may be live."""
     path = os.path.join(config.apex_dir(top), "runs", run, "state.json")
@@ -251,16 +260,10 @@ def _state(top, run):
 
 
 def _refuse_live(top, run):
-    """Raise WaveError when the run is another live process's: its state says `active`, its pid answers, and its branch lock is held
-    (falling back to the pid check alone if `branch` is absent). Else the run's state, None with no file."""
+    """Raise WaveError when the run is another live process's (`running`, and its pid is not the caller's). Else the run's state, None with no file."""
     st = _state(top, run)[1]
-    if st is None:
-        return None
-    pid = st.get("pid")
-    if st.get("state") == "active" and isinstance(pid, int) and not isinstance(pid, bool) and pid != os.getpid() and sysutil.pid_alive(pid):
-        branch = st.get("branch")
-        if not (isinstance(branch, str) and branch.strip()) or branch_locked(top, branch):
-            raise WaveError("run %s is still running (pid %d): its worktrees and report folders are in use; remove them after it ends" % (run, pid))
+    if st is not None and st.get("pid") != os.getpid() and running(top, st):
+        raise WaveError("run %s is still running (pid %d): its worktrees and report folders are in use; remove them after it ends" % (run, st["pid"]))
     return st
 
 
@@ -312,7 +315,7 @@ def retire(top, run):
     return None if passing else hold, errors
 
 
-def cleanup(cwd, run, recorded=(), owned=(), hold=None, keep=None):
+def cleanup(cwd, run, hold=None, keep=None):
     """`{removed, kept, leftover, scratch}` for the run's worktrees, from the checkout `cwd` is in (on the phase branch). `hold` is {path: why}:
     a worktree there is kept with that reason whatever its state (a worker whose release is unconfirmed may still use it). `keep`, when given, is called
     with the paths of the run's worktrees once the run is known not to be live and before anything is removed (the caller saves what a worktree holds
@@ -325,6 +328,8 @@ def cleanup(cwd, run, recorded=(), owned=(), hold=None, keep=None):
     st = _refuse_live(top, run)
     defaults = verify.default_names(top, config.load(top, quiet=True))  # before anything is removed: it raises on a configuration it cannot read
     every = worktrees(top)
+    recorded = recorded_of(config.apex_dir(top), run)
+    owned = {path for path, _ in recorded}
     known = records(top, run)
     lost = [unplaced(w) for w in (st or {}).get("worktrees") or [] if isinstance(w, dict)]
     mine = [w for w in every[1:] if w["path"] != top and w["branch"] != phase and w["path"] in owned]

@@ -154,33 +154,16 @@ class NoAnswer(Stop):
     """Orca did not answer a follow-up (`Run.send_on`): the run ends for the owner, or a best-effort job gives up (`Run.cut_off`)."""
 
 
-def alive(pid):
-    try:
-        return sysutil.pid_alive(int(pid))
-    except (ValueError, TypeError):
-        return False
-
-
 def runs_folder(top):
     return os.path.join(config.apex_dir(top), "runs")
 
 
-lock_path = cleanup.lock_path
+lock_path, running = cleanup.lock_path, cleanup.running
 
 
 def resumable(st):
     """Whether `--resume` accepts the run state `st`: a run that lives, was cut or was paused is `active`; one that ended is one of STATES."""
     return st.get("state") == "active"
-
-
-def running(top, st):
-    """Whether the process of the run state `st` still runs: its state is `active`, its pid answers and its branch's lock is held, since a dead
-    run's pid reused by another process holds no lock (`cleanup._refuse_live` decides the same way); a state that names no branch has only its pid.
-    An ended run is never probed."""
-    if not resumable(st) or not alive(st.get("pid")):
-        return False
-    branch = st.get("branch")
-    return not (isinstance(branch, str) and branch.strip()) or cleanup.branch_locked(top, branch)
 
 
 def lock_branch(top, branch):
@@ -1847,11 +1830,10 @@ def finish(r, st, status, why):
             else:
                 st.setdefault("release_errors", []).append("terminal %s: %s" % (st["terminal"], e))
     try:
-        branches, paths = cleanup.recorded_of(config.apex_dir(r.top), st["run"])
         hold = {os.path.realpath(w["worktree"]): "its worker could not be released, so it may still be using it"
                 for w in st["workers"].values() if w.get("dispatch") and not w["released"]}
         hold.update({os.path.realpath(p): why for p, why in (st.get("held") or {}).items()})
-        got = cleanup.cleanup(r.top, st["run"], branches, paths, hold)
+        got = cleanup.cleanup(r.top, st["run"], hold)
     except (WaveError, config.ConfigError, OSError) as e:
         return {"removed": [], "kept": [cleanup.unplaced(w) or {"worktree": w["path"], "branch": w.get("branch"), "why": "cleanup could not run: %s" % e} for w in st["worktrees"]], "leftover": []}
     return got
