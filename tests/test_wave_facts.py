@@ -8,6 +8,7 @@ A toy repo on master with a part folder in `.apex/`, an `evidence` row and a `st
 """
 import json
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -299,5 +300,30 @@ s.eq("facts with no --part-dir: exit", r.returncode, 2)
 # the old form is untouched
 r = helpers.apex(sc.repo, "wave", "--run", r1, "--part-dir", sc.part, "--json")
 s.ok("`wave --run R --json` is still there", json.loads(r.stdout).get("gate") in ("pass", "fail"), r.stdout + r.stderr)
+
+# `--facts` compares the part folders as paths: it starts no program per run, however many runs there are. A part named from where one stands is found.
+# Seen red while each run's part folder was resolved with git:
+#   FAIL: facts: as many programs started beside 40 runs of another part: got ['exit 0 started 49'], want ['exit 0 started 9']
+many = Scene()
+r0 = many.run("01-alpha-1212121-1", 1)
+many.call(r0, "integrate", {"ok": True, "merged": [], "verify": {"rc": 0}}, {"final": True})
+many.evidence(0)
+probe = ("import subprocess, sys\nsys.path.insert(0, %r)\nfrom apex.commands import wave\nstarted, real = [], subprocess.Popen.__init__\n"
+         "def init(self, *a, **k):\n    started.append(1)\n    real(self, *a, **k)\nsubprocess.Popen.__init__ = init\n"
+         "code = wave.do_facts(['--part-dir', %r, '--facts'])\nprint('exit', code, 'started', len(started))\n" % (os.path.join(ROOT, "lib"), many.part))
+
+
+def started():
+    return subprocess.run([sys.executable, "-c", probe], cwd=many.repo, env=helpers.clean_env(), capture_output=True, text=True).stdout.splitlines()[-1:]
+
+
+alone = started()
+for n in range(40):
+    helpers.write(os.path.join(many.runs, "02-beta-1212121-%d" % n), "state.json", json.dumps(
+        {"run": "02-beta-1212121-%d" % n, "branch": "other", "part_dir": os.path.join(os.path.dirname(many.part), "02-beta"), "state": "done", "started": n + 2}))
+s.eq("facts: as many programs started beside 40 runs of another part", started(), alone)
+below = many.facts().stdout.splitlines()[1:]  # the first line names the part as it was given
+r = helpers.apex(many.part, "wave", "--part-dir", ".", "--facts")
+s.eq("facts: a part named from inside its folder is the same part", (r.returncode, r.stdout.splitlines()[1:]), (0, below))
 
 s.done()
