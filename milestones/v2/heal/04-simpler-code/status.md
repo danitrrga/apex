@@ -1,9 +1,11 @@
 # Status: 04-simpler-code
 
 ## Now
-- In review: 95 (the worktree setup runs a command the way a check is run), 96 (`apex wave revert` and `--revert` go).
-- Being built: the wave commands know one way to run; the factory switches, `execute retake` and the skill `factory-issue` go.
-- Next, in this order: the other repairs of areas 1 to 4, areas 5 to 8, then the three improvements (see `plan.md`).
+Stopped at a clean point on 2026-12-29 for a restart of the computer. Nothing runs.
+- `fix/walk-and-panel`: six repairs of the walk and of the sidebar's data are committed and pushed. Left: its last test run, then the pull request and its reviews.
+- `refactor/last-factory-leftovers`: two of its five points are committed and pushed, the third is half done. With it comes the owner's yes of 2026-12-29: a phase whose work was finished outside Apex's steps can be closed, with a reason.
+- Areas 1 to 6 are read and sorted. What is left of their repairs is joined into about twelve pull requests, by the files they touch.
+- Next, in this order: these two, the faults of a run, the faults in judging a wave, the commands around the gate, the rest of areas 1 to 6, areas 7 and 8, then the three improvements (see `plan.md`).
 
 ## Done
 - The order of the areas, in `plan.md`; the map of the code, in `research/context-map.md`, and its history, in `research/context-history.md`.
@@ -16,6 +18,9 @@
 - 93, merged 2026-12-28: a worker's finished report names the branch the run made for it.
 - 91, merged 2026-12-28: a folder name in `.apex/` starts with a letter or a digit and holds letters, digits, dots, hyphens and underscores.
 - 94, merged 2026-12-28: four parts nobody used are gone, 262 lines fewer. A new user writes one settings file, not two.
+- 95, merged 2026-12-28: the worktree setup runs a command the way a check is run, 355 lines fewer.
+- 96, merged 2026-12-29: `apex wave revert` and `--revert` are gone, 285 lines fewer.
+- 97, merged 2026-12-29: the wave commands know one way to run, 316 lines fewer.
 
 ## Blocked
 Nothing.
