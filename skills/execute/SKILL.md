@@ -41,7 +41,7 @@ Run `apex phase find $ARGUMENTS`: the folder it prints is the phase. Exit 1 (no 
 
 `references/branch.md` (the phase branch, its worktree and nested repositories) is read at Start and when a part's first run needs its repository's worktree.
 
-The last stage row is already written, so skip the "Stage ..." sentence of the file you resume at (the table refuses a stage after itself). A `planning` or `postmortem` row after an `executing` row is an amendment (`references/phase-review.md`): go on from that file and make no branch at Start.
+The last stage row is already written, so skip the "Stage ..." sentence of the file you resume at (the table refuses a stage after itself). A `planning` or `postmortem` row after an `executing` row, with no `discuss` row between them, is an amendment (`references/phase-review.md`): go on from that file and make no branch at Start.
 
 After a compaction, redo this section.
 
