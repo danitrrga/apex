@@ -2,9 +2,9 @@
 
 ## Now
 - 111 (what the review gate counts, and what it says) is reviewed and green. Its files are critical, so the owner merges it.
-- Being built, in one pull request: the stop before a run shows what the owner has to do first (#116), and what an agent is told stands once (#114).
+- Being built: the gate on CI written once.
 - From here on one change at a time.
-- Next: the gate on CI written once, the preparing of a run, a run simpler with one reader of all runs, the long agent texts shorter, area 8 (the code of the sidebar and the web page), then the improvements (see `plan.md`).
+- Next: the preparing of a run, a run simpler with one reader of all runs, the long agent texts shorter, area 8 (the code of the sidebar and the web page), then the improvements (see `plan.md`).
 
 ## Done
 - The order of the areas, in `plan.md`; the map of the code, in `research/context-map.md`, and its history, in `research/context-history.md`.
@@ -37,6 +37,7 @@
 - 122, merged 2026-12-29: judging what a wave leaves takes 86 lines fewer; the review of a critical part starts git 23 times instead of 49; a later part no longer makes an earlier one's gate look failed.
 - 124, merged 2026-12-29: the agent texts say what holds today; closing a phase is numbered steps with a table of exits, a third shorter; one rule for what may be published.
 - 125, merged 2026-12-29: repairs of a run, its removal and its closing review: a worker that only pauses is not taken as failed at once, and a removal and a resume no longer write over each other.
+- 126, merged 2026-12-29: the stop before a run shows what the owner has to do first (#116), and an agent is told each thing once (#114): a reviewer's brief is 116 words instead of 260.
 
 ## Blocked
 Nothing.
