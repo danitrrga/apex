@@ -123,7 +123,7 @@ def _unlisted(pr, repo, base, head, paths, count):
         why = "the PR's base on GitHub is stale: refresh it with `gh api -X PATCH repos/%s/pulls/%d -f base=%s`, then post again" % (
             on["repo"]["full_name"], pr, on["ref"])
     else:
-        why = "%s here is not the base GitHub compares with (%s): `git fetch origin`, then post again with `--base origin/%s`" % (base, on["sha"][:7], on["ref"])
+        why = "%s here is not the base GitHub compares with (%s): `git fetch origin`, then post again with `--base origin/%s`" % (_short(base), on["sha"][:7], on["ref"])
     return "nothing posted: GitHub lists %d files for #%d and git %d, without %s; %s; never add an unread file to the record" % (len(listed), pr, count, extra[0], why)
 
 
@@ -135,15 +135,28 @@ def _base(opts, cfg):
 
 
 def _origin(name):
-    """`origin/<name>` when this repository has it, else None. `origin/HEAD` (a clone has one) is the default branch of a repository with no apex config."""
-    r = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/%s^{commit}" % name], capture_output=True, text=True)
-    return None if r.returncode else "origin/" + name
+    """The full ref of `origin/<name>` when this repository has it, else None: git reads a short name as a tag first. `origin/HEAD` (a clone has one) is the
+    default branch of a repository with no apex config."""
+    ref = "refs/remotes/origin/" + name
+    r = subprocess.run(["git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"], capture_output=True, text=True)
+    return None if r.returncode else ref
+
+
+def _short(ref):
+    """A ref as a person reads it: `origin/<name>` or `<name>`."""
+    return ref.removeprefix("refs/remotes/").removeprefix("refs/heads/")
+
+
+def _load(repo, ref):
+    """core.tags.load, its source naming the ref short."""
+    catalogue, source = tags.load(repo, ref)
+    return catalogue, _short(source)
 
 
 def _default(cfg):
     """The project's `default_branch` as origin has it, else the local one (it may be behind, or hold commits no pull request compares with); None when none is configured."""
     name = cfg["project"].get("default_branch")
-    return name and (_origin(name) or name)
+    return name and (_origin(name) or "refs/heads/" + name)
 
 
 def _phase_inputs(dir_):
@@ -165,7 +178,7 @@ def _phase_inputs(dir_):
 
 def _parcel(opts, cfg, repo, head):
     base = _base(opts, cfg)
-    catalogue, source = tags.load(repo, base)
+    catalogue, source = _load(repo, base)
     paths = tags.changed(repo, base, head)
     planner, ui = _phase_inputs(opts["--phase"]) if opts.get("--phase") else ([], False)
     labels = [x for x in (opts.get("--labels") or "").split(",") if x]
@@ -194,7 +207,7 @@ def _diff_files(repo, base, head):
 
 def _list(opts):
     cfg = _cfg()
-    catalogue, source = tags.load(_here(), _base(opts, cfg))
+    catalogue, source = _load(_here(), _base(opts, cfg))
     if opts.get("--json"):
         print(json.dumps({"source": source, "catalogue": catalogue}, indent=2, sort_keys=True))
         return 0
@@ -208,7 +221,7 @@ def _list(opts):
 
 def _check(opts):
     p = _parcel(opts, _cfg(), _here(), "HEAD")
-    print(json.dumps(p, indent=2, sort_keys=True) if opts.get("--json") else tags.line(p))
+    print(json.dumps(dict(p, base=_short(p["base"])), indent=2, sort_keys=True) if opts.get("--json") else tags.line(p))
     return 0
 
 
@@ -272,7 +285,7 @@ def _audit(opts):
     if not pys:
         print("apex tags audit: NOT RUN, NOT ARMED (no Python file to measure)")
         return 77
-    catalogue, source = tags.load(repo, opts.get("--base") or _default(cfg) or "HEAD")
+    catalogue, source = _load(repo, opts.get("--base") or _default(cfg) or "HEAD")
     counts, resolved = reach.fan_in(repo, files)
     try:
         commands = reach.hook_commands(repo)
@@ -349,7 +362,7 @@ def _tag_names(catalogue):
 
 def _sync(opts):
     cfg, repo = _cfg(), _here()
-    catalogue, source = tags.load(repo, opts.get("--base") or _default(cfg) or "HEAD")
+    catalogue, source = _load(repo, opts.get("--base") or _default(cfg) or "HEAD")
     names = _tag_names(catalogue) + [SEV + x for x in tags.SEVERITIES]
     apply = bool(opts.get("--apply"))
     try:
