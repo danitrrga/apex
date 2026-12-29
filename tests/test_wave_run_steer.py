@@ -220,13 +220,17 @@ def case_relay_direct(root, S):
             raise orca_m.OrcaError("orca orchestration send: [Errno 32] Broken pipe")
         orca_m.send_status = lost
         r = bare_run(folder)
-        r.announce("k", "subject", "body", best_effort=True)
-        S.ok("direct: a notice whose send got no answer is not marked sent, so it is tried again -> %s" % r.st["announced"], r.st["announced"] == [])
+        try:
+            r.announce("k", "subject", "body")
+            got = None
+        except orca_m.OrcaError as e:
+            got = type(e).__name__
+        S.eq("direct: a notice whose send got no answer pauses the run and is not marked sent", (got, r.st["announced"]), ("OrcaError", []))
 
         def refused(*a, **k):  # a refusal stays dropped, once (case_stall_notice pins it)
             raise orca_m.OrcaRefused("orca orchestration send failed (exit 1): unavailable: the chat cannot be reached")
         orca_m.send_status = refused
-        r.announce("k", "subject", "body", best_effort=True)
+        r.announce("k", "subject", "body")
         S.eq("direct: a notice Orca refused is dropped for good", r.st["announced"], ["k"])
         job = run_mod.Job("T1", "executor", "sonnet", "brief.md", "abc1234", None)
         r = bare_run(folder, qa={"T1": [{"q": "Q" * 20000, "a": "the whole answer END"}]})
@@ -234,6 +238,58 @@ def case_relay_direct(root, S):
         text = open(r.spec(job, 2), encoding="utf-8").read()
         S.ok("direct: an oversize question keeps its whole answer, the question cut with a marker",
              "A: the whole answer END" in text and "Q" * 20000 not in text and "... cut" in text, text[-300:])
+    finally:
+        for k, v in saved.items():
+            setattr(orca_m, k, v)
+
+
+def case_notices_unanswered(root, S):
+    """The notices sent once are not lost when Orca gives no answer: the run pauses with the event not yet handled, so the resume comes to it again. The stall
+    notice does not pause: a later tick tries it."""
+    from apex.execute import orca as orca_m
+    saved = {k: getattr(orca_m, k) for k in ("peek_questions", "peek_answers", "show", "reply", "send_status", "terminal_state")}
+    folder = helpers.mkdtemp("apex-notice-")
+
+    def lost(*a, **k):
+        raise orca_m.OrcaError("orca orchestration send: [Errno 32] Broken pipe")
+
+    def run_of(**st):
+        r = bare_run(folder, **st)
+        r.save, r.note, r.part, r.idle_s, r.limit = lambda: None, lambda line: None, "01-a", 60, lambda role: 10 ** 10
+        return r
+
+    def got(call):
+        try:
+            return call()
+        except Exception as e:
+            return type(e).__name__
+    try:
+        orca_m.terminal_state, orca_m.peek_answers = lambda h: "alive", lambda *a: []
+        orca_m.show = lambda d, retry=True: {"state": "running", "activity": "working", "lastActivity": "20m ago"}
+
+        orca_m.send_status = lost
+        orca_m.peek_questions = lambda *a: [{"id": "m_1", "type": "escalation", "subject": "s", "body": "b", "payload": {"dispatchId": "ctx_1", "handle": "h"}}]
+        r = run_of()
+        S.eq("notices: an escalation of Orca's is not handled", (got(r.steer), r.st.get("forwarded")), ("OrcaError", {}))
+
+        orca_m.send_status = lambda term, to, subject, *a, **k: lost() if subject.endswith("relayed") else None  # forwarded with no id; the notice of that is lost
+        orca_m.peek_questions = lambda *a: [{"id": "q_1", "type": "question", "subject": "Question", "body": "", "payload": {"dispatchId": "ctx_1"}}]
+        r = run_of()
+        S.eq("notices: a question whose answer cannot be relayed is not yet forwarded", (got(r.steer), r.st.get("forwarded")), ("OrcaError", {}))
+
+        def no(*a):
+            raise orca_m.OrcaRefused("orca orchestration reply failed (exit 1): message_not_found: gone")
+        orca_m.send_status, orca_m.reply = lost, no
+        orca_m.peek_answers = lambda *a: [{"id": "a_1", "body": "blue", "thread_id": "s_1"}]
+        r = run_of(relay={"s_1": {"question": "q_1", "dispatch": "ctx_1", "unit": "T1", "text": "which?", "answer": None}})
+        S.eq("notices: a refused reply is not yet marked refused", (got(r.relay), r.st["relay"]["s_1"].get("refused")), ("OrcaError", None))
+
+        r = run_of()
+        S.eq("notices: a wave fixer with no cure", got(lambda: r.wave_ci_uncured({"wave": 1, "fixer": {"unit": "fix-1"}}, {"next": "failed"})), "OrcaError")
+
+        r = run_of()
+        rec = {"unit": "T1", "role": "executor", "dispatch": "ctx_1", "released": False, "started": time.time(), "idle_since": None}
+        S.eq("notices: the stall notice does not pause and is not marked sent", (got(lambda: r.poll(rec)), r.st["announced"]), (None, []))
     finally:
         for k, v in saved.items():
             setattr(orca_m, k, v)
@@ -696,7 +752,7 @@ def case_steer_other_terminal(root, S):
     kill_group(q)
 
 
-CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_notices_unanswered, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:
