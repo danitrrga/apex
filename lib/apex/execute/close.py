@@ -174,9 +174,9 @@ def record_of_run(top, st, head, parcel):
     return rec
 
 
-def _reuse(top, phase, base, head, parcel, files):
+def _reuse(top, phase, base, head, parcel, files, asked):
     """A record from a closing review of `phase` (`args.from == "close"`, say one finished by `apex wave run --resume`) that ended `done`, whose first review began at `base`,
-    whose last review covers `head` and whose last findings concluded `done`, when it passes the gate's rules: (record, run id), else None. A run that failed or
+    whose last review covers `head` and whose last findings concluded `done`, which seated the security reviewer when `asked` (review.security_asked), when it passes the gate's rules: (record, run id), else None. A run that failed or
     stopped is never reused: its findings were not all fixed. A part's own run reviews nothing (it ends at its gate), so it has no review to reuse."""
     for st in reversed(run_mod.all_states(top)):
         args = st.get("args") or {}
@@ -186,6 +186,8 @@ def _reuse(top, phase, base, head, parcel, files):
         reviews = [r for r in steps if r.get("step") == "review"]
         done = [r for r in steps if r.get("step") == "findings"]
         if not reviews or reviews[0].get("result", {}).get("from") != base or reviews[-1].get("result", {}).get("to") != head or not done or (done[-1].get("result") or {}).get("next") != "done":
+            continue
+        if asked and not any("security-reviewer" in ((r.get("result") or {}).get("seats") or []) for r in reviews):
             continue
         rec = record_of_run(top, st, head, parcel)
         if rec and not record.record_problems(rec, parcel["severity"], head, files):
@@ -270,10 +272,11 @@ def _close(cwd, phase_dir, pr, say, emit, orchestrator=None):
     emit("Parcel: " + tags.line(parcel))
     files = _files(top, base, head)
     rec, how = None, None
-    if parcel["severity"] == "low" and not review.security_asked(str(phase), data, subplans, cfg):
+    asked = review.security_asked(str(phase), data, subplans, cfg)
+    if parcel["severity"] == "low" and not asked:
         emit("record: not owed (a low parcel needs no review)")
     else:
-        shut = _reuse(top, phase, base, head, parcel, files)
+        shut = _reuse(top, phase, base, head, parcel, files, asked)
         if shut:
             rec, how = shut[0], "reused the closing review of run %s (it covered %s)" % (shut[1], head[:8])
         else:

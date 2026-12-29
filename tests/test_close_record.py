@@ -188,7 +188,7 @@ def case_reuse_base():
         for label, frm, want in (("a review that began at the base is reused (control)", "B", ("rec", "run-1")),
                                  ("a review that began at another commit than the base is not reused", "X", None)):
             close_mod.run_mod.steps = lambda top, run, frm=frm: steps(frm)
-            s.eq("reuse: " + label, close_mod._reuse("/t", "/p", "B", "H", {"severity": "medium"}, []), want)
+            s.eq("reuse: " + label, close_mod._reuse("/t", "/p", "B", "H", {"severity": "medium"}, [], []), want)
     finally:
         close_mod.run_mod.all_states, close_mod.run_mod.steps, close_mod.record_of_run, close_mod.record.record_problems = saved
 

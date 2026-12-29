@@ -288,7 +288,7 @@ def case_close_closed(root, S):
         got = closed_result(cmd.do_close, ["--phase", phase, "--pr", "7", "--orchestrator", ORCH], common + [
             (close_mod, "require_top", lambda cwd: top), (close_mod, "out", lambda top, *a: "b"), (close_mod.config, "load", lambda top: {}), (close_mod.config, "apex_dir", lambda top: top),
             (close_mod.plan_step, "resolve", lambda d: d), (close_mod, "_merge_base", lambda *a: "a"), (close_mod.integrate, "whole_plan", lambda p: ({"tasks": []}, {})), (close_mod, "_files", lambda *a: []),
-            (close_mod.review, "parcel", lambda *a: parcel), (close_mod, "_reuse", lambda *a, reuse=reuse: reuse), (close_mod, "_fresh", lambda *a: ("needs-owner", "run r-1 needs-owner: a question", {})),
+            (close_mod.review, "parcel", lambda *a: parcel), (close_mod.review, "security_asked", lambda *a: []), (close_mod, "_reuse", lambda *a, reuse=reuse: reuse), (close_mod, "_fresh", lambda *a: ("needs-owner", "run r-1 needs-owner: a question", {})),
             (close_mod.record, "record_problems", lambda *a: []), (close_mod.gh, "is_github", lambda top: True), (close_mod, "_apex", apex),
             (close_mod.orca, "own_terminal", lambda: "t"), (close_mod.orca, "send_status", lambda *a, steps=steps, **kw: steps.append("mail" if kw == {"retry": False} else "mail %r" % kw)),
             (cmd, "_phase_cost", lambda d: (d, {})), (cmd.cost, "block", lambda c: ["cost: 1"])])
