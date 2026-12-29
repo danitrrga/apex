@@ -562,7 +562,6 @@ for label, cwd in (("at the root", broken), ("inside repo a", os.path.join(broke
 #   FAIL: 6 parallel first phase new: no traceback: FileExistsError: [Errno 17] File exists: '.../.apex'
 # and before the first milestone was named v1 (a v2 made beside a rival's v1; the folders were then in two milestones):
 #   FAIL: 6 parallel first phase new: six folders, numbered 01..06: got ['01']   (as recorded then; the check is now a count in v1)
-# Two phases made at the same moment may share a number (no lock), so the folders are counted, not numbered.
 
 def parallel(cwd, argvs, env_for=lambda i: dict(NOSESSION)):
     """Start every `apex ARGV` before waiting for any; the CompletedProcess-like (returncode, stdout, stderr) of each, in order."""
@@ -580,7 +579,7 @@ got = parallel(fresh, [["phase", "new", "first%d" % i] for i in range(6)], env_f
 s.eq("6 parallel first phase new: exit codes", [g[0] for g in got], [0] * 6)
 s.ok("6 parallel first phase new: no traceback", not any("Traceback" in g[2] for g in got), "".join(g[2] for g in got)[-300:])
 made = sorted(os.listdir(os.path.join(fresh, ".apex", "milestones", "v1", "phases"))) if os.path.isdir(os.path.join(fresh, ".apex", "milestones")) else []
-s.eq("6 parallel first phase new: six folders in v1", len(made), 6)
+s.eq("6 parallel first phase new: six folders in v1, six numbers", sorted(n.split("-")[0] for n in made), ["%02d" % i for i in range(1, 7)])
 s.ok("6 parallel first phase new: project.md and milestone.md are there", os.path.exists(os.path.join(fresh, ".apex", "project.md"))
      and os.path.exists(os.path.join(fresh, ".apex", "milestones", "v1", "milestone.md")))
 

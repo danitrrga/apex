@@ -658,6 +658,25 @@ state._numbers = real_numbers
 s.eq("new_phase: the same folder made twice is not shared, the second takes the next number (exist_ok would share 01-a)",
      (os.path.basename(str(r2a)), os.path.basename(str(q2))), ("01-a", "02-a"))
 s.ok("new_phase: 01-a is untouched by the retries", os.path.isfile(os.path.join(str(p1), "context.md")))
+# a rival that starts between the listing and the mkdir waits for them, so two slugs never get one number. Red while nothing held it:
+#   FAIL: new_phase: a rival that starts during the listing takes the next number: got ['01-a', '01-b'], want ['01-a', '02-b']
+rm3 = helpers.toy_repo()
+rival = threading.Thread(target=lambda: state.new_phase("b", cwd=rm3))
+
+
+def overtaken(parent, subphases):
+    found = real_numbers(parent, subphases)
+    state._numbers = real_numbers
+    rival.start()
+    rival.join(3)  # long enough for a rival that nothing holds
+    return found
+
+
+state._numbers = overtaken
+state.new_phase("a", cwd=rm3)
+rival.join()
+s.eq("new_phase: a rival that starts during the listing takes the next number",
+     sorted(os.listdir(os.path.join(rm3, ".apex", "milestones", "v1", "phases"))), ["01-a", "02-b"])
 s.eq("new_phase: the folders in order", [os.path.basename(str(x)) for x in state.phases(fr, "v1")], ["01-a", "02-b", "03-a"])
 
 # a number gap: the next number follows the highest
