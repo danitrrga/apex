@@ -97,7 +97,7 @@ def _post(pr, body, repo):
     comment already is this body, else a new comment (`created`). An older marked comment is never edited, so a record posted
     later always wins over it."""
     marked = [c for c in gh.pages("repos/{owner}/{repo}/issues/%d/comments" % pr, cwd=repo)
-              if record.MARKER in (c.get("body") or "") and c.get("author_association") in record.HUMAN]  # judge's reading
+              if (c.get("body") or "").startswith(record.MARKER) and c.get("author_association") in record.HUMAN]  # judge's reading
     if marked and marked[-1].get("body") == body:
         return "unchanged"
     gh.api("repos/{owner}/{repo}/issues/%d/comments" % pr, "POST", {"body": body}, repo)

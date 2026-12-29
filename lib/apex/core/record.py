@@ -1,7 +1,7 @@
 """The review record: what a PR comment must say for the review a parcel owes to count, the one set of rules the review gate
 imports from its base checkout and `apex tags record` checks before it posts.
 
-A record is a comment by a collaborator (OWNER, MEMBER, COLLABORATOR) holding MARKER and one ```json block (render writes it):
+A record is a comment by a collaborator (OWNER, MEMBER, COLLABORATOR) that starts with MARKER and holds one ```json block (render writes it):
 
     {"version": 1, "head": "<sha reviewed>", "severity": "low|medium|high|critical",
      "author": {"model": "<id>", "session": "<id>"},
@@ -90,12 +90,12 @@ def render(rec):
 
 
 def parse_records(comments):
-    """[(comment, record or None, error or None)] for each collaborator's comment holding MARKER, oldest first. A comment from
+    """[(comment, record or None, error or None)] for each collaborator's comment that starts with MARKER, oldest first. A comment from
     anyone else is no record at all."""
     out = []
     for c in comments:
         body = c.get("body") or ""
-        if MARKER not in body or c.get("author_association") not in HUMAN:
+        if not body.startswith(MARKER) or c.get("author_association") not in HUMAN:
             continue
         m = JSON_BLOCK.search(body.split(MARKER, 1)[1])
         if not m:

@@ -414,7 +414,8 @@ the commit, not the PR, so every open PR into the default branch at that head co
 newest record deciding. A repository guarded by the setup tool calls this workflow from its own caller, pinned by commit; the
 manifest's `gate` section (`workflow`, `script`, `catalogue`, `lib`) tells the setup tool where the pieces are.
 
-**The record.** The evidence is a review record, a PR comment posted with `apex tags record --post --pr N FILE` after the same rules
+**The record.** The evidence is a review record, a PR comment that starts with `<!-- apex:review-record -->`, posted with
+`apex tags record --post --pr N FILE` after the same rules
 pass locally (`--check FILE`). The newest collaborator record at the head decides. It is valid when every reviewer read every changed
 file (one GitHub shows no patch for is included), no blocker is open and every fixed blocker was re-checked at that head; a new push
 makes the gate pending until the reviewers re-check. A reviewer may instead say `read_at` (the head it read): that seat must have a
