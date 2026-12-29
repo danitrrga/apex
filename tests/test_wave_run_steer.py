@@ -272,43 +272,48 @@ def case_senders_asked_once(root, S):
 
 
 def case_sender_unnamed(root, S):
-    """While Orca refuses to say who a worker that has not ended is, a reply is not judged: it stays unread, with one note, and is judged on the tick Orca says. An unknown
-    dispatch and a released worker count by their dispatch names, and an empty name is no name."""
+    """An unknown dispatch, an earlier one and a released worker count by their dispatch names when Orca refuses to show them, and an empty name is no name. A refusal about the
+    present dispatch of a worker that is not released is raised, and the reply stays unread."""
     from apex.execute import orca as orca_m
     saved = {k: getattr(orca_m, k) for k in ("peek_answers", "show", "reply")}
     try:
-        def refuses(code):
+        def refuses(code, only="ctx_1"):
             def show(d, retry=True):
-                raise orca_m.OrcaRefused("orca worker-show failed (exit 1): %s: no" % code)
+                if d == only:
+                    raise orca_m.OrcaRefused("orca worker-show failed (exit 1): %s: no" % code)
+                return {"state": "running"}
             return show
-        names_it = lambda d, retry=True: {"state": "running", "terminal": "structworker_1"}
-        mail, given = [], []
+        mail = []
         orca_m.peek_answers = lambda term, run: list(mail)
-        orca_m.reply = lambda *a: given.append(a[1])
+        orca_m.reply = lambda *a: None
 
-        def run_of(released=False):
-            del mail[:], given[:]
+        def run_of(**rec):
+            del mail[:]
             entry = {"question": "q_1", "dispatch": "ctx_1", "unit": "T1", "subject": "which?", "text": "which?", "answer": None}
-            return bare_run(helpers.mkdtemp("apex-unnamed-"), workers={"T1/1": {"unit": "T1", "dispatch": "ctx_1", "released": released}}, relay={"s_1": entry})
+            return bare_run(helpers.mkdtemp("apex-unnamed-"), workers={"T1/1": dict({"unit": "T1", "dispatch": "ctx_1", "released": False}, **rec)}, relay={"s_1": entry})
 
         def reply_from(mid, handle):
             mail.append({"id": mid, "type": "status", "subject": "Re: x", "body": "blue", "thread_id": "s_1", "from_handle": handle})
 
-        r, orca_m.show = run_of(), refuses("unavailable")
-        reply_from("a_1", "structworker_1")
-        r.relay()
-        r.relay()
-        S.eq("unnamed: the reply is not judged", (given, r.st["relay"]["s_1"]["answer"], r.st.get("relay_strays")), ([], None, []))
-        S.eq("unnamed: noted once", len([x for x in r.st.get("events") or [] if "not judged yet" in x]), 1)
-        orca_m.show = names_it
-        r.relay()
-        S.eq("unnamed: judged when Orca says, as the worker's own", (given, r.st.get("relay_strays")), ([], ["a_1"]))
-        for label, code, released in (("unknown dispatch", "dispatch_not_found", False), ("released worker", "unavailable", True)):
-            r, orca_m.show = run_of(released), refuses(code)
+        for label, code, rec in (("unknown dispatch", "dispatch_not_found", {}), ("released worker", "unavailable", {"released": True}),
+                                 ("earlier dispatch", "unavailable", {"dispatch": "ctx_2", "earlier": ["ctx_1"]})):
+            r, orca_m.show = run_of(**rec), refuses(code)
             reply_from("a_1", "dispatch:ctx_1")
             reply_from("a_2", "orchestrator")
-            r.relay()
+            try:
+                r.relay()
+            except orca_m.OrcaError as e:
+                S.ok("unnamed: %s: judged by the dispatch name -> raised %s" % (label, e), False)
+                continue
             S.eq("unnamed: %s: judged by the dispatch name" % label, (r.st.get("relay_strays"), r.st["relay"]["s_1"]["answer"]), (["a_1"], "a_2"))
+        r, orca_m.show = run_of(), refuses("unavailable")
+        reply_from("a_1", "orchestrator")
+        try:
+            r.relay()
+            raised = False
+        except orca_m.OrcaError:
+            raised = True
+        S.eq("unnamed: present dispatch: raised, the reply not judged", (raised, r.st["relay"]["s_1"]["answer"], r.st.get("relay_strays")), (True, None, []))
         r, orca_m.show = run_of(), lambda d, retry=True: {"state": "running", "terminal": ""}
         reply_from("a_1", "")
         r.relay()
