@@ -323,14 +323,16 @@ CASES.update({
     "protected paths, no recipe": ([pr(MEDIUM)], [MED_NONE], {"recipe": None}),
     "a recipe whose protected paths are null": ([pr(MEDIUM)], [MED_NONE], {"recipe": '{"project": {"protected_paths": null}}'}),
 })
-for bad in (False, 0, "", {}, "src/**", [5], ["src/**", None], [""], ["src/**", "  "]):
+for bad in (False, 0, "", {}, "src/**", [5], ["src/**", None]):
     CASES["a recipe whose protected paths are %r" % (bad,)] = (
         [pr(MEDIUM)], [("error", CANNOT + "project.protected_paths is %r, not a list of globs" % (bad,))],
         {"recipe": json.dumps({"project": {"protected_paths": bad}})})
 
-CASES["a recipe whose protected path has a brace"] = ([pr(MEDIUM)], [("error", CANNOT + "project.protected_paths: 'src/{a,b}': no braces "
-                                                      "(apex's globs read `{` literally); write one glob per alternative")],
-                                                      guarded("src/{a,b}"))
+NO_PATH = ("%r names no path: write one from the repository's root (`dir/**` for a folder), with no outer space, "
+           "leading `/` or `./`, trailing `/` or `{` (one glob per alternative)")
+for bad in ("", "  ", "src/{a,b}", "vault/", "/vault/**"):  # a status description is cut at 140
+    CASES["a recipe whose protected path is %r" % bad] = (
+        [pr(MEDIUM)], [("error", (CANNOT + "project.protected_paths: " + NO_PATH % bad)[:140])], guarded(bad))
 
 # The protections of the merge, each broken on purpose: (the text of the gate, what replaces it, the row that must then fail).
 BREAKS = [
@@ -552,7 +554,8 @@ def main():
                        ("orca/.gitattributes", "medium")):
         s.eq("%s decides no merge: its severity in apex's catalogue" % path, tags.classify([path], own)["severity"], want)
     # what every executor starts with is a prompt; what an installed plugin declares and allows is the owner's
-    for path, want in (("data/executor-brief.md", "medium"), ("permissions.json", "critical"), (".claude-plugin/plugin.json", "critical"),
+    for path, want in (("data/executor-brief.md", "medium"), ("docs/agent-guide.md", "medium"),
+                       ("permissions.json", "critical"), (".claude-plugin/plugin.json", "critical"),
                        (".claude-plugin/marketplace.json", "critical"), (".antigravity-plugin/plugin.json", "critical"),
                        ("orca/orca-plugin.json", "critical")):
         s.eq("%s: its severity in apex's catalogue" % path, tags.classify([path], own)["severity"], want)
