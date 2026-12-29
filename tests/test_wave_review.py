@@ -251,6 +251,15 @@ def case_part_security(R, S):
         S.eq(label, [x.get("role") for x in v.get("reviewers") or []], ["reviewer"] + (["security-reviewer"] if sec else []))
 
 
+def case_context_unread(R, S):
+    """A context.md that cannot be read is a one-line refusal, as in `wave new`. Red before: FAIL: context.md not UTF-8: exit 2, one line that names it: got (1, False, True), want (2, True, True)"""
+    W = World()
+    with open(os.path.join(W.S.phase, "context.md"), "wb") as f:
+        f.write(b"\xff\n")
+    r, _ = W.review(R)
+    S.eq("context.md not UTF-8: exit 2, one line that names it", (r.returncode, len(r.stderr.strip().splitlines()) == 1 and "context.md" in r.stderr, r.stdout == ""), (2, True, True))
+
+
 def case_threshold(R, S):
     """D10: the verifier runs only on a review with more than three items. At d348f8d (execute.js:637) it ran on any."""
     W = World()
@@ -1555,7 +1564,7 @@ def case_closing_seat_kept(R, S):
     S.eq("the executor's and the verifier's limits are unchanged", (run_mod.LIMIT_S["executor"], run_mod.LIMIT_S["review-verifier"]), (5400, 900))
 
 
-CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_part_security, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected, case_other_drive, case_spaced_path, case_gate_line]
+CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_part_security, case_context_unread, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected, case_other_drive, case_spaced_path, case_gate_line]
 
 if __name__ == "__main__":
     real = runner(ROOT)
