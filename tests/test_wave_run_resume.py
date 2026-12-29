@@ -395,6 +395,27 @@ def case_dropped_report_kept(root, S):
             S.eq("dropped: %s" % label, json.load(f), {"status": want})
 
 
+def case_report_names(root, S):
+    """Each attempt of each unit has its own copy in the run's folder, also where a unit's name ends like another's attempt number (`fix`, second attempt, beside `fix-2`),
+    and `wave report` reads that copy once the worktree is gone. Seen red with `-<k>` between the unit and the attempt:
+      FAIL: report names: the second attempt of `fix` keeps its own report beside `fix-2`: got ['fix-2', 'fix-2'], want ['fix', 'fix-2']"""
+    from apex.execute import report, run as run_mod
+    top = helpers.toy_repo({"README": "toy\n"})
+    folder = os.path.join(run_mod.runs_folder(top), "r-1")
+    kept = []
+    for unit, attempt in (("fix", 2), ("fix-2", 1)):
+        wt = os.path.realpath(helpers.mkdtemp("apex-names-"))
+        helpers.write(os.path.join(wt, ".apex-agent", "r-1", unit), "report.json", json.dumps({"who": unit}))
+        kept.append(run_mod.copy_report("r-1", folder, wt, unit, attempt=attempt)[0])
+    said = []
+    for path in kept:
+        with open(path, encoding="utf-8") as f:
+            said.append(json.load(f)["who"])
+    S.eq("report names: the second attempt of `fix` keeps its own report beside `fix-2`", said, ["fix", "fix-2"])
+    helpers.write(folder, "state.json", json.dumps({"workers": {"fix/2": {"unit": "fix", "attempt": 2, "worktree": os.path.join(top, "gone")}}}))
+    S.eq("report names: the copy read for a removed worktree is the one that was kept", os.path.realpath(report.recorded_file(top, "r-1", "fix", "")), os.path.realpath(kept[0]))
+
+
 def case_cleanup_keeps_reports(root, S):
     """`apex wave remove --run R` (the `cleanup` step) keeps the workers' reports too (DTC-190 follow-up): a run whose coordinator was killed outright released nobody, so no report.json
     was copied, and the cleanup removed worktrees whose report.json (git-ignored, so not "uncommitted work") was the only copy. Two worker worktrees of a finished
@@ -739,7 +760,7 @@ def case_resume_reads_under_lock(root, S):
     S.eq("read under the lock: the run stays ended and no worker starts", (w.state(run)["state"], units(w)), ("failed", ["T1"]))
 
 
-CASES = [case_resume_reads_under_lock, case_remove_holds_lock,case_resume_after_cut_remove,case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_dropped_report_kept, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
+CASES = [case_resume_reads_under_lock, case_remove_holds_lock,case_resume_after_cut_remove,case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_dropped_report_kept, case_report_names, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
 
 if __name__ == "__main__":
     try:
