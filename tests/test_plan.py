@@ -304,6 +304,8 @@ case("a phase named 08.1-slug, a part above size.parts", os.path.join(phase(extr
 #   FAIL: no traceback: depends_on null: TypeError: 'NoneType' object is not iterable   (files null the same)
 #   FAIL: no traceback: a wave that is a list: TypeError: unhashable type: 'list'   (size.tag and part the same)
 #   FAIL: no traceback: size that is a string: AttributeError: 'str' object has no attribute 'get'
+# and, for a subphase name the rest of apex refuses:
+#   FAIL: error: a subphase folder with a name apex takes for no folder: 'plan.md: tasks[T1].subphase: must be ...' not in ['plan.md: body: ...']
 for label, fm, extra, want in (
         ("depends_on null", lambda f: task(f, "T1").update(depends_on=None), None, "plan.md: tasks[T1].depends_on: must be a list"),
         ("files null", lambda f: task(f, "T1").update(files=None), None, "plan.md: tasks[T1].files: must be a list"),
