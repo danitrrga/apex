@@ -18,12 +18,12 @@ on POSIX it runs `sh <folder>/run.sh`, which works from any login shell. Either 
 reached `do_run`, a hard kill), the command writes `the run exited <code> without a result` itself.
 
 In the relaunched run, `reporting` reads APEX_WAVE_RUN_RESULT once and takes it out of the environment (nothing it starts, nor a `do_run` inside it,
-writes that file), marks its start with its pid (started.json), takes launch.json's arguments, folder and settings, and writes `{"code": N, "line": ...}`
+writes that file), marks its start by locking started.json for as long as it lives, takes launch.json's arguments, folder and settings, and writes `{"code": N, "line": ...}`
 to the result however `do_run` ends. The first process waits (every POLL_S; APEX_TERMINAL_POLL_S), prints the line on stdout, removes the folder and exits
 with the code, so the chat's background command ends with the run's last line and exit code; the progress, stderr and a red base's JSON stay in the
 terminal. Orca present and the terminal not made is exit 2 naming the error, never a run in the chat's process (with Orca there, apex does not fall back
 silently). No start marker within START_S (APEX_TERMINAL_START_S) is exit 2 naming the terminal, and a run that starts after that, its folder gone,
-runs nothing. Two polls in a row with no result where the marked pid is gone or, before the run marked its start (Orca is asked only then), the terminal is
+runs nothing. Two polls in a row with no result where nothing holds that lock or, before the run marked its start (Orca is asked only then), the terminal is
 said closed or is no longer connected after a live answer, is exit 3 naming the run to resume; an Orca that does not answer is never
 taken for a closed terminal. launch.json is removed as soon as the run read it. Imports the standard library, apex.sysutil, apex.util and execute.orca and run.
 """
@@ -110,14 +110,6 @@ def _read(path):
     return got
 
 
-def _pid(folder):
-    try:
-        pid = sysutil.read_json(os.path.join(folder, "started.json")).get("pid")
-    except (OSError, ValueError, AttributeError):
-        return None
-    return pid if isinstance(pid, int) and not isinstance(pid, bool) else None
-
-
 def _run_on(top, branch, since):
     """The newest active run on `branch` started since `since`: the one the closed terminal held."""
     from apex.execute import run as run_mod
@@ -150,17 +142,17 @@ def run_in_terminal(top, argv, got, verb="run", branch=None):
         except orca.OrcaError as e:
             return _say("apex wave %s: could not open the %s's terminal in Orca: %s" % (verb, verb, e), 2)
         poll, start_s = env_seconds("APEX_TERMINAL_POLL_S", POLL_S), env_seconds("APEX_TERMINAL_START_S", START_S)
-        waited, seen, gone, pid = time.monotonic(), False, 0, None
+        waited, seen, gone, held = time.monotonic(), False, 0, None
         while True:
             done = _read(res)
             if done is None:
-                pid = pid or _pid(folder)
-                if pid is None:
+                held = sysutil.held(os.path.join(folder, "started.json"))
+                if held is None:
                     state = orca.terminal_state(handle)
                     seen = seen or state == "alive"
                     ended = state == "closed" or seen and state == "detached"
                 else:  # the run outlives its terminal: a pane lets it go on an Orca reload, and a run whose terminal was closed still stops its workers
-                    ended = not sysutil.pid_alive(pid)
+                    ended = not held
                 gone = gone + 1 if ended else 0
                 done = _read(res)  # the run may have ended between the two reads
             if done is not None:
@@ -170,7 +162,7 @@ def run_in_terminal(top, argv, got, verb="run", branch=None):
                 run = got.get("--resume") or _run_on(top, branch, began)
                 again = ", then run `apex wave close` again" if verb == "close" else ""
                 return _say(ENDED % (verb, verb) + ("resume with `apex wave run --resume %s`%s" % (run, again) if run else "no run was recorded yet: start it again with the same command"), 3)
-            if pid is None and time.monotonic() - waited > start_s and _pid(folder) is None:
+            if held is None and time.monotonic() - waited > start_s and sysutil.held(os.path.join(folder, "started.json")) is None:
                 return _say("apex wave %s: the %s never started in its terminal `%s` within %d s: see that terminal in Orca" % (verb, verb, title, start_s), 2)
             time.sleep(poll)
     finally:
@@ -242,7 +234,8 @@ def reporting(fn, verb="run"):
         if not os.path.isdir(folder):  # the waiting process gave up (its start bound) and removed the folder: nobody waits for this run
             sys.stderr.write("apex wave %s: the waiting process gave up and removed %s, so this %s does not start: start it again from the chat\n" % (verb, folder, verb))
             return 2
-        _write(os.path.join(folder, "started.json"), {"pid": os.getpid()})
+        marker = open(os.path.join(folder, "started.json"), "ab")
+        sysutil.wait_lock(marker)  # the waiting process holds it for the instant it asks
         out, err = _Tee(sys.stdout), _Tee(sys.stderr)
         sys.stdout, sys.stderr = out, err
         code, line = 1, None
@@ -263,5 +256,6 @@ def reporting(fn, verb="run"):
             raise
         finally:
             sys.stdout, sys.stderr = out.stream, err.stream
+            marker.close()  # before the result: who reads it removes the folder, and Windows keeps an open file
             _write(path, {"code": code, "line": line or _line(code, out, err)})
     return wrapped

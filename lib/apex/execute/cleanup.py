@@ -239,28 +239,9 @@ def branch_locked(top, branch):
     """Whether a process holds `branch`'s exclusive run lock: the one sign of a live run that a reused pid cannot fake. An unreadable apex folder
     or lock file counts as held."""
     try:
-        path = lock_path(top, branch)
-    except config.ConfigError:
+        return bool(sysutil.held(lock_path(top, branch)))
+    except (config.ConfigError, OSError):
         return True
-    try:
-        f = open(path, "rb")
-    except FileNotFoundError:
-        return False
-    except OSError:
-        return True
-    try:
-        try:
-            if not sysutil.try_lock(f):
-                return True
-        except OSError:
-            return True
-        try:
-            sysutil.unlock(f)
-        except OSError:
-            pass
-        return False
-    finally:
-        f.close()
 
 
 def _state(top, run):

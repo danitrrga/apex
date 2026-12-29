@@ -70,6 +70,19 @@ def unlock(f):
     _give(f)
 
 
+def held(path):
+    """Whether another holder has the lock on the file `path` now (it is not kept); None when there is no file."""
+    try:
+        f = open(path, "rb")
+    except FileNotFoundError:
+        return None
+    with f:
+        if not try_lock(f):
+            return True
+        unlock(f)
+        return False
+
+
 def _held_elsewhere(e):
     """Whether a failed lock call means another process holds the lock: flock's EWOULDBLOCK (BlockingIOError) on POSIX;
     msvcrt.locking's EACCES (PermissionError) or EDEADLOCK on Windows."""
