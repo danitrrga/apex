@@ -130,10 +130,10 @@ def default_branch(repo, named=None):
     if isinstance(named, str) and named:
         return named
     head = "refs/remotes/origin/HEAD"
-    r = _git(repo, "symbolic-ref", "--short", "-q", head)
+    r = _git(repo, "symbolic-ref", "-q", head)  # the full ref: a short name grows where a local branch is spelled alike
     if r.returncode or _git(repo, "rev-parse", "--verify", "--quiet", head + "^{commit}").returncode:
         return None
-    return r.stdout.strip().split("/", 1)[-1]
+    return r.stdout.strip()[len("refs/remotes/origin/"):]
 
 
 def _read(path):
