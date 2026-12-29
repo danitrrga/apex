@@ -53,9 +53,9 @@ TRANSIENT = ("runtime_unavailable", "connection refused", "connection reset", "e
 UNKNOWN = "outcome_unknown"  # Orca's word, in the JSON of a `worker-start` that exits 1, for a start that may have taken effect
 LEFT = "residualResources"  # in the same JSON, what a failed start left open (a terminal, a session); absent or empty when nothing (Orca 1.4.311)
 REPLY_LINE = re.compile(
-    r"(?:(?:done|wrong-base|question|failed) (?:\S+[/\\])?\.apex-agent[/\\]\S+[/\\]report\.json commits=\d+"
-    r"|reviewed (?:\S+[/\\])?\.apex-agent[/\\]\S+[/\\]report\.json looked_at=\d+ findings=\d+ criteria_no=\d+ criteria_unproven=\d+"
-    r"|verdicts (?:\S+[/\\])?\.apex-agent[/\\]\S+[/\\]report\.json)\Z"
+    r"(?:(?:done|wrong-base|question|failed) (?:.+[/\\])?\.apex-agent[/\\]\S+[/\\]report\.json commits=\d+"
+    r"|reviewed (?:.+[/\\])?\.apex-agent[/\\]\S+[/\\]report\.json looked_at=\d+ findings=\d+ criteria_no=\d+ criteria_unproven=\d+"
+    r"|verdicts (?:.+[/\\])?\.apex-agent[/\\]\S+[/\\]report\.json)\Z"
 )
 
 

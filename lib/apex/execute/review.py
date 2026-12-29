@@ -41,8 +41,8 @@ from apex.execute.report import match_reply, norm_path, outside_problem, read_re
 from apex.util import nonblank
 
 THRESHOLD = 3
-REVIEW_LINE = re.compile(r"reviewed (\S+) looked_at=(\d+) findings=(\d+) criteria_no=(\d+) criteria_unproven=(\d+)\Z")
-VERDICT_LINE = re.compile(r"verdicts (\S+)\Z")
+REVIEW_LINE = re.compile(r"reviewed (.+?) looked_at=(\d+) findings=(\d+) criteria_no=(\d+) criteria_unproven=(\d+)\Z")
+VERDICT_LINE = re.compile(r"verdicts (.+)\Z")
 VERDICTS = ("fix", "consider", "note", "dismiss")
 SEVERITIES = ("none", "low", "medium", "high")
 CATCHABLE = ("code", "check", "rule", "none")

@@ -41,7 +41,7 @@ from apex.core import tags, trusted
 from apex.execute.base import WaveError, git, out, require_top
 from apex.util import nonblank
 
-EXEC_LINE = re.compile(r"(done|wrong-base|question|failed) (\S+) commits=(\d+)\Z")
+EXEC_LINE = re.compile(r"(done|wrong-base|question|failed) (.+?) commits=(\d+)\Z")
 SETUP_FAILED = re.compile(r"\s*worktree setup failed:", re.I)
 SETUP_RECORD = os.path.join(".apex-agent", "worktree-setup-failed.json")
 FIXER = re.compile(r"(fix|resolve)(-\d+)?\Z")  # the unit of a fixer or a conflict resolver: no task of the plan
