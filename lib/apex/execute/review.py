@@ -26,7 +26,7 @@ untracked), and it counts nothing towards the threshold.
 
 State is read from the run's own recorded calls (`steps`, oldest first), never from variables of a running script: the pass, its items, and the
 misses of each unit (a unit's name holds its pass, so a miss of one pass never counts in the next). Only a `report.json` inside the folder
-`apex scratch new <run> <unit>` makes is read. Imports the standard library, apex.config, apex.plan, apex.plan_form, apex.plan_step, apex.state, apex.core and execute.base,
+`apex scratch new <run> <unit>` makes is read. Imports the standard library, apex.config, apex.plan, apex.plan_form, apex.state, apex.core and execute.base,
 brief, integrate, prepare and report.
 """
 import functools
@@ -35,7 +35,7 @@ import os
 import re
 from pathlib import Path
 
-from apex import config, plan, plan_form, plan_step, state
+from apex import config, plan, plan_form, state
 from apex.core import ci_gate, evidence, globs, tags, trusted
 from apex.execute import brief, integrate, prepare
 from apex.execute.base import REPORT_PATH, WaveError, git, out, require_top
@@ -86,15 +86,14 @@ def _context(top, part_dir, run):
 
 def security_asked(part, data, subplans, cfg):
     """Why the plan or the post-mortem of the part folder `part` asks for the security review, [] when neither does; `data` and `subplans` are `integrate.whole_plan`'s.
-    As `wave new` decides it: with no post-mortem each part's own plan answers, judged with the whole phase's tasks, and the index's beside them for a part with no
-    plan. WaveError as prepare._security_why."""
+    As `wave new` decides it: each part's own plan is judged, with the whole phase's tasks, and the index's beside them for a part with no plan. WaveError as
+    prepare._security_why."""
     post = state.phase_paths(state._owner(Path(part)))["postmortem"]
-    counts = plan_step.postmortem_counts(post)
-    judged = [] if counts else [dict(plan.load_plan(p), tasks=data["tasks"]) for p in subplans.values()]
+    judged = [dict(plan.load_plan(p), tasks=data["tasks"]) for p in subplans.values()]
     if not judged or len(judged) < len(state.subphases(part)):
         judged.append(data)
     why = [w for d in judged for w in prepare._security_why(d, post, cfg)]
-    if not counts and data.get("security_review"):  # the index's own `true` counts even when every part answers
+    if data.get("security_review"):  # the index's own `true` counts even when every part answers
         why.append("plan.md security_review is true")
     return list(dict.fromkeys(why))
 
