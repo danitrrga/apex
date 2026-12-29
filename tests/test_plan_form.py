@@ -336,6 +336,24 @@ case("no postmortem, two small parts without security_review", small_parts(),
 case("no postmortem, two small parts that say security_review", small_parts(security_review=False), exact=(0, 0))
 case("no postmortem, one part of two is not small: the post-mortem is owed", small_parts(("small", "normal")), exact=(0, 0))
 
+# one part linted alone reads the post-mortem of its phase, as `wave new` does. Red before:
+#   FAIL: only these: a part alone, its phase has the post-mortem: got (1, 0), want (0, 0)   ('plan.md: security_review: missing: ...')
+def lone_part(change=None, **post):
+    fm = SUB(1, 1)
+    if change:
+        change(fm)
+    extra = {"01-x/01.1-a/plan.md": fm_text(fm) + SBODY}
+    if post:
+        extra["01-x/postmortem.md"] = fm_text(dict(POST, **post)) + POST_BODY
+    return os.path.join(phase(post=None, extra=extra), "01-x", "01.1-a")
+
+
+on_ci = lambda fm: fm["tasks"][0].update(files=[".github/workflows/ci.yml"])
+case("a part alone, its phase has the post-mortem", lone_part(security_review=False), exact=(0, 0))
+case("a part alone on a protected path, the phase's post-mortem says false", lone_part(on_ci, security_review=False),
+     ["../postmortem.md: security_review: task S1 touches a protected path (.github/workflows/**): security_review must be true"], exact=(1, 0))
+case("a part alone and no post-mortem says security_review itself", lone_part(), ["plan.md: " + NEEDS], exact=(1, 0))
+
 # ---- a workspace whose code lives in nested repositories (`project.repos`): a part is judged against the repository it works in.
 # Red before the code, quoted (the part_repo cases left out, since the module has no part_repo: AttributeError: module
 # 'apex.plan_form' has no attribute 'part_repo'):
