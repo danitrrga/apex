@@ -294,6 +294,13 @@ d = phase(small_ci(False), post_fm=dict(POST, security_review=True))
 state.append_audit(d, "stage", detail="discuss", cwd=REPO)
 case("an earlier round's post-mortem: plan.md security_review false on a protected path", d,
      ["plan.md: security_review: task T1 touches a protected path (.github/workflows/**): security_review must be true"])
+# A file that does not count is not checked: neither its headings nor its frontmatter.
+for label, kw, stages in (("headings, after a discuss", {"post": "## Other\n"}, ("discuss",)),
+                          ("frontmatter, after a replan", {"post_fm": {}}, ("postmortem", "planning"))):
+    d = phase(small_ci(True), **kw)
+    for stage in stages:
+        state.append_audit(d, "stage", detail=stage, cwd=REPO)
+    case("a post-mortem that does not count, %s" % label, d, exact=(0, 0))
 # A multi-part phase's index plan.md is never read by `wave new` (each subphase's plan is), so its missing key is no error.
 # Seen red before the parts guard (review of PR 332): FAIL: a multi-part index plan, small, no postmortem: no security_review error: got ['plan.md: security_review: missing: ...'], want []
 r = plan.check_phase(phase(lambda f: f["size"].update(tag="small", parts=2), post=None, pre_fm=dict(SMALL_PRE, parts=2)))

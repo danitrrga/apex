@@ -447,19 +447,42 @@ def case_small_plan(R, S):
         sec = ok_args(S, "small, security_review false, default protected path %s" % name, d.prepare(R)).get("security") or {}
         S.eq("small: a default protected path forces the review (%s)" % name, sec.get("needed"), True)
         S.ok("small: why names the default protected path (%s)" % name, name in sec.get("why", ""), repr(sec))
-    # A post-mortem counts in its own round alone: after a return to the discuss the file of the round before stays, and plan.md answers.
+    # A post-mortem counts when, of the phase's `discuss`, `planning` and `postmortem` rows, the last is a `postmortem` and the file's round
+    # is the number of all its `postmortem` rows; the plan's own `security_review: true` counts beside it.
+    def step(sc, *stages):
+        for stage in stages:
+            state.append_audit(sc.phase, "stage", detail=stage, cwd=sc.repo)
+
+    def post(sc, security, rnd):
+        helpers.write(sc.part, "postmortem.md", front({"verdict": "ok", "security_review": security, "round": rnd}))
+
+    def security(label, sc):
+        sec = ok_args(S, label, sc.prepare(R)).get("security") or {}
+        return sec.get("needed"), sec.get("why")
+
+    plan_says = (True, "plan.md security_review is true")
     back = Scene(size="small", plan_extra={"security_review": True})
-    for stage in ("postmortem", "discuss"):
-        state.append_audit(back.phase, "stage", detail=stage, cwd=back.repo)
-    sec = ok_args(S, "an earlier round's post-mortem", back.prepare(R)).get("security") or {}
-    S.eq("an earlier round's post-mortem: plan.md decides", (sec.get("needed"), sec.get("why")), (True, "plan.md security_review is true"))
-    state.append_audit(back.phase, "stage", detail="postmortem", cwd=back.repo)
-    sec = ok_args(S, "this round's post-mortem", back.prepare(R)).get("security") or {}
-    S.eq("this round's post-mortem decides", sec.get("needed"), False)
+    step(back, "postmortem", "discuss")
+    S.eq("after a return to the discuss: plan.md answers", security("after a discuss", back), plan_says)
+    step(back, "postmortem")
+    S.eq("a post-mortem entered and not yet written: plan.md answers", security("not yet written", back), plan_says)
+    post(back, False, 2)
+    S.eq("this round's post-mortem: plan.md's own true counts beside it", security("written", back), plan_says)
+    post(back, True, 2)
+    S.eq("this round's post-mortem and plan.md both say true", security("both", back),
+         (True, "postmortem.md security_review is true and plan.md security_review is true"))
+    quiet = Scene(size="small", security=True, plan_extra={"security_review": False})
+    step(quiet, "postmortem", "planning")
+    S.eq("a plan written after the post-mortem: plan.md answers", security("replanned", quiet), (False, "not asked for"))
+    broken = Scene(size="small", plan_extra={"security_review": True})
+    helpers.write(broken.part, "postmortem.md", "no frontmatter\n")
+    step(broken, "postmortem", "discuss")
+    S.eq("a file that does not count is not loaded", security("unread", broken), plan_says)
     old = Scene()
-    state.append_audit(old.phase, "stage", detail="discuss", cwd=old.repo)
+    step(old, "discuss")
     r = old.prepare(R)
-    S.eq("a normal plan with an earlier round's post-mortem only is refused", (r.returncode, "postmortem.md" in r.stderr, r.stdout), (2, True, ""))
+    S.eq("a normal plan whose post-mortem does not count is refused, with the way on",
+         (r.returncode, "postmortem.md" in r.stderr and "`premortem`" in r.stderr, r.stdout), (2, True, ""))
     keyless = Scene(postmortem=False, size="small")
     refused(S, "small, no postmortem, no security_review", keyless, keyless.prepare(R), "security_review")
     for size in ("normal", "big"):
