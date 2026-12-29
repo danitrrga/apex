@@ -15,7 +15,7 @@ repository, the main checkout when it has none); a plan's `repo` is a repo of `p
 body, and `plan.md` has no required heading. `premortem.md`: `## Verdict`, `## Failure reasons`, and the verdict matches the failure
 reasons listed. `postmortem.md`: `## Verdict`, `## Findings` and `## Needs from the owner before executing`; each finding (a list item under `## Findings`) has a severity and an `evidence:` field, a blocker or warning
 with `unproven` evidence is an error, and the verdict matches the findings; `security_review` is true when a task writes a file
-that `DEFAULT_PROTECTED_PATHS` or `project.protected_paths` cover (the `protected_paths` of the part's repo instead, when it has one); with no `postmortem.md`, the same rule applies to `plan.md`'s own `security_review` when it is false, and a small plan (each part's, when every one of several is small) must say it.
+that `DEFAULT_PROTECTED_PATHS` or `project.protected_paths` cover (the `protected_paths` of the part's repo instead, when it has one); with no `postmortem.md`, the same rule applies to `plan.md`'s own `security_review` when it is false, and to each small part's in a phase of several; a small plan (each part's, when every one of several is small) must say it.
 
 A heading is required only where a script reads it (`## Verdict`, `## Findings`, `## Failure reasons` and the post-mortem's needs
 section); no order of headings is checked.
@@ -308,13 +308,16 @@ def _size_of(data):
 
 
 def _unasked(f, seen):
-    """With no post-mortem, each plan `wave new` reads (each part's in a phase of several, else plan.md) says `security_review` when
-    all of them are small: `wave new` (execute/prepare.py) refuses one that does not."""
+    """With no post-mortem, each plan `wave new` reads (each part's in a phase of several, else plan.md): a small part's
+    `security_review: false` is judged like plan.md's, and when all of them are small each says the key, or `wave new`
+    (execute/prepare.py) refuses it."""
     read = ["plan.md"] if _size_of(seen["plan.md"]).get("parts") == 1 else [r for r in seen if r != "plan.md"]
-    if all(_size_of(seen[r]).get("tag") == "small" for r in read):
-        for r in read:
-            if "security_review" not in seen[r]:
-                f.error(r, "security_review", "missing: a small plan that skips the post-mortem says whether it needs the security review (true or false)")
+    small = [r for r in read if _size_of(seen[r]).get("tag") == "small"]
+    for r in small:
+        if seen[r].get("security_review") is False and r != "plan.md":  # plan.md's own is judged by `check`
+            _security(f, r, {r: seen[r]})
+        elif "security_review" not in seen[r] and len(small) == len(read):
+            f.error(r, "security_review", "missing: a small plan that skips the post-mortem says whether it needs the security review (true or false)")
 
 
 def _repo_names(f, seen):
