@@ -1352,6 +1352,37 @@ def case_record_rows(R, S):
     nxt(S, "a high finding the verifier dismisses is not a blocker (control): done", v, "done")
 
 
+def case_other_drive(R, S):
+    """Windows: a finding or an `outside` item that names a file on another drive or share is one the checkout cannot hold, listed under `consider`, and such a path is
+    not resolved. Seen red before:
+      FAIL: another drive: the findings are listed: exit 1, ... ValueError: Paths don't have the same drive"""
+    if os.name != "nt":
+        return
+    W = World()
+    W.review(R)
+    drive = "Q:" if os.path.splitdrive(W.S.cwd)[0].upper() != "Q:" else "R:"
+    line = W.reply("r1", [finding("F1", file=drive + "/other/x.py")], out=[outside(where=drive + "/other/z.py:7")])
+    r, v = W.find(R, line)
+    S.ok("another drive: the findings are listed", r.returncode == 0 and [c["id"] for c in v.get("consider") or []] == ["r1-F1", "r1-O1"],
+         "exit %d, %s" % (r.returncode, (r.stdout + r.stderr)[-300:]))
+    sys.path.insert(0, os.path.join(ROOT, "lib"))
+    from apex.execute import review
+    share, asked, real = "//host.example.test/share/x.py", [], os.path.realpath
+
+    def spy(path, *a, **kw):
+        asked.append(str(path).replace("\\", "/"))
+        return path if "host.example.test" in str(path) else real(path, *a, **kw)
+
+    os.path.realpath = spy
+    try:
+        got = review._uncommittable(W.S.cwd, {"id": "r1-F1", "file": share}, {})
+    except ValueError as e:
+        got = e
+    finally:
+        os.path.realpath = real
+    S.eq("a path on a share is outside the checkout and is not resolved", (got, [a for a in asked if "host.example.test" in a]), (True, []))
+
+
 def case_critical_done(R, S):
     """Critical work ends `done` with its parcel in the result, so `wave run` goes on to the close and the PR the gate holds for the owner.
     Seen red on the code before it:
@@ -1472,7 +1503,7 @@ def case_closing_seat_kept(R, S):
     S.eq("the executor's and the verifier's limits are unchanged", (run_mod.LIMIT_S["executor"], run_mod.LIMIT_S["review-verifier"]), (5400, 900))
 
 
-CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected]
+CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected, case_other_drive]
 
 if __name__ == "__main__":
     real = runner(ROOT)
