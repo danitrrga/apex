@@ -634,19 +634,24 @@ for f in ("context.md",):
     s.ok("a copied template loses its leading referent comment line (%s)" % f, "referent" not in first and "copied-from" not in first, first)
 s.ok("project.md loses its leading referent comment line", "<!-- referent" not in read(os.path.join(fr, "project.md")).decode())
 
-# a number that is already taken is skipped, never shared. Two seams stand in for the two ways it happens: a listing gone
-# stale (`_next_number`), and a rival that creates the folder between the free-number look and the mkdir (`_number_taken`).
-real_next, real_taken = state._next_number, state._number_taken
-state._next_number = lambda parent, subphases=False: 1
-q = state.new_phase("a", cwd=nm)  # 01-a, 02-b exist: a different slug must not reuse number 02 either
-state._next_number = real_next
-s.eq("new_phase: a stale listing (number 1 taken, slug differs) tries the next, never two phases with one number",
-     os.path.basename(str(q)), "03-a")
+# a folder that is there is never shared. A stand-in for a listing that a rival overtook: empty on its first call, then the real one.
+real_numbers = state._numbers
+
+
+def stale_once():
+    calls = []
+    state._numbers = lambda parent, subphases: real_numbers(parent, subphases) if calls else (calls.append(1), [])[1]
+
+
+stale_once()
+q = state.new_phase("a", cwd=nm)  # 01-a and 02-b exist
+state._numbers = real_numbers
+s.eq("new_phase: a stale listing lists again after the mkdir refuses, and takes the next number", os.path.basename(str(q)), "03-a")
 rm2 = helpers.toy_repo()
 r2a = state.new_phase("a", cwd=rm2)
-state._next_number, state._number_taken = (lambda parent, subphases=False: 1), (lambda parent, n, subphases=False: False)
-q2 = state.new_phase("a", cwd=rm2)  # same slug, same number, the free-number look fooled: only the mkdir can refuse
-state._next_number, state._number_taken = real_next, real_taken
+stale_once()
+q2 = state.new_phase("a", cwd=rm2)  # same slug, same number: only the mkdir can refuse
+state._numbers = real_numbers
 s.eq("new_phase: the same folder made twice is not shared, the second takes the next number (exist_ok would share 01-a)",
      (os.path.basename(str(r2a)), os.path.basename(str(q2))), ("01-a", "02-a"))
 s.ok("new_phase: 01-a is untouched by the retries", os.path.isfile(os.path.join(str(p1), "context.md")))
@@ -727,15 +732,15 @@ s.ok("new_subphase makes no decisions.tsv (it stays in the phase)", not os.path.
 for k in range(8):
     state.new_subphase(ux, "s%d" % k)
 s.eq("new_subphase: the tenth is 03.10 and sorts after 03.2", [os.path.basename(str(x)) for x in state.subphases(ux)][-1], "03.10-s7")
-state._next_number = lambda parent, subphases=False: 1
-stale = state.new_subphase(ux, "a")  # 03.1-a exists, and 03.2-b: another slug must not reuse number 2 either
-state._next_number = real_next
+stale_once()
+stale = state.new_subphase(ux, "a")  # 03.1-a exists
+state._numbers = real_numbers
 s.eq("new_subphase: a stale listing tries the next number", os.path.basename(str(stale)), "03.11-a")
 uy = mk(um, ".apex", "milestones", "v1", "phases", "04-y")
 uy1 = state.new_subphase(uy, "a")
-state._next_number, state._number_taken = (lambda parent, subphases=False: 1), (lambda parent, n, subphases=False: False)
+stale_once()
 uy2 = state.new_subphase(uy, "a")
-state._next_number, state._number_taken = real_next, real_taken
+state._numbers = real_numbers
 s.eq("new_subphase: the same folder made twice is not shared (exist_ok would share 04.1-a)",
      (os.path.basename(str(uy1)), os.path.basename(str(uy2))), ("04.1-a", "04.2-a"))
 refuses("new_subphase: a phase folder that does not exist", lambda: state.new_subphase(os.path.join(um, ".apex", "milestones", "v1", "phases", "09-no"), "a"))

@@ -672,26 +672,12 @@ def _numbers(parent, subphases):
     return [int(re.match(r"\d+(\.\d+)*", n).group(0).split(".")[-1 if subphases else 0]) for n in found]
 
 
-def _next_number(parent, subphases=False):
-    """The number a new folder in `parent` takes first: the highest in use plus one. A seam: a test stands in for a
-    listing that went stale."""
-    return max(_numbers(parent, subphases), default=0) + 1
-
-
-def _number_taken(parent, n, subphases=False):
-    """Whether a folder in `parent` already uses the number n, whatever its slug (a seam, like `_next_number`)."""
-    return n in _numbers(parent, subphases)
-
-
-def _claim(parent, make_name, first, subphases=False):
-    """`os.mkdir` the first folder `make_name(n)`, n from `first` up, whose number is free. A number another writer took
-    since the listing is skipped by a fresh look, and one taken between that look and the mkdir makes the mkdir fail
-    (it creates or fails, it never shares): both move on to the next number."""
+def _claim(parent, make_name, subphases=False):
+    """`os.mkdir` the folder `make_name(n)`, n the highest number in use plus one. The mkdir creates or fails, it never shares: a
+    name another writer took since the listing is answered by a fresh listing."""
     os.makedirs(str(parent), exist_ok=True)
-    for n in range(first, first + 1000):
-        if _number_taken(parent, n, subphases):
-            continue
-        d = Path(parent) / make_name(n)
+    for _ in range(1000):
+        d = Path(parent) / make_name(max(_numbers(parent, subphases), default=0) + 1)
         try:
             os.mkdir(str(d))
             return d
@@ -785,12 +771,12 @@ def new_phase(slug, subproject=None, milestone=None, cwd=None, session=None, iss
     text = _read_template("phase/context.md")  # before any folder
     parent = _place(scope_root(plan_root(cwd), subproject), milestone) / "phases"
     if issue is None:
-        d = _claim(parent, lambda n: "%02d-%s" % (n, slug), _next_number(parent))
+        d = _claim(parent, lambda n: "%02d-%s" % (n, slug))
     else:
         n = int(_ISSUE.match(issue).group(1))
         os.makedirs(str(parent), exist_ok=True)
         d = parent / ("%02d-%s" % (n, slug))
-        if _number_taken(parent, n):
+        if n in _numbers(parent, False):
             raise StateError("%s already has a phase numbered %d: %s is taken" % (parent, n, issue))
         try:
             os.mkdir(str(d))  # creates or fails: a rival that took the number since the look makes this fail
@@ -817,7 +803,7 @@ def new_heal(slug, subproject=None, milestone=None, cwd=None, session=None):
         subproject = bound["subproject"]
     texts = {n: _read_template(n) for n in ("heal/plan.md", "heal/status.md")}  # both, before any folder
     parent = _place(scope_root(plan_root(cwd), subproject), milestone) / "heal"
-    d = _claim(parent, lambda n: "%02d-%s" % (n, slug), _next_number(parent))
+    d = _claim(parent, lambda n: "%02d-%s" % (n, slug))
     _write_new(d / "plan.md", texts["heal/plan.md"].replace("<heal folder name>", d.name))
     _write_new(d / "status.md", texts["heal/status.md"].replace("<heal folder name>", d.name))
     return d
@@ -833,7 +819,7 @@ def new_subphase(phase_dir, slug):
     if not re.match(r"\d+-", phase.name):
         raise StateError("%s is a converted NN.M phase: it takes no subphases" % phase)
     text = _read_template("phase/plan.md")
-    d = _claim(phase, lambda m: "%s.%d-%s" % (nn.group(0), m, slug), _next_number(phase, True), True)
+    d = _claim(phase, lambda m: "%s.%d-%s" % (nn.group(0), m, slug), True)
     _write_new(d / "plan.md", text)
     _new_tsv(d / "audit.tsv", AUDIT_COLUMNS)
     return d
