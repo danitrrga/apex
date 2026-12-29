@@ -1099,6 +1099,13 @@ for label, make in (("new_phase", lambda: state.new_phase("a", cwd=lk)),
     refuses("%s with a number lock that cannot be taken: the line names it" % label, make, "number.lock")
 s.eq("a number lock that cannot be taken: no folder is left", [d for d in ("phases", "heal") if os.path.exists(os.path.join(lk, ".apex", "milestones", "v1", d))], [])
 
+# a folder for the numbers that cannot be made (a file stands in its place) is one line too
+fb = helpers.toy_repo()
+for name in ("phases", "heal"):
+    helpers.write(fb, ".apex/milestones/v1/" + name, "a file\n")
+refuses("new_phase with a file in the place of phases/: one line", lambda: state.new_phase("a", cwd=fb), "number.lock")
+refuses("new_heal with a file in the place of heal/: one line", lambda: state.new_heal("a", cwd=fb), "number.lock")
+
 # the lock belongs to the repository the command runs in, also when .apex/ is a link to a folder in none
 lr = helpers.toy_repo()
 away = os.path.realpath(helpers.mkdtemp("apex-docs-away-"))
