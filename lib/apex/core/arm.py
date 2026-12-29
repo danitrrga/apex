@@ -10,7 +10,8 @@ one line through `say` each time it refuses; it returns the exit code the `apex 
   3. The severity of the PR's files and its current labels is below the `owner_merges` of the catalogue the default branch holds
      now (read through the contents API, as the gate reads it: never the PR's base) and the PR has no `review` label (matched as
      the gate matches it, ignoring case): else `not armed: owner merges`, exit 1. The parcel: both names of a
-     rename, the labels only raising, the trusted edits of the recipe, and the project's `protected_paths`, as `tags check` counts them.
+     rename, the labels only raising, the trusted edits of the recipe (the default branch's, as the gate reads it, and the checkout's), and the
+     project's `protected_paths`, as `tags check` counts them.
   4. `Review gate` on the head, when it has a status, names that same severity (its description opens with it) and does not say
      `owner merges`: else `not armed: Review gate says ...`, exit 1. A head with no status yet is armed: the gate has not run, and a new push has none.
 
@@ -35,6 +36,7 @@ from apex.core import gh, tags, trusted
 GATE = "Review gate"
 MERGEABLE = ("clean status", "unstable status")  # GitHub's refusals to arm a PR it could merge at once
 OWNER_LABEL = "review"  # the gate's own (gate/review_gate.py)
+RECIPE = ".claude/apex.json"  # as the gate reads it
 
 ENABLE = ("mutation($id: ID!, $sha: GitObjectID!) { enablePullRequestAutoMerge(input: "
           "{pullRequestId: $id, mergeMethod: MERGE, expectedHeadOid: $sha}) { pullRequest { number } } }")
@@ -45,25 +47,40 @@ def disarm(repo, node_id):
     gh.api("graphql", "POST", {"query": DISABLE, "variables": {"id": node_id}}, repo)
 
 
-def _parcel(pr, repo, catalogue, labels, project):
+def _parcel(pr, repo, catalogue, labels, protected, checks):
     listed = gh.pages("repos/{owner}/{repo}/pulls/%d/files" % pr, cwd=repo)
     paths = list(dict.fromkeys([f["filename"] for f in listed] + [f["previous_filename"] for f in listed if f.get("previous_filename")]))
-    return tags.classify(paths, catalogue, labels=labels, protected=project["protected_paths"] or [], trusted=trusted.trusted_edits(paths, project["checks"]))
+    return tags.classify(paths, catalogue, labels=labels, protected=protected, trusted=trusted.trusted_edits(paths, checks))
+
+
+def _held(repo, default, path):
+    """The bytes of `path` as the default branch holds it now, read as the gate reads it; None when that branch has none."""
+    try:
+        got = gh.api("repos/{owner}/{repo}/contents/%s?ref=%s" % (path, urllib.parse.quote(default, safe="")), cwd=repo)
+    except gh.GhError as e:
+        if "HTTP 404" in str(e):
+            return None
+        raise
+    return base64.b64decode((got or {})["content"])
 
 
 def _catalogue(repo, default):
-    """The catalogue the default branch holds now, as the gate reads it; apex's own when that branch has none."""
-    path = "repos/{owner}/{repo}/contents/%s?ref=%s" % (tags.FILE, urllib.parse.quote(default, safe=""))
+    """The catalogue the default branch holds now; apex's own when that branch has none."""
     try:
-        got = gh.api(path, cwd=repo)
-    except gh.GhError as e:
-        if "HTTP 404" in str(e):
-            return tags.default()[0]
-        raise
-    try:
-        return tags.validate(json.loads(base64.b64decode((got or {})["content"])), "%s:%s" % (default, tags.FILE))
+        text = _held(repo, default, tags.FILE)
+        return tags.default()[0] if text is None else tags.validate(json.loads(text), "%s:%s" % (default, tags.FILE))
     except (KeyError, TypeError, ValueError, binascii.Error, tags.TagsError) as e:
         raise gh.GhError("%s at %s is not a catalogue (%s)" % (tags.FILE, default, e))
+
+
+def _checks(repo, default, own):
+    """The checks whose edits count: those the default branch commits, which the gate reads, and the checkout's own (more checks only raise)."""
+    try:
+        text = _held(repo, default, RECIPE)
+        theirs = [] if text is None else trusted.raw_commands((json.loads(text).get("project") or {}).get("checks"))
+    except (AttributeError, KeyError, TypeError, ValueError, binascii.Error) as e:
+        raise gh.GhError("%s at %s is not a recipe (%s)" % (RECIPE, default, e))
+    return theirs + list(own or [])
 
 
 def _gate(repo, sha):
@@ -107,7 +124,7 @@ def run(pr, repo, project, say):
         return 1
     catalogue = _catalogue(repo, default)
     labels = [x.get("name") or "" for x in meta.get("labels") or []]
-    parcel = _parcel(pr, repo, catalogue, labels, project)
+    parcel = _parcel(pr, repo, catalogue, labels, project["protected_paths"] or [], _checks(repo, default, project["checks"]))
     sev = parcel["severity"]
     if tags.rank(sev) >= tags.rank(tags.owner_merges(catalogue)) or OWNER_LABEL in [x.lower() for x in labels]:
         say("not armed: owner merges (%s)" % tags.line(parcel))
