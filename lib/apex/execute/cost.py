@@ -12,7 +12,7 @@ PRICE is $ per million tokens (input, output, cache read) of the API list price,
 `workers_cost(runs_dir, part_dir, projects)` reads the runs of a phase (a run whose part is the folder or sits inside it) and attributes each worker the run
 state holds to a role: its tokens from the transcripts in the folder of its own worktree, each worktree counted once, so a relaunched or fallen-back seat is
 billed from its own folder and never twice. A Claude worker whose folder or transcript is missing makes its whole role `NOT RUN, NOT ARMED (looked for N, found M)`,
-never $0; a worker of another agent is never priced, and one whose model is Google's is a Gemini seat, counted. Roles come from the unit: `fix*` and `resolve*` fixer, `*-verifier` verifier, `rN-council` council
+never $0; a worker of another agent is never priced: one whose model is Google's is a Gemini seat, the others are counted as `others`. Roles come from the unit: `fix*` and `resolve*` fixer, `*-verifier` verifier, `rN-council` council
 and `rN-review` council fallback (a Claude seat of the second review seat), `rN-recheck` recheck, `rN-sec` security, `rN` reviewer, `T*` executor.
 
 `orchestrator_cost(sessions, phase_rel, audit, projects, env_sid=None)` reads the chat of the phase: its session is a file of the sessions folder bound to the phase
@@ -168,10 +168,10 @@ def _folder_tokens(projects, worktree):
 
 
 def workers_cost(runs_dir, part_dir, projects=None):
-    """`{runs: [{run, wall}], roles: {role: {looked, found, tokens, usd, unpriced}}, gemini: {seats, failed: [{unit, why}]}, fallbacks: [{run, why}],
+    """`{runs: [{run, wall}], roles: {role: {looked, found, tokens, usd, unpriced}}, gemini: {seats, failed: [{unit, why}]}, others, fallbacks: [{run, why}],
     passes: {rN: seats}}`; `usd` is None where a role has no price at all or could not be read."""
     projects = projects or projects_dir()
-    out = {"runs": [], "roles": {}, "gemini": {"seats": 0, "failed": []}, "fallbacks": [], "passes": {}}
+    out = {"runs": [], "roles": {}, "gemini": {"seats": 0, "failed": []}, "others": 0, "fallbacks": [], "passes": {}}
     seen = set()  # a worktree is billed once
     seats = {}
     for name, st in _states(runs_dir, part_dir):
@@ -191,6 +191,8 @@ def workers_cost(runs_dir, part_dir, projects=None):
                     why = fb.get("why") if w.get("state") == "stopped" and isinstance(fb, dict) and fb.get("why") else None
                     why = why or _one_line(w.get("line")) or (fb.get("why") if isinstance(fb, dict) else "")
                     out["gemini"]["failed"].append({"unit": unit, "why": _one_line(why)})
+            elif w["agent"] != "claude":
+                out["others"] += 1
             if role in ("reviewer", "council fallback", "security"):  # the panel of a pass; a recheck is one fresh seat beside it
                 m = re.match(r"r(\d+)", unit)
                 if m:
@@ -492,9 +494,10 @@ def _span(sec):
 def block(c):
     """The printed lines of a phase cost, at most 8 (with nothing readable, the one NOT RUN, NOT ARMED line): total, orchestrator, its subagents, the wall of each run, the workers by role, the Gemini seats, the council fallbacks."""
     w, orch, tot = c["workers"], c["orchestrator"], c["total"]
+    others = ["%d by another program, not priced" % w["others"]] if w.get("others") else []
     if not c["readable"]:
         return ["cost: %s (%s)" % (NOT_ARMED, "; ".join(["orchestrator: looked for %d, found 0" % c["sessions_looked"]] +
-                                                       ["%s: looked for %d, found %d" % (k, r["looked"], r["found"]) for k, r in w["roles"].items()]))]
+                                                       ["%s: looked for %d, found %d" % (k, r["looked"], r["found"]) for k, r in w["roles"].items()] + others))]
     total = "$%.2f" % tot["usd"] if tot["usd"] is not None else "no price"
     tail = "; not read: %s" % ", ".join(tot["unread"]) if tot["unread"] else ""
     lines = ["cost: total %s (Claude API list price, tokens as the transcripts say), %s%s" % (total, _span(c["wall"]), tail),
@@ -504,7 +507,7 @@ def block(c):
     if w["runs"]:
         lines.append("cost: runs " + ", ".join("%s %s" % (r["run"], _hm(r["wall"])) for r in w["runs"]))
     roles = [(k, w["roles"][k]) for k in ROLES if k in w["roles"]]
-    lines.append("cost: workers " + (", ".join("%s %s" % (k, role_text(r)) for k, r in roles) if roles else "none run"))
+    lines.append("cost: workers " + (", ".join(["%s %s" % (k, role_text(r)) for k, r in roles] + others) or "none run"))
     g = w["gemini"]
     seats = ", ".join("%s: %d" % kv for kv in w["passes"].items())
     lines.append("cost: gemini %d seats (not priced: no token data)%s; %d ended failed%s" % (
