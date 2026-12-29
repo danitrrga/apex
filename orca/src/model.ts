@@ -212,7 +212,7 @@ export function running(v: View): number {
 /** What waits for the owner: a worker waiting on him, a run that stopped for him (`needs-owner`) and a PR whose move is his. */
 export function needsYou(v: View): number {
   const run = v.run
-  const stopped = run && !run.alive && v.phase?.stage !== 'closed' && (run.result?.status ?? run.state) === 'needs-owner'
+  const stopped = run && !run.alive && !['closed', 'cancelled'].includes(v.phase?.stage ?? '') && (run.result?.status ?? run.state) === 'needs-owner'
   return (run?.workers ?? []).filter((w) => w.state === 'waiting').length + (stopped ? 1 : 0) + (v.prs ?? []).filter((p) => p.owner).length
 }
 
