@@ -381,7 +381,7 @@ class FakeOrca:
         return [c for c in self.calls if c[:len(head)] == list(head)]
 
 
-def agent_run(fake, cfg, *argv, term="term-own"):
+def agent_run(fake, cfg, *argv, term="term-own", err=None):
     """(exit code, stdout) of `apex agent <argv>` in a toy repo holding `cfg`, with Orca faked and `term` as the terminal handle ('' for none)."""
     repo = with_file(cfg)
     helpers.write(repo, "brief.md", "# Brief: do the thing\n")
@@ -394,7 +394,7 @@ def agent_run(fake, cfg, *argv, term="term-own"):
     orca.call = fake
     os.chdir(repo)
     try:
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err or io.StringIO()):
             code = agent_cmd.main([w.replace("<brief>", os.path.join(repo, "brief.md")) for w in argv])
     finally:
         os.chdir(cwd)
@@ -407,7 +407,10 @@ def agent_run(fake, cfg, *argv, term="term-own"):
 if agent_cmd:
     exec_body = orca.agent_body("executor")
     fake = FakeOrca()
-    code, out = agent_run(fake, {"schema": 1, "models": {"executor": sizes("opus")}}, "start", "executor", "--size", "big", "--brief", "<brief>")
+    said = io.StringIO()
+    code, out = agent_run(fake, {"schema": 1, "models": {"executor": sizes("opus")}}, "start", "executor", "--size", "big", "--brief", "<brief>", err=said)
+    # a worker's question is heard by `apex agent wait` alone, so the start says to run it, outside the JSON. Seen red: FAIL: agent start says that only ...: ''
+    s.ok("agent start says that only `apex agent wait` hears a question of the worker: %r" % said.getvalue(), "`apex agent wait d-1`" in said.getvalue() and "question" in said.getvalue())
     s.eq("agent start executor: exit code", code, 0)
     start = (fake.of("orchestration", "worker-start") or [[]])[0]
     s.eq("agent start executor: the configured agent and model reach worker-start", start[start.index("--agent"):start.index("--agent") + 4] if "--agent" in start else start,

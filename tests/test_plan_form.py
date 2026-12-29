@@ -336,6 +336,18 @@ case("no postmortem, two small parts without security_review", small_parts(),
 case("no postmortem, two small parts that say security_review", small_parts(security_review=False), exact=(0, 0))
 case("no postmortem, one part of two is not small: the post-mortem is owed", small_parts(("small", "normal")), exact=(0, 0))
 
+
+# the parts are those the index's tasks give the folders read, not the folders: one folder may hold two. Red before:
+#   FAIL: error: no postmortem, one folder holds both parts: '01.1-a/plan.md: security_review: missing: ...' not in []
+def one_folder():
+    both = dict(SUB(1, 1), size={"tag": "small", "parts": 1, "agents": 2}, tasks=SUB(1, 1)["tasks"] + SUB(2, 2)["tasks"])
+    index = lambda f: (top(f), [t.update(subphase="01.1-a") for t in f["tasks"]])
+    return phase(index, body=GOAL + "## Approach\nT1, then T2; D1 and C1.\n\n" + SIZE, post=None, pre_fm=dict(PRE, parts=2),
+                 extra={"01.1-a/plan.md": fm_text(both) + SBODY.replace("S1", "S1, then S2")})
+
+
+case("no postmortem, one folder holds both parts", one_folder(), ["01.1-a/plan.md: " + NEEDS], exact=(1, 0))
+
 # one part linted alone reads the post-mortem of its phase, as `wave new` does. Red before:
 #   FAIL: only these: a part alone, its phase has the post-mortem: got (1, 0), want (0, 0)   ('plan.md: security_review: missing: ...')
 def lone_part(change=None, **post):

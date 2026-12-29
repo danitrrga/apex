@@ -155,6 +155,15 @@ s = helpers.Suite()
 objects = route_objects(routes.ROWS)
 parts = (("agent", names("agents")), ("skill", names("skills")), ("playbook", names("playbooks")),
          ("stage", stages()), ("config key", sorted(config.DEFAULTS)))
+# an agent works in another project's worktree: a bare path to a file of apex is nowhere there, and a guide nobody wrote cannot be read (an HTML comment
+# is provenance, not an order). Seen red: FAIL: no agent text names a playbook by a bare path: got ['executor.md', 'planner.md', 'pre-mortem.md', ...]
+_agents = os.path.join(helpers.ROOT, "agents")
+_texts = {n: re.sub(r"<!--.*?-->", "", open(os.path.join(_agents, n), encoding="utf-8").read(), flags=re.S) for n in sorted(os.listdir(_agents)) if n.endswith(".md")}
+s.ok("agent texts read", len(_texts) > 0, "0 read")
+s.eq("no agent text names a playbook by a bare path", [n for n, x in _texts.items() if re.search(r"(?<!apex path )playbooks/", x)], [])
+with open(os.path.join(helpers.ROOT, "playbooks", "principles.md"), encoding="utf-8") as _f:
+    s.ok("principles.md cites no writing guide", "writing guide" not in _f.read())
+
 s.ok("routes.py has objects", len(objects) > 0, "0 objects read")
 for kind, items in parts:
     s.ok("%s names read" % kind, len(items) > 0, "0 read")

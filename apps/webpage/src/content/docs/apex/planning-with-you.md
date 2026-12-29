@@ -126,6 +126,6 @@ A rating below critical is not a guarantee, because builders may end up touching
 
 Sometimes the work requires something no agent can do: a login, a key, a purchase, or approval from someone else. Because agents build uninterrupted, a manual step can never sit in the middle of a part. The planner places it between two parts, and the preceding part ends by waiting for you, naming the step in its report.
 
-Anything required before the first part is listed in `postmortem.md` under "Needs from the owner before executing". Check that file at the stop, because the chat message may not repeat it, and complete those steps before running `/apex:execute`. A small plan has no such file, so the stop message in chat names any required steps instead.
+The stop's message lists anything required before the first part; complete those steps before running `/apex:execute`. In a plan with a post-mortem they are also in `postmortem.md`, under "Needs from the owner before executing".
 
 Next: [How agents build it](/docs/how-agents-build-it/).

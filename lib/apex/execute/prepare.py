@@ -531,8 +531,8 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
         except OSError as e:
             raise WaveError("cannot write the fixer's brief %s: %s" % (base_fix["brief"], e))
     if not gating and not fixing and tasks and len(_done(top, branch, name, tasks)) == len(tasks):
-        say("every task is already on %s: `execute` has nothing to run; to run the gate and the review on it: "
-            "apex wave new --part-dir %s --branch %s --from gate" % (branch, shlex.quote(part_dir), shlex.quote(branch)))
+        say("every task is already on %s: `execute` has nothing to run; to run the gate on it: "
+            "apex wave run --part-dir %s --branch %s --from gate" % (branch, shlex.quote(part_dir), shlex.quote(branch)))
     clashes = plan._clashes("plan.md", data)
     waves = []
     for n in sorted({t["wave"] for t in tasks}):

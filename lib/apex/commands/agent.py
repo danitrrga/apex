@@ -5,7 +5,7 @@ role (`agents`, default claude) with the model of the role at the size (`--size`
 command runs in) with the body of `agents/<role>.md` and the brief as its spec: a worker has no `subagent_type`, so this is what Claude
 Code's `Agent` tool does for a session that is not Claude Code. `--agent` and `--model` together replace what the configuration says (the
 owner's `model: <name>` for a critique); the model is checked against the agent's names as the configuration is. It prints one JSON object,
-`{dispatch, run}`. When no terminal of the caller's own can be the sender it makes one, a tab titled `apex agent <role>`. Exit 0, 2 for a usage error, an unknown role or a configuration that cannot be used, 1 when Orca refused.
+`{dispatch, run}`, and says on stderr that a question of the worker is heard only by `wait`. When no terminal of the caller's own can be the sender it makes one, a tab titled `apex agent <role>`. Exit 0, 2 for a usage error, an unknown role or a configuration that cannot be used, 1 when Orca refused.
 
 `wait <dispatch> [--timeout S]` returns once the worker settled and prints `{state, line}`, `line` being the last reply line
 of the worker: exit 0 for `succeeded`, 1 for `failed` or `stopped` or an Orca that stopped answering, 124 past `--timeout`. It also returns,
@@ -115,6 +115,7 @@ def start(argv):
     finally:
         os.remove(spec_file)
     print(json.dumps({"dispatch": dispatch, "run": run}))
+    sys.stderr.write("apex agent: a question of the worker is heard only while `apex agent wait %s` runs\n" % dispatch)
     return 0
 
 
