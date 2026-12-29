@@ -711,7 +711,7 @@ already checked), one with commits is merged, and a close always merges.
 
 ### apex worktree
 
-`apex worktree phase --phase D [--branch B]` makes the worktree of each repository of a phase, through Orca or git, and prints `{path,
+`apex worktree phase --phase D` makes the worktree of each repository of a phase, through Orca or git, and prints `{path,
 branch, id}` per line. `apex worktree seat --phase D --step premortem|postmortem` makes the worktree of a second model's critique, under
 the phase worktree when one holds the phase branch. `apex worktree remove --path P` removes a seat once the shared git setup is
 unchanged and it is clean; exit 3 on a change, 1 on a stray file.

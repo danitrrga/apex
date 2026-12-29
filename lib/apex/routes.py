@@ -71,7 +71,7 @@ ROWS = [
     ("wave fix", "wave fix-round", "wave", ["fix-round"], "decide whether a failure may be fixed, spending a round: --part-dir D --why TEXT | --why-file PATH [--run R]"),
     ("wave remove", "wave cleanup", "wave", ["cleanup"], "remove what a run's waves left: --run R"),
     ("wave setup", None, "wave", ["setup"], "run the project's worktree setup in the current linked worktree: [--force]"),
-    ("worktree phase", None, "worktree", ["phase"], "make the worktree of each repository of a phase, through Orca or git, and print {path, branch, id} per line: --phase D [--branch B]"),
+    ("worktree phase", None, "worktree", ["phase"], "make the worktree of each repository of a phase, through Orca or git, and print {path, branch, id} per line: --phase D"),
     ("worktree seat", None, "worktree", ["seat"], "make the worktree of a second model's pre-mortem or post-mortem, under the phase worktree when one holds the phase branch, and print {path, branch, id}: --phase D --step premortem|postmortem"),
     ("worktree remove", None, "worktree", ["remove"], "remove a seat once the shared git setup is unchanged and it is clean; exit 3 on a change, 1 on a stray file: --path P"),
     ("base", "wave check-base", "wave", ["check-base"], "step 0 of an agent that writes: exit 42 unless the worktree starts at the commit: <sha> [--worktree P]"),

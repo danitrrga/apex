@@ -1,9 +1,8 @@
-"""Make the worktrees of a phase, the only maker of them: apex worktree phase --phase DIR [--branch B]; and the seat of a second model's critique:
+"""Make the worktrees of a phase, the only maker of them: apex worktree phase --phase DIR; and the seat of a second model's critique:
 apex worktree seat --phase DIR --step premortem|postmortem, apex worktree remove --path P.
 
 One worktree per distinct repository the phase's parts work in (`part_repos` of `apex session --json`; the workspace itself when the project has no
-`project.repos`), each on the phase branch `apex/[<subproject>/]<milestone>-<phase>` from the repository's default branch, or on `--branch B` when that
-branch exists already. With `orca` on PATH Orca makes the worktree (on `--branch B` it checks the existing branch out) (`--name`, `--branch`, `--base-branch`, `--no-parent`, `--setup skip`),
+`project.repos`), each on the phase branch `apex/[<subproject>/]<milestone>-<phase>` from the repository's default branch. With `orca` on PATH Orca makes the worktree (`--name`, `--branch`, `--base-branch`, `--no-parent`, `--setup skip`),
 and its answer is the truth: path and id are Orca's, and an answer on another branch than the one asked (a taken branch comes back renamed) is removed
 and refused. Without `orca` it is the git worktree under `<main>/.claude/worktrees/`. A repository whose branch is already checked out somewhere is
 left as it is and reported, so a second call makes nothing; a repository that fails stops the command and leaves the ones already made, which the
@@ -63,22 +62,10 @@ def _phase(path):
             "subproject": phases._subproject_of(p), "subphases": [str(x) for x in state.subphases(Path(p))]}
 
 
-def _local_from_remote(repo, branch):
-    """The local branch `branch` at the one remote-tracking branch of that name."""
-    refs = git(repo, "for-each-ref", "--format=%(refname)", "refs/remotes/*/" + branch).stdout.split()
-    if len(refs) != 1:
-        raise WaveError("the branch %s is neither local nor on exactly one remote (%d found)" % (branch, len(refs)))
-    r = git(repo, "branch", "-q", branch, refs[0])
-    if r.returncode:
-        raise WaveError("git branch %s failed: %s" % (branch, r.stderr.strip()))
-
-
-def _made(repo, entry, name, branch, comment, existing):
+def _made(repo, entry, name, branch, comment):
     """Make the worktree of one repository: its `{path, branch, id}`."""
     base = entry["default_branch"]
-    if sysutil.find_program("orca") is not None:  # an existing `--branch` is checked out by Orca as it is, never renamed (orca-probe.md step 4)
-        if existing and git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode:
-            _local_from_remote(repo, branch)  # Orca takes a local branch: one only on origin becomes local first, as `git worktree add` does
+    if sysutil.find_program("orca") is not None:  # a branch that exists is checked out by Orca as it is, never renamed (orca-probe.md step 4)
         orca.ensure_repo(repo)
         row = orca.worktree_create(repo, name, base, comment, branch)
         got = row.get("branch")
@@ -91,7 +78,7 @@ def _made(repo, entry, name, branch, comment, existing):
             raise WaveError("Orca made the worktree on branch %s, not %s (taken?): removed" % (got, branch))
         return {"path": os.path.realpath(row["path"]), "branch": branch, "id": row["id"]}
     path = entry["worktree"]
-    exists = existing or git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0  # a named branch may be only on origin: git finds it there
+    exists = git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0
     r = git(repo, "worktree", "add", "-q", *([path, branch] if exists else ["-b", branch, path, base]))
     if r.returncode:
         raise WaveError("git worktree add %s failed: %s" % (path, r.stderr.strip()))
@@ -110,7 +97,7 @@ def _id_of(path):
 
 def cmd_phase(a):
     r = _phase(a.phase)
-    branch = a.branch or phases.phase_branch(r)
+    branch = phases.phase_branch(r)
     entries = phases.part_repos(r, always=True)
     seen, rows = set(), []
     for e in entries:
@@ -129,7 +116,7 @@ def cmd_phase(a):
         if held:
             rows.append({"path": held, "branch": branch, "id": _id_of(held)})
         else:
-            rows.append(_made(e["path"], e, phases.worktree_name(r, e["name"]), branch, "apex phase %s" % os.path.basename(r["phase_dir"]), bool(a.branch)))
+            rows.append(_made(e["path"], e, phases.worktree_name(r, e["name"]), branch, "apex phase %s" % os.path.basename(r["phase_dir"])))
     for row in rows:
         print(json.dumps(row))
     return 0
@@ -198,7 +185,6 @@ def main(argv):
     sub = p.add_subparsers(dest="cmd", required=True, metavar="subcommand")
     sp = sub.add_parser("phase", help="make the worktree of each repository of a phase", prog="apex worktree phase")
     sp.add_argument("--phase", required=True, help="the phase folder")
-    sp.add_argument("--branch", help="an existing branch to check out instead of making the phase branch")
     sp.set_defaults(fn=cmd_phase)
     se = sub.add_parser("seat", help="make the worktree of a second model's pre-mortem or post-mortem", prog="apex worktree seat")
     se.add_argument("--phase", required=True, help="the phase folder")

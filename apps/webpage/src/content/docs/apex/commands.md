@@ -688,7 +688,6 @@ apex worktree phase --phase .apex/milestones/v1/phases/01-checkout-page
 | Flag | What it does |
 |---|---|
 | `--phase PHASE` | Phase folder; required. |
-| `--branch BRANCH` | Check out an existing branch instead of creating a new one. |
 
 ### `apex worktree seat`
 
