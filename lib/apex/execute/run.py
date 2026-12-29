@@ -572,30 +572,22 @@ class Run:
             f.write(body.rstrip("\n") + "\n")
         return orca.send_status(self.st["terminal"], self.orchestrator, subject, path, retry=not self.ending)
 
-    def unreachable(self, e, what):
-        """What a send that failed raises: the error itself when Orca gave no answer, so that the run pauses (`drive`)."""
-        if not orca.answered_no(e):
-            return e
-        return Stop("needs-owner", "cannot reach the orchestrator %s (%s), so %s" % (self.orchestrator, e, what))
-
     def _check_sender(self):
         if orca.terminal_gone(self.st["terminal"]):  # no answer from Orca is no such word: the call that follows says what it is
             raise Fenced("the run's terminal %s was closed; resume with `apex wave run --resume %s`" % (self.st["terminal"], self.run))
 
-    def announce(self, key, subject, body, best_effort=False):
+    def announce(self, key, subject, body):
         """A status message to the orchestrator, once per `key` (a resumed run does not repeat it): a short subject and a body that adds to it, never the same text
-        twice (Orca shows both as one card). A send Orca refuses ends the run needs-owner, one it gave no answer pauses it; with `best_effort` (a notice that only informs) a refusal drops it for good,
-        and a send with no answer from Orca is not marked sent, so a later call with the same key tries it again, unless the run's own terminal was closed (Fenced)."""
+        twice (Orca shows both as one card). A notice only informs: one Orca refuses is dropped for good. With no answer from Orca it is not marked sent and the error is raised, so
+        the run pauses and the resume comes to it again, unless the run's own terminal was closed (Fenced)."""
         if not self.orchestrator or key in self.st.setdefault("announced", []):
             return
         try:
             self.tell(subject, body)
         except orca.OrcaError as e:
             self._check_sender()
-            if not best_effort:
-                raise self.unreachable(e, "the run stopped after: %s" % subject)
             if not orca.answered_no(e):
-                return  # no answer from Orca: not marked sent, a later call tries it again; a refusal is dropped for good, once
+                raise
         self.st["announced"].append(key)
         self.save()
 
@@ -622,7 +614,7 @@ class Run:
             question = "\n\n".join(dict.fromkeys(text))
             # a worker's own escalation names its task and dispatch and nothing else (`send --task-id --dispatch-id`); each of Orca's adds a fact (`handle`, `failureKind`, ...)
             if m["type"] == "escalation" and set(m.get("payload") or {}) - {"taskId", "dispatchId"}:  # Orca's: no reply cures it, so none is asked for or waited on
-                self.announce("escalation:%s" % m["id"], subject, question, best_effort=True)
+                self.announce("escalation:%s" % m["id"], subject, question)
                 council = rec and not rec["released"] and rec["agent"] != "claude" and rec["unit"].endswith("-review")  # the one worker with a fallback
                 if council and (m.get("payload") or {}).get("failureKind") == "usageLimitReached":
                     try:
@@ -640,7 +632,13 @@ class Run:
                 sid = self.tell(subject, body)
             except orca.OrcaError as e:
                 self._check_sender()
-                raise self.unreachable(e, "the %s of %s is unanswered: %s" % (m["type"], who, subject[len(who) + 3:][:100]))
+                if not orca.answered_no(e):
+                    raise
+                raise Stop("needs-owner", "cannot reach the orchestrator %s (%s), so the %s of %s is unanswered: %s" % (self.orchestrator, e, m["type"], who, subject[len(who) + 3:][:100]))
+            if not sid:  # before the question counts as forwarded: with no answer to this notice the run pauses, and the resume forwards it again
+                self.announce("norelay:%s" % m["id"], "[%s] answer cannot be relayed" % who,
+                              "Orca named no id for the message that forwarded this %s, so the run cannot match a reply to it and the worker of %s will not get one through "
+                              "the run. It waits until its question limit." % (m["type"], who))
             done[m["id"]] = dispatch
             if rec:  # before `note` saves: a run cut there must not resume with the question forwarded and its worker taken as idle
                 now = time.time()
@@ -651,9 +649,6 @@ class Run:
                 self.note("%s of %s sent to the orchestrator; its answer: orca orchestration reply --id %s --body-file -" % (m["type"], who, sid))
             else:  # Orca named no id for the message: a reply to it cannot be matched, so the run cannot give it to the worker
                 self.note("%s of %s sent to the orchestrator, but Orca named no id for the message: its answer cannot be relayed" % (m["type"], who))
-                self.announce("norelay:%s" % m["id"], "[%s] answer cannot be relayed" % who,
-                              "Orca named no id for the message that forwarded this %s, so the run cannot match a reply to it and the worker of %s will not get one through "
-                              "the run. It waits until its question limit." % (m["type"], who), best_effort=True)
             self.save()
         self.relay()
 
@@ -718,11 +713,11 @@ class Run:
                             self.note("the orchestrator's answer to %s is not given yet (%s): asked again" % (who, why))
                         self.save()
                         continue
-                    r["refused"] = why
-                    self.note("the orchestrator's answer could not be given to %s (%s)" % (who, r["refused"]))
+                    self.note("the orchestrator's answer could not be given to %s (%s)" % (who, why))
                     self.announce("refused:%s" % sid, "[%s] answer not given" % who,
                                   "Orca refused the run's reply that carries your answer to the worker of %s (%s). The worker still waits on its question until its limit; "
-                                  "the answer is kept for its next attempt." % (who, r["refused"]), best_effort=True)
+                                  "the answer is kept for its next attempt." % (who, why))
+                    r["refused"] = why  # after the notice: with no answer to it the run pauses, and the resume comes here again
                 else:
                     self.note("the orchestrator's answer given to %s" % who)
             if not r.get("refused"):
@@ -1104,11 +1099,13 @@ class Run:
         quiet = _quiet_s(info)
         if quiet is not None and quiet >= STALL_S:  # working, but Orca has seen nothing from it for STALL_S: one notice, no stop, the limit goes on
             who = "%s %s dispatch:%s" % (os.path.basename(self.part), rec["unit"], rec["dispatch"])
-            self.announce("stall:%s" % rec["dispatch"], "[%s] no activity for %d min" % (who, quiet // 60),
-                          "Worker %s of run %s shows no activity for %d min (Orca's `lastActivity`) and is not stopped; its limit still runs.\n\nLook at it:\n\n"
-                          "    orca orchestration worker-read --dispatch %s\n\nStop it if it is stuck (the run then judges its last line):\n\n"
-                          "    orca orchestration worker-stop --dispatch %s\n" % (rec["unit"], self.run, quiet // 60, rec["dispatch"], rec["dispatch"]),
-                          best_effort=True)
+            try:
+                self.announce("stall:%s" % rec["dispatch"], "[%s] no activity for %d min" % (who, quiet // 60),
+                              "Worker %s of run %s shows no activity for %d min (Orca's `lastActivity`) and is not stopped; its limit still runs.\n\nLook at it:\n\n"
+                              "    orca orchestration worker-read --dispatch %s\n\nStop it if it is stuck (the run then judges its last line):\n\n"
+                              "    orca orchestration worker-stop --dispatch %s\n" % (rec["unit"], self.run, quiet // 60, rec["dispatch"], rec["dispatch"]))
+            except orca.OrcaError:
+                pass  # no answer, and it was not marked sent: the next tick tries again, and the run does not pause for it
         if state == "ready" and info.get("activity") == "idle" and not waiting and not rec.get("asking"):
             now = time.time()
             rec["idle_since"] = rec["idle_since"] or now
@@ -1435,8 +1432,7 @@ class Run:
         self.note("wave %s CI fixer %s ended with no fix: the final gate decides" % (cur["wave"], unit))
         self.announce("wave-ci-uncured:%s" % cur["wave"], "[%s %s] wave %s CI not cured" % (os.path.basename(self.part), unit, cur["wave"]),
                       "The fixer of wave %s's red CI (%s) ended with no fix (%s). No round was spent and the run goes on; the final gate decides. In its words:\n\n%s\n"
-                      % (cur["wave"], ", ".join(cur.get("jobs") or []) or "?", UNCURED.get("retry" if last else r.get("next"), "it ended"), last.get("reason") or r.get("why") or "no reason given"),
-                      best_effort=True)
+                      % (cur["wave"], ", ".join(cur.get("jobs") or []) or "?", UNCURED.get("retry" if last else r.get("next"), "it ended"), last.get("reason") or r.get("why") or "no reason given"))
 
     def wave_ci_tick(self, active):
         """From `run_jobs`, while the next wave's executors run: look at the pending verdict now and then, and on red hand back the fixer's job (queued inside the
