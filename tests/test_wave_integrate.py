@@ -900,6 +900,21 @@ def case_update(R, S):
     sd.stop()
 
 
+def case_update_full_ref(R, S):
+    """The update fetches the default branch, whatever else on origin bears its name. Seen red before:
+      FAIL: update with a tag named like the default branch: master is merged: got (True, False), want (True, True)"""
+    sc = Scene()
+    helpers.git(sc.repo, "remote", "add", "origin", sc.repo)
+    helpers.git(sc.repo, "fetch", "-q", "origin")
+    helpers.git(sc.repo, "tag", "master", "refs/heads/master")
+    helpers.write(sc.repo, "src/other.py", "o\n")
+    helpers.git(sc.repo, "add", "-A")
+    helpers.git(sc.repo, "commit", "-q", "-m", "master moves on")
+    v = ok_json(S, "update with a tag named like the default branch", sc.call(R, "integrate", "--part-dir", sc.part, "--run", sc.run, "--update"))
+    S.eq("update with a tag named like the default branch: master is merged", (v.get("ok"), exists(os.path.join(sc.cwd, "src", "other.py"))), (True, True))
+    sc.stop()
+
+
 # ---------------------------------------------------------------------------------------------------- cleanup
 
 def case_cleanup(R, S):
@@ -1554,7 +1569,7 @@ def case_next_rules(R, S):
 
 CASES = [case_integrate_clean, case_integrate_conflict, case_integrate_quick, case_quick_base, case_quick_base_origin, case_quick_base_brief, case_integrate_dirty, case_integrate_lock,
          case_integrate_findings, case_integrate_resume, case_findings_two_commits, case_integrate_final, case_integrate_default_merge, case_integrate_gate_only,
-         case_integrate_paths, case_finding_scope, case_fix_round, case_mechanical_round, case_fixer_previous, case_wave_fix_ui, case_update, case_cleanup, case_cleanup_ownership, case_cleanup_scratch, case_cleanup_no_proc, case_cleanup_live_run, case_orca_removal, case_summary, case_summary_outside,
+         case_integrate_paths, case_finding_scope, case_fix_round, case_mechanical_round, case_fixer_previous, case_wave_fix_ui, case_update, case_update_full_ref, case_cleanup, case_cleanup_ownership, case_cleanup_scratch, case_cleanup_no_proc, case_cleanup_live_run, case_orca_removal, case_summary, case_summary_outside,
          case_step_files, case_next, case_next_rules]
 
 

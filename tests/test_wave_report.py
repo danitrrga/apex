@@ -492,6 +492,12 @@ def case_scope(R, S):
     r, v = W.judge(R, "T1", run="r-sc-rename", branch=W.agent("mv", {"lib/b.py": "b\n", "src/b.py": None}))
     nxt(S, "a rename away from a task's file shows both paths, so it is a breach", v, "retry")
     S.ok("a rename: the file left behind is named", "src/b.py is a file of task T2" in v.get("why", ""), v.get("why", ""))
+    # the diff is the branch's, whatever else bears its name. Seen red before:
+    #   FAIL: scope with a tag named like the branch -> next merge: want next 'retry', got 'merge'
+    branch = W.agent("same", {"src/b.py": "b3\n"})
+    helpers.git(W.S.repo, "tag", branch, "phase")
+    r, v = W.judge(R, "T1", run="r-sc-tag", branch=branch)
+    nxt(S, "scope with a tag named like the branch", v, "retry")
     # the same file twice: the first to return keeps it
     run = "r-tw"
     r, v = W.judge(R, "T1", run=run, branch=W.agent("t1", {"src/a.py": "a2\n", "lib/z.py": "1\n"}))
