@@ -311,12 +311,13 @@ def _unasked(f, seen):
     """With no post-mortem, each plan `wave new` reads (each part's in a phase of several, else plan.md): a small part's
     `security_review: false` is judged like plan.md's, and when all of them are small each says the key, or `wave new`
     (execute/prepare.py) refuses it."""
-    read = ["plan.md"] if _size_of(seen["plan.md"]).get("parts") == 1 else [r for r in seen if r != "plan.md"]
+    parts = _size_of(seen["plan.md"]).get("parts")
+    read = [r for r in seen if r != "plan.md"] or ["plan.md"]
     small = [r for r in read if _size_of(seen[r]).get("tag") == "small"]
     for r in small:
         if seen[r].get("security_review") is False and r != "plan.md":  # plan.md's own is judged by `check`
             _security(f, r, {r: seen[r]})
-        elif "security_review" not in seen[r] and len(small) == len(read):
+        elif "security_review" not in seen[r] and plan._int(parts) and len(small) == len(read) >= parts:
             f.error(r, "security_review", "missing: a small plan that skips the post-mortem says whether it needs the security review (true or false)")
 
 
