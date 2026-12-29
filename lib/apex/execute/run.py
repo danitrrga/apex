@@ -40,7 +40,7 @@ Orca faults: the poll loop's calls (`show`, `last_text`, `peek_questions`, `send
 (`runtime_unavailable`, a refused or reset connection, a CLI time-out), for APEX_ORCA_RETRY_S in all (300 s). Past it `orca.OrcaDown` ends the run as `Fenced` does: needs-owner, state
 `active`, workers kept, `--resume` re-polls the recorded workers by dispatch (`worker-show` by dispatch); a recorded dispatch that Orca no longer knows ends the resumed run needs-owner naming it; the fence is never `failed`. A run that is ending (`finish`) asks once.
 Starting calls (`worker-start`, `run-create`) are never repeated: a `worker-start` or a `worktree create` with no clear answer (a time-out, `outcome_unknown`) may have taken effect, so it pauses the run the same way and
-the resume asks Orca which worker a `worker-start` made; of a worktree it cannot ask, so it names the branch that may be left over and makes another (`Run.cut_start`). A start that failed and left something open is taken from Orca's list at once as a failed worker; not listed, it pauses the run too, as a transient fault of any call asked only once does, but for a follow-up to a worker, which ends it (`Run.send_on`). Any other OrcaError still ends the run failed.
+the resume asks Orca which worker a `worker-start` made; of a worktree it cannot ask, so it names the branch that may be left over and makes another (`Run.cut_start`). A start that failed and left something open is taken from Orca's list at once as a failed worker; not listed, it pauses the run too, as any call Orca gave no answer to does, but for a follow-up to a worker, which ends it (`Run.send_on`). A refusal (`orca.answered_no`) of a call the run cannot do without ends it.
 
 A rejected executor report (`wave report` says `relaunch` with a note naming what is broken: no JSON, no branch on `done`, a status that is not its line's; a done report whose
 only problem is its `outside` list is kept, each bad item recorded as unreadable) is sent back to the same worker (`repair`):
@@ -573,6 +573,9 @@ class Run:
         return orca.send_status(self.st["terminal"], self.orchestrator, subject, path, retry=not self.ending)
 
     def unreachable(self, e, what):
+        """What a send that failed raises: the error itself when Orca gave no answer, so that the run pauses (`drive`)."""
+        if not orca.answered_no(e):
+            return e
         return Stop("needs-owner", "cannot reach the orchestrator %s (%s), so %s" % (self.orchestrator, e, what))
 
     def _check_sender(self):
@@ -581,7 +584,7 @@ class Run:
 
     def announce(self, key, subject, body, best_effort=False):
         """A status message to the orchestrator, once per `key` (a resumed run does not repeat it): a short subject and a body that adds to it, never the same text
-        twice (Orca shows both as one card). A send that fails ends the run needs-owner; with `best_effort` (a notice that only informs) a refusal drops it for good,
+        twice (Orca shows both as one card). A send Orca refuses ends the run needs-owner, one it gave no answer pauses it; with `best_effort` (a notice that only informs) a refusal drops it for good,
         and a send with no answer from Orca is not marked sent, so a later call with the same key tries it again, unless the run's own terminal was closed (Fenced)."""
         if not self.orchestrator or key in self.st.setdefault("announced", []):
             return
@@ -833,7 +836,7 @@ class Run:
             self.hold = True  # an interrupt between the removal and its record would leave the record of a worktree that is gone
             notes = spawn.remove(wt, self.top)
         except WaveError as e:
-            if isinstance(e, orca.OrcaDown) or isinstance(e, orca.OrcaError) and orca.transient(e):
+            if isinstance(e, (orca.OrcaError, orca.OrcaDown)) and not orca.answered_no(e):
                 raise
             raise WaveError("the worktree %s of %s is recorded and no worker is: an earlier start was cut, and Orca may have started that worker already; "
                             "no second worktree is made (remove it with `apex wave remove`, then start the part again): %s" % (wt["path"], job.unit, e))
@@ -980,10 +983,11 @@ class Run:
 
     def release(self, rec, state=None):
         """Stop (unless settled) and release a worker once, then keep its report (after the stop, so nothing it writes is missed; its worktree is still there);
-        never raises: what could not be released is in the state."""
+        never raises: what could not be released is in the state, and the error is returned."""
         if rec["released"] or not rec["dispatch"]:
             return
         retry = not self.ending  # a run that is ending asks Orca once: it must not wait minutes on one that is down
+        failed = None
         try:
             if state is None:
                 try:
@@ -993,9 +997,11 @@ class Run:
             orca.release(rec["dispatch"], state, retry)
             rec["released"] = True
         except orca.OrcaError as e:
+            failed = e
             self.st.setdefault("release_errors", []).append("%s: %s" % (rec["dispatch"], e))
         self.keep_report(rec)
         self.save()
+        return failed
 
     def keep_report(self, rec):
         """Copy the worker's report.json into the run's folder, `reports/<unit>[-<attempt>]/report.json` (the attempt only from the second), and name it in `rec["report"]`:
@@ -1010,20 +1016,24 @@ class Run:
 
     def settle(self, rec, state=None):
         """Release a settled worker before its slot is used again: retried a few times, and when it will not go the run ends failed, since a worker
-        whose stop or release failed may still be running and another one must not start beside it (the cap)."""
+        whose stop or release failed may still be running and another one must not start beside it (the cap). With no answer from Orca the run pauses instead."""
         for k in range(RELEASE_TRIES):
-            self.release(rec, state)
+            failed = self.release(rec, state)
             if rec["released"]:
                 return
             if k + 1 < RELEASE_TRIES:
                 time.sleep(self.poll_s)
+        if failed and not orca.answered_no(failed):
+            raise failed
         raise Stop("failed", "%s could not be released (%s): its worker may still be running, so no other worker was started"
                    % (rec["unit"], (self.st.get("release_errors") or ["no answer"])[-1][:200]))
 
     def reply(self, rec):
         try:
             return last_line(orca.last_text(rec["dispatch"]))
-        except orca.OrcaError:
+        except orca.OrcaError as e:
+            if not orca.answered_no(e):
+                raise
             return ""
 
     def poll(self, rec):
@@ -1665,6 +1675,8 @@ class Run:
             try:
                 orca.run_use(self.st["orca_run"], term)
             except orca.OrcaError as e:
+                if not orca.answered_no(e):
+                    raise
                 self.note("the Orca run %s could not be bound to this terminal (%s): a new one is made, which cannot reach the workers of the old one" % (self.st["orca_run"], " ".join(str(e).split())[:150]))
                 for wt in self.st["worktrees"]:  # the new run's list does not have the workers of these (`cut_start`)
                     wt.setdefault("lost_run", self.st["orca_run"])
@@ -1755,7 +1767,7 @@ def drive(args, top, flags, state=None):
     except KeyboardInterrupt:  # a pause, made below once a second signal can no longer cut it
         status, why, fenced = "needs-owner", None, True
     except (orca.OrcaError, orca.OrcaDown) as e:
-        if isinstance(e, orca.OrcaDown) or orca.transient(e):  # a fault that passes: the run stops where it is, as a killed one does, and `--resume` re-polls its workers
+        if not orca.answered_no(e):  # no answer from Orca: the run stops where it is, as a killed one does, and `--resume` re-polls its workers
             status, why, fenced = "needs-owner", "%s; the workers are kept, resume with `apex wave run --resume %s`" % (e, args["run"]), True
         else:
             status, why = "failed", "orca: %s" % e

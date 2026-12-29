@@ -498,8 +498,8 @@ re-check judges it, and a `--fix` run, which has none, ends needs-owner naming i
 in `.github/tags.json` is above the task's own severity (Principle 12) has failed its attempt as a scope breach: a round is spent, and
 the new attempt is told to drop the change and report the defect in `outside`.
 
-A needs-owner stop is a pause (state `active`, workers kept, `--resume` carries on) when Orca faulted past `APEX_ORCA_RETRY_S`
-(300 s, or once on a call that is never asked twice, such as `run-create`; a follow-up to a worker that gets no answer ends the run instead), when Orca gave no clear answer to a worker's start (the resume asks it whether the worker is there) or to `worktree create` (the resume names the branch that may be left and makes another), when the shared git setup changed while a batch ran, and when a read-only seat changed tracked files (or HEAD) in its worktree twice; open
+A needs-owner stop is a pause (state `active`, workers kept, `--resume` carries on) when Orca gave a call no answer (a fault that passes is asked again first, for
+`APEX_ORCA_RETRY_S`, 300 s; a follow-up to a worker that gets no answer ends the run instead), when Orca gave no clear answer to a worker's start (the resume asks it whether the worker is there) or to `worktree create` (the resume names the branch that may be left and makes another), when the shared git setup changed while a batch ran, and when a read-only seat changed tracked files (or HEAD) in its worktree twice; open
 review findings, a fixer with no commit, rounds or the mechanical limit (two fixers per failure) used up and a red base the part did not make are ends, and
 `--resume` refuses them. An interrupt is a pause too: to pause a run, interrupt its own terminal (`orca terminal send --terminal <handle>
 --interrupt`). Its workers are stopped and kept, `--resume` sends each on from where it was, and `apex wave remove --run R` drops the run

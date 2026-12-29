@@ -69,7 +69,7 @@ class OrcaError(WaveError):
 
 class OrcaRefused(OrcaError):
     """Orca itself answered that the call failed (JSON whose `ok` is false: an `error` object, or the `result` of a
-    `worker-start` or a follow-up that failed), or never came to know the worktree a call needs (`_discover`)."""
+    `worker-start` or a follow-up that failed), never came to know the worktree a call needs (`_discover`), or answered a list that cannot tell (`worker_in`)."""
 
 
 class OrcaDown(WaveError):
@@ -113,7 +113,7 @@ def left_open(e):
 def unknown_dispatch(e):
     """Whether the OrcaError `e` says Orca does not know the dispatch (or selector) asked about."""
     text = str(e).lower()
-    return "not_found" in text or "not found" in text
+    return isinstance(e, OrcaRefused) and ("not_found" in text or "not found" in text)
 
 
 def _env():
@@ -287,12 +287,12 @@ def show(dispatch, retry=True):
 
 
 def worker_in(run, worktree):
-    """The dispatch of the newest worker the Orca run `run` has in `worktree`, or None when it has none there. OrcaError when the list cannot prove that: a row that
+    """The dispatch of the newest worker the Orca run `run` has in `worktree`, or None when it has none there. OrcaRefused when the list cannot prove that: a row that
     does not say its worktree (it has one only with `--full`), or a list that goes on past its page."""
     got = retrying(lambda: result("orchestration", "worker-list", "--run", run, "--full"))
     rows = got.get("workers")
     if not isinstance(rows, list) or got.get("nextCursor"):
-        raise OrcaError("orca worker-list %s" % ("has more than one page" if isinstance(rows, list) else "named no workers"))
+        raise OrcaRefused("orca worker-list %s" % ("has more than one page" if isinstance(rows, list) else "named no workers"))
     want, found = os.path.normcase(os.path.realpath(worktree)), None
     for row in rows:  # newest first
         try:
@@ -301,7 +301,7 @@ def worker_in(run, worktree):
         except (AttributeError, IndexError, KeyError, TypeError):
             dispatch = path = None
         if not dispatch or not path:
-            raise OrcaError("orca worker-list has a worker that does not say its worktree: %s" % json.dumps(row)[:200])
+            raise OrcaRefused("orca worker-list has a worker that does not say its worktree: %s" % json.dumps(row)[:200])
         if found is None and os.path.normcase(os.path.realpath(path)) == want:
             found = dispatch
     return found
