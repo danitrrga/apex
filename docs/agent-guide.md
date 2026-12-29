@@ -705,7 +705,7 @@ then labels, post and arm; with `--orchestrator` it moves into an `apex close <p
 `[<phase>] close <done|failed|needs-owner>`. `wave cost --phase D [--json]` prints what a phase cost per role for both budgets (the
 orchestrator's chat and subagents, the workers, the Gemini seats counted and never priced, the council fallbacks) in at most 8
 `cost:` lines, which `wave close` also ends with, saved in the phase's `research/cost.json`; exit 2 with no run of the phase, 77 when no
-Claude token could be read. `wave list` shows one line per run (`--json`: also the planned waves, the workers and the last events).
+Claude token could be read. `wave list` shows one line per run (`--json`: also the planned waves, the workers and the last events; `--phase D`: only the runs of the phase folder `D` and of its parts).
 `wave list --open` is what Plasma's update asks before it changes anything (`busy` in `plasma-plugin.json`): one line per run it must wait
 for, or per state file nobody can read, and nothing when there is none; exit 2 is no answer. A cut or paused run counts as open until it is resumed to its end or removed.
 It does not see a run in its first checks, which has no state file yet, nor the last seconds of `wave close`, which labels, posts and arms after its review run has ended.

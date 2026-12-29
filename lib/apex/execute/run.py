@@ -266,10 +266,10 @@ def holder(top, branch):
     return None
 
 
-def listing(top):
-    """One line per run: id, part, branch, state, pid, for an `active` one whether it lives, open workers of the total, last step, and for a cut one the command that resumes it."""
+def listing(top, phase=None):
+    """One line per run (of the folder `phase` and its parts, when given): id, part, branch, state, pid, for an `active` one whether it lives, open workers of the total, last step, and for a cut one the command that resumes it."""
     rows = []
-    for st in all_states(top):
+    for st in all_states(top, phase):
         workers = list((st.get("workers") or {}).values())
         opened = [w for w in workers if not w.get("released")]
         active = resumable(st)
@@ -304,10 +304,10 @@ def open_runs(cwd):
     return rows
 
 
-def listing_json(top):
+def listing_json(top, phase=None):
     """One dict per run for `apex wave list --json` (the Orca panel and chip read it): identity, planned waves, already-done tasks, workers and the last progress lines."""
     rows = []
-    for st in all_states(top):
+    for st in all_states(top, phase):
         args = st.get("args") if isinstance(st.get("args"), dict) else {}
         pid = st.get("pid")
         pid = pid if isinstance(pid, int) and not isinstance(pid, bool) else None
