@@ -414,5 +414,7 @@ tagged = lambda f: task(f, "T1").update(tags=["area:db"])
 case("a task tag of a's catalogue at a's default_branch", phase(with_repo("a", tagged), root=WS2, body=NOCITE), exact=(0, 0))
 case("a task tag a's catalogue lacks", phase(with_repo("a", lambda f: task(f, "T1").update(tags=["area:nope"])), root=WS2, body=NOCITE),
      ["plan.md: tasks[T1].tags: area:nope is not in the catalogue"])
+helpers.git(A, "tag", "main", "work")
+case("a task tag of a's catalogue, beside a tag of its default branch's name", phase(with_repo("a", tagged), root=WS2, body=NOCITE), exact=(0, 0))
 
 s.done()
