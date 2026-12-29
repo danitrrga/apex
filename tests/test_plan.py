@@ -301,6 +301,7 @@ case("an earlier wave that writes its file is no warning", mutated(lambda f: tas
 
 # ---- a phase with two subphases
 SUB = lambda part, n: {"size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": base()["criteria"], "not_built": [], "later": [],
+                       "security_review": False,  # every part is small and there is no post-mortem, so each plan says it
                        "tasks": [{"id": "S%d" % n, "part": part, "type": "feature", "wave": 1, "files": ["s%d.py" % n], "depends_on": [],
                                   "tests": [test()], "size": "small", "ui": False}]}
 top = lambda: {"size": {"tag": "normal", "parts": 2, "agents": 1}, "criteria": base()["criteria"], "not_built": [], "later": [],

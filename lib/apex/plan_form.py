@@ -14,7 +14,7 @@ repository, the main checkout when it has none); a plan's `repo` is a repo of `p
 body, and `plan.md` has no required heading. `premortem.md`: `## Verdict`, `## Failure reasons`, and the verdict matches the failure
 reasons listed. `postmortem.md`: `## Verdict`, `## Findings` and `## Needs from the owner before executing`; each finding (a list item under `## Findings`) has a severity and an `evidence:` field, a blocker or warning
 with `unproven` evidence is an error, and the verdict matches the findings; `security_review` is true when a task writes a file
-that `DEFAULT_PROTECTED_PATHS` or `project.protected_paths` cover (the `protected_paths` of the part's repo instead, when it has one); with no `postmortem.md`, the same rule applies to `plan.md`'s own `security_review` when it is false, and a small plan must say it.
+that `DEFAULT_PROTECTED_PATHS` or `project.protected_paths` cover (the `protected_paths` of the part's repo instead, when it has one); with no `postmortem.md`, the same rule applies to `plan.md`'s own `security_review` when it is false, and a small plan (each part's, when every one of several is small) must say it.
 
 A heading is required only where a script reads it (`## Verdict`, `## Findings`, `## Failure reasons` and the post-mortem's needs
 section); no order of headings is checked.
@@ -321,6 +321,21 @@ def _security(f, rel, seen):
                 break
 
 
+def _size_of(data):
+    size = data.get("size") if isinstance(data, dict) else None
+    return size if isinstance(size, dict) else {}
+
+
+def _unasked(f, seen):
+    """With no post-mortem, each plan `wave new` reads (each part's in a phase of several, else plan.md) says `security_review` when
+    all of them are small: `wave new` (execute/prepare.py) refuses one that does not."""
+    read = ["plan.md"] if _size_of(seen["plan.md"]).get("parts") == 1 else [r for r in seen if r != "plan.md"]
+    if all(_size_of(seen[r]).get("tag") == "small" for r in read):
+        for r in read:
+            if "security_review" not in seen[r]:
+                f.error(r, "security_review", "missing: a small plan that skips the post-mortem says whether it needs the security review (true or false)")
+
+
 def _repo_names(f, seen):
     """Each plan file's `repo` is one of `project.repos`."""
     for rel, data in seen.items():
@@ -389,9 +404,7 @@ def check(dir, seen, out):
     post = _valid(post_path, plan._postmortem_problems) if os.path.exists(post_path) else None
     if post is not None and post["security_review"] is False:
         _security(f, "postmortem.md", seen)
-    elif not os.path.exists(post_path) and isinstance(seen.get("plan.md"), dict) and seen["plan.md"].get("security_review") is False:
-        _security(f, "plan.md", seen)  # a small plan skips the post-mortem: the planner's value gets the same rule
-    elif (not os.path.exists(post_path) and isinstance(seen.get("plan.md"), dict) and "security_review" not in seen["plan.md"]
-          and isinstance(size := seen["plan.md"].get("size"), dict) and size.get("tag") == "small" and size.get("parts") == 1):
-        # `wave new` (execute/prepare.py) refuses this one-part plan, so lint says it first; a multi-part index plan is never read there
-        f.error("plan.md", "security_review", "missing: a small plan that skips the post-mortem says whether it needs the security review (true or false)")
+    elif not os.path.exists(post_path) and isinstance(seen.get("plan.md"), dict):
+        if seen["plan.md"].get("security_review") is False:
+            _security(f, "plan.md", seen)  # a small plan skips the post-mortem: the planner's value gets the same rule
+        _unasked(f, seen)
