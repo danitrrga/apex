@@ -389,6 +389,11 @@ wait("a cancelled check of the newest run beside a later green one of an older r
 #   FAIL: a required name only the older run reported, the rules unreadable: pending: exit: got 3, want 124
 wait("a required name only the older run reported, the rules unreadable: pending", [pull(checks=[STALE, check("build", suite=ran(BIG + 1))], gate_=GATE_REQ, armed=False)], 124, "still waiting", rules_fail=True)
 
+# two workflow files of one `name:` are two workflows
+# Seen red:
+#   FAIL: two workflow files of one name: the older red one is not hidden by the newer green one: exit: got 3, want 1
+wait("two workflow files of one name: the older red one is not hidden by the newer green one", [pull(checks=[check("build", "FAILURE", at=OLD, suite=ran(BIG)), check("build", at=NEW, suite=ran(BIG + 1, workflow=2))], gate_=GREEN_GATE, armed=False)], 1, "failed: build")
+
 # the gate's row shows whether GitHub requires it
 code, out, err, calls = ask("wait", "7", "--timeout", "0", answers=[pull(checks=OK, gate_=GREEN_GATE, armed=False)], rules=["All checks"])
 s.ok("a Review gate that is not required says so in its row", "| Review gate | no | passed |" in FIRST(), FIRST())
