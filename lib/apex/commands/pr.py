@@ -149,9 +149,9 @@ def _key(c):
 def _newest(nodes):
     """The context that speaks for each key (see `_key`), in the order first seen: of the runs that have it, the one that started last. A key
     the newest run of its workflow, app and event lacks is left out: a job that reports only at its run's end (`needs`, `always()`) is not yet
-    there, so an older run's result would stand for it. The newest run is the one whose first check run started last (the higher id when
-    equal), since an older run can be started again and keeps its id; with only its failed jobs started again the old jobs keep their times,
-    so it stays the older one. A status has no run."""
+    there, so an older run's result would stand for it (`read` still waits for its name if it is required or nothing is). The newest run is
+    the one whose first check run started last (the higher id when equal), since an older run can be started again and keeps its id;
+    with only its failed jobs started again the old jobs keep their times, so it stays the older one. A status has no run."""
     def run(c):
         return ((c.get("checkSuite") or {}).get("workflowRun") or {}).get("databaseId") or 0
 
@@ -256,7 +256,7 @@ def read(number):
     flagged = {_name(c) for c in nodes if c.get("isRequired") is True}  # an older run dropped above still names what is required
     incomplete = known is not None and not flagged <= known  # the PR is held to a name the list lacks: the list is not the whole truth
     required = known if known is not None and not incomplete else set()  # else every check counts
-    must = (known or set()) | flagged  # but every name either one gives still has to report
+    must = (known or set()) | (flagged if required else {_name(c) for c in nodes})  # but every name that counts still has to report
     names = [_name(c) for c in seen]
 
     def counts(c):

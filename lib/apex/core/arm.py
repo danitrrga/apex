@@ -9,8 +9,8 @@ one line through `say` each time it refuses; it returns the exit code the `apex 
      require the status `Review gate`: else SKIP, exit 1.
   3. The severity of the PR's files and its current labels is below the `owner_merges` of the catalogue the default branch holds
      now (read through the contents API, as the gate reads it: never the PR's base) and the PR has no `review` label (matched as
-     the gate matches it, ignoring case): else `not armed: owner merges`, exit 1. The parcel is the gate's: both names of a
-     rename, the labels only raising, the trusted edits of the recipe; and the project's `protected_paths`, as `tags check` counts them.
+     the gate matches it, ignoring case): else `not armed: owner merges`, exit 1. The parcel: both names of a
+     rename, the labels only raising, the trusted edits of the recipe, and the project's `protected_paths`, as `tags check` counts them.
   4. `Review gate` on the head, when it has a status, names that same severity (its description opens with it) and does not say
      `owner merges`: else `not armed: Review gate says ...`, exit 1. A head with no status yet is armed: the gate has not run, and a new push has none.
 
