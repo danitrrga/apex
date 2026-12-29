@@ -36,13 +36,13 @@ import re
 from apex import config, plan, plan_form, state
 from apex.core import ci_gate, evidence, globs, tags, trusted
 from apex.execute import brief, integrate, prepare
-from apex.execute.base import WaveError, git, out, require_top
+from apex.execute.base import REPORT_PATH, WaveError, git, out, require_top
 from apex.execute.report import match_reply, norm_path, outside_problem, read_report, read_report_json
 from apex.util import nonblank
 
 THRESHOLD = 3
-REVIEW_LINE = re.compile(r"reviewed (.+?) looked_at=(\d+) findings=(\d+) criteria_no=(\d+) criteria_unproven=(\d+)\Z")
-VERDICT_LINE = re.compile(r"verdicts (.+)\Z")
+REVIEW_LINE = re.compile(r"reviewed (%s) looked_at=(\d+) findings=(\d+) criteria_no=(\d+) criteria_unproven=(\d+)\Z" % REPORT_PATH)
+VERDICT_LINE = re.compile(r"verdicts (%s)\Z" % REPORT_PATH)
 VERDICTS = ("fix", "consider", "note", "dismiss")
 SEVERITIES = ("none", "low", "medium", "high")
 CATCHABLE = ("code", "check", "rule", "none")
