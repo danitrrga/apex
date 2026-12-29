@@ -482,6 +482,32 @@ def case_idle_looked_twice(root, S):
         orca.show = real
 
 
+def case_idle_window_past_limit(root, S):
+    """The window added for a second look is not ended by the worker's limit: the worker is settled and judged as after one window, and the run goes on. A worker
+    still waiting for its first look is stopped at its limit as ever.
+    Seen red: FAIL: limit in the second window: got 'Stop', want 'still waiting'"""
+    from apex.execute import orca, run as run_mod
+    r = object.__new__(run_mod.Run)
+    r.st, r.save, r.ending, r.idle_s, r.keep_report = {}, lambda: None, False, 0, lambda rec: None
+    r.reply, r.settle = lambda rec: "still waiting", lambda rec, state=None: None
+    real = orca.show, orca.release
+    orca.show, orca.release = lambda d, retry=True: {"state": "ready", "activity": "idle", "waitingOnHuman": False}, lambda *a: None
+    try:
+        for label, looks, want in (("limit in the second window", 1, "still waiting"), ("limit before the first look", 0, "Stop")):
+            r.limit = lambda role: 10 ** 10
+            rec = {"unit": "T1", "role": "executor", "dispatch": "ctx_1", "released": False, "started": time.time() - 100, "idle_since": None, "line": None}
+            for _ in range(looks):
+                r.poll(rec)
+            r.limit = lambda role: 1
+            try:
+                got = r.poll(rec)
+            except run_mod.Stop as e:
+                got = type(e).__name__
+            S.eq(label, got, want)
+    finally:
+        orca.show, orca.release = real
+
+
 def case_stop_unconfirmed(root, S):
     """A stop Orca cannot confirm is no answer: a worker past its limit pauses the run, not ends it. One Orca refused to stop ends it, and the reason does not say it was stopped.
     Seen red: FAIL: stop (stop_unknown): got ('Stop', True, False), want ('OrcaRefused', False, False)
@@ -671,7 +697,7 @@ def case_gate_command_quoted(root, S):
          ["apex", "wave", "run", "--part-dir", part, "--branch", "apex/a&b", "--from", "gate"])
 
 
-CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_idle_looked_twice, case_stop_unconfirmed, case_cut_off_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_idle_looked_twice, case_idle_window_past_limit, case_stop_unconfirmed, case_cut_off_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:
