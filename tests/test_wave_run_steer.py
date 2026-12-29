@@ -223,6 +223,36 @@ def case_sender_replaced_dispatch(root, S):
             setattr(orca_m, k, v)
 
 
+def case_sender_reopened(root, S):
+    """Every dispatch a worker has had, and the terminal Orca names for each, is a name of that worker: a reply sent under one of them is no answer."""
+    from types import SimpleNamespace
+    from apex.execute import orca as orca_m
+    saved = {k: getattr(orca_m, k) for k in ("peek_answers", "show", "reply")}
+    try:
+        terminals = {"ctx_1": "structworker_1", "ctx_2": "structworker_2"}
+        orca_m.show = lambda d, retry=True: {"state": "running", "terminal": terminals[d]}
+        for how in ("unpause", "repair"):
+            mail, given = [], []
+            orca_m.peek_answers = lambda term, run: list(mail)
+            orca_m.reply = lambda *a: given.append(a[1])
+            rec = {"unit": "T1", "dispatch": "ctx_1", "released": False, "line": "done"}
+            entry = {"question": "q_1", "dispatch": "ctx_1", "unit": "T1", "subject": "which?", "text": "which?", "answer": None}
+            r = bare_run(helpers.mkdtemp("apex-reopened-"), workers={"T1/1": rec}, relay={"s_1": entry})
+            r.send_on, r.signal = lambda *a: "ctx_2", None
+            if how == "unpause":
+                r.unpause(rec)
+            else:
+                r.repair(SimpleNamespace(rec=rec, replaying=False, unit="T1", best_effort=None), "note", "why")
+            S.eq("reopened (%s): the worker is on its new dispatch" % how, rec["dispatch"], "ctx_2")
+            for k, handle in enumerate(("dispatch:ctx_1", "structworker_1", "dispatch:ctx_2", "structworker_2")):
+                mail.append({"id": "a_%d" % k, "type": "status", "subject": "Re: x", "body": "blue", "thread_id": "s_1", "from_handle": handle})
+            r.relay()
+            S.eq("reopened (%s): no reply under a name of the worker is an answer" % how, (given, r.st["relay"]["s_1"]["answer"]), ([], None))
+    finally:
+        for k, v in saved.items():
+            setattr(orca_m, k, v)
+
+
 def case_answer_unknown_dispatch(root, S):
     """A question that names no dispatch while two workers run (`dispatch:unknown`): the answer still goes to the question, which Orca routes to its asker, and is not kept under
     the unit `?` (S6, O11). Seen red on the code before: FAIL: unknown: the answer reached the asker through its question -> (None, [])"""
@@ -832,7 +862,7 @@ def case_steer_other_terminal(root, S):
     kill_group(q)
 
 
-CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_sender, case_sender_replaced_dispatch, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_notices_unanswered, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_sender, case_sender_replaced_dispatch, case_sender_reopened, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_notices_unanswered, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:
