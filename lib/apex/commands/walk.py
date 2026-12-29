@@ -6,7 +6,7 @@ converge --run R. ui-walk.md (execute/references) is the user of each.
 (made through execute/spawn.py: a child row of --repo when Orca lists it, at its HEAD; recorded as `worktree` in run.json), waits for the app, opens one probe session with the demo
 login `up` left in `<run>/login.json`, sees the `ready` text, closes it and writes `<D>/ui-walk/<part>-<round>/run.json`. Exit 0 armed; 77 a
 NOT RUN (printed `NOT RUN, NOT ARMED: ...`, never 0); 2 a usage error, an url that is not local, cannot be sent or already answers, or a
-session an earlier walk left; 1 any other failure. A start that fails or is interrupted brings the app down. `stop` closes every session with a daemon file in the run's socket folder, ends a daemon pid that outlives `close`
+session an earlier walk left; 1 any other failure. A start that fails or is interrupted brings the app down, and says so on stderr when a session or the app is left. `stop` closes every session with a daemon file in the run's socket folder, ends a daemon pid that outlives `close`
 (only one older than its pid file), removes the socket folder (kept while a session
 is left), profiles/ and login.json, runs `down` (in the walk's worktree when it has one; not without that folder, and not again after a
 down.json that says the app does not answer), writes down.json; exit 1 when a session
@@ -75,7 +75,7 @@ def _answers(url):
         urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, timeout=2).close()  # the status only: a page may never end
     except urllib.error.HTTPError:
         return True
-    except http.client.InvalidURL as e:  # nothing was asked
+    except (http.client.InvalidURL, UnicodeError) as e:  # nothing was asked
         raise Usage("app_run.url %s cannot be sent: %s" % (url, e))
     except (OSError, ValueError):  # first: a connection closed with no answer is an OSError and an HTTPException
         return False
@@ -95,11 +95,15 @@ def _wait(until, seconds):
 
 
 def _rm(path):
-    for _ in range(20):  # Windows holds a profile open for a moment after its browser ends
+    for attempt in range(20):  # Windows holds a profile or a file open for a moment after its process ends
         if os.path.isdir(path):
             shutil.rmtree(path, ignore_errors=True)
         elif os.path.exists(path):
-            os.remove(path)
+            try:
+                os.remove(path)
+            except PermissionError:
+                if attempt == 19:
+                    raise
         if not os.path.exists(path):
             return
         time.sleep(0.25)
@@ -349,7 +353,8 @@ def _stop_run(run_dir):
     wt = run.get("worktree")
     cwd = wt.get("path") if wt else run["repo"]
     prev = _read(os.path.join(run_dir, "down.json"))
-    was_down = isinstance(prev, dict) and prev.get("app_answers") is False  # what answers at the url now is not this walk's
+    # after a walk that was armed, what answers at the url now is not its own; a start that gave up may have left an app that comes up late
+    was_down = bool(run.get("armed")) and isinstance(prev, dict) and prev.get("app_answers") is False
     if app and not was_down and cwd and os.path.isdir(cwd):
         p = _sh(app["down"], cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
@@ -374,7 +379,10 @@ def _start(argv):
     cfg, app, limit = _app(repo)
     binary, version = _driver()
     url = app["url"]
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError as e:
+        raise Usage("app_run.url %s cannot be sent: %s" % (url, e))
     if parts.scheme not in ("http", "https") or parts.hostname not in LOCAL:
         raise Usage("app_run.url %s is not local (127.0.0.1, localhost or ::1)" % url)
     if _answers(url):
@@ -406,7 +414,9 @@ def _start(argv):
         if up is not None and up.poll() is None:  # still working, it could serve after `down`; one that left the app behind is `down`'s
             sysutil.kill_group(up)
             up.wait()
-        _stop_run(run_dir)
+        down = _stop_run(run_dir)
+        if down["sessions_left"] or down["app_answers"]:
+            sys.stderr.write("apex walk: the start left a session or the app: apex walk stop --run %s\n" % run_dir)
         raise
     run["armed"] = True
     _write(os.path.join(run_dir, "run.json"), run)
