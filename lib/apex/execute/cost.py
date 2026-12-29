@@ -465,7 +465,7 @@ def phase_cost(runs_dir, sessions, phase, phase_rel, projects=None, env_sid=None
     if whole:
         usd = _usds(usd, orch["usd"], *(s["usd"] for s in orch["subagents"].values()))
     read = bool(orch) or any(r["found"] for r in workers["roles"].values())
-    return {"wall": wall, "orchestrator": orch, "sessions_looked": len(_sessions(sessions, phase_rel, env_sid)), "workers": workers,
+    return {"wall": wall, "orchestrator": orch, "sessions_looked": orch["looked"] if orch else len(_sessions(sessions, phase_rel, env_sid)), "workers": workers,
             "total": {"usd": usd, "unread": unread}, "readable": read, "findings": findings_cost(runs_dir, phase)}
 
 
