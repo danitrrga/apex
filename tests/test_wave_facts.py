@@ -284,6 +284,20 @@ sk2.report(rk2, "T1", [])
 sk2.evidence(0)
 s.ok("facts, not run: nothing listed is `none`", "\nnot run: none\n" in sk2.facts().stdout, sk2.facts().stdout)
 
+# a run of the version before named a later attempt's copy `reports/<unit>-<k>/`: the record says where it is. Seen red:
+#   FAIL: facts, not run: the copy the worker's record names is read: ... not run: T1: its report was not kept
+so = Scene()
+ro = so.run("01-alpha-2323232-1", 1)
+so.call(ro, "report", {"next": "merge"}, {"unit": "T1"})
+old = os.path.join(so.runs, ro, "reports", "T1-2")
+helpers.write(old, "report.json", json.dumps({"status": "done", "could_not_run": ["from the old name"]}))
+st = json.load(open(os.path.join(so.runs, ro, "state.json"), encoding="utf-8"))
+st["workers"]["T1/2"] = {"unit": "T1", "worktree": os.path.join(so.repo, "gone"), "attempt": 2, "report": os.path.join(old, "report.json")}
+helpers.write(os.path.join(so.runs, ro), "state.json", json.dumps(st))
+so.evidence(0)
+out = so.facts().stdout
+s.ok("facts, not run: the copy the worker's record names is read", "\nnot run: T1: from the old name\n" in out, out)
+
 # no run, no evidence: exit 2 and a reason
 se = Scene()
 r = se.facts()
