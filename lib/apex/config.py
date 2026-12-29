@@ -252,6 +252,10 @@ def _unreadable(path, what):
     return UnreadableFile(str(_bad(path, what)))
 
 
+_AT_SOURCE = ("correct it in config/plasma.json plugin_settings.apex.models, then run `plasma sync --apply --all` "
+              "(edit this file by hand only if you wrote it yourself)")
+
+
 def _validate(cfg, path):
     if cfg.get("schema") != SCHEMA:
         raise _bad(path, "schema is %r, this apex reads schema %d" % (cfg.get("schema"), SCHEMA))
@@ -267,10 +271,10 @@ def _validate(cfg, path):
                        "(a hand edit of a file plasma generated is overwritten at the next session start; "
                        "edit this file by hand only if you wrote it yourself)")
         if not isinstance(sizes, dict):
-            raise _bad(path, "models.%s is not a table of sizes (%s)" % (role, ", ".join(SIZES)))
+            raise _bad(path, "models.%s is not a table of sizes (%s)" % (role, ", ".join(SIZES)), _AT_SOURCE)
         for size in sizes:
             if size not in SIZES:
-                raise _bad(path, "unknown size %r for role %s (sizes: %s)" % (size, role, ", ".join(SIZES)))
+                raise _bad(path, "unknown size %r for role %s (sizes: %s)" % (size, role, ", ".join(SIZES)), _AT_SOURCE)
     agents = cfg.get("agents", {})
     if not isinstance(agents, dict):
         raise _bad(path, "agents is not a table of role to agent (%s)" % ", ".join(AGENTS))
@@ -289,11 +293,9 @@ def _check_models(cfg, path):
         what, ok = AGENTS[agent]
         for size, name in sizes.items():
             if not isinstance(name, str) or not ok(name):
-                raise _bad(path, "models.%s.%s is %r, not %s, the model of agent %s" % (role, size, name, what, agent),
-                           "correct it in config/plasma.json plugin_settings.apex.models, then run `plasma sync --apply --all` "
-                           "(edit this file by hand only if you wrote it yourself)")
+                raise _bad(path, "models.%s.%s is %r, not %s, the model of agent %s" % (role, size, name, what, agent), _AT_SOURCE)
             if role == "council" and "haiku" in name.lower():  # a high or critical parcel owes two real reviewers: core.record never counts a Haiku seat
-                raise _bad(path, "models.council.%s is %r: a Haiku model is never a seat of the council (use %s on antigravity, or opus)" % (size, name, COUNCIL_MODEL))
+                raise _bad(path, "models.council.%s is %r: a Haiku model is never a seat of the council (use %s on antigravity, or opus)" % (size, name, COUNCIL_MODEL), _AT_SOURCE)
 
 
 def setup_commands(cwd=None):
