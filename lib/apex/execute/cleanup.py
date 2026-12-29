@@ -261,16 +261,16 @@ def _state(top, run):
 
 def _refuse_live(top, run):
     """Raise WaveError when the run is another live process's: its state says `active`, its pid answers, and its branch lock is held
-    (falling back to the pid check alone if `branch` is absent)."""
+    (falling back to the pid check alone if `branch` is absent). Else the run's state, None with no file."""
     st = _state(top, run)[1]
     if st is None:
-        return
+        return None
     pid = st.get("pid")
     if st.get("state") == "active" and isinstance(pid, int) and not isinstance(pid, bool) and pid != os.getpid() and sysutil.pid_alive(pid):
         branch = st.get("branch")
-        if isinstance(branch, str) and branch.strip() and not branch_locked(top, branch):
-            return
-        raise WaveError("run %s is still running (pid %d): its worktrees and report folders are in use; remove them after it ends" % (run, pid))
+        if not (isinstance(branch, str) and branch.strip()) or branch_locked(top, branch):
+            raise WaveError("run %s is still running (pid %d): its worktrees and report folders are in use; remove them after it ends" % (run, pid))
+    return st
 
 
 def retire(top, run):
@@ -323,11 +323,11 @@ def cleanup(cwd, run, recorded=(), owned=(), hold=None, keep=None):
     if phase is None:
         raise WaveError("the checkout %s is on no branch: cleanup runs from the phase branch's checkout" % top)
     base_of(top, run)  # refuses a run of another repository, whose branch names could be this one's too
-    _refuse_live(top, run)
+    st = _refuse_live(top, run)
     defaults = verify.default_names(top, config.load(top, quiet=True))  # before anything is removed: it raises on a configuration it cannot read
     every = worktrees(top)
     known = records(top, run)
-    lost = [unplaced(w) for w in (_state(top, run)[1] or {}).get("worktrees") or [] if isinstance(w, dict)]
+    lost = [unplaced(w) for w in (st or {}).get("worktrees") or [] if isinstance(w, dict)]
     mine = [w for w in every[1:] if w["path"] != top and w["branch"] != phase and w["path"] in owned]
     if keep:
         keep([w["path"] for w in mine])
