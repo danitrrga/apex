@@ -93,6 +93,8 @@ s = helpers.Suite()
 # file's own `from apex.core import verify` failed the same way):
 #   FAIL: every apex module imports with fcntl blocked (43 modules): got ['apex.commands.verify', 'apex.commands.wave', 'apex.core.verify',
 #   'apex.execute.cleanup', 'apex.execute.facts', 'apex.execute.integrate', 'apex.execute.prepare', 'apex.execute.review', 'apex.execute.run'], want []
+# The exit code too: an import that fails with anything but ImportError ends the child, and no later module is printed. Negative control, a
+# module raising AttributeError at import: FAIL: every apex module imports with fcntl blocked (...): got (1, []), want (0, [])
 LIB = os.path.join(helpers.ROOT, "lib")
 MODULES = sorted(os.path.relpath(os.path.join(d, n), LIB)[:-3].replace(os.sep, ".").replace(".__init__", "")
                  for d, _, ns in os.walk(os.path.join(LIB, "apex")) for n in ns if n.endswith(".py"))
@@ -107,7 +109,7 @@ for m in sys.argv[2:]:
 """
 r = subprocess.run([sys.executable, "-I", "-c", IMPORT_ALL, LIB] + MODULES, capture_output=True, text=True)
 s.ok("every apex module is looked at (%d found)" % len(MODULES), len(MODULES) >= 40 and "apex.execute.run" in MODULES)
-s.eq("every apex module imports with fcntl blocked (%d modules)" % len(MODULES), r.stdout.split(), [])
+s.eq("every apex module imports with fcntl blocked (%d modules; stderr %r)" % (len(MODULES), r.stderr[-300:]), (r.returncode, r.stdout.split()), (0, []))
 
 
 def refuses(label, fn, needle=None):
