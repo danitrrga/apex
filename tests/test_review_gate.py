@@ -328,8 +328,8 @@ for bad in (False, 0, "", {}, "src/**", [5], ["src/**", None]):
         [pr(MEDIUM)], [("error", CANNOT + "project.protected_paths is %r, not a list of globs" % (bad,))],
         {"recipe": json.dumps({"project": {"protected_paths": bad}})})
 
-NO_PATH = ("%r names no path: write one from the repository's root (`dir/**` for a folder), with no outer space, `{` or "
-           "backslash and no empty, `.` or `..` part (one glob per alternative; `?` matches one character, a brace in a name too)")
+NO_PATH = ("%r names no path (an outer space, `{`, `\\`, or an empty, `.` or `..` part): write one from the repository's root, "
+           "`dir/**` for a folder, one per alternative, `?` for a brace in a name")
 for bad in ("", "  ", "src/{a,b}", "vault/", "/vault/**"):  # a status description is cut at 140
     CASES["a recipe whose protected path is %r" % bad] = (
         [pr(MEDIUM)], [("error", (CANNOT + "project.protected_paths: " + NO_PATH % bad)[:140])], guarded(bad))
@@ -460,6 +460,9 @@ def main():
         got = case(load(broken(old, new)), name)  # a wrong verdict, not an error or a crash
         s.ok("control: %r in place of %r fails the row `%s`" % (new, old, name),
              got != CASES[name][1] and [state for state, _ in got] in (["success"], ["pending"]), repr(got))
+
+    status = case(gate, "a recipe whose protected path is 'vault/'")[0][1]
+    s.ok("the status shows every reason a glob is refused for", "`..` part)" in status, status)
 
     # the commits are read once for each pull request at the head, and only for a record that names Dependabot
     for name, prs, want in (("an ordinary record", [bots(record=MED_OK)], []), ("no record", [bots(record=None)], []),

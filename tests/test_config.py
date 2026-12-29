@@ -309,7 +309,7 @@ for glob in ("", "  ", "src/{auth,pay}/**", "/vault/**", "./vault/**", "vault/",
                          ("project.repos.a", {"repos": {"a": {"path": "src", "protected_paths": [glob]}}})):
         put(tdir, {"schema": 1, "project": value})
         label = "%s.protected_paths %r" % (where, glob)
-        refuses(label, tdir, "%s.protected_paths: %r names no path: write one from the repository's root" % (where, glob))
+        refuses(label, tdir, "%s.protected_paths: %r names no path (" % (where, glob))
         cfg, _ = load(tdir)
         s.ok("%s: the fix is at the source a setup tool copies" % label, "config/projects/" in str(cfg) and "shared file" in str(cfg),
              "message: %s" % cfg)

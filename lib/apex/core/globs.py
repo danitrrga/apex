@@ -37,8 +37,8 @@ def glob_problem(glob):
     """Why a configured glob is refused, or None: it has to name a path as git lists one, and `{` is literal here."""
     if glob == glob.strip() and not set("{\\") & set(glob) and {"", ".", ".."}.isdisjoint(glob.split("/")):
         return None
-    return ("%r names no path: write one from the repository's root (`dir/**` for a folder), with no outer space, `{` or backslash "
-            "and no empty, `.` or `..` part (one glob per alternative; `?` matches one character, a brace in a name too)" % glob)
+    return ("%r names no path (an outer space, `{`, `\\`, or an empty, `.` or `..` part): write one from the repository's root, "
+            "`dir/**` for a folder, one per alternative, `?` for a brace in a name" % glob)
 
 
 def matches(path, glob, nocase=False, folder=True):
