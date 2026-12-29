@@ -717,6 +717,10 @@ with World() as w:
     vet_refused("upload from outside the run", "upload", "@e5", helpers.write(helpers.mkdtemp("apex-walk-elsewhere-"), "n.txt", "x"))
     vet_refused("upload next to the run through ..", "upload", "@e5", os.path.join(w.run_dir, "..", "n.txt"))
     vet_refused("download to a path", "download", "@e6", "/x/y")
+    # Windows: a file on another drive than the run is refused like any other outside it. Red before:
+    #   FAIL: upload from another drive ran: exit 1, 0 new calls: Traceback ... ValueError: Paths don't have the same drive
+    if os.name == "nt":
+        refused("upload from another drive", "upload", "@e5", ("Y:" if w.run_dir.upper().startswith("Z:") else "Z:") + "\\n.txt")
     # heal 08 lane C: `wait --download` is refused by its name, with or without `=path`. Red at 5c74626: FAIL: wait --download=/x ran: exit 0, 1 new calls
     vet_refused("wait --download", "wait", "--download")
     vet_refused("wait --download=/x", "wait", "--download=/x")
