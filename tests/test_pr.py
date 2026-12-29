@@ -384,6 +384,11 @@ wait("another event's run is not an older run", [pull(checks=[STALE, check("buil
 wait("an older run's check started again and red beside a newer green one", [pull(checks=[dict(STALE, startedAt=ts(2)), check("All checks", req=True, at=ts(1), suite=ran(BIG + 1))], gate_=GATE_REQ, armed=False)], 1, "failed: All checks")
 wait("a cancelled check of the newest run beside a later green one of an older run: passed", [pull(checks=[check("All checks", req=True, at=ts(2), suite=ran(BIG)), check("All checks", "CANCELLED", req=True, at=ts(1), suite=ran(BIG + 1))], gate_=GATE_REQ, armed=False)], 3, "not armed")
 
+# the required names unread: a name only the older run reported, flagged as required, still has to report
+# Seen red:
+#   FAIL: a required name only the older run reported, the rules unreadable: pending: exit: got 3, want 124
+wait("a required name only the older run reported, the rules unreadable: pending", [pull(checks=[STALE, check("build", suite=ran(BIG + 1))], gate_=GATE_REQ, armed=False)], 124, "still waiting", rules_fail=True)
+
 # the gate's row shows whether GitHub requires it
 code, out, err, calls = ask("wait", "7", "--timeout", "0", answers=[pull(checks=OK, gate_=GREEN_GATE, armed=False)], rules=["All checks"])
 s.ok("a Review gate that is not required says so in its row", "| Review gate | no | passed |" in FIRST(), FIRST())
