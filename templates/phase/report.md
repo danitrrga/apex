@@ -12,7 +12,7 @@ Parcel: <severity> [<tags>]: <why, from the first line `apex wave close` prints;
 <Each choice you made yourself because one option was clearly better, one line: the choice and why. `None` otherwise.>
 
 ## Outside
-<Each defect seen outside the work (`outside` and `to file` of the facts): where, what, the fix, and its key as the facts print it, or `not filed`. In the body of a public pull request a private finding is only counted: `<n> private findings`. `None` otherwise.>
+<Each defect seen outside the work (`outside` and `to file` of the facts): where, what, the fix, and its key as the facts print it, or `not filed`. A public body only counts private ones: `<n> private findings` (`Issues` 6). `None` otherwise.>
 
 ## Evidence
 <Commit `<sha>`, the command and its exit code, copied from the facts' gate line (the last `evidence` row of `audit.tsv`). The `protected` paths the part changed, when there are any.>
