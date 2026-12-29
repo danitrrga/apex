@@ -482,6 +482,28 @@ def case_idle_looked_twice(root, S):
         orca.show = real
 
 
+def case_sent_on_line(root, S):
+    """A worker sent on writes in the same session, whose transcript still ends in the line it wrote before until it writes again: that line is not taken at
+    once, idle or settled. One that stays through the wait is judged, since a rewritten report may end in the same words.
+    Seen red: FAIL: sent on (ready): got ['old', 'new'], want [None, 'new']"""
+    from apex.execute import orca, run as run_mod
+    r = object.__new__(run_mod.Run)
+    r.st, r.save, r.limit, r.idle_s, r.settle = {}, lambda: None, lambda role: 10 ** 10, 0, lambda rec, state=None: None
+    old, new = ("done /w/.apex-agent/r-1/T1/report.json commits=%d" % n for n in (1, 2))
+    real = orca.show
+    try:
+        for state, idle_s, then, want in (("ready", 0, new, [None, "new"]), ("ready", 0, old, [None, "old"]), ("succeeded", 60, new, [None, "new"])):
+            orca.show = lambda d, retry=True, state=state: {"state": state, "activity": "idle", "waitingOnHuman": False}
+            r.idle_s = idle_s
+            rec = {"unit": "T1", "role": "executor", "dispatch": "ctx_2", "released": False, "started": time.time(), "idle_since": None, "line": None, "repaired_lines": [old]}
+            texts = iter([old, then])
+            r.reply = lambda rec: next(texts)
+            got = [{old: "old", new: "new"}.get(x, x) for x in (r.poll(rec), r.poll(rec))]
+            S.eq("sent on (%s)" % state, got, want)
+    finally:
+        orca.show = real
+
+
 def case_idle_window_past_limit(root, S):
     """The window added for a second look is not ended by the worker's limit: the worker is settled and judged as after one window, and the run goes on. A worker
     still waiting for its first look is stopped at its limit as ever.
@@ -697,7 +719,7 @@ def case_gate_command_quoted(root, S):
          ["apex", "wave", "run", "--part-dir", part, "--branch", "apex/a&b", "--from", "gate"])
 
 
-CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_idle_looked_twice, case_idle_window_past_limit, case_stop_unconfirmed, case_cut_off_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_idle_looked_twice, case_idle_window_past_limit, case_sent_on_line, case_stop_unconfirmed, case_cut_off_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:
