@@ -1472,6 +1472,10 @@ def case_close_brief(R, S):
     text = read(v["brief"]) if v.get("brief") else ""
     for want in ("python3 sub-18.1.py", "python3 sub-18.2.py", "src/one.py", "src/two.py", "callers"):
         S.ok("close fixer brief: %r in brief" % want, want in text, text[-900:])
+    W = World()  # a subpart folder that was never planned is passed over, as the close and the fixer's brief pass over it. Seen red:
+    helpers.write(os.path.join(W.S.phase, "18.3-later"), "notes.md", "not planned yet\n")  # FAIL: close brief: an unplanned subpart: exit: got (2, 'apex wave review: the plan of the part cannot be read: ...
+    r, v = W.review(R)
+    S.eq("close brief: an unplanned subpart: exit", (r.returncode, r.stderr.strip()[:200]), (0, ""))
     W = World()  # control: a one-part phase has no namespaced criteria and no phase-wide order
     r, v = W.review(R)
     text = read(v["reviewers"][0]["brief"])
