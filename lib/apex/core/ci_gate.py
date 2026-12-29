@@ -166,22 +166,19 @@ def _pull(root, owner, repo, branch, cfg, say, info):
 
 def _runs(root, owner, repo, query):
     """The runs of `CI_WORKFLOW` that `query` (it names the sha) finds: [{id, status, conclusion, event, html_url}], without a cancelled run that one of the same
-    event and pull request started later replaced."""
+    event started later replaced."""
     got = gh.api("repos/%s/%s/actions/runs?%s&per_page=100" % (owner, repo, query), cwd=root) or {}
     runs = got.get("workflow_runs") if isinstance(got, dict) else None
     if not isinstance(runs, list):
         raise gh.GhError("GitHub answered %s with no workflow_runs" % query)
     runs = [r for r in runs if isinstance(r, dict) and str(r.get("path") or "").split("@")[0] == CI_WORKFLOW]
-    def group(r):
-        return r.get("event"), tuple(p.get("number") for p in r.get("pull_requests") or [])
-
     def began(r):  # a run started again keeps its id
-        return str(r.get("run_started_at") or ""), r.get("id") or 0
+        return str(r.get("run_started_at") or r.get("created_at") or ""), r.get("id") or 0
 
     newest = {}
     for r in runs:
-        newest[group(r)] = max(newest.get(group(r), ("", 0)), began(r))
-    return [r for r in runs if r.get("conclusion") != "cancelled" or began(r) >= newest[group(r)]]
+        newest[r.get("event")] = max(newest.get(r.get("event"), ("", 0)), began(r))
+    return [r for r in runs if r.get("conclusion") != "cancelled" or began(r) >= newest[r.get("event")]]
 
 
 def _evidence(sha, commands, rc):
