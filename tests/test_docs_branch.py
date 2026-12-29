@@ -1155,6 +1155,28 @@ before = rev(bare_u, "apex-docs")
 r = save(cu)
 s.eq("unread default branch: a save pushes nothing", (r.returncode, "origin/master" in r.stderr, rev(bare_u, "apex-docs") != before), (1, True, False))
 
+# the same at set-up, with no apex-docs yet: the first clone would make an empty one beside the documents on the default branch
+# Seen red: FAIL: unread default branch: set-up refused: exit code: got 0, want 1
+bare_v = seed_world({"docs_branch": True, "default_branch": "master"})
+helpers.git(bare_v, "branch", "dev", "master")
+move_on(bare_v, ".apex/project.md")
+cv = os.path.join(helpers.mkdtemp("apex-clone-"), "c")
+helpers.git(os.path.dirname(cv), "clone", "-q", "--single-branch", "--branch", "dev", bare_v, cv)
+who(cv, A, "Ann Ay")
+refused("unread default branch: set-up refused", cv, bare_v, "origin/master")
+
+# the branch's former name: origin answers twice and then not, so whether it still holds `fwx-docs` is not known
+# Seen red: FAIL: unanswered former name: exit code: got 0, want 1
+bare_w3 = seed_world({"docs_branch": True}, docs={"project.md": "published\n"})
+helpers.git(bare_w3, "branch", "-m", "apex-docs", "fwx-docs")
+cw3 = clone(bare_w3)
+asked_log = os.path.join(helpers.mkdtemp("apex-asked-"), "log")
+helpers.write(os.path.dirname(asked_log), "upload-pack", "#!/bin/sh\necho >> '%s'\n[ $(wc -l < '%s') -eq 3 ] && exit 1\nexec git-upload-pack \"$@\"\n"
+              % ((fwd(asked_log),) * 2), mode=0o755)
+helpers.git(cw3, "config", "remote.origin.uploadpack", "'%s'" % fwd(os.path.join(os.path.dirname(asked_log), "upload-pack")))
+refused("unanswered former name", cw3, bare_w3, "fetch from origin failed")
+s.eq("unanswered former name: the command stopped at the unanswered question", read(asked_log).count("\n"), 3)
+
 # ---- Windows: a file held open, then a working directory inside .apex/ ---------------------------------------------------------
 if not WINDOWS:
     helpers.not_run_case("a stale .apex/ file held open and a working directory inside .apex/", "Windows only: a held handle blocks git's unlink there")
