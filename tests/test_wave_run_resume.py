@@ -612,7 +612,40 @@ def case_resume_after_remove(root, S):
     S.eq("removed: both are sent on -> %s" % sent_on, len(sent_on), 2)
 
 
-CASES = [case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
+# `apex wave remove` cut before its second worker: the process ends there, as with a Ctrl-C, with nothing more written
+CUT_REMOVE = """import os, sys
+sys.path.insert(0, sys.argv[1])
+from apex.execute import cleanup, orca
+real, asked = orca.release, []
+def release(dispatch, state, retry=True):
+    if asked:
+        os._exit(9)
+    asked.append(dispatch)
+    real(dispatch, state, retry)
+orca.release = release
+cleanup.retire(sys.argv[2], sys.argv[3])
+"""
+
+
+def case_resume_after_cut_remove(root, S):
+    """A `wave remove` cut between two workers has stopped the first: the resume sends it on in its own worktree and starts no second worker.
+    Seen red: FAIL: cut remove: no second worker is started: got ['T1', 'T1', 'T2'], want ['T1', 'T2']"""
+    w = world(cap=2, tasks=[task("T1", 1, ["src/a.py"]), task("T2", 1, ["src/b.py"])], behave={"units": {"T1": ["hang", "ok"], "T2": "later"}})
+    p = start_run(w, root, APEX_RUN_LIMIT_S=str(60 * T))
+    S.ok("cut remove: both workers are recorded", bool(wait_for(lambda: (recorded(w, "T1") and recorded(w, "T2")) or p.poll() is not None)) and p.poll() is None, "units %r" % units(w))
+    kill_group(p)
+    run = w.runs()[0] if w.runs() else ""
+    rem = subprocess.run([sys.executable, "-c", CUT_REMOVE, os.path.join(root, "lib"), w.cwd, run], cwd=w.cwd, env=w.env(), capture_output=True, text=True, timeout=120)
+    stopped = [w.dispatches()[c["dispatch"]]["unit"] for c in w.calls() if c.get("argv", [])[:2] == ["orchestration", "worker-stop"]]
+    S.eq("cut remove: cut after T1 alone was stopped -> %r" % rem.stderr[-300:], (rem.returncode, stopped), (9, ["T1"]))
+    helpers.write(w.dir, "go-T2", "")
+    r = w.run("--resume", run, root=root, APEX_RUN_LIMIT_S=str(60 * T))
+    m = line_of(r)
+    S.ok("cut remove: the resumed run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
+    S.eq("cut remove: no second worker is started", sorted(units(w)), ["T1", "T2"])
+
+
+CASES = [case_resume_after_cut_remove, case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
 
 if __name__ == "__main__":
     try:
