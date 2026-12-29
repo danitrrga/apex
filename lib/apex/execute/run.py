@@ -618,9 +618,14 @@ class Run:
                     try:
                         orca.stop(dispatch)  # it settles `stopped`, and the seat falls back to Claude (`reviewers`)
                     except orca.OrcaError as e:
-                        if not orca.answered_no(e) and orca.UNSTOPPED not in str(e):  # unconfirmed: waiting is safe, no second worker starts until `poll` sees it settled
+                        unsure = orca.UNSTOPPED in str(e)  # unconfirmed: waiting is safe, no second worker starts until `poll` sees it settled
+                        if not unsure and not orca.answered_no(e):
                             raise
-                        self.note("worker %s could not be stopped at its usage limit (%s): it waits under its own limit" % (rec["unit"], " ".join(str(e).split())[:150]))
+                        if not rec.get("unstopped"):
+                            self.note("worker %s could not be stopped at its usage limit (%s): it waits under its own limit" % (rec["unit"], " ".join(str(e).split())[:150]))
+                        if unsure:
+                            rec["unstopped"] = True  # noted once; the escalation stays unhandled, so the next tick asks for the stop again
+                            continue
                 done[m["id"]] = dispatch
                 self.save()
                 continue
