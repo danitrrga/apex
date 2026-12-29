@@ -405,6 +405,12 @@ wait("a required name only the older run reported, the rules unreadable: pending
 #   FAIL: nothing required, a name only the older run reported: pending: exit: got 3, want 124
 wait("nothing required, a name only the older run reported: pending", [pull(checks=[check("All checks", "FAILURE", suite=ran(BIG)), check("build", suite=ran(BIG + 1))], gate_=GREEN_GATE, armed=False)], 124, "still waiting", rules=[])
 
+# the same name green on another event does not stand for the one only the older run reported
+# Seen red:
+#   FAIL: nothing required, a dropped name is green on another event: pending: exit: got 3, want 124
+PUSHED = [check(n, suite=ran(BIG, event="push")) for n in ("build", "All checks")]
+wait("nothing required, a dropped name is green on another event: pending", [pull(checks=PUSHED + [check("All checks", "FAILURE", suite=ran(BIG + 1)), check("build", suite=ran(BIG + 2))], gate_=GREEN_GATE, armed=False)], 124, "still waiting", rules=[])
+
 # two workflow files of one `name:` are two workflows
 # Seen red:
 #   FAIL: two workflow files of one name: the older red one is not hidden by the newer green one: exit: got 3, want 1

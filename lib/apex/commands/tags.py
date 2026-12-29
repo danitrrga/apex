@@ -172,7 +172,7 @@ def _parcel(opts, cfg, repo, head):
     p = tags.classify(paths, catalogue, tags=planner, labels=labels, protected=cfg["project"]["protected_paths"] or [],
                       trusted=trusted.trusted_edits(paths, cfg["project"]["checks"]), ui=ui)
     p.update(source=source, base=base, paths=paths)
-    return p
+    return p, catalogue
 
 
 def _diff_files(repo, base, head):
@@ -199,7 +199,7 @@ def _list(opts):
 
 
 def _check(opts):
-    p = _parcel(opts, _cfg(), _here(), "HEAD")
+    p = _parcel(opts, _cfg(), _here(), "HEAD")[0]
     print(json.dumps(dict(p, base=_short(p["base"])), indent=2, sort_keys=True) if opts.get("--json") else tags.line(p))
     return 0
 
@@ -224,7 +224,7 @@ def _record(opts, rest):
     if r.returncode:
         raise Usage("--head %s is not a commit here" % asked)
     head = r.stdout.strip()
-    p = _parcel(opts, cfg, repo, head)
+    p = _parcel(opts, cfg, repo, head)[0]
     files = _diff_files(repo, p["base"], head)
     problems = record.record_problems(rec, p["severity"], head, files, dependabot=True)
     if problems:
@@ -394,10 +394,9 @@ def _label(opts):
     if not re.fullmatch(r"[1-9][0-9]*", opts.get("--pr", ""), re.ASCII):
         raise Usage("label needs --pr N, a positive number")
     cfg, repo = _cfg(), _here()
-    p = _parcel(dict(opts, **{"--labels": ""}), cfg, repo, "HEAD")
+    p, catalogue = _parcel(dict(opts, **{"--labels": ""}), cfg, repo, "HEAD")
     want = p["tags"] + [SEV + p["severity"]]
     print("parcel: %s" % tags.line(p))
-    catalogue, _ = tags.load(repo, p["base"])
     try:
         _github_label(repo, int(opts["--pr"]), want, tags.owner_merges(catalogue))
     except gh.GhError as e:

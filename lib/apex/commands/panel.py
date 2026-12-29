@@ -205,7 +205,7 @@ def _cost(top, phase, st):
 
 def _pr_view(row, f):
     """What the sidebar shows of one PR (`row` from `gh pr list`, `f` the facts `pr.read` gives) and what the owner may do there. Merge is
-    offered on the owner's move with a check reported, every check that counts green and nothing owed to the gate; `--admin`
+    offered on the owner's move with a check reported (or a required one named by GitHub), every check that counts green and nothing owed to the gate; `--admin`
     (merge_needs_admin) only where the gate holds the PR for the owner, since the admin bypass would also skip what is still owed."""
     from apex.commands import pr
     gate_state, gate_text = f["gate"] or (None, "")
@@ -216,7 +216,7 @@ def _pr_view(row, f):
     open_ = f["state"] == "open"
     said = pr.GATE_TEXT.fullmatch(gate_text or "")
     reviewed = gate_state == "success" or (gate_state == "pending" and said is not None and pr._passed(re.sub(r"; ?owner merges$", "", said.group("what"))))
-    ci_green = f["checks"][1] > 0 and not f["failed"] and not f["pending"] and not f["truncated"] and f["checks"][0] == f["checks"][1]
+    ci_green = (f["checks"][1] > 0 or f["required"]) and not f["failed"] and not f["pending"] and not f["truncated"] and f["checks"][0] == f["checks"][1]
     return {"number": f["number"], "title": row.get("title"), "url": row.get("url"), "head_ref": row.get("headRefName"), "state": f["state"],
             "head": f["head"], "severity": sev.group(1) if sev else None, "tags": [t for t in sev.group(2).split(", ") if t] if sev else [],
             "gate": {"state": gate_state, "text": gate_text} if f["gate"] else None,

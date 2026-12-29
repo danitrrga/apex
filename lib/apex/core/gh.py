@@ -11,12 +11,12 @@ a comment that only quotes it further in is another's, and is left alone), or cr
 one asked for). The comments are read page by page. `repo=(owner, name)` names the repository, else gh fills it from the checkout's remote.
 
 `origin(cwd)` is the `(owner, name)` of the checkout's origin on github.com (None for another host or none), and `is_github(cwd)` whether
-there is one, so a caller can SKIP GitHub for another host.
+the URL gh reads is one, so a caller that lets gh fill the repository can SKIP GitHub for another host.
 
 A missing `gh` or a missing login is `GhNotArmed` (a `GhError`): the caller says NOT RUN, NOT ARMED instead of answering with an
 empty list.
 
-One retry rule for reads (`retry`, which `api` applies and `ci_gate.base_green` calls around its own `gh` run): a read that fails on
+One retry rule for reads (`_retry`, which `api` applies): a read that fails on
 a transient error (a timeout, an HTTP 5xx, a connection reset, an EOF) is run again, TRIES in all, after a backoff of
 `APEX_GH_BACKOFF_S` seconds (BACKOFF_S) times the number of tries so far. A read is a GET, or a POST to `graphql` whose query, past
 leading whitespace and `#` comments, does not start with `mutation`: `api` decides it from the method, the path and the body. A
@@ -68,7 +68,7 @@ def is_read(path, method="GET", body=None):
     return bool(text) and not text.startswith("mutation")
 
 
-def retry(run):
+def _retry(run):
     """The result of `run()`, a function that runs `gh` once and returns its CompletedProcess or raises TimeoutExpired, run again after a
     transient failure (a timeout, or a non-zero exit whose message `_TRANSIENT` knows) up to TRIES in all. The last try's result is
     handed back, or its TimeoutExpired raised; any other exception (gh not found) ends it at once."""
@@ -86,12 +86,12 @@ def retry(run):
 
 def api(path, method="GET", body=None, cwd=None):
     """The JSON `gh api` answers for `path` (None for an empty answer). `body` (a dict) is sent as the JSON request. A read is retried after
-    a transient failure (see `retry`); a write is called once."""
+    a transient failure (see `_retry`); a write is called once."""
     try:
         cmd = [sysutil.program("gh"), "api", "--method", method, path] + (["--input", "-"] if body is not None else [])
         once = lambda: subprocess.run(cmd, cwd=cwd, input=None if body is None else json.dumps(body), capture_output=True,
                                       text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT_S)
-        r = retry(once) if is_read(path, method, body) else once()
+        r = _retry(once) if is_read(path, method, body) else once()
     except FileNotFoundError:
         raise GhNotArmed("gh is not installed or not on PATH")
     except subprocess.TimeoutExpired:
@@ -129,13 +129,20 @@ def pages(path, key=None, cwd=None):
 _SCP = re.compile(r"[^@/:]+@github\.com:", re.IGNORECASE)  # git's scp-like form, user@host:path, which has no scheme
 
 
+def _asked(cwd, *ask):
+    r = subprocess.run(["git", "-C", cwd, *ask], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return None if r.returncode else _named(r.stdout.strip())
+
+
 def origin(cwd):
-    """(owner, name) of the checkout's `origin` when it is on github.com (https, ssh or scp form), else None: no origin, another host,
-    or a URL that names no repository."""
-    r = subprocess.run(["git", "-C", cwd, "remote", "get-url", "origin"], capture_output=True, text=True)
-    url = r.stdout.strip()
-    if r.returncode or not url:
-        return None
+    """(owner, name) of the checkout's `origin` when it is on github.com (https, http, ssh or scp form), else None: no origin, another host,
+    or a URL that names no repository. The URL is the one `get-url` gives (`insteadOf` applied), else the configured one: a GitHub URL
+    rewritten to a mirror still names the repository."""
+    return _asked(cwd, "remote", "get-url", "origin") or _asked(cwd, "config", "--get", "remote.origin.url")
+
+
+def _named(url):
+    """(owner, name) of a github.com URL, else None."""
     if "://" not in url:
         if not _SCP.match(url):
             return None
@@ -143,7 +150,7 @@ def origin(cwd):
     else:
         try:
             u = urllib.parse.urlsplit(url)
-            if u.scheme.lower() not in ("https", "ssh") or (u.hostname or "") != "github.com":
+            if u.scheme.lower() not in ("https", "http", "ssh") or (u.hostname or "") != "github.com":
                 return None
         except ValueError:
             return None
@@ -153,20 +160,13 @@ def origin(cwd):
 
 
 def is_github(cwd):
-    """True when the checkout's `origin` is on github.com and names a repository."""
-    return origin(cwd) is not None
-
-
-def _pr_number(pr):
-    if isinstance(pr, bool) or not isinstance(pr, int) or pr < 1:
-        raise ValueError("a PR is a positive number, got %r" % (pr,))
-    return pr
+    """True when `get-url origin` is on github.com and names a repository: what gh reads to fill `{owner}/{repo}`, so a rewritten URL does not count."""
+    return _asked(cwd, "remote", "get-url", "origin") is not None
 
 
 def upsert_comment(pr, marker, body, cwd=None, repo=None):
     """Edit in place the collaborator's comment of `pr` that starts with `marker`, or create one. `body` must start with the marker too, or the
     next call would not find it. Returns `created`, `updated` or `unchanged`."""
-    pr = _pr_number(pr)
     if not marker or not body.startswith(marker):
         raise ValueError("the body must start with the marker %r, or the next run could not find the comment" % (marker,))
     base = "repos/{owner}/{repo}/issues" if repo is None else "repos/%s/%s/issues" % tuple(urllib.parse.quote(x, safe="") for x in repo)

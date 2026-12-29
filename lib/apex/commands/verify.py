@@ -13,7 +13,7 @@ import json
 import sys
 
 from apex import config, state
-from apex.core import ci_gate, gh, verify
+from apex.core import gh, verify
 
 USAGE = "usage: apex verify [--json] [--pr N]\n"
 
@@ -41,11 +41,10 @@ def _parse(argv):
     return as_json, pr
 
 
-def _pr_head(pr, cwd):
-    """The sha of the head of pull request `pr` on GitHub: what a comment on it is evidence for. The repository is the origin's, as `ci_gate.read` takes it (gh's own default
-    is the upstream first); where the origin is no GitHub repository, gh's default. GhError when it cannot be read."""
-    found = ci_gate._repo(cwd)[0]
-    got = gh.api("repos/%s/pulls/%d" % ("%s/%s" % found if found else "{owner}/{repo}", pr), cwd=cwd)
+def _pr_head(pr, cwd, where):
+    """The sha of the head of pull request `pr` on GitHub: what a comment on it is evidence for. `where` is the repository of the origin, as `ci_gate.read` takes it (gh's own
+    default is the upstream first); None, gh's default. GhError when it cannot be read."""
+    got = gh.api("repos/%s/pulls/%d" % ("%s/%s" % where if where else "{owner}/{repo}", pr), cwd=cwd)
     sha = ((got or {}).get("head") or {}).get("sha") if isinstance(got, dict) else None
     if not isinstance(sha, str) or not sha:
         raise gh.GhError("GitHub answered PR %d with no head sha" % pr)
@@ -76,12 +75,14 @@ def main(argv):
             sys.stderr.write("apex verify: the evidence row is written, but nothing is posted on PR %d: the run could not prove the commit\n" % pr)
             return 2
         try:
-            theirs = _pr_head(pr, verify.toplevel("."))
+            root = verify.toplevel(".")
+            where = gh.origin(root)
+            theirs = _pr_head(pr, root, where)
             if theirs != ev["sha"]:
                 sys.stderr.write("apex verify: the head of PR %d is %s and this checkout is at %s: nothing posted (push this commit, or run it where the PR's head is)\n" % (pr, theirs, ev["sha"]))
                 return 2
             done = gh.upsert_comment(pr, verify.COMMENT_MARKER, verify.comment_body(ev["sha"], ev["commands"]),
-                                     cwd=verify.toplevel("."))
+                                     cwd=root, repo=where)
         except (gh.GhError, state.StateError) as e:
             sys.stderr.write("apex verify: the evidence row is written, but the comment on PR %d is not: %s\n" % (pr, e))
             return 2

@@ -184,7 +184,9 @@ for why, over, want in (
         ("a `review` label, and the gate has not posted", {"gate": None, "labels": {"review"}}, False),
         ("a `review` label, and a gate text nobody knows", {"gate": ("pending", ""), "labels": {"review"}}, False),
         ("no check has reported", {"gate": HELD, "checks": (0, 0), "required": False}, False),
-        ("no check has reported, not held", {"checks": (0, 0)}, False),
+        # as `pr wait` counts it. Seen red: FAIL: merge offered: only the gate is required, and it passed: got False, want True
+        ("only the gate is required, and it passed", {"gate": HELD, "checks": (0, 0), "required": True}, True),
+        ("no check has reported, not held", {"checks": (0, 0), "required": False}, False),
         ("a low change: CI alone is what the gate asks", {"gate": ("pending", "low [area:docs]: CI alone; owner merges")}, True),
         ("a `review` label on a reviewed PR", {"labels": {"review"}}, True)):
     s.eq("merge offered: %s" % why, panel_mod._pr_view({}, facts(**over))["can_merge"], want)

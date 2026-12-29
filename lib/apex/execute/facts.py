@@ -1,8 +1,8 @@
 """What a finished part left, in one short fixed shape: `apex wave --part-dir D --facts`.
 
 The part report and the pull request body at the close read the same facts from the part's runs and the part's audit file; this prints
-them once, in the order the report fills them, so nobody pipes `apex wave --run R --json` through a one-liner of their own. Exit as `apex wave --run R` does for the part's newest run, passing over
-runs that ended done without a gate or a merge: 0 the gate passes, 1 it fails, 2 there is nothing to say (no run of the part, or no evidence row).
+them once, in the order the report fills them, so nobody pipes `apex wave --run R --json` through a one-liner of their own. Exit as `apex wave --run R` does for the part's newest run or, when that one
+ended done without a gate or a merge, for the last run that has one: 0 the gate passes, 1 it fails, 2 there is nothing to say (no run of the part, or no evidence row).
 
 The lines, always all of them (`none` when empty):
   part <folder>: <state of the newest run> (run <R>), rounds <used>/<cap>
