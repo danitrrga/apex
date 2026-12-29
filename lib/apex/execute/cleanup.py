@@ -222,6 +222,14 @@ def records(top, run):
     return {os.path.realpath(w["path"]): w for w in found or [] if isinstance(w, dict) and isinstance(w.get("path"), str)}
 
 
+def unplaced(rec):
+    """The `kept` item of a worktree record with no path (a start cut inside `worktree create`), or None for one that has its path: the branch is all there is to say."""
+    if rec.get("path"):
+        return None
+    branch = rec.get("branch")
+    return {"worktree": "with no path recorded", "branch": branch, "why": "`orca worktree list` may show one on %s" % (branch or "a detached HEAD")}
+
+
 def lock_path(top, branch):
     """The file of `branch`'s one-run lock, under the apex folder's `runs/`."""
     return os.path.join(config.apex_dir(top), "runs", ".lock-%s" % hashlib.sha1(branch.encode("utf-8")).hexdigest()[:16])
@@ -331,11 +339,12 @@ def cleanup(cwd, run, recorded=(), owned=(), hold=None, keep=None):
     defaults = verify.default_names(top, config.load(top, quiet=True))  # before anything is removed: it raises on a configuration it cannot read
     every = worktrees(top)
     known = records(top, run)
+    lost = [unplaced(w) for w in (_state(top, run)[1] or {}).get("worktrees") or [] if isinstance(w, dict)]
     mine = [w for w in every[1:] if w["path"] != top and w["branch"] != phase and w["path"] in owned]
     if keep:
         keep([w["path"] for w in mine])
     scratch = _scratch(top, run)
-    result = {"removed": [], "kept": [], "leftover": leftover([w["path"] for w in mine]), "scratch": scratch}
+    result = {"removed": [], "kept": [x for x in lost if x], "leftover": leftover([w["path"] for w in mine]), "scratch": scratch}
     for w in mine:
         item = {"worktree": w["path"], "branch": w["branch"]}
         state, was_stale = lock_state(w), False

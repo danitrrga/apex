@@ -1837,5 +1837,5 @@ def finish(r, st, folder, status, why):
         hold.update({os.path.realpath(p): why for p, why in (st.get("held") or {}).items()})
         got = cleanup.cleanup(r.top, st["run"], branches, paths, hold)
     except (WaveError, config.ConfigError, OSError) as e:
-        return {"removed": [], "kept": [{"worktree": w["path"], "branch": w.get("branch"), "why": "cleanup could not run: %s" % e} for w in st["worktrees"]], "leftover": []}
+        return {"removed": [], "kept": [cleanup.unplaced(w) or {"worktree": w["path"], "branch": w.get("branch"), "why": "cleanup could not run: %s" % e} for w in st["worktrees"]], "leftover": []}
     return got
