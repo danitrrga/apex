@@ -572,11 +572,11 @@ def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda li
             result["remaining"] = branches[len(result["merged"]) + 1:]  # not merged yet, after the one that conflicted: the run merges them after the resolver
             break
         result["merged"].append(b)
-    known = cleanup.records(top, run)
+    known, defaults = cleanup.records(top, run), verify.default_names(top, cfg)
     for b in result["merged"]:
         w = by_branch.get(b)
         if w and cleanup.lock_state(w) == "none":
-            why = cleanup.remove(top, w, verify.default_names(top, cfg), known.get(w["path"]))
+            why = cleanup.remove(top, w, defaults, known.get(w["path"]))
             if why:
                 say("worktree of %s stays: %s" % (b, why))
             else:

@@ -72,9 +72,8 @@ def load_state(top, run):
 
 def linked(top):
     """Whether `top` is a linked worktree: its git dir is not the common one."""
-    gitdir = out(top, "rev-parse", "--path-format=absolute", "--git-dir")
-    common = out(top, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    return bool(gitdir and common) and os.path.realpath(gitdir) != os.path.realpath(common)
+    dirs = (out(top, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir") or "").splitlines()
+    return len(dirs) == 2 and os.path.realpath(dirs[0]) != os.path.realpath(dirs[1])
 
 
 def check_base(sha, cwd, worktree=None):
