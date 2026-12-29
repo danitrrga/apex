@@ -271,11 +271,13 @@ def _ignored(main, paths):
 def _publishable(main, repo, strip, files):
     """Which of `files` (relative to `repo`, whose paths lie under `strip` in the main checkout) `apex docs commit` stages, the same on
     both paths: a document git already tracks in `repo` always (an ignore rule that arrived later must not strand its edits), an untracked
-    one only when the main checkout's rules do not ignore it, quietly."""
+    one only when the main checkout's rules do not ignore it, quietly. In the documents worktree (`strip` set) every file it tracks is
+    added, whatever its name, deleted ones included: all of that branch is documents."""
     tracked = set(state._git(repo, "ls-files", "-z").stdout.split("\0"))
     new = [f for f in files if f not in tracked]
     ignored = _ignored(main, [state.PLAN_DIR + "/" + f if strip else f for f in new]) if new else set()
-    return [f for f in files if f in tracked or (state.PLAN_DIR + "/" + f if strip else f) not in ignored]
+    kept = [f for f in files if f in tracked or (state.PLAN_DIR + "/" + f if strip else f) not in ignored]
+    return sorted(set(kept) | tracked - {""}) if strip else kept
 
 
 def _under(paths, files, root, strip):
@@ -330,7 +332,7 @@ def _commit(repo, files, message, options=()):
 
 def cmd_commit_docs(a):
     """The documents of `.apex/` (its .md and .tsv files and demo/ pages, no file whose name starts with a dot) committed with git alone,
-    so it runs from any shell: a log, a capture or any other file stays out, a tracked one included. With PATHs, only what lies under them
+    so it runs from any shell: a log, a capture or any other file stays out, unless the documents branch tracks it already. With PATHs, only what lies under them
     (several sessions share the checkout). In the main checkout; in a clone set
     up on `apex-docs` (project.docs_branch) in `.apex/` itself, a worktree of that branch, from a main checkout on any branch."""
     main = config.main_checkout()
@@ -360,9 +362,9 @@ def cmd_commit_docs(a):
     repo, strip = (root, state.PLAN_DIR + "/") if on_docs else (main, "")  # the checkout git runs in, and the prefix of its paths
     files = [f[len(strip):] for f in docs_files(main)]
     files = _publishable(main, repo, strip, files)
-    # a tracked document deleted on disk (a removed phase) is committed too, or it stays a dirty file the rebase refuses
-    gone = state._git(repo, "ls-files", "--deleted", "-z", "--", *([] if on_docs else [state.PLAN_DIR])).stdout.split("\0")
-    files = sorted(set(files) | {f for f in gone if f and not os.path.basename(f).startswith(".") and DOCS.match(f[len(state.PLAN_DIR) + 1:] if not on_docs else f)})
+    if not on_docs:  # a tracked document deleted on disk (a removed phase) is committed too, or it stays a dirty file the rebase refuses
+        gone = state._git(repo, "ls-files", "--deleted", "-z", "--", state.PLAN_DIR).stdout.split("\0")
+        files = sorted(set(files) | {f for f in gone if f and not os.path.basename(f).startswith(".") and DOCS.match(f[len(state.PLAN_DIR) + 1:])})
     if a.paths:
         files = _under(a.paths, files, root, strip)
     if files and _commit(repo, files, a.message, docs_branch.main_hooks(main, repo)):
@@ -550,7 +552,7 @@ def parser():
     sp.add_argument("dir")
     sp.add_argument("--kind", choices=state.AUDIT_KINDS)
     sp.add_argument("--last", type=int, default=0, metavar="N", help="only the last N rows (0: all)")
-    sp = add("commit-docs", cmd_commit_docs, "commit the .md and .tsv files and the demo/ pages of .apex/ in the main checkout")
+    sp = add("commit-docs", cmd_commit_docs, "commit the .md and .tsv files and the demo/ pages of .apex/ in the main checkout, and every file the documents branch tracks")
     sp.add_argument("-m", dest="message", required=True, metavar="MESSAGE")
     sp.add_argument("paths", nargs="*", metavar="PATH", help="only the documents, deleted ones included, under these files or folders of .apex/")
     return p
