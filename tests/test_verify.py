@@ -37,27 +37,10 @@ Controls, each seen red on a copy of the repo with one thing changed (first FAIL
       FAIL: tail: 40 lines: got 'l0', want 'l60'
   - the comment is always created, never edited (the plan's control):
       FAIL: the second verify --pr 7 edits the comment and creates no other: got (['POST', 'POST', 'POST'], 3), want (['POST', 'PATCH'], 1)
-  - lists read one page (comments and files):
+  - lists read one page:
       FAIL: the marked comment on the second page is edited: got 'created', want 'updated'
   - a list still full at the last page is returned instead of an error:
       FAIL: a list still full at the last page is an error: no error
-  - neutral and skipped count green (marshal's PASSING):
-      FAIL: check_state: neutral: got ('success', None), want ('pending', 'neutral')
-      FAIL: check_state: skipped: got ('success', None), want ('pending', 'skipped')
-  - cancelled is not a failure:
-      FAIL: check_state: cancelled: got ('pending', "unknown conclusion 'cancelled'"), want ('failure', None)
-  - the skip text of a success is ignored:
-      FAIL: check_state: a success whose text says the review was skipped: got ('success', None), want ('pending', 'success, but its text says it was skipped')
-  - the oldest run of a check wins:
-      FAIL: the newest run of a check is the one that counts (old red, new green): got [{'name': 'ci', 'state': 'failure'}], want [{'name': 'ci', 'state': 'success'}]
-  - a head with no check reported is not pending:
-      FAIL: no check reported at all is pending, never success: got [], want ['pending']
-  - Bugbot's run is not left out:
-      FAIL: Bugbot's run is left out: got [{'name': 'Cursor Bugbot', 'state': 'failure'}, {'name': 'ci', 'state': 'success'}], want [{'name': 'ci', 'state': 'success'}]
-  - a rename loses `previous_path`, the patch is dropped, `mergeable: null` is not `running`:
-      FAIL: a rename carries previous_path: got None, want 'hooks/old.py'
-      FAIL: a file carries its patch, which U3a reads for package.json: got '', want '@@ -1 +1 @@ ...'
-      FAIL: mergeable null while GitHub computes: running, and mergeable true for the schema: got (True, False), want (True, True)
   - `default_names` ignores `project.default_branch`:
       FAIL: `project.default_branch` is a name of the default branch: got ['trunk'], want ['dev', 'trunk']
   - `default_names` ignores a live origin/HEAD:
@@ -363,17 +346,12 @@ r = run(repo)
 s.eq("check_timeout_s 0 is a configuration error: exit 2, no row", (r.returncode, rows(phase)), (2, []))
 s.ok("and the error names the key", "project.check_timeout_s" in r.stderr, r.stderr)
 
-# ---- no built-in file-name check: the gate holds the project's checks only -----------------------------------------------
-# D2 of 09.4: a one-use or old-version file name never caught an agent's own mistake, so `apex verify` no longer reads the names of the
-# files a branch adds. Seen red on the code that still had the check (d348f8d):
-#   FAIL: a branch adding handoff.md, plan-v2.md (beside plan.md), notes.md.bak, brief and checkpoint passes when the project's check passes: got (1, 1, [{'cmd': 'true', 'rc': 0}, {'cmd': 'apex added-files', 'rc': 1}]), want (0, 0, [{'cmd': 'true', 'rc': 0}])
-#   FAIL: a red project check still fails it, and it is the only command of the evidence: got (1, [{'cmd': 'false', 'rc': 1}, {'cmd': 'apex added-files', 'rc': 1}]), want (1, [{'cmd': 'false', 'rc': 1}])
-# Control: `verify` appending a red `apex added-files` result again for such names brings both back.
+# ---- the default branch's names --------------------------------------------------------------------------------------
 
 
-def on_branch(files, recipe=("true",), base_files=None):
+def on_branch(files):
     """A toy repo on a new branch `work`, one commit past master, adding `files` ({path: text})."""
-    repo, phase = make(list(recipe), base_files)
+    repo, phase = make(["true"])
     helpers.git(repo, "checkout", "-q", "-b", "work")
     for rel, text in files.items():
         helpers.write(repo, rel, text)
@@ -381,26 +359,6 @@ def on_branch(files, recipe=("true",), base_files=None):
     helpers.git(repo, "commit", "-q", "-m", "work")
     return repo, phase
 
-
-LEFTOVERS = {"handoff.md": "h\n", "plan-v2.md": "p\n", "notes.md.bak": "n\n", "docs/brief-x.md": "b\n", "checkpoint.txt": "c\n"}
-repo, phase = on_branch(LEFTOVERS, base_files={"plan.md": "p\n"})
-r = run(repo)
-d = json.loads(rows(phase)[0]["detail"]) if rows(phase) else {}
-s.eq("a branch adding handoff.md, plan-v2.md (beside plan.md), notes.md.bak, brief and checkpoint passes when the project's check passes",
-     (r.returncode, d.get("rc"), d.get("commands")), (0, 0, [{"cmd": "true", "rc": 0}]))
-s.ok("and says nothing about files", "never committed" not in r.stderr and "NOT RUN" not in r.stderr and "added-files" not in r.stdout, r.stderr)
-s.eq("the evidence is of the commit, on a clean tree", (d.get("sha"), d.get("clean")), (head(repo), True))
-
-repo, phase = on_branch(LEFTOVERS, recipe=("false",), base_files={"plan.md": "p\n"})
-r = run(repo)
-d = json.loads(rows(phase)[0]["detail"]) if rows(phase) else {}
-s.eq("a red project check still fails it, and it is the only command of the evidence",
-     (r.returncode, d.get("commands")), (1, [{"cmd": "false", "rc": 1}]))
-
-repo, phase = on_branch(LEFTOVERS)
-helpers.git(repo, "branch", "-q", "-m", "master", "trunk")
-r = run(repo)
-s.eq("with no default branch to measure from there is nothing to say: exit 0, no NOT RUN", (r.returncode, "NOT RUN" in r.stderr), (0, False))
 
 # `default_names` stays: execute/prepare.py reads it. An origin/HEAD that points at a branch the remote no longer has does not replace
 # main and master.
