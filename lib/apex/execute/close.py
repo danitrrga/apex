@@ -4,9 +4,9 @@ Every part's review was judged over its own diff, so the records of the parts al
 (core.record: `reviewer 1 (...) did not read <a file of the other part>`). The close computes the parcel of the whole phase (core.tags over the default branch's
 merge-base to HEAD, with the tasks' tags and `ui` of the phase plan and its subparts), and asks for the seats that parcel owes (review.seats):
   - low: no record is owed, only the labels and the `Parcel:` line;
-  - a phase of one part whose review already covered the base..head of the PR's head: that review stands, with no second pass (`reuse`): the record is built from
-    the run's own files (the seats' last workers, what each read, the findings with their verdicts) and checked as the gate checks it;
-  - a closing review of this phase that already ended `done` at the head (finished by `apex wave run --resume`, or a close whose post failed): reused the same way;
+  - a closing review of this phase that already ended `done` at the head (finished by `apex wave run --resume`, or a close whose post failed): it stands, with no
+    second pass (`reuse`): the record is built from the run's own files (the seats' last workers, what each read, the findings with their verdicts) and checked as the
+    gate checks it;
   - else a closing review: a run of its own (`args.from == "close"`, run.py `close_review`) starts FRESH workers through orca.start for the seats over
     base..HEAD, then fixes any findings, runs the gate and re-checks over the fix diff (bounded by the close run's own rounds; rounds exhausted
     ends it needs-owner).
