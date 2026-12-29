@@ -167,6 +167,12 @@ def comment(r, who="MEMBER", raw=None):
 good, bad = rec(), rec(reviewers=[seat("claude-sonnet-5-5", "s-1", looked=[])])
 s.eq("render then parse gives the record back", [x[1] for x in record.parse_records([comment(good)])], [good])
 s.eq("a non-collaborator's record is no record", record.parse_records([comment(good, who="NONE")]), [])
+# a record starts with its marker: a comment that mentions or quotes one is none, and hides none
+for label, before in (("a mention", "see "), ("a quote", "> ")):
+    quoted = comment(None, raw=before + record.render(good))
+    s.eq("%s of the marker is no record" % label, record.parse_records([quoted]), [])
+s.eq("a mention of the marker does not hide the record before it",
+     record.judge([comment(good), comment(None, raw="about `%s`" % record.MARKER)], "medium", HEAD, FILES), (good, None))
 got = record.parse_records([comment(None, raw=record.MARKER + "\nno block")])
 s.ok("a record with no json block is reported", bool(got and got[0][2] and "json" in got[0][2]), repr(got))
 r, why = record.judge([comment(good), comment(bad)], "medium", HEAD, FILES)
