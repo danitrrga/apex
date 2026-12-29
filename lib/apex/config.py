@@ -337,8 +337,9 @@ def _flag(v, key, path):
     return v
 
 
-def _own_flag(cwd, key):
-    """The flag `project.<key>` of the workspace's file and nothing else of it, so a bad value elsewhere stops no command that asks. A
+def _own_flag(cwd, *keys):
+    """Whether a flag `project.<key>` of `keys`, in that order, is on in the workspace's file, read once and nothing else of it, so a bad value
+    elsewhere stops no command that asks. A
     missing or unreadable file is False, as is a file without the key."""
     path = os.path.join(_home(cwd)[0], FILE)
     try:
@@ -346,7 +347,7 @@ def _own_flag(cwd, key):
     except UnreadableFile:
         return False
     project = (data or {}).get("project")
-    return _flag(project.get(key, False) if isinstance(project, dict) else False, key, path)
+    return any(_flag(project.get(key, False) if isinstance(project, dict) else False, key, path) for key in keys)
 
 
 def docs_branch(cwd=None):
@@ -357,7 +358,7 @@ def docs_branch(cwd=None):
 def docs_shared(cwd=None):
     """Whether origin holds the live documents, so that apex pulls before it lists and pushes after it saves: a team's project, or one
     with a documents branch."""
-    return team(cwd) or docs_branch(cwd)
+    return _own_flag(cwd, "team", "docs_branch")
 
 
 def team(cwd=None):
