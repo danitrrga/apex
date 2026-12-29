@@ -326,8 +326,8 @@ def decide(f):
 
 
 def _passed(what):
-    """True when the gate's `what` says a requirement passed. review_gate.describe cuts `what` first to fit 140 characters, so the text
-    may end in `...` after a start of one of these (the shortest start that cannot be the start of a reviewer's owed text is 8 characters)."""
+    """True when the gate's `what` says a requirement passed. Only a gate pinned at an earlier commit cuts such a text, so it may end in
+    `...` after a start of one of these (the shortest start that cannot be the start of a reviewer's owed text is 8 characters)."""
     if what == "CI alone" or what.startswith("review record valid"):
         return True
     stem = what[:-3] if what.endswith("...") else None
