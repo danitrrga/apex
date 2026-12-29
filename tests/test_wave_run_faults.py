@@ -394,6 +394,32 @@ def case_down_is_caught(root, S):
         orca.stop, orca.worker_in = real
 
 
+def case_terminal_unanswered(root, S):
+    """Only a terminal Orca says is closed or detached fences the run; an Orca that does not answer `terminal show` does not. A follow-up with no answer then ends as any
+    other (case_repair_no_answer), the next worker starts, and at the end a terminal Orca would neither close nor show stays named in `release_errors`."""
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": ["bad-report", "ok"]}, "send_timeout": ["T1"], "down_check": 1})
+    r = w.run(root=root)
+    m = line_of(r)
+    S.ok("unanswered: a follow-up with no answer ends needs-owner naming the dispatch", bool(m) and m.group(2) == "needs-owner" and "ctx_1" in m.group(3), "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
+    S.eq("unanswered: no second T1", units(w), ["T1"])
+    w = world(tasks=[task("T1", 1, ["src/a.py"]), task("T2", 2, ["src/b.py"])], behave={"units": {"T1": "ok", "T2": "ok"}, "down_check": 1})
+    r = w.run(root=root)
+    m = line_of(r)
+    S.ok("unanswered: the second worker starts and the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-200:]))
+
+    from apex.execute import orca, run as run_mod
+    ns = run_mod.Run.__new__(run_mod.Run)
+    ns.orchestrator, ns.top = None, helpers.mkdtemp("apex-finish-")
+    st = {"run": "r-1", "workers": {}, "worktrees": [], "terminal": "term_1", "terminal_made": True}
+    real = orca.result
+    orca.result = raising(orca.OrcaError("orca terminal close failed (exit 1): runtime_unavailable: Orca is restarting"))
+    try:
+        run_mod.finish(ns, st, ns.top, "done", "")
+    finally:
+        orca.result = real
+    S.ok("unanswered: a terminal not closed and not shown stays in the state, named -> %r" % st, st.get("terminal") == "term_1" and any("term_1" in e for e in st.get("release_errors") or []))
+
+
 def case_worktree_list_retried(root, S):
     """`worktree_list` is asked again while Orca restarts (review G-F9). Seen red: FAIL: worktree list: asked again: raised OrcaError runtime_unavailable"""
     from apex.execute import orca
@@ -479,7 +505,7 @@ def case_gate_command_quoted(root, S):
          ["apex", "wave", "run", "--part-dir", part, "--branch", "apex/a&b", "--from", "gate"])
 
 
-CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_terminal_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:
