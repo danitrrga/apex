@@ -394,6 +394,44 @@ def case_down_is_caught(root, S):
         orca.stop, orca.worker_in = real
 
 
+def case_no_answer_pauses(root, S):
+    """A call Orca gave no answer to (the CLI died: no JSON, no word of TRANSIENT) pauses the run, whichever call it was: needs-owner, exit 3, state `active`."""
+    from apex.execute import orca, run as run_mod
+    ask = {"mode": "ask", "question": "which colour?"}
+    for label, cmds, unit, orch in (("check", ["orchestration check", "terminal show"], "hang", True), ("worker-show", ["orchestration worker-show"], "ok", False),
+                                    ("worker-read", ["orchestration worker-read"], "ok", False), ("worker-release", ["orchestration worker-release"], "ok", False),
+                                    ("send", ["orchestration send"], ask, True), ("run-use", ["orchestration run-use"], "ok", False)):
+        w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"units": {"T1": unit}, "no_answer": cmds})
+        args = ["--orchestrator", ORCH] if orch else []
+        if label == "run-use":  # asked by a resume only: the run is cut by another lost answer first
+            w.behave.update(no_answer=[], down_shows=10 ** 6)
+            w.set_behave()
+            w.run(root=root, APEX_ORCA_RETRY_S="1", **FAST)
+            run = w.runs()[0] if w.runs() else ""
+            w.behave.update(no_answer=cmds, down_shows=0)
+            w.set_behave()
+            args = ["--resume", run]
+        r = w.run(*args, root=root, **FAST)
+        last = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
+        run = w.runs()[0] if w.runs() else ""
+        st = w.state(run) if run else {}
+        S.eq("no answer (%s): paused -> %r" % (label, last[:200]), (r.returncode, st.get("state")), (3, "active"))
+
+    r = object.__new__(run_mod.Run)
+    r.st, r.save, r.orca_run = {"workers": {}}, lambda: None, "run_1"
+    real = orca.worker_in
+    orca.worker_in = raising(orca.OrcaError("orca orchestration worker-list: [Errno 32] Broken pipe"))
+    try:
+        r.cut_start(run_mod.Job("T1", "executor", "sonnet", "brief.md", "abc1234", None), 1, {"path": "p", "branch": "b"})
+        got = None
+    except Exception as e:
+        got = type(e).__name__
+    finally:
+        orca.worker_in = real
+    S.eq("no answer (cut start): the run pauses on the error itself", got, "OrcaError")
+    S.eq("no answer: a missing program is no word on a dispatch", orca.unknown_dispatch(orca.OrcaError("orca orchestration worker-show: [Errno 2] program not found on PATH: 'orca'")), False)
+
+
 def case_terminal_unanswered(root, S):
     """Only a terminal Orca says is closed or detached fences the run; an Orca that does not answer `terminal show` does not. A follow-up with no answer then ends as any
     other (case_repair_no_answer), the next worker starts, and at the end a terminal Orca would neither close nor show stays named in `release_errors`.
@@ -507,7 +545,7 @@ def case_gate_command_quoted(root, S):
          ["apex", "wave", "run", "--part-dir", part, "--branch", "apex/a&b", "--from", "gate"])
 
 
-CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_terminal_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_terminal_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:
