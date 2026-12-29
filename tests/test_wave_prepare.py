@@ -447,6 +447,42 @@ def case_small_plan(R, S):
         sec = ok_args(S, "small, security_review false, default protected path %s" % name, d.prepare(R)).get("security") or {}
         S.eq("small: a default protected path forces the review (%s)" % name, sec.get("needed"), True)
         S.ok("small: why names the default protected path (%s)" % name, name in sec.get("why", ""), repr(sec))
+    # A post-mortem counts when, of the phase's `discuss`, `planning` and `postmortem` rows, the last is a `postmortem` and the file's round
+    # is the number of all its `postmortem` rows; the plan's own `security_review: true` counts beside it.
+    def step(sc, *stages):
+        for stage in stages:
+            state.append_audit(sc.phase, "stage", detail=stage, cwd=sc.repo)
+
+    def post(sc, security, rnd):
+        helpers.write(sc.part, "postmortem.md", front({"verdict": "ok", "security_review": security, "round": rnd}))
+
+    def security(label, sc):
+        sec = ok_args(S, label, sc.prepare(R)).get("security") or {}
+        return sec.get("needed"), sec.get("why")
+
+    plan_says = (True, "plan.md security_review is true")
+    back = Scene(size="small", plan_extra={"security_review": True})
+    step(back, "postmortem", "discuss")
+    S.eq("after a return to the discuss: plan.md answers", security("after a discuss", back), plan_says)
+    step(back, "postmortem")
+    S.eq("a post-mortem entered and not yet written: plan.md answers", security("not yet written", back), plan_says)
+    post(back, False, 2)
+    S.eq("this round's post-mortem: plan.md's own true counts beside it", security("written", back), plan_says)
+    post(back, True, 2)
+    S.eq("this round's post-mortem and plan.md both say true", security("both", back),
+         (True, "postmortem.md security_review is true and plan.md security_review is true"))
+    quiet = Scene(size="small", security=True, plan_extra={"security_review": False})
+    step(quiet, "postmortem", "planning")
+    S.eq("a plan written after the post-mortem: plan.md answers", security("replanned", quiet), (False, "not asked for"))
+    broken = Scene(size="small", plan_extra={"security_review": True})
+    helpers.write(broken.part, "postmortem.md", "no frontmatter\n")
+    step(broken, "postmortem", "discuss")
+    S.eq("a file that does not count is not loaded", security("unread", broken), plan_says)
+    old = Scene()
+    step(old, "discuss")
+    r = old.prepare(R)
+    S.eq("a normal plan whose post-mortem does not count is refused, with the way on",
+         (r.returncode, "postmortem.md" in r.stderr and "`premortem`" in r.stderr, r.stdout), (2, True, ""))
     keyless = Scene(postmortem=False, size="small")
     refused(S, "small, no postmortem, no security_review", keyless, keyless.prepare(R), "security_review")
     for size in ("normal", "big"):
@@ -648,6 +684,50 @@ def ran(runs):
 
 def evidence_rows(sc):
     return state.read_rows(os.path.join(sc.part, "audit.tsv"))
+
+
+def case_base_reuse_waited(R, S):
+    """The record is asked again once the gate's lock is held: a base another run showed green while this one waited is not run again.
+    Seen red: FAIL: waited: no check runs, and the one row stands: got (0, 1, 2), want (0, 0, 1)"""
+    runs = os.path.join(helpers.mkdtemp("apex-runs-"), "runs")
+    sc = Scene(recipe=[counting(runs)])
+    held = hold_gate(sc)
+    try:
+        p = start(R, sc)
+        S.eq("waited: the run waits at the base check", wait_for_gate(p), True)
+        base = sc.head()
+        ev = {"sha": base, "clean": True, "source": "profile", "commands": [{"cmd": counting(runs), "rc": 0}], "rc": 0}
+        state.append_audit(sc.part, "evidence", detail=json.dumps(ev), rc=0, sha=base)
+    finally:
+        held.close()
+    p.communicate()
+    S.eq("waited: no check runs, and the one row stands", (p.returncode, ran(runs), len(evidence_rows(sc))), (0, 0, 1))
+
+
+def case_base_row_under_lock(R, S):
+    """The green row is there when the gate's lock is given back, so the run that waited for it reads it. `wave new` runs with the lock watched.
+    Seen red: FAIL: the row is written while the lock is held, once: got (0, '0', 1, ''), want (0, '1', 1, '')"""
+    sc = Scene(recipe=["true"])
+    seen = os.path.join(helpers.mkdtemp("apex-seen-"), "rows")
+    script = os.path.join(os.path.dirname(seen), "watch.py")
+    with open(script, "w", encoding="utf-8") as f:
+        f.write("import contextlib, runpy, sys\n"
+                "root, part, seen = sys.argv[1:4]\n"
+                "sys.path.insert(0, root + '/lib')\n"
+                "from apex import state\n"
+                "from apex.core import verify\n"
+                "real = verify.gate_lock\n"
+                "@contextlib.contextmanager\n"
+                "def watched(top):\n"
+                "    with real(top):\n"
+                "        yield\n"
+                "        open(seen, 'w').write(str(sum(r.get('kind') == 'evidence' for r in state.read_rows(part + '/audit.tsv'))))\n"
+                "verify.gate_lock = watched\n"
+                "sys.argv = [root + '/bin/apex', 'wave', 'new', '--part-dir', part, '--branch', 'phase']\n"
+                "runpy.run_path(sys.argv[0], run_name='__main__')\n")
+    p = subprocess.run([sys.executable, script, R.root, sc.part, seen], cwd=sc.cwd, env=helpers.clean_env(**sc.env), capture_output=True, text=True)
+    rows = open(seen).read() if os.path.exists(seen) else None
+    S.eq("the row is written while the lock is held, once", (p.returncode, rows, len(evidence_rows(sc)), p.stderr[-600:] if p.returncode else ""), (0, "1", 1, ""))
 
 
 def case_base_reuse(R, S):
@@ -1172,7 +1252,7 @@ def case_context_unreadable(R, S):
 
 CASES = [case_base, case_models, case_clash, case_red_base, case_ignored, case_ignored_not_launching, case_default_branch, case_plan,
          case_cap, case_security, case_small_plan, case_done, case_worktree_checks, case_subphase, case_fix_options, case_from_gate, case_check_base,
-         case_scratch, case_dispatch, case_base_reuse, case_base_reuse_sibling, case_base_reuse_sibling_edges, case_base_moved, case_base_ci, case_base_ci_retry, case_base_ci_stops, case_quick_base, case_nested, case_run_id_claimed, case_part_name, case_orca_missing, case_context_unreadable]
+         case_scratch, case_dispatch, case_base_reuse, case_base_reuse_waited, case_base_row_under_lock, case_base_reuse_sibling, case_base_reuse_sibling_edges, case_base_moved, case_base_ci, case_base_ci_retry, case_base_ci_stops, case_quick_base, case_nested, case_run_id_claimed, case_part_name, case_orca_missing, case_context_unreadable]
 
 
 

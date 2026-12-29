@@ -10,7 +10,7 @@ frontmatter as a dict, or raises PlanError for the first problem. `load_plan` do
 two tasks of a wave writing the same file, a `part` above `size.parts` (not asked of a subphase's folder: its tasks carry the part
 of the phase's task that owns them), or a subphase folder, are for `check_phase`, so a plan whose tasks clash still
 loads and the caller (3.4's `prepare`) decides what to do with it. `plan.md` may carry a boolean `security_review`, the planner's
-answer in a small plan that skips the post-mortem; `apex wave new` and `apex plan lint` read it only when there is no postmortem.md.
+answer in a small plan that skips the post-mortem; `apex wave new` and `apex plan lint` read it only when no postmortem.md counts (plan_step.postmortem_counts).
 `plan.md` may carry a string `repo`, the repository of `project.repos` its part works in; this module checks only that it is a string,
 and `plan_form` checks it against the configuration.
 
@@ -485,14 +485,16 @@ def check_phase(dir):
                         errors.append("%s: tasks[%s].part: %s, but the phase's task %s is part %s"
                                       % (rel, t["id"], t.get("part"), owners[0]["id"], owners[0].get("part")))
     premortem = valid("premortem.md", _premortem_problems)
-    postmortem = valid(post, _postmortem_problems)
+    from apex import plan_step  # here too: plan_step imports this module
+    counted = plan_step.postmortem_counts(os.path.join(dir, post))
+    postmortem = valid(post, _postmortem_problems) if counted else None
     for c in out["clashes"]:
         errors.append("%s: waves[%d].files: %s and %s both write %s" % (c["plan"], c["wave"], c["tasks"][0], c["tasks"][1], c["file"]))
     for rel, data in seen.items():
         if data is not None:
             _plan_warnings(rel, data, warnings)
     from apex import plan_form  # here, not at the top: plan_form imports this module
-    plan_form.check(dir, seen, out, premortem, postmortem, post)
+    plan_form.check(dir, seen, out, premortem, postmortem, post if counted else None)
     return out
 
 

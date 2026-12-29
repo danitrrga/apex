@@ -185,12 +185,16 @@ repo, ph = world({"premortem.md": premortem("ok", rnd=2)})
 rows(repo, ph, "premortem")
 d = status("premortem round 2 in the file, 1 counted", repo, ph, "premortem", "failed")
 s.ok("premortem round mismatch: the reason says both rounds", "2" in d.get("reason", "") and "1" in d.get("reason", ""), d.get("reason", ""))
+# a round is numbered over every row of its step, so a `discuss` gives no number back
 repo, ph = world({"premortem.md": premortem("ok", rnd=1)})
 rows(repo, ph, "premortem", "discuss", "premortem")
-status("premortem round 1 after a discuss row", repo, ph, "premortem", "done")
+status("premortem round 1 in the file, the second entered", repo, ph, "premortem", "failed")
 repo, ph = world({"premortem.md": premortem("ok", rnd=2)})
 rows(repo, ph, "premortem", "discuss", "premortem")
-status("premortem round 2 in the file after a discuss row", repo, ph, "premortem", "failed")
+status("premortem round 2 in the file after a discuss row", repo, ph, "premortem", "done")
+repo, ph = world({"premortem.md": premortem("ok", rnd=1)})
+rows(repo, ph, "premortem", "discuss")
+status("premortem not entered since the discuss", repo, ph, "premortem", "failed")
 
 # the plan
 repo, ph = world({"plan.md": good_plan()})
@@ -246,6 +250,14 @@ status("postmortem objections", repo, ph, "postmortem", "done", first="objection
 repo, ph = world({"postmortem.md": postmortem("objections", rnd=2)})
 rows(repo, ph, "postmortem", "planning", "postmortem")
 status("postmortem objections round 2", repo, ph, "postmortem", "done")
+
+# a post-mortem counts when the last of the discuss, planning and post-mortem rows is a post-mortem, and its round is all of them
+for label, dests, want in (("entered again after a discuss, not yet written", ("postmortem", "discuss", "postmortem"), "failed"),
+                           ("a plan written after it", ("postmortem", "planning"), "failed"),
+                           ("the phase executes on it", ("postmortem", "executing"), "done")):
+    repo, ph = world({"postmortem.md": postmortem("ok")})
+    rows(repo, ph, *dests)
+    status("postmortem %s" % label, repo, ph, "postmortem", want)
 
 # a worktree finds the same folder; a folder that is not one cannot be read
 repo, ph = world({"premortem.md": premortem("ok")}, tracked=True)
@@ -549,7 +561,15 @@ t = brief("postmortem round 2", repo4, ph4, "postmortem").stdout
 s.ok("brief postmortem: round 2", "round 2" in first(t) and '"round": 2' in t, t)
 rows(repo4, ph4, "discuss", "premortem")
 t = brief("premortem after a discuss row", repo4, ph4, "premortem").stdout
-s.ok("brief premortem: the round starts again at 1", "round 1" in first(t) and '"round": 1' in t, t)
+s.ok("brief premortem: the round goes on after a discuss", "round 2" in first(t) and '"round": 2' in t, t)
+# the brief's files and variants: a post-mortem of before the last discuss is none; the one a replan answers is read
+for label, dests, listed in (("after a discuss", ("postmortem", "discuss", "premortem", "planning"), False),
+                             ("a replan", ("premortem", "planning", "postmortem", "planning"), True)):
+    repo7, ph7 = world({"premortem.md": premortem("objections"), "postmortem.md": postmortem("objections")})
+    rows(repo7, ph7, *dests)
+    t = brief("plan %s" % label, repo7, ph7, "plan").stdout
+    s.eq("brief plan %s: lists postmortem.md, or addresses the pre-mortem's objections" % label,
+         (os.path.join(ph7, "postmortem.md") in t, plan_step.PREMORTEM_OBJECTIONS in t), (listed, not listed))
 
 # the amendment after a decision of the owner's review of a part runs the same planner step: a plan exists, so the line is there; the
 # post-mortem and the first plan get none (it reads every decision line anyway)

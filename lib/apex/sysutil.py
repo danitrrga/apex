@@ -366,16 +366,20 @@ def is_private(path):
     return st.st_uid == os.getuid() and (st.st_mode & 0o077) == 0
 
 
-def replace(src, dst, retries=5, backoff=0.05):
-    """`os.replace(src, dst)`, retried with a growing pause on PermissionError (Windows: another process holds `dst` open for reading)."""
-    for n in range(retries):
+def _retried(call):
+    """`call()`, tried five times in all with a growing pause on PermissionError (Windows: another process holds the file open for
+    reading, or a replace of it is in flight)."""
+    for n in range(4):
         try:
-            os.replace(src, dst)
-            return
+            return call()
         except PermissionError:
-            if n == retries - 1:
-                raise
-            time.sleep(backoff * (2 ** n))
+            time.sleep(0.05 * (2 ** n))
+    return call()
+
+
+def replace(src, dst):
+    """`os.replace(src, dst)`, retried (`_retried`)."""
+    _retried(lambda: os.replace(src, dst))
 
 
 # a path that names this machine: a drive (`X:/name`) or a person's home folder. `why` is a claim that quotes code, so `%s:\n`, `\d:\d`, `s://` and sed's `s:/old:/new:` are none
@@ -397,20 +401,16 @@ def machine_path(node, place=""):
     return next((found for found in (machine_path(v, at) for at, v in inside) if found), None)
 
 
-def read_json(path, retries=5, backoff=0.05):
-    """The JSON in `path`, a read refused with PermissionError retried with a growing pause (Windows: a replace of the file is in flight), as
-    `replace` retries the write. A missing file (FileNotFoundError) and bad JSON (ValueError) go to the caller."""
-    for n in range(retries):
-        try:
-            with open(path, encoding="utf-8") as f:
-                return json.load(f)
-        except PermissionError:
-            if n == retries - 1:
-                raise
-            time.sleep(backoff * (2 ** n))
+def read_json(path):
+    """The JSON in `path`, a refused read retried (`_retried`). A missing file (FileNotFoundError) and bad JSON (ValueError) go to the
+    caller."""
+    def load():
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    return _retried(load)
 
 
-def write_private(path, text, retries=5, backoff=0.05):
+def write_private(path, text):
     """`path` holds `text` (UTF-8, newlines as given), readable by the user alone from the temp file's creation, before a byte is
     written, to its rename into place. A refused rename (Windows: a reader holds the target open) is retried with a growing pause;
     the old file is kept when it never succeeds."""
@@ -419,7 +419,7 @@ def write_private(path, text, retries=5, backoff=0.05):
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(text.encode("utf-8"))
-        replace(tmp, path, retries=retries, backoff=backoff)
+        replace(tmp, path)
     finally:
         if os.path.lexists(tmp):
             os.remove(tmp)
