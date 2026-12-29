@@ -100,7 +100,7 @@ def place(main, default):
         raise FetchError(line)
     has = rc == 0
     docs = ["+refs/heads/%s:refs/remotes/origin/%s" % (BRANCH, BRANCH)] if has else []
-    rc, line = remote(main, "fetch", "-q", "origin", default, *docs)
+    rc, line = remote(main, "fetch", "-q", "origin", "refs/heads/" + default, *docs)
     if rc:
         raise FetchError(line)
     if not has:
