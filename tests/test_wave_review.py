@@ -820,6 +820,9 @@ def case_echoed_path(R, S):
              ("UNC with slashes", "//server/share/.apex-agent/" + tail, False),
              ("root-relative with backslash", "\\evil\\.apex-agent\\" + tail.replace("/", "\\"), False),
              ("drive-relative", "C:foo\\.apex-agent\\" + tail.replace("/", "\\"), False),
+             # FAIL: echoed path refused: two spaces before a share: got 'ACCEPTED', want 'refused'
+             ("two spaces before a share", " \\\\server\\share\\.apex-agent\\" + tail.replace("/", "\\"), False),
+             ("two spaces before another drive", " " + other, False),
              ("a path in the checkout", os.path.join(here, ".apex-agent", run, unit, "report.json"), True)]
     if os.name == "nt":
         cases.append(("another drive", other, False))

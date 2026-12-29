@@ -352,6 +352,17 @@ def case_spaced_path(R, S):
                         ("a verifier's", "verdicts %s" % path)):
         S.ok("%s line with a space in its path is a reply line" % label, orca.REPLY_LINE.match(line), line)
     S.ok("control: a line whose path is no report of a scratch folder is none", not orca.REPLY_LINE.match("verdicts D:\\a b\\report.json"), "")
+    #   FAIL: closing prose after a verifier's reply: the reply is found: got 'verdicts are not mine; report at C:/wt/.apex-agent/r/r1/report.json', want ...
+    real = orca.result
+    try:
+        for label, true, prose in (
+                ("a verifier's", "verdicts %s" % path, "verdicts are not mine; report at C:/wt/.apex-agent/r/r1/report.json"),
+                ("an executor's", "done %s commits=2" % path, "failed checks fixed; done C:/wt/.apex-agent/r/T1/report.json commits=2")):
+            said = [{"role": "assistant", "blocks": [{"type": "text", "text": t}]} for t in (true, prose)]
+            orca.result = lambda *a, **k: {"transcript": {"messages": said, "limited": False}}
+            S.eq("closing prose after %s reply: the reply is found" % label, orca.last_text("d"), true)
+    finally:
+        orca.result = real
 
 
 def case_branching(R, S):
