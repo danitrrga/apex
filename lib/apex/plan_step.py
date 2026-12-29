@@ -206,19 +206,12 @@ def _step_files(d, step, paths):
     return out
 
 
-def _check_output(d):
-    r = plan.check_phase(d)
-    count = "checked %d plan file(s): %d tasks, %d waves, %d parts; %d errors, %d warnings" % (
-        r["plans"], r["tasks"], r["waves"], r["parts"], len(r["errors"]), len(r["warnings"]))
-    return r, ["error: " + e for e in r["errors"]] + ["warning: " + w for w in r["warnings"]] + [count]
-
-
 def _variants(f, step):
     """The lines that depend on what the earlier rounds left."""
     d, paths, out = f["dir"], f["paths"], []
     if step == "plan" and _exists(paths["postmortem"]):
         if _exists(paths["plan"]):
-            out.append("The plan being replaced: " + _check_output(d)[1][-1].replace("checked ", "", 1) + ".")
+            out.append("The plan being replaced: " + plan.report_lines(plan.check_phase(d))[-1].replace("checked ", "", 1) + ".")
     elif step == "plan" and f["premortem"] and f["premortem"]["verdict"] == "objections":
         out.append(PREMORTEM_OBJECTIONS)
     if step == "plan" and _exists(paths["plan"]):
@@ -240,7 +233,7 @@ def brief(dir, step):
            "", "## Read"] + _common(d, paths) + _step_files(d, step, paths)
     extra = _variants(f, step)
     if step == "postmortem":
-        r, lines = _check_output(d)
+        lines = plan.report_lines(plan.check_phase(d))
         extra.append("`apex plan lint` already ran; do not repeat what it checked:\n" + "\n".join("    " + l for l in lines))
     if extra:
         out += ["", "## This round"] + extra
@@ -315,12 +308,7 @@ def _step_word(d, step):
     r = status(d, step)
     if r["status"] == "failed":
         return "failed: " + r["reason"], None, r["status"]
-    rnd = None
-    if step != "plan":
-        try:
-            rnd = (plan.load_premortem if step == "premortem" else plan.load_postmortem)(paths[step], "%s.md" % step)["round"]
-        except plan.PlanError:
-            pass
+    rnd = critique_round(d, STAGE[step]) if step != "plan" else None  # `status` has checked the file says this round
     word = r["status"] if r["status"] != "done" else "objections" if r["reason"].startswith("objections") else "done"
     return word, rnd, r["status"]
 
@@ -334,10 +322,9 @@ def _part_plans(d):
         except plan.PlanError:
             return None
     own = load(state.phase_paths(d)["plan"]) if state.phase_paths(d)["plan"].exists() else None
-    size = own.get("size") if isinstance(own, dict) and isinstance(own.get("size"), dict) else {}
-    if isinstance(size.get("parts"), int) and size["parts"] > 1:
+    if own and own["size"]["parts"] > 1:
         return own, [(os.path.basename(str(s)), load(state.phase_paths(s)["plan"])) for s in state.subphases(d) if state.phase_paths(s)["plan"].exists()]
-    return own, [(os.path.basename(d), own)] if own is not None else []
+    return own, [(os.path.basename(d), own)] if own else []
 
 
 def _parcel_line(d, parts):
@@ -345,8 +332,8 @@ def _parcel_line(d, parts):
     and what the project's checks run (core.tags and core.trusted, the gate's own rule), in the catalogue the project's default branch holds, or apex's
     default when no default branch is configured. A planned folder counts as a file in it.
     `none (no planned file)` before any task; `not computed (<why>)` when the catalogue or a tag cannot be read."""
-    tasks = [t for _, p in parts if p for t in p.get("tasks") or [] if isinstance(t, dict)]
-    paths = list(dict.fromkeys(f + "x" if f.endswith("/") else f for t in tasks for f in t.get("files") or [] if isinstance(f, str)))
+    tasks = [t for _, p in parts if p for t in p["tasks"]]
+    paths = list(dict.fromkeys(f + "x" if f.endswith("/") else f for t in tasks for f in t["files"]))
     if not paths:
         return "none (no planned file)"
     try:
@@ -359,10 +346,10 @@ def _parcel_line(d, parts):
             catalogue = parcel_tags.load(top.stdout.strip(), config.default_ref(d, base))[0]
         else:
             catalogue = parcel_tags.default()[0]
-        planned = list(dict.fromkeys(x for t in tasks for x in t.get("tags") or [] if isinstance(x, str)))
+        planned = list(dict.fromkeys(x for t in tasks for x in t.get("tags") or []))
         return parcel_tags.line(parcel_tags.classify(paths, catalogue, tags=planned, protected=cfg["project"]["protected_paths"] or [],
                                                       trusted=trusted.trusted_edits(paths, cfg["project"]["checks"]),
-                                                      ui=any(t.get("ui") is True for t in tasks)))
+                                                      ui=any(t["ui"] for t in tasks)))
     except (parcel_tags.TagsError, config.ConfigError) as e:
         return "not computed (%s)" % " ".join(str(e).split())[:160]
 
@@ -375,7 +362,7 @@ def chain(dir):
     stage = state.last_stage(d)
     words = {step: _step_word(d, step) for step in STEPS}
     own, parts = _part_plans(d)
-    tags = [(p or {}).get("size", {}).get("tag") if isinstance((p or {}).get("size"), dict) else None for _, p in parts]
+    tags = [p["size"]["tag"] if p else None for _, p in parts]
     plan_done = words["plan"][2] == "done"
     if stage == "closed" and words["plan"][0] == "not run":
         head = "closed (the phase has no plan)"
@@ -397,7 +384,7 @@ def chain(dir):
     for step in STEPS:
         word, rnd, _ = words[step]
         if step == "plan":
-            n = sum(len(p.get("tasks") or []) for _, p in parts if p)
+            n = sum(len(p["tasks"]) for _, p in parts if p)
             extra = ", %d task%s" % (n, "" if n == 1 else "s") if word == "done" else ""
         else:
             extra = ", round %d" % rnd if rnd else ""
@@ -407,8 +394,7 @@ def chain(dir):
         pm = plan.load_premortem(paths["premortem"], "premortem.md") if paths["premortem"].exists() else None
     except plan.PlanError:
         pm = None
-    size = (own or {}).get("size") if isinstance((own or {}).get("size"), dict) else {}
-    source = (pm["size_tag"], pm["parts"]) if pm else (size["tag"], size["parts"]) if size.get("tag") and size.get("parts") else None
+    source = (pm["size_tag"], pm["parts"]) if pm else (own["size"]["tag"], own["size"]["parts"]) if own else None
     out.append("size: %s" % ("%s, %d part%s" % (source[0], source[1], "" if source[1] == 1 else "s") if source else "none"))
     out.append("parcel: " + _parcel_line(d, parts))
     if not parts:
@@ -419,8 +405,8 @@ def chain(dir):
             if p is None:
                 out.append("  %s: plan.md unreadable" % name)
                 continue
-            tasks = p.get("tasks") or []
+            tasks = p["tasks"]
             out.append("  %s: %s, %d task%s%s%s" % (name, tag, len(tasks), "" if len(tasks) == 1 else "s",
-                                                 ", ui" if any(t.get("ui") for t in tasks) else "",
+                                                 ", ui" if any(t["ui"] for t in tasks) else "",
                                                  ", review blocking" if any(t.get("review") == "blocking" for t in tasks) else ""))
     return "\n".join(out) + "\n"

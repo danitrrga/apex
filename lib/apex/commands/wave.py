@@ -76,7 +76,7 @@ import os
 import re
 import sys
 
-from apex import config, plan_step, routes, state, textopts
+from apex import config, plan, plan_step, routes, state, textopts
 from apex.execute import base, cleanup, close, cost, facts, integrate, prepare as prep, relaunch, report, review, run as run_mod, worktree_setup
 
 PREPARE_USAGE = "usage: apex wave new --part-dir D --branch W [--fix F] [--from gate]\n"
@@ -154,7 +154,7 @@ def prepared(got, say):
     except prep.NotRun as e:
         sys.stderr.write("apex wave new: %s\n" % e)
         return 77, None
-    except (base.WaveError, config.ConfigError, state.StateError, plan_step.CannotRun) as e:
+    except (base.WaveError, config.ConfigError, state.StateError, plan.PlanError, plan_step.CannotRun) as e:
         sys.stderr.write("apex wave new: %s\n" % e)
         return 2, None
     return 0, args

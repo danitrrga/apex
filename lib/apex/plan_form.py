@@ -4,8 +4,9 @@ referent: pstack plugins/pstack/skills/poteto-mode/scripts/check-plan.mjs @36885
 lines, the code-fence logic) and the plan-form prototype (history, undefined ids, `file:line` cites, a budget). pstack's prose
 style rules (dashes, quotes, colons), lanes, perf boxes and appendices are not adopted: they belong to its program format.
 
-`plan.check_phase` calls `check(dir, seen, out)` once, after the structure checks: `seen` is {file relative to `dir`: frontmatter
-or None} of every plan file it read (`plan.md` and the `plan.md` of each subphase), `out` its result, to which this adds
+`plan.check_phase` calls `check(dir, seen, out, premortem, postmortem, post)` once, after the structure checks: `seen` is {file relative to `dir`: frontmatter
+or None} of every plan file it read (`plan.md` and the `plan.md` of each subphase), `premortem` and `postmortem` the frontmatter of those files (None
+when missing or invalid), `post` the post-mortem's file (the phase's when `dir` is one part), `out` its result, to which this adds
 errors and warnings as `<file>: <field>: <reason>`. A plan file whose frontmatter did not load is left alone here: its
 structure error is the one to fix first. Everything is an error but the first budget step.
 
@@ -14,7 +15,7 @@ repository, the main checkout when it has none); a plan's `repo` is a repo of `p
 body, and `plan.md` has no required heading. `premortem.md`: `## Verdict`, `## Failure reasons`, and the verdict matches the failure
 reasons listed. `postmortem.md`: `## Verdict`, `## Findings` and `## Needs from the owner before executing`; each finding (a list item under `## Findings`) has a severity and an `evidence:` field, a blocker or warning
 with `unproven` evidence is an error, and the verdict matches the findings; `security_review` is true when a task writes a file
-that `DEFAULT_PROTECTED_PATHS` or `project.protected_paths` cover (the `protected_paths` of the part's repo instead, when it has one); with no `postmortem.md`, the same rule applies to `plan.md`'s own `security_review` when it is false, and a small plan must say it.
+that `DEFAULT_PROTECTED_PATHS` or `project.protected_paths` cover (the `protected_paths` of the part's repo instead, when it has one); with no `postmortem.md`, the same rule applies to `plan.md`'s own `security_review` when it is false, and to each small part's in a phase of several; a small plan (each part's, when every one of several is small) must say it.
 
 A heading is required only where a script reads it (`## Verdict`, `## Findings`, `## Failure reasons` and the post-mortem's needs
 section); no order of headings is checked.
@@ -27,6 +28,7 @@ and gives nothing.
 Imports the standard library, `config`, `plan`, `core.globs` and `core.tags`; the checks that need git or the configuration reach them only when
 a cite or a task asks.
 """
+import functools
 import os
 import re
 
@@ -52,21 +54,11 @@ _NONE = re.compile(r"\W*none\W*\Z", re.I)
 
 
 def _scan(path):
-    """(body lines [(text, in_code)], {heading: [lines under it]}, [headings in order]) of a file; the first of two equal
-    headings wins; None when the file cannot be read."""
+    """`plan.sections(path)`, None when the file cannot be read."""
     try:
-        body = plan._body(path)
+        return plan.sections(path)
     except plan.PlanError:
         return None
-    sections, order, kept = {}, [], None
-    for text, code in body:
-        if not code and text.startswith("## "):
-            name = text[3:].strip()
-            order.append(name)
-            kept = sections.setdefault(name, []) if name not in sections else None
-        elif kept is not None:
-            kept.append((text, code))
-    return body, sections, order
 
 
 def _items(lines):
@@ -88,8 +80,6 @@ def _items(lines):
 class _Form:
     def __init__(self, dir, out):
         self.dir, self.errors, self.warnings = dir, out["errors"], out["warnings"]
-        self._main = False  # not looked for yet; then (root, None) or (None, why)
-        self._cfg = False  # likewise: (configuration, None) or (None, why)
 
     def error(self, rel, field, reason):
         self.errors.append("%s: %s: %s" % (rel, field, reason))
@@ -97,42 +87,40 @@ class _Form:
     def warn(self, rel, field, reason):
         self.warnings.append("%s: %s: %s" % (rel, field, reason))
 
+    @functools.cached_property
     def cfg(self):
         """(configuration, None), or (None, why not)."""
-        if self._cfg is False:
-            try:
-                self._cfg = (config.load(self.dir, quiet=True), None)
-            except config.ConfigError as e:
-                self._cfg = (None, str(e))
-        return self._cfg
+        try:
+            return config.load(self.dir, quiet=True), None
+        except config.ConfigError as e:
+            return None, str(e)
 
     def repo(self, rel):
         """The repository of `project.repos` the plan file `rel` works in (`part_repo`), or None."""
-        cfg, _ = self.cfg()
+        cfg, _ = self.cfg
         return part_repo(os.path.dirname(os.path.join(self.dir, rel)), cfg) if cfg else None
 
     def checkout(self, rel):
         """(where the cites of plan file `rel` are looked up, None), or (None, why not): the repository of its part when that is
         declared, else the main checkout."""
-        root, why = self.main()
-        cfg = self.cfg()[0]
+        root, why = self.main
+        cfg = self.cfg[0]
         entry = cfg["project"]["repos"].get(self.repo(rel)) if cfg else None
         if root is not None and entry:
             root = os.path.realpath(os.path.join(root, entry["path"]))
         return root, why
 
+    @functools.cached_property
     def main(self):
         """(main checkout, None), or (None, why not)."""
-        if self._main is False:
-            try:
-                self._main = (os.path.realpath(config.main_checkout(self.dir)), None)
-            except config.ConfigError as e:
-                self._main = (None, str(e))
-        return self._main
+        try:
+            return os.path.realpath(config.main_checkout(self.dir)), None
+        except config.ConfigError as e:
+            return None, str(e)
 
     def headings(self, rel, scanned):
         for h in HEADINGS[os.path.basename(rel)]:
-            if h not in scanned[2]:
+            if h not in scanned[1]:
                 self.error(rel, "## " + h, "missing")
 
 
@@ -216,15 +204,17 @@ def _cites(f, rel, body):
 
 
 def _size(f, rel, data, sections, premortem):
-    """A plan that warned about its size says why in `## Size`; a task that lists too many files is warned about, or refused (see TASK_FILES_*)."""
-    size = data.get("size") if isinstance(data.get("size"), dict) else {}
+    """A plan over its band or unlike `premortem.md` is warned about and says why in `## Size`; a task that lists too many files is warned about, or refused (see TASK_FILES_*)."""
+    size = _size_of(data)
     tag, tasks = size.get("tag"), plan._tasks_of(data)
     reasons = []
-    if tag in plan.BAND and len(tasks) > plan.BAND[tag]:
+    if isinstance(tag, str) and tag in plan.BAND and len(tasks) > plan.BAND[tag]:
+        f.warn(rel, "tasks", "%d tasks, the %s band is %d" % (len(tasks), tag, plan.BAND[tag]))
         reasons.append("the plan exceeds the %s band (%d tasks, %d allowed)" % (tag, len(tasks), plan.BAND[tag]))
     if premortem is not None and rel == "plan.md":
         for field, mine, theirs in (("size.tag", tag, premortem["size_tag"]), ("size.parts", size.get("parts"), premortem["parts"])):
             if mine != theirs:
+                f.warn(rel, field, "%s, but premortem.md says %s" % (mine, theirs))
                 reasons.append("%s is %s and premortem.md says %s" % (field, mine, theirs))
     text = "\n".join(t for t, _ in sections.get("Size", [])).strip()
     for t in tasks:
@@ -240,15 +230,6 @@ def _size(f, rel, data, sections, premortem):
         return
     if not text:
         f.error(rel, "## Size", "%s, but %s: say why" % ("missing" if "Size" not in sections else "empty", "; ".join(reasons)))
-
-
-def _valid(path, problems):
-    """The frontmatter of a file when it loads and passes `problems`, else None."""
-    try:
-        data = plan.read_frontmatter(path)
-    except plan.PlanError:
-        return None
-    return None if problems(data) else data
 
 
 def _premortem(f, rel, data, sections):
@@ -307,7 +288,7 @@ def _security(f, rel, seen):
     tasks = [(r, t) for r, d in seen.items() if d is not None for t in plan._tasks_of(d) if isinstance(t.get("files"), list)]
     if not tasks:
         return
-    cfg, why = f.cfg()
+    cfg, why = f.cfg
     if cfg is None:
         f.warn(rel, "security_review", "NOT RUN, NOT ARMED: the protected paths are unknown (%s)" % why)
         return
@@ -321,13 +302,32 @@ def _security(f, rel, seen):
                 break
 
 
+def _size_of(data):
+    size = data.get("size") if isinstance(data, dict) else None
+    return size if isinstance(size, dict) else {}
+
+
+def _unasked(f, seen):
+    """With no post-mortem, each plan `wave new` reads (each part's in a phase of several, else plan.md): a small part's
+    `security_review: false` is judged like plan.md's, and when all of them are small each says the key, or `wave new`
+    (execute/prepare.py) refuses it."""
+    parts = _size_of(seen["plan.md"]).get("parts")
+    read = [r for r in seen if r != "plan.md"] or ["plan.md"]
+    small = [r for r in read if _size_of(seen[r]).get("tag") == "small"]
+    for r in small:
+        if seen[r].get("security_review") is False and r != "plan.md":  # plan.md's own is judged by `check`
+            _security(f, r, {r: seen[r]})
+        elif "security_review" not in seen[r] and plan._int(parts) and len(small) == len(read) >= parts:
+            f.error(r, "security_review", "missing: a small plan that skips the post-mortem says whether it needs the security review (true or false)")
+
+
 def _repo_names(f, seen):
     """Each plan file's `repo` is one of `project.repos`."""
     for rel, data in seen.items():
         name = data.get("repo") if data is not None else None
         if not isinstance(name, str) or not name.strip():
             continue
-        cfg, why = f.cfg()
+        cfg, why = f.cfg
         if cfg is None:
             f.warn(rel, "repo", "NOT RUN, NOT ARMED: project.repos is unknown (%s)" % why)
         elif name not in cfg["project"]["repos"]:
@@ -342,7 +342,7 @@ def _task_tags(f, seen):
         named = [t for t in plan._tasks_of(data or {}) if isinstance(t.get("tags"), list) and t["tags"]]
         if not named:
             continue
-        cfg, why = f.cfg()
+        cfg, why = f.cfg
         root, why_root = f.checkout(rel)
         if cfg is None or root is None:
             f.warn(rel, "tasks[%s].tags" % named[0].get("id"), "NOT RUN, NOT ARMED: the catalogue is unknown (%s)" % (why or why_root))
@@ -360,38 +360,30 @@ def _task_tags(f, seen):
                     f.error(rel, "tasks[%s].tags" % t.get("id"), "%s is not in the catalogue" % name)
 
 
-def check(dir, seen, out):
+def check(dir, seen, out, premortem, postmortem, post):
     """Add the form errors and warnings of the phase folder `dir` to `out`; see the module text."""
     f = _Form(dir, out)
     _repo_names(f, seen)
     _task_tags(f, seen)
-    pre_path = os.path.join(dir, "premortem.md")
-    premortem = _valid(pre_path, plan._premortem_problems) if os.path.exists(pre_path) else None
     for rel, data in seen.items():
         scanned = _scan(os.path.join(dir, rel)) if data is not None else None
         if scanned is None:
             continue
-        body, sections, _ = scanned
+        body, sections = scanned
         _history(f, rel, body)
         _ids(f, rel, body, data)
         _cites(f, rel, body)
         _size(f, rel, data, sections, premortem)
-    for name, semantic in (("premortem.md", _premortem), ("postmortem.md", _postmortem)):
-        path = os.path.join(dir, name)
-        scanned = _scan(path) if os.path.exists(path) else None
+    for name, data, semantic in (("premortem.md", premortem, _premortem), (post, postmortem, _postmortem)):
+        scanned = _scan(os.path.join(dir, name))  # None when the file is not there
         if scanned is None:
             continue
         f.headings(name, scanned)
-        data = _valid(path, plan._premortem_problems if name == "premortem.md" else plan._postmortem_problems)
         if data is not None:
             semantic(f, name, data, scanned[1])
-    post_path = os.path.join(dir, "postmortem.md")
-    post = _valid(post_path, plan._postmortem_problems) if os.path.exists(post_path) else None
-    if post is not None and post["security_review"] is False:
-        _security(f, "postmortem.md", seen)
-    elif not os.path.exists(post_path) and isinstance(seen.get("plan.md"), dict) and seen["plan.md"].get("security_review") is False:
-        _security(f, "plan.md", seen)  # a small plan skips the post-mortem: the planner's value gets the same rule
-    elif (not os.path.exists(post_path) and isinstance(seen.get("plan.md"), dict) and "security_review" not in seen["plan.md"]
-          and (seen["plan.md"].get("size") or {}).get("tag") == "small" and (seen["plan.md"].get("size") or {}).get("parts") == 1):
-        # `wave new` (execute/prepare.py) refuses this one-part plan, so lint says it first; a multi-part index plan is never read there
-        f.error("plan.md", "security_review", "missing: a small plan that skips the post-mortem says whether it needs the security review (true or false)")
+    if postmortem is not None and postmortem["security_review"] is False:
+        _security(f, post, seen)
+    elif not os.path.exists(os.path.join(dir, post)) and isinstance(seen.get("plan.md"), dict):
+        if seen["plan.md"].get("security_review") is False:
+            _security(f, "plan.md", seen)  # a small plan skips the post-mortem: the planner's value gets the same rule
+        _unasked(f, seen)

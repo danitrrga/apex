@@ -1143,9 +1143,20 @@ def case_part_name(R, S):
     refused(S, "a part named '01-a b' outside .apex/", sc, sc.prepare(R), "'01-a b'")
 
 
+def case_context_unreadable(R, S):
+    """A context.md that cannot be read is one line, not a traceback (a ui task reads its `## Approved UI`). Red before:
+    FAIL: context.md not UTF-8: exit: got 1, want 2"""
+    sc = Scene(tasks=[task("T1", 1, ["src/a.py"], ui=True)])
+    with open(os.path.join(sc.phase, "context.md"), "wb") as f:
+        f.write(b"\xff\n")
+    r = sc.prepare(R)
+    S.eq("context.md not UTF-8: exit", r.returncode, 2)
+    S.ok("context.md not UTF-8: one line that names it", len(r.stderr.strip().splitlines()) == 1 and "context.md" in r.stderr, r.stderr[-300:])
+
+
 CASES = [case_base, case_models, case_clash, case_red_base, case_ignored, case_ignored_not_launching, case_default_branch, case_plan,
          case_cap, case_security, case_small_plan, case_done, case_worktree_checks, case_subphase, case_fix_options, case_from_gate, case_check_base,
-         case_scratch, case_dispatch, case_base_reuse, case_base_reuse_sibling, case_base_reuse_sibling_edges, case_base_moved, case_base_ci, case_base_ci_retry, case_base_ci_stops, case_quick_base, case_nested, case_run_id_claimed, case_part_name, case_orca_missing]
+         case_scratch, case_dispatch, case_base_reuse, case_base_reuse_sibling, case_base_reuse_sibling_edges, case_base_moved, case_base_ci, case_base_ci_retry, case_base_ci_stops, case_quick_base, case_nested, case_run_id_claimed, case_part_name, case_orca_missing, case_context_unreadable]
 
 
 

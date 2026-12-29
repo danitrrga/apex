@@ -37,12 +37,12 @@ Controls, each seen red on a copy of the repo with one thing changed (424 checks
 """
 import json
 import os
-import re
 import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
+from plan_toy import COUNT, POST, PRE, base, cli, fm_text, test  # noqa: E402
 
 ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
@@ -63,32 +63,6 @@ POSTB = ("## Verdict\nok\n\n## Findings\nNone.\n\n## Criteria\nC1.\n\n## Checked
 REPO = helpers.toy_repo({"README": "toy\n", ".claude/apex.json": '{"schema": 1}'})  # a phase is in a repository with its configuration
 
 
-def test(run="python3 t.py"):
-    return {"run": run, "measures": "the thing", "red": "the old version fails with 'x'"}
-
-
-def base():
-    return {
-        "size": {"tag": "normal", "parts": 1, "agents": 2},
-        "criteria": [{"id": "C1", "text": "it works", "measure": "t.py exits 0"},
-                     {"id": "C2", "text": "it is fast", "measure": "time t.py"}],
-        "tasks": [
-            {"id": "T1", "part": 1, "type": "feature", "wave": 1, "files": ["a.py"], "depends_on": [], "tests": [test()],
-             "size": "small", "ui": False},
-            {"id": "T2", "part": 1, "type": "bug", "wave": 1, "files": ["b.py"], "depends_on": [], "tests": [test()],
-             "size": "small", "ui": False},
-            {"id": "T3", "part": 1, "type": "feature", "wave": 2, "files": ["c.py"], "depends_on": ["T1", "T2"], "tests": [test()],
-             "size": "small", "ui": False},
-        ],
-        "not_built": [{"what": "x", "why": "y"}],
-        "later": [],
-    }
-
-
-def fm_text(fm):
-    return "---\n" + json.dumps(fm, indent=1) + "\n---\n"
-
-
 _made = [0]
 
 
@@ -100,15 +74,6 @@ def phase(fm=None, body=BODY, raw=None, extra=None):
     for rel, text in (extra or {}).items():
         helpers.write(d, rel, text)
     return d
-
-
-def cli(d, *args):
-    return subprocess.run([sys.executable, os.path.join(ROOT, "bin", "apex"), "plan", "lint", d] + list(args), cwd=WORK,
-                          env=helpers.clean_env(), capture_output=True, text=True)
-
-
-WORK = helpers.mkdtemp("apex-plan-cwd-")
-COUNT = re.compile(r"checked (\d+) plan file\(s\): (\d+) tasks, (\d+) waves, (\d+) parts; (\d+) errors, (\d+) warnings\Z")
 
 
 def case(label, d, errors=(), warnings=(), exact=None):
@@ -261,8 +226,6 @@ r = case("a plan with a clash still loads", mutated(lambda f: task(f, "T2").upda
 s.eq("load_plan does not look at clashes", plan.load_plan(os.path.join(mutated(lambda f: task(f, "T2").update(files=["a.py"])), "plan.md"))["tasks"][1]["files"], ["a.py"])
 
 # ---- premortem.md and postmortem.md
-PRE = {"verdict": "ok", "size_tag": "normal", "parts": 1, "round": 1}
-POST = {"verdict": "ok", "security_review": False, "round": 1}
 good = phase(extra={"premortem.md": fm_text(PRE) + PREB, "postmortem.md": fm_text(POST) + POSTB})
 case("a valid premortem and postmortem", good, exact=(0, 0))
 s.eq("load_premortem", plan.load_premortem(os.path.join(good, "premortem.md")), PRE)
@@ -299,8 +262,15 @@ case("a task that would fit in an earlier wave", mutated(lambda f: task(f, "T3")
      warnings=["plan.md: tasks[T3].wave: could run in wave 1"], exact=(0, 1))
 case("an earlier wave that writes its file is no warning", mutated(lambda f: task(f, "T3").update(depends_on=[], files=["a.py"])), exact=(0, 0))
 
+# a wave that is no number is its own error: no count of the widest wave is drawn from the rest. Red before:
+#   FAIL: only these: no task with a valid wave: got (3, 1), want (3, 0)   (the warning: the widest wave has 0 task(s))
+case("no task with a valid wave", mutated(lambda f: [t.update(wave="1") for t in f["tasks"]]), ["plan.md: tasks[T1].wave: must be an integer"], exact=(3, 0))
+case("one wave of two is no number", mutated(lambda f: (task(f, "T1").update(wave="1"), task(f, "T3").update(depends_on=["T2"]))),
+     ["plan.md: tasks[T1].wave: must be an integer"], exact=(1, 0))
+
 # ---- a phase with two subphases
 SUB = lambda part, n: {"size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": base()["criteria"], "not_built": [], "later": [],
+                       "security_review": False,  # every part is small and there is no post-mortem, so each plan says it
                        "tasks": [{"id": "S%d" % n, "part": part, "type": "feature", "wave": 1, "files": ["s%d.py" % n], "depends_on": [],
                                   "tests": [test()], "size": "small", "ui": False}]}
 top = lambda: {"size": {"tag": "normal", "parts": 2, "agents": 1}, "criteria": base()["criteria"], "not_built": [], "later": [],
@@ -330,13 +300,36 @@ case("a subphase's folder alone, its tasks in part 2", os.path.join(phase(extra=
 case("a phase named 08.1-slug, a part above size.parts", os.path.join(phase(extra={"phases/08.1-slug/plan.md": alone}), "phases", "08.1-slug"),
      ["plan.md: tasks[S2].part: 2 is above size.parts 1"])
 
+# ---- a value of the wrong type is an error like any other, not a traceback. Red before:
+#   FAIL: no traceback: depends_on null: TypeError: 'NoneType' object is not iterable   (files null the same)
+#   FAIL: no traceback: a wave that is a list: TypeError: unhashable type: 'list'   (size.tag and part the same)
+#   FAIL: no traceback: size that is a string: AttributeError: 'str' object has no attribute 'get'
+# and, for a subphase name the rest of apex refuses:
+#   FAIL: error: a subphase folder with a name apex takes for no folder: 'plan.md: tasks[T1].subphase: must be ...' not in ['plan.md: body: ...']
+for label, fm, extra, want in (
+        ("depends_on null", lambda f: task(f, "T1").update(depends_on=None), None, "plan.md: tasks[T1].depends_on: must be a list"),
+        ("files null", lambda f: task(f, "T1").update(files=None), None, "plan.md: tasks[T1].files: must be a list"),
+        ("a wave that is a list", lambda f: task(f, "T1").update(wave=[1]), None, "plan.md: tasks[T1].wave: must be an integer of at least 1"),
+        ("size that is a string", lambda f: f.update(size="big"), None, "plan.md: size: must be an object"),
+        ("size.tag that is a list", lambda f: f["size"].update(tag=["normal"]), None, "plan.md: size.tag: must be one of small, normal, big"),
+        ("a part that is a list, with subphases", lambda f: (f.clear(), f.update(top()), task(f, "T1").update(part=[1])), subs(),
+         "plan.md: tasks[T1].part: must be an integer of at least 1"),
+        ("a subphase folder with a name apex takes for no folder", lambda f: (f.clear(), f.update(top()), task(f, "T1").update(subphase="01.1-a b")),
+         dict(subs(), **{"01.1-a b/plan.md": subs()["01.1-a/plan.md"]}),
+         'plan.md: tasks[T1].subphase: must be a folder name like "03.1-slug"')):
+    try:
+        case(label, mutated(fm, extra=extra), [want])
+    except Exception as e:  # the fault is the traceback itself: report every case, not the first one
+        s.ok("no traceback: %s" % label, False, "%s: %s" % (type(e).__name__, e))
+
 # ---- the command
 d = phase()
 s.eq("no subcommand: exit 2", subprocess.run([sys.executable, os.path.join(ROOT, "bin", "apex"), "plan"], capture_output=True, text=True, env=helpers.clean_env()).returncode, 2)
 p = cli("/nonexistent/phase")
 s.eq("a folder that does not exist: exit 2", p.returncode, 2)
 s.ok("a folder that does not exist: says so", "is not a folder" in p.stderr, p.stderr)
-s.eq("a stray flag: exit 2", cli(d, "--nope").returncode, 2)
+s.eq("a stray flag: exit 2", subprocess.run([sys.executable, os.path.join(ROOT, "bin", "apex"), "plan", "lint", d, "--nope"], capture_output=True,
+                                           text=True, env=helpers.clean_env()).returncode, 2)
 s.eq("--json: exit", cli(d, "--json").returncode, 0)
 j = json.loads(cli(d, "--json").stdout)
 s.eq("--json: the keys", sorted(j), ["clashes", "errors", "parts", "plans", "summary", "tasks", "warnings", "waves"])
