@@ -482,6 +482,17 @@ def case_idle_looked_twice(root, S):
         orca.show = real
 
 
+def case_resume_idle_clock(root, S):
+    """A resumed run starts the idle clock of each worker anew: the window and the second look are those of the process that polls.
+    Seen red: FAIL: resumed: the idle clock is anew: got (1.0, True), want (None, None)"""
+    from apex.execute import run as run_mod
+    r = object.__new__(run_mod.Run)
+    rec = {"unit": "T1", "idle_since": 1.0, "looked": True}
+    r.st, r.counts, r.replay_repairs = {"workers": {"T1/1": rec}}, {}, lambda job, rec: None
+    got = r.launch(run_mod.Job("T1", "executor", "m", "b", "h", None))
+    S.eq("resumed: the idle clock is anew", (got["idle_since"], got.get("looked")), (None, None))
+
+
 def case_sent_on_line(root, S):
     """A worker sent on writes in the same session, whose transcript still ends in the line it wrote before until it writes again: that line is not taken at
     once, idle or settled. One that stays through the wait is judged, since a rewritten report may end in the same words.
@@ -719,7 +730,7 @@ def case_gate_command_quoted(root, S):
          ["apex", "wave", "run", "--part-dir", part, "--branch", "apex/a&b", "--from", "gate"])
 
 
-CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_idle_looked_twice, case_idle_window_past_limit, case_sent_on_line, case_stop_unconfirmed, case_cut_off_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_idle_looked_twice, case_idle_window_past_limit, case_sent_on_line, case_resume_idle_clock, case_stop_unconfirmed, case_cut_off_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:
