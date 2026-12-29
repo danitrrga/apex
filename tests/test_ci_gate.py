@@ -443,7 +443,9 @@ def case_verify_pr(R, S):
     """DTC-408: `apex verify --pr N` on a CI project reads CI's verdict at HEAD and posts it, and never pushes, opens a pull request or runs a local check (read-only: no `ci_gate.run`).
     A head with no finished run is exit 2 with nothing posted. A project with no CI, and `apex verify` without `--pr`, keep the local gate. Seen red on the code before:
       FAIL: verify --pr, green CI at HEAD: exit 0, no local check, nothing pushed, one comment: got (0, 1, '', 1), want (0, 0, '', 1)
-      FAIL: verify --pr, no run at HEAD: exit 2, nothing posted, no local check: got (0, 1, 1), want (2, 0, 0)"""
+      FAIL: verify --pr, no run at HEAD: exit 2, nothing posted, no local check: got (0, 1, 1), want (2, 0, 0)
+    The comment names the origin's repository, as the head is read. Seen red:
+      FAIL: verify --pr, green CI at HEAD: no pull request opened, no write to GitHub but the comment: got (..., ['api --method POST repos/{owner}/{repo}/issues/7/comments --input -']), want (..., ['api --method POST repos/example/toy/issues/7/comments --input -'])"""
     w = World(polls=[[run_of(101, "completed", "success")]], pr_head="head")
     r = w.pr(R)
     S.eq("verify --pr, green CI at HEAD: exit 0, no local check, nothing pushed, one comment", (r.returncode, w.ran(), w.pushed(), len(w.posted())), (0, 0, "", 1))
@@ -451,7 +453,7 @@ def case_verify_pr(R, S):
     S.ok("verify --pr, green CI at HEAD: the comment is CI's evidence line", "ci:%s:run-101=0" % CI in "".join(w.posted()), repr(w.posted()))
     S.ok("verify --pr, green CI at HEAD: the PR's head is asked of the origin's repository (R4), not gh's default", "api --method GET repos/example/toy/pulls/7" in w.calls(), "\n".join(w.calls()))
     S.eq("verify --pr, green CI at HEAD: no pull request opened, no write to GitHub but the comment",
-         (w.gh_state().get("created"), [c for c in w.calls() if "--method POST" in c or "--method PATCH" in c]), ([], ["api --method POST repos/{owner}/{repo}/issues/7/comments --input -"]))
+         (w.gh_state().get("created"), [c for c in w.calls() if "--method POST" in c or "--method PATCH" in c]), ([], ["api --method POST repos/example/toy/issues/7/comments --input -"]))
     stop_scenes()
     w = World(polls=[[run_of(101, "completed", "failure")]], jobs={"101": [{"name": "unit", "conclusion": "failure"}]}, pr_head="head")
     r = w.pr(R)
