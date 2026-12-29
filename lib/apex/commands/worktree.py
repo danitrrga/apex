@@ -149,8 +149,7 @@ def cmd_seat(a):
     cfg = config.load(main, quiet=True)
     named = cfg["project"].get("default_branch")
     names = sorted(verify.default_names(main, cfg), key=lambda n: (n != named, n))  # the configured one first
-    refs = [_start(main, n) for n in names]
-    base = next((r for r in refs if git(main, "rev-parse", "--verify", "--quiet", r + "^{commit}").returncode == 0), None)
+    base = next((r for r in (_start(main, n) for n in names) if git(main, "rev-parse", "--verify", "--quiet", r + "^{commit}").returncode == 0), None)
     if base is None:
         raise WaveError("no default branch of %s exists (looked for %s)" % (main, ", ".join(names)))
     branch = phases.phase_branch(r)
