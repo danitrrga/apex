@@ -130,12 +130,19 @@ _SCP = re.compile(r"[^@/:]+@github\.com:", re.IGNORECASE)  # git's scp-like form
 
 
 def origin(cwd):
-    """(owner, name) of the checkout's `origin` when it is on github.com (https, ssh or scp form), else None: no origin, another host,
-    or a URL that names no repository."""
-    r = subprocess.run(["git", "-C", cwd, "remote", "get-url", "origin"], capture_output=True, text=True)
-    url = r.stdout.strip()
-    if r.returncode or not url:
-        return None
+    """(owner, name) of the checkout's `origin` when it is on github.com (https, http, ssh or scp form), else None: no origin, another host,
+    or a URL that names no repository. The URL is the one `get-url` gives (`insteadOf` applied), else the configured one: a GitHub URL
+    rewritten to a mirror still names the repository."""
+    for ask in (("remote", "get-url", "origin"), ("config", "--get", "remote.origin.url")):
+        r = subprocess.run(["git", "-C", cwd, *ask], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        found = None if r.returncode else _named(r.stdout.strip())
+        if found:
+            return found
+    return None
+
+
+def _named(url):
+    """(owner, name) of a github.com URL, else None."""
     if "://" not in url:
         if not _SCP.match(url):
             return None
@@ -143,7 +150,7 @@ def origin(cwd):
     else:
         try:
             u = urllib.parse.urlsplit(url)
-            if u.scheme.lower() not in ("https", "ssh") or (u.hostname or "") != "github.com":
+            if u.scheme.lower() not in ("https", "http", "ssh") or (u.hostname or "") != "github.com":
                 return None
         except ValueError:
             return None

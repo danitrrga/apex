@@ -27,7 +27,6 @@ project with CI (`has_ci`) never falls back to the local checks: it waits for a 
 Imports the standard library, apex.sysutil, core.evidence and core.gh.
 """
 import os
-import re
 import subprocess
 import time
 from urllib.parse import quote
@@ -42,7 +41,6 @@ GIT_TIMEOUT_S = 30
 PUSH_TIMEOUT_S = 120
 POLL_S = 15.0
 NO_RUN_S = 300.0  # how long a pushed sha may have no run before CI is taken for not running it
-_GITHUB = re.compile(r"(?:https?://(?:[^/@]+@)?|ssh://git@|git@)github\.com[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?/?\Z")
 
 
 def _git(root, *args, timeout=GIT_TIMEOUT_S):
@@ -61,14 +59,11 @@ def _first_line(text, limit=160):
 
 
 def _repo(root):
-    """((owner, repo), why not): the GitHub repository of `origin`."""
-    r = _git(root, "remote", "get-url", "origin")
-    url = r.stdout.strip() if r.returncode == 0 else ""
-    configured = _git(root, "config", "--get", "remote.origin.url").stdout.strip()  # `get-url` applies `insteadOf`: a GitHub URL rewritten to a mirror still names the repository
-    found = _GITHUB.match(url) or _GITHUB.match(configured)
-    if not found:
-        return None, "the origin is not a GitHub repository" if url else "no origin remote"
-    return found.groups(), None
+    """((owner, repo), why not): the GitHub repository of `origin` (`gh.origin`)."""
+    found = gh.origin(root)
+    if found:
+        return found, None
+    return None, "no origin remote" if _git(root, "remote", "get-url", "origin").returncode else "the origin is not a GitHub repository"
 
 
 class CiStop(Exception):
