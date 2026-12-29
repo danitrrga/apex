@@ -33,6 +33,7 @@ report that was read, merged or not), `tried` (one line per round spent), `gaps`
 import json
 import os
 import re
+from pathlib import Path
 
 from apex import config, plan, plan_form, plan_step, state
 from apex.core import ci_gate, evidence, globs, rounds, verify
@@ -261,12 +262,6 @@ def next_step(result, final):
     return "owner", "integrate was not ok and its result says why in no field"
 
 
-def _owner_dir(part):
-    """The folder of the phase a part belongs to: its context and critique are the phase's; a subphase has its own plan and audit."""
-    parent = os.path.dirname(part)
-    return parent if part in [str(p) for p in state.subphases(parent)] else part
-
-
 def _trailer_of(top, branch, phase):
     """The `Apex-Task` value of the newest commit of `branch` that has one, or None."""
     r = git(top, "log", "refs/heads/" + branch, "--not", phase, "--no-merges", "--format=%(trailers:key=Apex-Task,valueonly,unfold)%x1e")
@@ -354,7 +349,7 @@ def _brief_context(top, part_dir, run, cfg, head=None):
     """(tasks, ctx) of the briefs of a resolver or a fixer: the plan's tasks (and those of its subphases) and what the brief names around them."""
     part = _resolve_part(part_dir)
     data, subplans = whole_plan(part)
-    owner = state.phase_paths(_owner_dir(part))
+    owner = state.phase_paths(state._owner(Path(part)))  # context and critique are the phase's; a subphase has its own plan and audit
     paths = {"context": str(owner["context"]), "plan": str(state.phase_paths(part)["plan"]),
              "config": os.path.join(config.main_checkout(top), config.FILE)}
     if subplans:

@@ -33,6 +33,7 @@ import functools
 import json
 import os
 import re
+from pathlib import Path
 
 from apex import config, plan, plan_form, plan_step, state
 from apex.core import ci_gate, evidence, globs, tags, trusted
@@ -76,7 +77,7 @@ def _context(top, part_dir, run):
     """(plan data, owner paths, ctx) of the part, as the briefs of `wave merge` take them: `integrate.whole_plan` is its data, and ctx names each subpart's plan."""
     part = integrate._resolve_part(part_dir)
     data, subplans = integrate.whole_plan(part)
-    owner = state.phase_paths(integrate._owner_dir(part))
+    owner = state.phase_paths(state._owner(Path(part)))
     paths = {"context": str(owner["context"]), "plan": str(state.phase_paths(part)["plan"])}
     if subplans:
         paths["subplans"] = subplans
@@ -87,7 +88,7 @@ def security_asked(part, data, subplans, cfg):
     """Why the plan or the post-mortem of the part folder `part` asks for the security review, [] when neither does; `data` and `subplans` are `integrate.whole_plan`'s.
     As `wave new` decides it: with no post-mortem each part's own plan answers, judged with the whole phase's tasks, and the index's beside them for a part with no
     plan. WaveError as prepare._security_why."""
-    post = state.phase_paths(integrate._owner_dir(part))["postmortem"]
+    post = state.phase_paths(state._owner(Path(part)))["postmortem"]
     counts = plan_step.postmortem_counts(post)
     judged = [] if counts else [dict(plan.load_plan(p), tasks=data["tasks"]) for p in subplans.values()]
     if not judged or len(judged) < len(state.subphases(part)):

@@ -65,6 +65,7 @@ import os
 import posixpath
 import re
 import shlex
+from pathlib import Path
 
 from apex import config, plan, plan_form, plan_step, state, sysutil
 from apex.core import ci_gate, evidence, rounds, verify
@@ -72,7 +73,6 @@ from apex.execute import brief, integrate, worktree_setup
 from apex.execute.base import WaveError, git, linked, out, require_top
 
 STARTS = ("gate",)
-_PHASE_NAME = re.compile(r"\d+(\.\d+)*-.+\Z")
 
 
 def need_orca():
@@ -95,11 +95,6 @@ class RedBase(Exception):
     def __init__(self, status, shown):
         super().__init__(status["reason"])
         self.status, self.shown = status, shown
-
-
-def _is_subphase(part):
-    parent = os.path.dirname(part)
-    return bool(_PHASE_NAME.match(os.path.basename(parent))) and part in [str(p) for p in state.subphases(parent)]
 
 
 def _setup(top, cfg, say):
@@ -211,14 +206,9 @@ def _fix_files(top, findings):
     return found
 
 
-def _defaults(top, cfg):
-    """The names of the default branch (core.verify has the one copy)."""
-    return verify.default_names(top, cfg)
-
-
 def _made_by_part(top, branch, part_name, cfg):
     """Whether a commit of `branch` that no default branch holds carries this part's `Apex-Task: <part>/<task>` trailer: the red base is then the part's own."""
-    refs = [ref for n in sorted(_defaults(top, cfg)) for ref in ("refs/remotes/origin/" + n, "refs/heads/" + n)
+    refs = [ref for n in sorted(verify.default_names(top, cfg)) for ref in ("refs/remotes/origin/" + n, "refs/heads/" + n)
             if git(top, "rev-parse", "--verify", "--quiet", ref + "^{commit}").returncode == 0]
     if not refs:
         return False
@@ -425,13 +415,13 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
     except plan_step.CannotRun as e:
         raise WaveError(str(e))
     _repo_checked(top, main, part, cfg)
-    phase = os.path.dirname(part) if _is_subphase(part) else part
+    phase = str(state._owner(Path(part)))
     paths = state.phase_paths(part)
     data = _load(plan.load_plan, paths["plan"], "plan.md")
     owner = state.phase_paths(phase)  # context and the critique are the phase's; a subphase has its own plan and audit only
     tasks = data["tasks"]
     why = _security_why(data, owner["postmortem"], cfg)
-    if branch in _defaults(top, cfg):
+    if branch in verify.default_names(top, cfg):
         raise WaveError("%s is the default branch: execute works on a phase branch, never on it" % branch)
     on = out(top, "symbolic-ref", "--short", "-q", "HEAD")
     if on != branch:
