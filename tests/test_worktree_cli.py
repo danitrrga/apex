@@ -17,6 +17,7 @@ Controls, each seen red on commands/worktree.py changed in one place (first FAIL
 import glob
 import json
 import os
+import shutil
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -417,6 +418,56 @@ for label, with_orca in (("orca", True), ("no orca", False)):
         s.eq("%s (%s): the phase branch tracks nothing" % (what, label), helpers.git(ws, "config", "--default", "", "--get", "branch.apex/v1-01-cross.merge").strip(), "")
         sp = seat_of(ws, phase, "premortem", env)
         s.eq("%s (%s): the seat starts there too" % (what, label), helpers.git(sp, "rev-parse", "HEAD").strip() if sp else None, want)
+
+# ---- a seat whose folder is gone: the shared git setup is compared all the same, and a clean one gives up its baseline ----------------------
+for changed, code in ((True, 3), (False, 0)):
+    ws, a, phase, d, env = world()
+    env["PATH"] = helpers.git_tools(helpers.mkdtemp("apex-wt-cli-git-"))
+    sp = seat_of(ws, phase, "premortem", env)
+    shutil.rmtree(sp, onerror=lambda f, p, e: (os.chmod(p, 0o700), f(p)))
+    if changed:
+        helpers.git(ws, "config", "core.hooksPath", os.path.join(ws, "evil"))
+    r = helpers.apex(ws, "worktree", "remove", "--path", sp, env=env)
+    label = "seat folder gone, setup changed" if changed else "seat folder gone"
+    s.eq("%s: exit code" % label, r.returncode, code)
+    if changed:
+        s.ok("%s: stderr names it" % label, "core.hookspath" in r.stderr.lower(), r.stderr)
+    s.eq("%s: the baseline is kept only with a change" % label, len(glob.glob(os.path.join(ws, ".git", "apex", "seats", "*.json"))), 1 if changed else 0)
+
+# ---- remove takes the seat as it was made: its branch and Orca's id, not what is checked out in it now ----------------------------------------
+for with_orca in (True, False):
+    ws, a, phase, d, env = world()
+    if not with_orca:
+        env["PATH"] = helpers.git_tools(helpers.mkdtemp("apex-wt-cli-git-"))
+    sp = seat_of(ws, phase, "premortem", env)
+    helpers.git(sp, "checkout", "-q", "-b", "keep-me")
+    listed = len(calls(d, "worktree", "list"))
+    r = helpers.apex(ws, "worktree", "remove", "--path", sp, env=env)
+    s.eq("seat on another branch (orca %s): exit code" % with_orca, r.returncode, 0)
+    s.eq("seat on another branch (orca %s): that branch stays" % with_orca, helpers.git(ws, "branch", "--list", "keep-me").strip(), "keep-me")
+    if with_orca:
+        s.eq("seat on another branch: Orca is not asked for an id it gave", len(calls(d, "worktree", "list")), listed)
+
+# a baseline that holds no record of the seat is no seat's
+ws, a, phase, d, env = world()
+sp = seat_of(ws, phase, "premortem", env)
+for f in glob.glob(os.path.join(ws, ".git", "apex", "seats", "*.json")):
+    with open(f, encoding="utf-8") as h:
+        kept = json.load(h)
+    kept.pop("rec", None)
+    with open(f, "w", encoding="utf-8") as h:
+        json.dump(kept, h)
+r = helpers.apex(ws, "worktree", "remove", "--path", sp, env=env)
+s.eq("a baseline with no record: refused as no seat", (r.returncode, "not a seat" in r.stderr, os.path.isdir(sp)), (1, True, True))
+
+# ---- the seat starts at the configured default branch, whatever origin/HEAD's is called ----------------------------------------------------
+ws, a, phase, d, env = world()
+other = helpers.git(ws, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "other").strip()
+helpers.git(ws, "update-ref", "refs/remotes/origin/develop", other)
+helpers.git(ws, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop")
+sp = seat_of(ws, phase, "premortem", env)
+s.eq("seat beside another branch on origin/HEAD: at the configured one's head", helpers.git(sp, "rev-parse", "HEAD").strip() if sp else None,
+     helpers.git(ws, "rev-parse", "refs/heads/master").strip())
 
 # usage
 r = helpers.apex(ws, "worktree", "seat", "--phase", phase, "--step", "bogus", env=env)
