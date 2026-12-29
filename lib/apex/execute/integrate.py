@@ -604,6 +604,8 @@ def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda li
             if code == verify.CONFLICT:
                 code = 2
                 tell("the pull request still conflicts with its base after the merge of the default branch")
+        if code == verify.LOST:
+            code, result["lost"] = 2, True
         line = verify.evidence_line(ev["sha"], ev["commands"]) if ev else (told[-1] if code == 2 and told else "")
         urls = [u for u in (ev or {}).get("urls") or [] if isinstance(u, str) and u]
         result["verify"] = {"ran": True, "rc": code, "line": line + (" (%s)" % ", ".join(urls) if urls else "")}

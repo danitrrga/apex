@@ -128,7 +128,7 @@ def arm(repo, sc, *argv, path=None, default=("--pr", "7")):
     if "contents" not in sc:  # the catalogue the default branch holds: the repository's own, unless a case says otherwise
         sc = dict(sc, contents=helpers.git(repo, "show", "master:.github/tags.json"))
     p = helpers.write(d, "scenario.json", json.dumps(sc))
-    env = {"FAKE_GH": p, "PATH": path or (GBIN + os.pathsep + os.environ["PATH"])}
+    env = {"FAKE_GH": p, "APEX_GH_BACKOFF_S": "0", "PATH": path or (GBIN + os.pathsep + os.environ["PATH"])}
     r = helpers.apex(repo, "tags", "arm", *(argv or default), env=env)
     calls = [json.loads(x) for x in open(CALLS).read().splitlines()] if os.path.exists(CALLS) else []
     return r.returncode, r.stdout, r.stderr, [(c["argv"], c["body"]) for c in calls]

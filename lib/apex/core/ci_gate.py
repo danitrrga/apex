@@ -61,8 +61,9 @@ class CiStop(Exception):
     """The project has CI (`has_ci`) and CI cannot give the answer: the caller stops and the owner decides; the checks are never run here in its
     place. `detail` is the text for whoever reads the stop (the failed jobs of a red run)."""
 
-    def __init__(self, why, detail="", red=False):
+    def __init__(self, why, detail="", red=False, lost=False):
         super().__init__(why)
+        self.lost = lost  # `lost`: GitHub gave no answer (`gh.GhError.lost`), so the same call can be made later
         self.detail, self.red = detail, red  # `red`: CI ran the commit and it failed (a verdict), not an answer that is missing or undecided
 
 
@@ -253,9 +254,9 @@ def run(root, sha, cfg, say, timeout, protected):
         say("CI gate not used (%s); running the checks here" % why)
         return None
 
-    def stop(why):
+    def stop(why, lost=False):
         say("CI gate stopped (%s); the checks are not run here, the project has CI" % why)
-        raise CiStop(why)
+        raise CiStop(why, lost=lost)
 
     found, why = _ready(root, sha, protected)
     if not found:
@@ -265,7 +266,7 @@ def run(root, sha, cfg, say, timeout, protected):
     try:
         info = _push(root, owner, repo, branch)
     except gh.GhError as e:
-        return stop("%s (install or log in to gh)" % _first_line(str(e)))
+        return stop("%s%s" % (_first_line(str(e)), "" if e.lost else " (install or log in to gh)"), e.lost)
     except CiStop as e:
         return stop(str(e))
     say("pushed %s at %s" % (branch, sha[:7]))
@@ -289,7 +290,7 @@ def run(root, sha, cfg, say, timeout, protected):
                 return stop("no result from CI in %d s (project.check_timeout_s)" % timeout)
             time.sleep(poll)
     except gh.GhError as e:
-        return stop(_first_line(str(e)))
+        return stop(_first_line(str(e)), e.lost)
 
 
 def read(root, sha, say):

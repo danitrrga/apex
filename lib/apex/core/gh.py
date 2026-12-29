@@ -44,6 +44,8 @@ BACKOFF_S = 10.0  # waits of 10 and 20 s: a drop of the network of 30 s is survi
 class GhError(Exception):
     """`gh` failed, is missing, or answered something that is not what was asked for."""
 
+    lost = False  # a transient failure (`_TRANSIENT`, a time-out) that the tries did not outlast: GitHub gave no answer
+
 
 class GhNotArmed(GhError):
     """`gh` is not installed or has no login: nothing was asked of GitHub, so no answer is not an empty answer."""
@@ -95,13 +97,17 @@ def api(path, method="GET", body=None, cwd=None):
     except FileNotFoundError:
         raise GhNotArmed("gh is not installed or not on PATH")
     except subprocess.TimeoutExpired:
-        raise GhError("gh api %s did not answer within %d s" % (path, TIMEOUT_S))
+        e = GhError("gh api %s did not answer within %d s" % (path, TIMEOUT_S))
+        e.lost = True
+        raise e
     except OSError as e:
         raise GhError("cannot run gh (%s)" % e)
     if r.returncode:
         if r.returncode == NO_LOGIN_EXIT and (r.stderr or "").startswith(_NO_LOGIN):
             raise GhNotArmed("gh has no login: %s" % r.stderr.strip().splitlines()[0])
-        raise GhError("gh api %s failed (%d): %s" % (path, r.returncode, r.stderr.strip() or r.stdout.strip() or "no output"))
+        e = GhError("gh api %s failed (%d): %s" % (path, r.returncode, r.stderr.strip() or r.stdout.strip() or "no output"))
+        e.lost = bool(_TRANSIENT.search("%s\n%s" % (r.stderr or "", r.stdout or "")))
+        raise e
     if not r.stdout.strip():
         return None
     try:

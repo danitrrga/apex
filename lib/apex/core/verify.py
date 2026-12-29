@@ -250,6 +250,9 @@ def _destination(root, dir):
 CONFLICT = 3  # `verify(ci=True)`'s code when the pull request conflicts with its base: nothing ran, `execute.integrate` merges the default branch in
 
 
+LOST = 4  # `verify(ci=True)`'s code when GitHub gave no answer (`CiStop.lost`): `execute.integrate` marks the result, and the run pauses
+
+
 def verify(cwd, dir=None, say=lambda line: None, ci=False, read_ci=False):
     """Run the gate. Returns `(code, ev)`: code 0 green, 1 a red check, 2 it could not prove the commit, `CONFLICT` (with `ci`) a pull request that conflicts with its base; `ev` the evidence
     dict (None when nothing ran). `say` receives each progress line. State and config problems raise
@@ -271,8 +274,8 @@ def verify(cwd, dir=None, say=lambda line: None, ci=False, read_ci=False):
     protected = default_names(root, cfg) | set((cfg["project"].get("production") or {}).get("branches") or [])
     try:
         ev = ci_gate.run(root, sha, cfg, say, timeout, protected) if ci else ci_gate.read(root, sha, say) if read_ci else None
-    except ci_gate.CiStop:  # the project has CI and it cannot answer: it was said, and the checks are not run here in its place
-        return 2, None
+    except ci_gate.CiStop as e:  # the project has CI and it cannot answer: it was said, and the checks are not run here in its place
+        return LOST if e.lost else 2, None
     except ci_gate.Conflict as e:
         say("CI gate: %s" % e)
         return CONFLICT, None
