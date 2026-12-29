@@ -19,8 +19,11 @@ import json
 import os
 import re
 import shlex
+import signal
+import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -129,7 +132,7 @@ class World:
         self.log = os.path.join(self.state, "ab.log")
         app = {"up": "%s %s %d >%s 2>&1 &" % (shlex.quote(SHELL_SAFE), shlex.quote(fwd(os.path.join(APPDIR, "app.py"))), self.port,
                                                     shlex.quote(fwd(os.path.join(self.state, "app.log")))),
-               "down": "%s -c %s" % (shlex.quote(SHELL_SAFE), shlex.quote("import urllib.request; urllib.request.urlopen('%s__quit').read()" % self.url)),
+               "down": 'printf x >>"$TOY_STATE/down-runs"; %s -c %s' % (shlex.quote(SHELL_SAFE), shlex.quote("import urllib.request; urllib.request.urlopen('%s__quit').read()" % self.url)),
                "run": "", "url": self.url, "login": "demo user", "ready": READY, "ready_timeout_s": 20 * SCALE}
         app.update(app_run or {})
         if setup:  # an app that needs what worktree_setup installs: `up` refuses to start without it
@@ -286,6 +289,8 @@ with World(path=mise_dir + os.pathsep + path_dir + os.pathsep + helpers.git_tool
 
 with World(env={"AGENT_BROWSER_SESSION": "evil", "AGENT_BROWSER_HEADED": "1", "AGENT_BROWSER_PROFILE": "evil"}) as w:
     wt = helpers.add_worktree(w.repo, "work")  # another checkout of the project than the one the command runs in: it carries the project's .claude/apex.json
+    os.makedirs(w.run_dir)
+    os.chmod(w.run_dir, 0o755)  # a folder that is there gets the mode too
     r = w.start("--repo", wt)
     s.eq("a start of the toy app: exit %d, want 0" % r.returncode, r.returncode, 0)
     run = w.json("run.json") or {}
@@ -335,6 +340,8 @@ with World(env={"AGENT_BROWSER_SESSION": "evil", "AGENT_BROWSER_HEADED": "1", "A
     s.eq("the probe session closes last", argvs[-1] if argvs else None, ["close"])
     s.eq("the default agent-browser folder gets nothing", os.listdir(w.default_dir), [])
     s.ok("login.json holds the cookies `up` wrote", os.path.exists(login))
+    if os.name != "nt":  # Windows has no mode bits
+        s.eq("the run folder is its owner's alone", oct(os.stat(w.run_dir).st_mode & 0o777), oct(0o700))
     w.stop()
 
 # heal 08 lane C: start reads app_run from the repo --repo names, as stop does, not from the current directory. Red at 5c74626: FAIL: start --repo
@@ -369,6 +376,94 @@ finally:
         squat.kill()
     squat.wait()
 
+# something at the url that is no http server, or whose page never ends, answers too: exit 2 and `up` never runs. Red before:
+#   FAIL: a port that answers with no http: exit 2 and no traceback: got (1, True), want (2, False)
+#   FAIL: a page that never ends: exit 2 and no traceback: got (1, False), want (2, False)
+for label, reply, hold in (("a port that answers with no http", b"hello\r\n\r\n", False), ("a page that never ends", b"HTTP/1.1 200 OK\r\n\r\n", True)):
+    with World(app_run={"ready_timeout_s": 4 * SCALE}) as w:
+        srv = socket.create_server(("127.0.0.1", w.port))
+        held = []
+
+        done = threading.Event()
+
+        def serve(srv=srv, reply=reply, hold=hold, held=held, done=done):
+            while True:
+                c = srv.accept()[0]
+                if done.is_set():
+                    c.close()
+                    return
+                c.recv(65536)
+                c.sendall(reply)
+                held.append(c) if hold else c.close()
+
+        server = threading.Thread(target=serve, daemon=True)
+        server.start()
+        r = w.start()
+        s.eq("%s: exit 2 and no traceback" % label, (r.returncode, "Traceback" in r.stderr), (2, False))
+        s.eq("%s: up never ran" % label, w.count("up-count"), 0)
+        done.set()  # close() alone does not wake accept() on Linux: one last connection ends the thread
+        socket.create_connection(("127.0.0.1", w.port), timeout=5).close()
+        server.join(10 * SCALE)
+        srv.close()
+        for c in held:
+            c.close()
+
+# a start that gives up while `up` still works ends it, so nothing brings the app up after `down`. Red before:
+#   FAIL: `up` is still running after the start gave up: got True, want False
+helpers.write(APPDIR, "slow.py", "import os, time\nopen(os.path.join(os.environ['TOY_STATE'], 'slow.pid'), 'w').write(str(os.getpid()))\ntime.sleep(600)\n")
+with World(app_run={"up": "%s %s" % (shlex.quote(SHELL_SAFE), shlex.quote(fwd(os.path.join(APPDIR, "slow.py")))), "ready_timeout_s": 4 * SCALE}) as w:
+    r = w.start()
+    s.eq("an `up` that never serves: exit %d, want 1" % r.returncode, r.returncode, 1)
+    s.ok("the slow `up` ran", w.count("slow.pid") > 0, out(r))
+    pid = int(open(os.path.join(w.state, "slow.pid"), encoding="utf-8").read()) if w.count("slow.pid") else 0
+    end = time.monotonic() + 5 * SCALE
+    while sysutil.pid_alive(pid) and time.monotonic() < end:
+        time.sleep(0.1)
+    s.eq("`up` is still running after the start gave up", sysutil.pid_alive(pid), False)
+    if sysutil.pid_alive(pid):
+        os.kill(pid, signal.SIGTERM)
+
+# an interrupted start ends `up` and the run as one that gives up does
+with World(app_run={"up": "%s %s" % (shlex.quote(SHELL_SAFE), shlex.quote(fwd(os.path.join(APPDIR, "slow.py")))), "ready_timeout_s": 20 * SCALE}) as w:
+    from apex.commands import walk as walk_cmd  # noqa: E402
+    import tempfile  # noqa: E402
+    real, env0, tmp0 = walk_cmd._wait, dict(os.environ), tempfile.tempdir
+
+    def interrupt(until, seconds):
+        real(lambda: w.count("slow.pid") > 0, 20 * SCALE)
+        raise KeyboardInterrupt
+
+    try:
+        walk_cmd._wait, tempfile.tempdir = interrupt, w.tmp
+        os.environ.update(w.env, HOME=w.tmp, USERPROFILE=w.tmp)
+        try:
+            walk_cmd.main(["start", "--dir", w.phase, "--part", "1", "--round", "1", "--repo", w.repo])
+            stopped = False
+        except KeyboardInterrupt:
+            stopped = True
+    finally:
+        walk_cmd._wait, tempfile.tempdir = real, tmp0
+        os.environ.clear()
+        os.environ.update(env0)
+    pid = int(open(os.path.join(w.state, "slow.pid"), encoding="utf-8").read()) if w.count("slow.pid") else 0
+    end = time.monotonic() + 5 * SCALE
+    while pid and sysutil.pid_alive(pid) and time.monotonic() < end:
+        time.sleep(0.1)
+    s.eq("an interrupted start: it stays interrupted, `up` ends, the run is brought down",
+         (stopped, bool(pid) and sysutil.pid_alive(pid), w.json("down.json") is not None), (True, False, True))
+    if pid and sysutil.pid_alive(pid):
+        os.kill(pid, signal.SIGTERM)
+
+# an url that cannot be sent is a usage error that names it. Red before, for the non-ASCII path and the unclosed bracket:
+#   FAIL: an url that cannot be sent (http://127.0.0.1:1/año): up never ran: got 1, want 0
+#   FAIL: an url that cannot be sent (http://[::1/): exit 2, named, not said to answer: got (1, False, False), want (2, True, False)
+for url in ("http://localhost:abc/", "http://127.0.0.1:1/a b", "http://127.0.0.1:1/a\u00f1o", "http://[::1/"):
+    w = World(app_run={"url": url})
+    r = w.start()
+    s.eq("an url that cannot be sent (%s): exit 2, named, not said to answer" % url,
+         (r.returncode, url in r.stderr, "already answers" in r.stderr), (2, True, False))
+    s.eq("an url that cannot be sent (%s): up never ran" % url, w.count("up-count"), 0)
+
 # ---- an url that is not local is exit 2, NOT RUN is exit 77, never 0 (D5, D8); `up` never runs ---------------------------------------
 for label, kw, needles, code in (
         ("an url that is not local", {"app_run": {"url": "http://example.com/"}}, (), 2),
@@ -395,6 +490,33 @@ with World(env={"TOY_NO_LOGIN": "1"}) as w:
     r = w.start()
     s.eq("a login that leaves no cookie: exit %d, want 1" % r.returncode, r.returncode, 1)
     s.ok("a failed start brings the app down", not answers(w.url) and w.count("down-count") == 1)
+
+# a start that gave up never saw the app armed, so what comes up after it may be its own: the next stop runs `down` again. Red before:
+#   FAIL: an app that came up after a start gave up: stop exit, down runs, still answering: got (0, 1, True), want (0, 2, False)
+with World(env={"FAKE_AB_NO_CHROME": "1"}) as w:
+    s.eq("the start that gives up before the late app", w.start().returncode, 77)
+    late = subprocess.Popen([sys.executable, os.path.join(APPDIR, "app.py"), str(w.port)], env=helpers.clean_env(TOY_STATE=w.state),
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        end = time.monotonic() + 10 * SCALE
+        while not answers(w.url) and time.monotonic() < end:
+            time.sleep(0.1)
+        s.ok("the late app answers", answers(w.url))
+        r = w.stop()
+        s.eq("an app that came up after a start gave up: stop exit, down runs, still answering",
+             (r.returncode, w.count("down-runs"), answers(w.url)), (0, 2, False))
+    finally:
+        quit_app(w.url)
+        late.kill()
+        late.wait()
+
+# a start that fails and leaves the app says how to end it; one that brought it down says nothing of the kind. Red before:
+#   FAIL: a failed start, app left True: exit, lines that name the stop: ...: got (1, 0), want (1, 1)
+for down, left in (("exit 0", True), (None, False)):
+    with World(app_run=dict({"ready_timeout_s": 4 * SCALE}, **({"down": down} if down else {})), env={"TOY_NO_LOGIN": "1"}) as w:
+        r = w.start()
+        said = [x for x in r.stderr.splitlines() if "apex walk stop --run %s" % os.path.realpath(w.run_dir) in x]
+        s.eq("a failed start, app left %s: exit, lines that name the stop: %s" % (left, r.stderr[-300:]), (r.returncode, len(said)), (1, int(left)))
 
 # ---- stop --------------------------------------------------------------------------------------------------------------------
 
@@ -467,6 +589,45 @@ with World(env={"FAKE_AB_CLOSE_LEAVES": "1"}) as w:
         sleeper.kill()
         sleeper.wait()
 
+# an `up` that cannot be started still ends the run: `down` runs and the walk's worktree goes. Red before:
+#   FAIL: an `up` that cannot be started: exit 1 and the run is brought down: got (1, False), want (1, True)
+with World() as w:
+    real, env0, tmp0 = sysutil.spawn_group, dict(os.environ), tempfile.tempdir
+
+    def no_spawn(*a, **k):
+        raise OSError("no shell")
+
+    try:
+        sysutil.spawn_group, tempfile.tempdir = no_spawn, w.tmp
+        os.environ.update(w.env, HOME=w.tmp, USERPROFILE=w.tmp)
+        rc = walk_cmd.main(["start", "--dir", w.phase, "--part", "1", "--round", "1", "--repo", w.repo])
+        s.eq("an `up` that cannot be started: exit 1 and the run is brought down", (rc, w.json("down.json") is not None), (1, True))
+    finally:
+        sysutil.spawn_group, tempfile.tempdir = real, tmp0
+        os.environ.clear()
+        os.environ.update(env0)
+
+# a file another process holds is tried again, and the error comes only after the last try. Red before:
+#   FAIL: a file held for 2 tries: (raised, tries, still there): got ('PermissionError', 1, True), want (None, 3, False)
+real_remove = os.remove
+for fails, want in ((2, (None, 3, False)), (99, ("PermissionError", 20, True))):
+    held, tries = helpers.write(helpers.mkdtemp("apex-walk-held-"), "f", "x"), []
+
+    def busy(path, fails=fails, tries=tries):
+        tries.append(path)
+        if len(tries) <= fails:
+            raise PermissionError("held")
+        real_remove(path)
+
+    os.remove, raised = busy, None
+    try:
+        walk_cmd._rm(held)
+    except PermissionError as e:
+        raised = type(e).__name__
+    finally:
+        os.remove = real_remove
+    s.eq("a file held for %d tries: (raised, tries, still there)" % fails, (raised, len(tries), os.path.exists(held)), want)
+
 # r2s-1: the ps fallback of process_started answers None when ps cannot run, and never raises. Red before: AttributeError: module
 # 'apex.sysutil' has no attribute '_ps_started'
 real_find = sysutil.find_program
@@ -492,6 +653,22 @@ with World(env={"FAKE_AB_CLOSE_LEAVES": "1"}) as w:
     helpers.write((w.json("run.json") or {}).get("socket_dir"), "w9.pid", "not a pid")
     r = w.stop()
     s.ok("stop with an unreadable pid file: exit %d, want 1" % r.returncode, r.returncode == 1 and "w9" in (w.json("down.json") or {}).get("sessions_left", []), out(r))
+    # the pid file of a session that is closed goes at once, though the folder stays for the one that is left. Red before:
+    #   FAIL: the pid files after a stop that left w9: got ['1-1-probe.pid', 'w9.pid'], want ['w9.pid']
+    sock = (w.json("run.json") or {}).get("socket_dir", "")
+    s.eq("the pid files after a stop that left w9", sorted(f for f in os.listdir(sock) if f.endswith(".pid")), ["w9.pid"])
+    # a second stop tries the session that was left again. Red before:
+    #   FAIL: a second stop with the session still left: got (0, []), want (1, ['w9'])
+    r = w.stop()
+    s.eq("a second stop with the session still left", (r.returncode, (w.json("down.json") or {}).get("sessions_left")), (1, ["w9"]))
+    # stop --dir takes the run up again, and a start over it is refused
+    r = w.walk("stop", "--dir", w.phase)
+    s.eq("stop --dir over a run with a session left", (r.returncode, '"sessions_left": ["w9"]' in r.stdout), (1, True))
+    r = w.start()
+    s.eq("a start over a run with a session left: exit 2, names the stop",
+         (r.returncode, "apex walk stop --run %s" % os.path.realpath(w.run_dir) in r.stderr), (2, True))
+    s.eq("a start over a run with a session left: up ran", w.count("up-count"), 1)
+    s.ok("the session's pid file is kept", os.path.exists(os.path.join((w.json("run.json") or {}).get("socket_dir", ""), "w9.pid")))
 
 # a `down` that leaves the app up: stop says so and exits 1
 with World(app_run={"down": "true", "ready_timeout_s": 4 * SCALE}) as w:
@@ -499,6 +676,37 @@ with World(app_run={"down": "true", "ready_timeout_s": 4 * SCALE}) as w:
     r = w.stop()
     s.eq("stop exit 0 while :%d answers: exit %d, want 1" % (w.port, r.returncode), r.returncode, 1)
     s.eq("down.json says the app answers", (w.json("down.json") or {}).get("app_answers"), True)
+    r = w.walk("stop", "--dir", w.phase)
+    s.eq("stop --dir over a run whose app was left", (r.returncode, '"app_answers": true' in r.stdout), (1, True))
+
+# a second stop after one that brought the app down runs no `down` and asks the url nothing, so another app on the port is left alone. Red before:
+#   FAIL: a second stop beside another app: exit, `down` runs, app_answers, the other app answers: got (0, 2, False, False), want (0, 1, False, True)
+with World() as w:
+    s.eq("start before the second stop", w.start().returncode, 0)
+    s.eq("the first stop", w.stop().returncode, 0)
+    squat = subprocess.Popen([sys.executable, os.path.join(APPDIR, "app.py"), str(w.port)], env=helpers.clean_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        end = time.monotonic() + 10 * SCALE
+        while not answers(w.url) and time.monotonic() < end:
+            time.sleep(0.1)
+        r = w.stop()
+        s.eq("a second stop beside another app: exit, `down` runs, app_answers, the other app answers",
+             (r.returncode, w.count("down-runs"), (w.json("down.json") or {}).get("app_answers"), answers(w.url)), (0, 1, False, True))
+    finally:
+        quit_app(w.url)
+        if squat.poll() is None:
+            squat.kill()
+        squat.wait()
+
+# `down` runs in the walk's worktree or not at all: a record with no path, or whose folder is gone, never falls back to the repository. Red before:
+#   FAIL: a worktree record with no path: exit, `down` runs, what down.json says of it: got (0, 1, 'kept'), want (0, 0, 'kept')
+for label, path, said in (("with no path", None, "kept"), ("whose folder is gone", os.path.join(helpers.mkdtemp("apex-walk-gone-"), "wt"), "removed")):
+    with World() as w:
+        helpers.write(w.run_dir, "run.json", json.dumps({"armed": False, "run_dir": w.run_dir, "repo": w.repo, "url": w.url,
+                                                        "worktree": {"path": path, "branch": "apex-wt/none", "id": None}}))
+        r = w.stop()
+        s.eq("a worktree record %s: exit, `down` runs, what down.json says of it" % label,
+             (r.returncode, w.count("down-runs"), str((w.json("down.json") or {}).get("worktree"))[:len(said)]), (0, 0, said))
 
 # stop --dir: every run under <dir>/ui-walk/ with a run.json and no down.json, and no other
 with World() as w:
@@ -648,6 +856,10 @@ with World() as w:
     vet_refused("upload from outside the run", "upload", "@e5", helpers.write(helpers.mkdtemp("apex-walk-elsewhere-"), "n.txt", "x"))
     vet_refused("upload next to the run through ..", "upload", "@e5", os.path.join(w.run_dir, "..", "n.txt"))
     vet_refused("download to a path", "download", "@e6", "/x/y")
+    # Windows: a file on another drive than the run is refused like any other outside it. Red before:
+    #   FAIL: upload from another drive ran: exit 1, 0 new calls: Traceback ... ValueError: Paths don't have the same drive
+    if os.name == "nt":
+        refused("upload from another drive", "upload", "@e5", ("Y:" if w.run_dir.upper().startswith("Z:") else "Z:") + "\\n.txt")
     # heal 08 lane C: `wait --download` is refused by its name, with or without `=path`. Red at 5c74626: FAIL: wait --download=/x ran: exit 0, 1 new calls
     vet_refused("wait --download", "wait", "--download")
     vet_refused("wait --download=/x", "wait", "--download=/x")
@@ -873,6 +1085,17 @@ with World(orca=True) as w:
     cwd3 = up_cwd(w)
     s.ok("a start after a kept worktree: up ran in another one", cwd3 is not None and not same(cwd3, cwd2), "%s" % cwd3)
     w.stop()
+
+# the second stop of a walk whose worktree the first removed reports as the first did and does not run `down` again. Red before:
+#   FAIL: orca: a second stop after the worktree went: got (1, False), want (1, True)
+#   FAIL: orca: `down` ran again after the worktree went: got 2, want 1
+with World(orca=True, env={"FAKE_AB_CLOSE_LEAVES": "1"}) as w:
+    s.eq("orca: start before the two stops", w.start().returncode, 0)
+    helpers.write((w.json("run.json") or {}).get("socket_dir"), "w9.pid", "not a pid")
+    w.stop()
+    r = w.stop()
+    s.eq("orca: a second stop after the worktree went", (r.returncode, '"sessions_left": ["w9"]' in r.stdout), (1, True))
+    s.eq("orca: `down` ran again after the worktree went", w.count("down-runs"), 1)
 
 # the walk's worktree is prepared like any other: project.worktree_setup runs in it before `up`
 # Seen red before the fix: FAIL: setup: start exit 1, want 0: ... up exited 9 (deps.ok missing in the walk's worktree)
