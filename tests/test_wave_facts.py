@@ -189,6 +189,18 @@ for state_ in ("failed", "needs-owner", "active"):
     s.ok("facts, a newer run that ended %s with no gate of its own fails" % state_,
          r.returncode == 1 and "gate: fail: run %s has not run its gate" % rd2 in r.stdout, r.stdout)
 
+# only the newest run's state decides: a close that failed, followed by one that ended done, leaves the part's gate standing. Seen red:
+#   FAIL: facts, a failed run between the gate and a clean close: the gate passes: ... gate: fail: run 01-alpha-9999999-2 has not run its gate and merged no worker's branch
+sf = Scene()
+rp3 = sf.run("01-alpha-9999999-1", 1)
+sf.call(rp3, "integrate", {"ok": True, "merged": ["worktree-agent-x"], "verify": {"rc": 0}}, {"final": True})
+for number, state_ in ((2, "failed"), (3, "done")):
+    rf = sf.run("01-alpha-9999999-%d" % number, number, run_state=state_)
+    sf.call(rf, "integrate", {"ok": True, "merged": []}, {"update": True})
+sf.evidence(0)
+r = sf.facts()
+s.ok("facts, a failed run between the gate and a clean close: the gate passes", r.returncode == 0 and "\ngate: pass: " in r.stdout, r.stdout)
+
 # a run that merged a report but never reviewed (cut, or none ran)
 sv = Scene()
 rv = sv.run("01-alpha-fffffff-1", 1, run_state="needs-owner", why="cut")
