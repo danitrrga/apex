@@ -48,7 +48,7 @@ The pieces and who uses them:
   resolver are modes of the executor, chosen by the brief). Each agent gets, by path in its brief, only what its job needs; a critic
   or a reviewer gets files, never the author's reasoning. See section 6.
 - **`.apex/`** is the state, one writer per file (section 2). **Orca** supplies the workers and their worktrees: `apex wave run`
-  needs the `orca` command line; discuss, plan and the mortems need it only outside Claude Code.
+  needs the `orca` command line; discuss, plan and the mortems need it only outside Claude Code or for a critique by another provider's model.
 - **The review gate** decides whether a pull request may merge from the tags of what it changes (section 5).
 
 Where a harness lacks something, the text says so instead of failing: a file of the plugin is found with `apex path <file>`
