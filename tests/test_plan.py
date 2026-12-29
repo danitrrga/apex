@@ -262,6 +262,12 @@ case("a task that would fit in an earlier wave", mutated(lambda f: task(f, "T3")
      warnings=["plan.md: tasks[T3].wave: could run in wave 1"], exact=(0, 1))
 case("an earlier wave that writes its file is no warning", mutated(lambda f: task(f, "T3").update(depends_on=[], files=["a.py"])), exact=(0, 0))
 
+# a wave that is no number is its own error: no count of the widest wave is drawn from the rest. Red before:
+#   FAIL: only these: no task with a valid wave: got (3, 1), want (3, 0)   (the warning: the widest wave has 0 task(s))
+case("no task with a valid wave", mutated(lambda f: [t.update(wave="1") for t in f["tasks"]]), ["plan.md: tasks[T1].wave: must be an integer"], exact=(3, 0))
+case("one wave of two is no number", mutated(lambda f: (task(f, "T1").update(wave="1"), task(f, "T3").update(depends_on=["T2"]))),
+     ["plan.md: tasks[T1].wave: must be an integer"], exact=(1, 0))
+
 # ---- a phase with two subphases
 SUB = lambda part, n: {"size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": base()["criteria"], "not_built": [], "later": [],
                        "security_review": False,  # every part is small and there is no post-mortem, so each plan says it
