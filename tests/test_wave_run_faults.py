@@ -460,6 +460,32 @@ def case_terminal_unanswered(root, S):
     S.ok("unanswered: a terminal not closed and not shown stays in the state, named -> %r" % st, st.get("terminal") == "term_1" and any("term_1" in e for e in st.get("release_errors") or []))
 
 
+def case_sender_unanswered(root, S):
+    """The run's own terminal and the one of the environment are given up only for `closed` or `detached`: with no answer from Orca they stay and no terminal is made."""
+    from apex.execute import orca, run as run_mod
+    real = orca.result, orca.terminal_create, os.environ.get("ORCA_TERMINAL_HANDLE")
+    orca.terminal_create = lambda *a, **k: "term_new"
+    r = object.__new__(run_mod.Run)
+    r.top, r.run, r.save = "top", "r-1", lambda: None
+    try:
+        for label, env, answer, want in (("recorded, no answer", "", orca.OrcaError("orca terminal show: the CLI died"), "term_1"),
+                                         ("environment, no answer", "term_env", orca.OrcaError("orca terminal show: the CLI died"), "term_env"),
+                                         ("closed", "term_env", orca.OrcaError("terminal_not_found: gone"), "term_new")):
+            def result(*args, answer=answer):
+                if args[1] == "show":
+                    raise answer
+                return {}
+            orca.result = result
+            os.environ["ORCA_TERMINAL_HANDLE"] = env
+            r.st = {"terminal": "term_1", "terminal_made": True}
+            S.eq("sender: %s" % label, r.sender(), want)
+    finally:
+        orca.result, orca.terminal_create = real[:2]
+        os.environ.pop("ORCA_TERMINAL_HANDLE", None)
+        if real[2] is not None:
+            os.environ["ORCA_TERMINAL_HANDLE"] = real[2]
+
+
 def case_worktree_list_retried(root, S):
     """`worktree_list` is asked again while Orca restarts (review G-F9). Seen red: FAIL: worktree list: asked again: raised OrcaError runtime_unavailable"""
     from apex.execute import orca
@@ -545,7 +571,7 @@ def case_gate_command_quoted(root, S):
          ["apex", "wave", "run", "--part-dir", part, "--branch", "apex/a&b", "--from", "gate"])
 
 
-CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_terminal_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:
