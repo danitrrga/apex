@@ -48,7 +48,7 @@ The pieces and who uses them:
   resolver are modes of the executor, chosen by the brief). Each agent gets, by path in its brief, only what its job needs; a critic
   or a reviewer gets files, never the author's reasoning. See section 6.
 - **`.apex/`** is the state, one writer per file (section 2). **Orca** supplies the workers and their worktrees: `apex wave run`
-  needs the `orca` command line; discuss, plan and the mortems do not.
+  needs the `orca` command line; discuss, plan and the mortems need it only outside Claude Code or for a critique by another provider's model.
 - **The review gate** decides whether a pull request may merge from the tags of what it changes (section 5).
 
 Where a harness lacks something, the text says so instead of failing: a file of the plugin is found with `apex path <file>`
@@ -59,7 +59,7 @@ Where a harness lacks something, the text says so instead of failing: a file of 
 A project's documents live in `.apex/[subprojects/<name>/]`:
 
 ```
-project.md  tree.excalidraw  progress.excalidraw  progress.spec.json
+project.md
 adr/NNNN-slug.md        research/        durable/
 milestones/vN/milestone.md
 milestones/vN/phases/NN-slug/   context.md premortem.md plan.md postmortem.md audit.tsv research/ demo/
@@ -67,8 +67,8 @@ milestones/vN/phases/NN-slug/<NN.K-slug>/    a subphase (a part of the phase), t
 milestones/vN/heal/NN-slug/     plan.md status.md research/   (documents only: no audit file, no stage)
 ```
 
-Never write a `.apex/` file by hand: its files come from commands, except the `## Decisions` and
-`## Assumptions` of `context.md`, and the four documents that `setup-documents` writes (below). A one-use document (a brief, a report) lives in its run's folder, never in a general one.
+Never write `audit.tsv` or another file a command owns by hand; a `.md` of `.apex/` is written by hand only
+where a skill says so. A one-use document (a brief, a report) lives in its run's folder, never in a general one.
 
 **The project's documents.** `project.md` and `identity.md`, `value.md` and `philosophy.md` in `durable/` say what the project is for, and
 `discuss` starts from them. The skill `setup-documents` writes them from one conversation, only with lines the person confirmed, and
@@ -88,7 +88,7 @@ has a `-file` twin of the option (`--why-file`, `--use-file`, `--reset-file`) th
 double quotes, a backtick or `$(...)` runs in the shell, from a file it does not. Give the option or its twin, not both (exit 2).
 
 **Exit codes** are the same across commands: `0` done, `1` a failure or a refusal of the data, `2` a usage error or an unusable
-configuration, `3` the owner's move (a `needs-owner` stop), `42` an executor's worktree starts at the wrong commit, `43` the
+configuration, `3` the owner's move (a `needs-owner` stop; from `apex agent wait`, a worker asks; from `apex worktree`, the shared git setup changed), `42` an executor's worktree starts at the wrong commit, `43` the
 project's `worktree_setup` failed, `77` NOT RUN (a tool, key or network is missing), `124` a wait that ran out. A check that cannot
 run prints `NOT RUN, NOT ARMED`, and is neither a pass nor a fail.
 
@@ -403,7 +403,7 @@ ignores case. `apex tags check` prints the parcel, `<severity> [<tags>]: <why>`.
 |---|---|---|---|
 | `low` | none | at once | armed by apex; GitHub merges |
 | `medium` | one reviewer, another session and model than the author | a valid review record | armed by apex; GitHub merges |
-| `high` | a council: two model families, blind to each other (or Opus and Sonnet when the catalogue's `fallback` says so; never Haiku) | a valid review record | armed by apex; GitHub merges |
+| `high` | a council: two model families, blind to each other (or Opus and Sonnet when the record's `fallback` says why; never Haiku) | a valid review record | armed by apex; GitHub merges |
 | `critical` | as `high`, one seat with the security lens | never: pending "owner merges" | the owner merges |
 
 `owner_merges` in the catalogue lists the severities that wait for the owner (`critical` when absent); a PR with a `review` label waits
@@ -527,8 +527,8 @@ their terminals, opening a workspace and focusing a terminal, agent status; appr
 ## 7. Commands
 
 One section per object of `lib/apex/routes.py`, the one table that names a command (an object alone runs its default verb). `apex
---help` lists every command grouped by object; a command is a file `lib/apex/commands/<name>.py` with a `main(argv)` and its first
-docstring line is its help, so there is no list to edit. A command asked for loads only its own module. An old name is refused with
+--help` lists every command grouped by object; a command is a file `lib/apex/commands/<name>.py` with a `main(argv)`, and its help
+is the fifth field of its row there. A command asked for loads only its own module. An old name is refused with
 exit 2 and one line `apex <old>: now 'apex <new>'`; `apex decision`, `apex state decision`,
 `apex project state`, `apex wave revert` and `apex linear` are gone and refused with the line that says where their job went (`apex linear`: issues are in the
 project's own tracker, read and written with its own tool, `gh issue` where that is GitHub).

@@ -1433,7 +1433,7 @@ def case_critical_done(R, S):
     S.eq("control: a green final merge goes on to the review", integrate.next_step(ok, True)[0], "review")
     ex = read(os.path.join(ROOT, "skills", "execute", "references", "executing.md"))
     S.ok("executing.md no longer tells the orchestrator to ask the owner on a protected path (council fix O8): the run ends done, its PR waits for him",
-         "`protected path`: always ask" not in ex and "protected path" in ex and "waits for the owner" in ex, "still asks")
+         "needs-owner" in ex and "`protected path`: always ask" not in ex, "still asks")
 
 
 def case_default_protected(R, S):

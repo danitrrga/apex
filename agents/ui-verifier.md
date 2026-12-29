@@ -14,11 +14,11 @@ Inputs: `plan.md`, the repo and its base commit, the phase's `demo/` folder and 
 
 ```
 [{"id": "T1", "screens": [{"url": "/settings", "states": ["empty", "with 3 items", "dark"], "why": "the plan's task on the save bar",
-                            "reference": "<demo image path, a `## Decisions` line quoted, an unchanged sibling screen's url, or none>"}],
+                            "reference": "<settled page path, a `## Decisions` line quoted, an unchanged sibling screen's url, or none>"}],
   "files": ["src/settings/SaveBar.tsx"]}]
 ```
 
-Each screen carries its own `reference`: an approved demo image or `## Decisions` line when there is one, else an unchanged sibling screen, else "none".
+Each screen carries its own `reference`: an approved settled page's path (the critic gets the picture of the settled page) or `## Decisions` line when there is one, else an unchanged sibling screen, else "none".
 
 ## Mode `verify`
 

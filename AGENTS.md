@@ -26,7 +26,8 @@ apps/webpage/      the website of Apex, a node package with its own README; no c
 2. **The smallest diff.** Delete before adding; change every caller and remove the old path in the same change.
 3. **A command is named once.** Add or rename it in `lib/apex/routes.py` and give its object a `### apex <object>` section in the guide
    (`tests/test_agent_guide.py` fails otherwise); an old name is refused with one line, never kept as an alias.
-4. **Only commands write `.apex/`.** Never write a file there by hand, never write outside your own worktree, never push or merge as an
+4. **Commands own `.apex/`.** Never write `audit.tsv` or another file a command owns by hand; a `.md`
+   of `.apex/` is written by hand only where a skill says so. Never write outside your own worktree, never push or merge as an
    agent. Free text goes in through the `-file` twin of an option.
 5. **Nothing personal in any file.** Neutral names and the documentation ranges; fixtures never name a real person or project.
 6. **Say where text came from.** `copied-from:` only over text or code taken word for word; `referent:` over what was reimplemented;

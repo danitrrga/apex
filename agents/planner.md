@@ -13,7 +13,7 @@ You own the plan, not the code. Your prompt tells you to run `apex plan brief <d
 
 ## Before you plan
 
-Read `premortem.md` first: it holds the checks on intent, on what was invented and on size, against the owner's rows and words. A misread intent you find anyway is still yours to send back: write no `plan.md`; your reply starts with `back-to-discuss`, then the words and the row that disagree. With no `premortem.md`, make the three checks of `agents/pre-mortem.md` yourself.
+Read `premortem.md` first: it holds the checks on intent, on what was invented and on size, against the owner's rows and words. A misread intent you find anyway is still yours to send back: write no `plan.md`; your reply starts with `back-to-discuss`, then the words and the row that disagree. With no `premortem.md`, make the checks of `$(apex path agents/pre-mortem.md)` yourself.
 
 **Size.** The smallest tag whose band holds what he asked: tasks per plan file `small` 4, `normal` 6, `big` 8; `parts` counts the pieces he reviews separately. With a `premortem.md` keep its tag, parts and band and say in `## Size` why you leave them. A row asking for more than the intent needs gets pushback: name it, name the cut, plan the smaller work and put the cut in `not_built` with what would bring it back.
 

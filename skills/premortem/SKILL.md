@@ -16,7 +16,7 @@ Take `model: <name>` out of `$ARGUMENTS`, then run `apex phase find <the rest>`:
 
 - `discuss` (or none): step 1. `premortem`: step 2. `planning`: step 3. `postmortem`: step 4.
 - The chain is finished (`$(apex path playbooks/stage-commands.md)` says how to tell): step 5, the stop again.
-- An `executing` row anywhere in the phase or its parts: the checks are past. Say `execute` continues it and stop.
+- An `executing` row anywhere in the phase or its parts, with no later `discuss` row: the checks are past. Say `execute` continues it and stop.
 - `closed` or `cancelled`: say so and stop.
 
 The last row is already written, so skip the "Stage ..." sentence of the step you resume at (the table refuses a stage after itself).

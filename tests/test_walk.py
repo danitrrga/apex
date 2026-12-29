@@ -1030,6 +1030,14 @@ for role, sizes in cmds:
         r = helpers.apex(model_repo, "model", role, size)
         s.ok("`apex model %s %s` exits %d, want 0: %s" % (role, size, r.returncode, out(r)[:120]), r.returncode == 0)
 
+# The key the reference reads the verdict tool from is one `apex discuss --json` prints. Seen red before the text:
+#   FAIL: ui-walk.md: the key it reads from `apex discuss` is one the command prints: paths.verdict
+discuss_keys = json.loads(helpers.apex(model_repo, "discuss", "--json").stdout)
+read_keys = sorted(set(re.findall(r"\b(?:paths\.verdict|\w+_tool)\b", ref)))  # the verdict tool's key, however the sentence reads
+s.ok("ui-walk.md names the key it reads from `apex discuss`", len(read_keys) > 0, str(read_keys))
+for key in read_keys:
+    s.ok("ui-walk.md: the key it reads from `apex discuss` is one the command prints: %s" % key, key in discuss_keys)
+
 # ---- the walk's own worktree (16.3 T1): with orca on PATH `up` runs in `<part>-ui-walk-r<K>`, a child row of the phase worktree --------------
 # Seen red before the code: FAIL walk worktree: up ran in <phase wt>, want <workspaces>/alpha/1-ui-walk-r1; orca calls: []
 with World(orca=True) as w:
