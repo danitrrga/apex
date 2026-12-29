@@ -211,8 +211,22 @@ helpers.git(sm.repo, "commit", "-q", "--allow-empty", "-m", "the next part")
 r = sm.facts()
 s.ok("facts, control: a commit after the gate with no later run fails", r.returncode == 1 and "\ngate: fail: " in r.stdout, r.stdout)
 later = sm.run("02-beta-6666666-1", 2)
-st = json.load(open(os.path.join(sm.runs, later, "state.json"), encoding="utf-8"))
-helpers.write(os.path.join(sm.runs, later), "state.json", json.dumps(dict(st, part_dir=os.path.join(os.path.dirname(sm.part), "02-beta"))))
+
+
+def place(run, part, checkout):
+    """The run's state says it worked on the part folder `part` in the checkout `checkout`."""
+    st = json.load(open(os.path.join(sm.runs, run, "state.json"), encoding="utf-8"))
+    helpers.write(os.path.join(sm.runs, run), "state.json", json.dumps(dict(
+        st, part_dir=os.path.join(os.path.dirname(sm.part), part), args=dict(st["args"], checkout=checkout))))
+
+
+place(rm1, "01-alpha", sm.repo)
+# every repository of a phase has the branch under the same name: a run in another one says nothing about this one's. Seen red:
+#   FAIL: facts, control: a later run in another repository of the phase does not move the judgement: ... gate: pass: evidence ... true=0
+place(later, "02-beta", helpers.toy_repo())
+r = sm.facts()
+s.ok("facts, control: a later run in another repository of the phase does not move the judgement", r.returncode == 1 and "\ngate: fail: " in r.stdout, r.stdout)
+place(later, "02-beta", sm.repo)
 r = sm.facts()
 s.ok("facts, a later part moved the shared branch: the earlier part's gate passes", r.returncode == 0 and "\ngate: pass: " in r.stdout, r.stdout)
 helpers.git(sm.repo, "reset", "-q", "--hard", "HEAD~1")
