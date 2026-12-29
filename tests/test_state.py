@@ -416,6 +416,11 @@ s.eq("a number is written as it prints", rows[5], {"a": "-9", "b": "0"})
 lines = read(f).decode().split("\n")
 s.eq("every row is one line with one fewer tab than the columns", [l.count("\t") for l in lines[:-1]], [1] * 7)
 s.eq("read_rows of a missing file", state.read_rows(os.path.join(tw, "nope.tsv")), [])
+# every control character but the tab and the line end, which part cells and rows, is read as U+FFFD
+ctl = os.path.join(tw, "ctl.tsv")
+with open(ctl, "wb") as fh:
+    fh.write("a\tb\r\nx\x00\x1b\x7f\x9b\ry\tz\r\n".encode("utf-8"))
+s.eq("a control character of a cell is replaced where it is read", state.read_rows(ctl), [{"a": "x" + "\ufffd" * 5 + "y", "b": "z"}])
 before = read(f)
 refuses("append_row with the wrong cell count", lambda: state.append_row(f, ("a", "b"), ["only one"]))
 refuses("append_row against a file with another header", lambda: state.append_row(f, ("a", "c"), ["1", "2"]), "header")
