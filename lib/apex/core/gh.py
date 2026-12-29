@@ -17,7 +17,7 @@ A missing `gh` or a missing login is `GhNotArmed` (a `GhError`): the caller says
 empty list.
 
 One retry rule for reads (`_retry`, which `api` applies): a read that fails on
-a transient error (a timeout, an HTTP 5xx, a connection reset, an EOF) is run again, TRIES in all, after a backoff of
+a transient error (a timeout, an HTTP 5xx, a connection reset, an EOF, a lost network) is run again, TRIES in all, after a backoff of
 `APEX_GH_BACKOFF_S` seconds (BACKOFF_S) times the number of tries so far. A read is a GET, or a POST to `graphql` whose query, past
 leading whitespace and `#` comments, does not start with `mutation`: `api` decides it from the method, the path and the body. A
 write, an HTTP 4xx and a missing `gh` or login are called once.
@@ -38,7 +38,7 @@ PER_PAGE = 100
 MAX_PAGES = 30
 TIMEOUT_S = 60
 TRIES = 3
-BACKOFF_S = 2.0
+BACKOFF_S = 10.0  # waits of 10 and 20 s: a drop of the network of 30 s is survived, and what GitHub answers is never waited on
 
 
 class GhError(Exception):
@@ -53,7 +53,7 @@ NO_LOGIN_EXIT = 4  # gh's own "authentication required" exit code, with this fir
 _NO_LOGIN = "To get started with GitHub CLI"
 
 
-_TRANSIENT = re.compile(r"HTTP 5\d\d|time(?:d )?\s?out|connection reset|\bEOF\b", re.IGNORECASE)
+_TRANSIENT = re.compile(r"HTTP 5\d\d|time(?:d )?\s?out|connection reset|\bEOF\b|error connecting to|dial tcp|no such host", re.IGNORECASE)
 
 
 def is_read(path, method="GET", body=None):
