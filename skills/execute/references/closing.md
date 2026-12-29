@@ -11,13 +11,13 @@ Do these five steps in order, after the last part's review. `<branch>` is the ph
 - Stop the agents you launched that work in the phase worktree.
 - Take a one-use file of an agent (a scratch script, a log) out of the diff.
 - Look for a secret in every commit the push sends: `git log -p --cc origin/<default>..<branch>` (`<default>..<branch>` with no `origin`). A hit stops the close, pushed or not: tell the owner commit, file and line, never the value; push nothing more and rewrite no history. On a pushed branch the key is changed first.
-- Never push to `<default>` or to a branch in `production.branches`: a merge there ships without the owner's review. A deploy goes only through the consent window; report a "no" once. A push that fails: give git's message and stop, never force.
+- Never push to `<default>` or to a branch in `production.branches`: a merge there ships without the owner's review. A deploy goes only through the consent window; a "no" is reported once, not retried. A push that fails: give git's message and stop, never force.
 
 **b. Close, by `origin`.**
 
 On GitHub:
 1. `git push origin <branch>` from the worktree.
-2. The pull request. Write its title and one line of body to a new scratch file, checked as `Issues` 4 of `SKILL.md` says. The CI gate may have opened a draft (`gh pr list --head <branch> --state open --json number,isDraft,isCrossRepository`; take only one whose `isCrossRepository` is false): `gh pr edit <number> --title "$(head -n 1 <file>)"`, then `gh pr ready <number>`. None: `tail -n +2 <file> | gh pr create --base <default> --title "$(head -n 1 <file>)" --body-file -`.
+2. The pull request. Write its title (line 1) and one line of body to a new scratch file, checked as `Issues` 4 of `SKILL.md` says. The CI gate may have opened a draft (`gh pr list --head <branch> --state open --json number,isDraft,isCrossRepository`; take only one whose `isCrossRepository` is false): `gh pr edit <number> --title "$(head -n 1 <file>)"`, then `gh pr ready <number>`. None: `tail -n +2 <file> | gh pr create --base <default> --title "$(head -n 1 <file>)" --body-file -`.
 3. With `run_in_background`: `apex wave close --phase <phase folder> --pr <number> --orchestrator "orca_session_id:$ORCA_AGENT_SESSION_ID"` (no flag when the variable is unset). It mails this chat once, `[<phase>] close <status>`, and arms the pull request itself; you merge nothing by hand.
 
 | `apex wave close` exit | Do |
@@ -26,7 +26,7 @@ On GitHub:
 | 1, its line says `push the branch, then run the close again` | look as in a at the new commits, push, run the same command |
 | 1 otherwise | c, d, tell the owner the line, stop. A record that cannot pass without the owner is told in the chat |
 | 3 | c, d, tell the owner the line, stop |
-| 2 | nothing ran: tell the owner the line, stop |
+| 2 | tell the owner the line, stop |
 
 An `origin` that is not GitHub:
 1. `apex wave close --phase <phase folder>` as above, with no `--pr`. Then c.
