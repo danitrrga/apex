@@ -121,7 +121,7 @@ def parcel(top, data, cfg, base, to):
 
 def seats(severity, security=False):
     """The seats a parcel of `severity` owes, in order: low none; medium one reviewer; high also the council seat (the second family); critical, or `security`
-    (the post-mortem or a protected path asked for it), also the security reviewer."""
+    (`--security`, the post-mortem or the plan asked for it), also the security reviewer."""
     out = ["reviewer"] * (severity != "low") + ["council"] * (tags.rank(severity) >= tags.rank("high"))
     return out + ["security-reviewer"] * (severity == "critical" or bool(security))
 
