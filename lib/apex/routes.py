@@ -16,7 +16,7 @@ ROWS = [
     ("model", None, "model", [], "the model for a role and size: <role> <size>"),
     ("path", None, "model", ["path"], "where a file of the plugin is, on any harness: <file relative to the plugin's folder>"),
     ("rounds", None, "rounds", [], "count a phase's implement-verify rounds against the cap: <dir> [--use MOTIVE | --reset MOTIVE] (or --use-file, --reset-file: PATH, - for stdin)"),
-    ("stage", None, "stage", [], "change the stage of a phase where data/stages.json allows it (for work finished outside the steps, and only at the owner's word, closed with a why): <dir> <stage> [--why TEXT | --why-file PATH]"),
+    ("stage", None, "stage", [], "change the stage of a phase where data/stages.json allows it (for work finished outside the steps, and only at the owner's word, a phase is closed with a why): <dir> <stage> [--why TEXT | --why-file PATH]"),
     ("verify", None, "verify", [], "run the project's checks on a clean tree at the exact commit and record the evidence: [--json] [--pr N]"),
     ("discuss", "discuss start", "discuss", ["start"], "what the discuss opens with, as one JSON: [--json] [--phase PHASE]"),
     ("panel", None, "panel", [], "what the Orca sidebar shows for this workspace's phase, as one JSON: [--cost] [--prs]"),

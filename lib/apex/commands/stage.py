@@ -6,7 +6,7 @@
 `<from> -> <to>`. Exit 0 on a change, 1 when the table refuses it (the message names both stages, and no
 row is written), 2 for a usage error or a folder or table that cannot be used.
 
-For work finished outside the steps, and only at the word of the owner, `closed --why "<where the result lives>"` is taken from any stage that is not an end.
+For work finished outside the steps, and only at the word of the owner, `closed --why "<where the result lives>"` is taken on a phase folder from any stage that is not an end.
 """
 import os
 import sys

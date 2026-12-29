@@ -336,7 +336,7 @@ apex rounds .apex/milestones/v1/phases/01-checkout-page
 
 ### `apex stage`
 
-Move a phase to the next allowed stage (`discuss`, `premortem`, `planning`, `postmortem`, `executing`, `reviewing`, `phase-review`, `closed`, or `cancelled`). Refuses disallowed transitions such as `apex stage: discuss -> executing is not in data/stages.json`, where retrying changes nothing. For work finished outside the steps, and only at the word of the owner, `closed --why "<where the result lives>"` is taken from any stage that is not already `closed` or `cancelled`.
+Move a phase to the next allowed stage (`discuss`, `premortem`, `planning`, `postmortem`, `executing`, `reviewing`, `phase-review`, `closed`, or `cancelled`). Refuses disallowed transitions such as `apex stage: discuss -> executing is not in data/stages.json`, where retrying changes nothing. For work finished outside the steps, and only at the word of the owner, `closed --why "<where the result lives>"` is taken on a phase folder (never a part nested in it) from any stage that is not already `closed` or `cancelled`.
 
 ```sh
 apex stage .apex/milestones/v1/phases/01-checkout-page premortem

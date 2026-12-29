@@ -213,6 +213,8 @@ s.eq("closed -> planning stays refused (negative control)", r.returncode, 1)
 #   FAIL: no row: closed with a reason: got (1, 'apex stage: discuss -> closed is not in data/stages.json\n'), want (0, '')
 #   FAIL: executing: closed with a reason: got (1, 'apex stage: executing -> closed is not in data/stages.json\n'), want (0, '')
 #   FAIL: no reason ('--why', ' '): one line that says what to write: apex stage: discuss -> closed is not in data/stages.json
+# and for a part, when every folder took the new way:
+#   FAIL: a part: closed with a reason is refused as before, no row: got (0, '', 'closed'), want (1, 'apex stage: executing -> closed is not in data/stages.json\n', None)
 # and on the line that only asked for a reason:
 #   FAIL: no reason (): one line that says who may, and what to write: apex stage: discuss -> closed needs a reason: pass --why (or --why-file) with where the result of the work lives
 out_repo = helpers.toy_repo()
@@ -248,6 +250,13 @@ os.makedirs(gone)
 step(gone, "cancelled", cwd=repo)
 r = helpers.apex(repo, "stage", gone, "closed", "--why", "done elsewhere")
 s.eq("cancelled -> closed with a reason stays refused", (r.returncode, state.last_stage(gone)), (1, "cancelled"))
+
+# a part nested in a phase is not a phase: the steps alone move it
+part = os.path.join(repo, ".apex", "milestones", "v1", "phases", "10-parts", "10.1-a")
+os.makedirs(part)
+r = helpers.apex(repo, "stage", part, "closed", "--why", "done elsewhere")
+s.eq("a part: closed with a reason is refused as before, no row", (r.returncode, r.stderr, state.last_stage(part)),
+     (1, "apex stage: executing -> closed is not in data/stages.json\n", None))
 
 # ---- a stage change refreshes nothing else ------------------------------------------------------------------------------
 # The base-context file (`<apex folder>/context-base/`) is gone: `apex phase new` and `apex stage` write only the audit row and the stage

@@ -79,8 +79,8 @@ there is no `.apex/` yet; `discuss` says in one line when one of the four is mis
 `discuss` → `premortem` → `planning` → `postmortem` → `executing` ⇄ `reviewing` → `phase-review` → `closed`; `cancelled` ends a
 discuss.
 Only the orchestrating session writes a stage, only with `apex stage <folder> <stage> --why-file -`; a refusal exits 1 with
-`<a> -> <b> is not in data/stages.json` and writes nothing, and retrying changes nothing. For work finished outside the steps,
-and only at the word of the owner, `closed --why "<where the result lives>"` is taken from any stage that is not an end. From the execution on the stage
+`<a> -> <b> is not in data/stages.json` and writes nothing, and retrying changes nothing (the one other way to `closed`: `### apex stage`,
+section 7). From the execution on the stage
 is written on the part's folder (its subphase folder, or the phase folder when there are none).
 
 **One writer per file.** `audit.tsv` gains a row only through `state.append_audit`, in a single write. A command that takes free text
@@ -552,7 +552,7 @@ plugin has no such file, 2 for an absolute path or one that leaves the folder.
 
 `apex stage <dir> <stage> [--why TEXT | --why-file PATH]` changes the stage of a phase only where `data/stages.json` allows
 it, writing one row of `audit.tsv`. A refusal is exit 1 and a row never written. For work finished outside the steps, and only at the
-word of the owner, `closed --why "<where the result lives>"` (or `--why-file`) is taken from any stage that is not an end.
+word of the owner, `closed --why "<where the result lives>"` (or `--why-file`) is taken on a phase folder (never a part nested in it) from any stage that is not an end.
 
 ### apex verify
 
