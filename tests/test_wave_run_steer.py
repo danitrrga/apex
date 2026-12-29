@@ -83,7 +83,8 @@ def case_reply_retried(root, S):
 
 def case_reply_refused(root, S):
     """A reply Orca refuses for good leaves the question unanswered in the state and is told to the orchestrator, never a silent park (S7, O7).
-    Seen red on the code before: FAIL: refused: the orchestrator is told the answer was not given -> []"""
+    Seen red on the code before: FAIL: refused: the orchestrator is told the answer was not given -> []
+    and while the refused reply was not kept: FAIL: refused: the one reply is not noted as a second answer: got ["a second answer to T1 ctx_1 was not given: the run's reply was refused"], want []"""
     w = ask_world({"T1": {"mode": "ask", "question": "which colour?"}}, reply_fail="the question is gone")
     p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
@@ -100,6 +101,10 @@ def case_reply_refused(root, S):
     rel = (w.state(run).get("relay") or {}) if run else {}
     S.ok("refused: the question stays unanswered, the refusal kept -> %s" % rel, bool(rel) and all(v.get("answer") is None and v.get("refused") for v in rel.values()))
     S.eq("refused: nothing was delivered", run_replies(w), [])
+    reads = lambda: len([c for c in w.calls() if "status" in (c.get("check", {}).get("types") or "")])
+    seen = reads()
+    wait_for(lambda: reads() >= seen + 2 or p.poll() is not None)  # a whole read of the inbox after the refusal, the reply still unread
+    S.eq("refused: the one reply is not noted as a second answer", [e for e in events(w) if "second answer" in e], [])
     kill_group(p)
 
 
