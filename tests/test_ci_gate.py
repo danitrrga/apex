@@ -288,6 +288,13 @@ def case_runs(R, S):
     r = w.final(R)
     S.eq("an older run started again and cancelled is not replaced by a higher id", (r.returncode, ((J(r) or {}).get("verify") or {}).get("rc")), (1, 2))
     stop_scenes()
+    # a run of another event replaces nothing
+    # Seen red with the event left out of what groups the runs:
+    #   FAIL: a cancelled run of one event beside a green one of another still stops: got (0, 0), want (1, 2)
+    w = World(polls=[[dict(run_of(101, "completed", "cancelled"), event="push"), dict(run_of(102, "completed", "success"), event="pull_request")]])
+    r = w.final(R)
+    S.eq("a cancelled run of one event beside a green one of another still stops", (r.returncode, ((J(r) or {}).get("verify") or {}).get("rc")), (1, 2))
+    stop_scenes()
 
 
 def case_quick_red(R, S):
