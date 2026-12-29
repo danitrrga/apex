@@ -104,17 +104,6 @@ def postmortem_counts(path):
         return True
 
 
-def _since_discuss(path):
-    """Whether the postmortem.md at `path` was written since the last `discuss`: a replan reads it, though it no longer counts."""
-    if not os.path.exists(path):
-        return False
-    d = os.path.dirname(os.path.abspath(path))
-    try:
-        return plan.load_postmortem(path)["round"] > file_round(d, "postmortem") - critique_round(d, "postmortem")
-    except plan.PlanError:
-        return critique_round(d, "postmortem") > 0
-
-
 def _config(d):
     try:
         return config.load(d)
@@ -230,10 +219,8 @@ def _step_files(d, step, paths):
         out.append("- premortem.md: %s" % paths["premortem"])
     if step == "postmortem":
         out += ["- %s: %s" % (os.path.relpath(p, d), p) for p in _plans(d)]
-    elif step == "plan" and _since_discuss(paths["postmortem"]):
-        out.append("- postmortem.md (the last round): %s" % paths["postmortem"])
-    if step == "postmortem" and _since_discuss(paths["postmortem"]):
-        out.append("- postmortem.md (the previous round, to be replaced): %s" % paths["postmortem"])
+    if step in ("plan", "postmortem") and _exists(paths["postmortem"]) and critique_round(d, "postmortem") > (step == "postmortem"):
+        out.append("- postmortem.md (%s): %s" % ("the previous round, to be replaced" if step == "postmortem" else "the last round", paths["postmortem"]))
     if step == "plan":  # the planner has no plugin-root variable: the plan format comes with its brief (3.3 U4)
         out.append("- plan.md template: %s" % (state._TEMPLATES / "phase" / "plan.md"))
     return out
@@ -242,7 +229,7 @@ def _step_files(d, step, paths):
 def _variants(f, step):
     """The lines that depend on what the earlier rounds left."""
     d, paths, out = f["dir"], f["paths"], []
-    if step == "plan" and _since_discuss(paths["postmortem"]):
+    if step == "plan" and _exists(paths["postmortem"]) and critique_round(d, "postmortem"):
         if _exists(paths["plan"]):
             out.append("The plan being replaced: " + plan.report_lines(plan.check_phase(d))[-1].replace("checked ", "", 1) + ".")
     elif step == "plan" and f["premortem"] and f["premortem"]["verdict"] == "objections":
