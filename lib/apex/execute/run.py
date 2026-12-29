@@ -996,7 +996,7 @@ class Run:
     def new_dispatch(self, rec, new):
         """The worker of `rec` is on the dispatch `new`: its clocks start again, and the earlier dispatch stays one of its names (`worker_senders`)."""
         rec.setdefault("earlier", []).append(rec["dispatch"])
-        rec.update(dispatch=new, paused=False, released=False, state=None, line=None, started=time.time(), idle_since=None, settled_since=None, asking=None, asked_idle=None, ask_since=None)
+        rec.update(dispatch=new, paused=False, released=False, state=None, line=None, report=None, started=time.time(), idle_since=None, settled_since=None, asking=None, asked_idle=None, ask_since=None)
 
     def replay_repairs(self, job, rec):
         """A resumed run: the lines this worker's reports had before it was repaired (`rec["repaired_lines"]`) go through `on_line` first, which takes the journal's rejection for each
