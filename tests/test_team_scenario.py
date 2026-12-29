@@ -126,7 +126,7 @@ ra, rb = wait(pa), wait(pb)
 exits("A: docs commit", ra)
 exits("B: docs commit", rb)
 s.eq("origin holds both phases", origin_names(bare), ["42-auth", "43-db"])
-s.ok("the race was run, and no push dropped its commit", "racer" in helpers.git(bare, "log", "--format=%s", "apex-docs").splitlines())
+s.ok("the race was run: one push at least was rejected", os.path.exists(os.path.join(bare, "raced")))
 s.ok("origin's head is the head of whoever pushed last",
      tip(bare) in (tip(ca), tip(cb)), "origin %s, A %s, B %s" % (tip(bare), tip(ca), tip(cb)))
 s.ok("neither push was forced: both documents commits are in origin's history",
