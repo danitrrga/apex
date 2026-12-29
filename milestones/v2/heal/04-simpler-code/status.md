@@ -1,11 +1,12 @@
 # Status: 04-simpler-code
 
 ## Now
-- 106 (the commands around the gate) is in its last re-check.
-- 108 (the state layer and the settings): the last repairs are being built.
-- Being built: judging what a wave leaves, simpler.
-- Areas 1 to 6 are read and sorted. What is left of their repairs is joined into about ten pull requests, by the files they touch.
-- Next, in this order: the rest of areas 1 to 6, areas 7 and 8, then the three improvements (see `plan.md`).
+Stopped on 2026-12-29 at 06:45 for a restart of the computer. Nothing runs. To go on, in this order:
+1. 108 (the state layer and the settings): reviewed, its record is posted at c035b36. When its checks are green it is handed over for the merge.
+2. `refactor/judging-a-wave` (judging what a wave leaves, simpler): 15 commits are pushed; its next point is half done in the worktree. The next step is to finish the points of its order, then the pull request and its reviews.
+3. `fix/what-the-gate-counts` (the gate's own files, so the owner merges it): 4 commits, not pushed; two of its five points are done.
+4. `refactor/checks-simpler` (the gate on CI is written once): the worktree is made, nothing is built.
+After them: the rest of areas 1 to 5 (a run, the preparing of a run, the check of a plan, tests with one case per rule), areas 7 and 8, then the three improvements (see `plan.md`).
 
 ## Done
 - The order of the areas, in `plan.md`; the map of the code, in `research/context-map.md`, and its history, in `research/context-history.md`.
@@ -30,6 +31,7 @@
 - 104, merged 2026-12-29: a run ends a question, a worker and a worktree cleanly, also when a removal is cut; two loose tests repaired.
 - 109, merged 2026-12-29: in the sidebar a part in review is the current one, and a cancelled phase says so and carries no mark, by the owner's word.
 - 103, merged 2026-12-29 by the owner's yes: CI runs once per commit and each runner takes two test files side by side: 3 min 48 s instead of 7 min 24 s, the same 73 files.
+- 106, merged 2026-12-29: repairs in the commands around the review gate; `apex pr wait` no longer ends on an old run's result while a newer one is going.
 
 ## Blocked
 Nothing.
