@@ -3,7 +3,7 @@ TSV writers, and the making, cancelling and checking of those folders. The singl
 `append_audit`; nothing else in the framework writes that file.
 
 referent: pstack plugins/pstack/skills/show-me-your-work/scripts/log.sh @36885ea, rules reimplemented in Python (tab,
-newline and CR become a space; a quote in front of a cell that starts with `= + - @ "`; one write per row), not copied.
+newline and CR become a space; one write per row), not copied.
 
 Every path resolves against the main checkout (config.main_checkout), never against the folder the caller stands in:
 a linked worktree has none of the ignored files. The one exception is `plan_root` in a repository whose default
@@ -18,7 +18,6 @@ config.ConfigError, whose message names the fix.
 Imports only the standard library, config and sysutil.
 """
 import contextlib
-import io
 import json
 import os
 import re
@@ -40,14 +39,13 @@ _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 _MILESTONE = re.compile(r"v\d+(\.\d+)?\Z")  # v1, or a version with a dot: v1.102
 _PHASE = re.compile(r"\d+(\.\d+)*-.+\Z", re.S)  # NN-slug, NN.M-slug, NN.M.K-slug
 _SUBPHASE = re.compile(r"\d+\.\d+-.+\Z", re.S)  # NN.M-slug inside a phase
+_CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]")  # the control characters but the tab, which parts the cells
 _STAGE_WORD = re.compile(r"[a-z][a-z-]*(\s|\Z)")
-_FORMULA = "=+-@\""
 _ISSUE = re.compile(r"(?:#|[A-Z][A-Z0-9]*-)?([1-9][0-9]*)\Z")  # group 1 is the folder number
 ISSUE_FORMS = "42, '#42' in quotes, or VIT-42"  # 42 first: bash and PowerShell read an unquoted #42 as a comment
 _SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*\Z")
 # `.apex/[subprojects/<name>/]milestones/vN/phases/NN-slug`: the only folders `phase remove` and `subphase new` act on
 _PHASE_PATH = re.compile(r"(^|/)" + re.escape(PLAN_DIR) + r"/(subprojects/[^/]+/)?milestones/v\d+(\.\d+)?/phases/\d+(\.\d+)*-[^/]+\Z")
-_SCOPE_PATH = re.compile(r"(^|/)" + re.escape(PLAN_DIR) + r"(/subprojects/[^/]+)?\Z")
 _TEMPLATES = Path(__file__).resolve().parents[2] / "templates"
 _CLOSED_HEAL = re.compile(r"(?:\s|<!--(?:(?!-->)[\s\S])*-->)*# .*\n\s*Closed: \d{4}-\d\d-\d\d\b")  # `Closed: <date>` directly under the title of a heal's status.md, a note above it or not
 _TEMPLATE_NOTE = re.compile(r"<!-- (referent|copied-from)\b.*-->\s*\Z")
@@ -110,8 +108,7 @@ def _protected_worktree(main, cwd):
         return None
     if not _git(top, "ls-files", "--", PLAN_DIR, OLD_PLAN_DIR).stdout.strip():
         return None
-    with contextlib.redirect_stderr(io.StringIO()):  # the missing-file line is for the commands that need the file
-        project = config.load(cwd)["project"]
+    project = config.load(cwd, quiet=True)["project"]  # the missing-file line is for the commands that need the file
     return top if project.get("default_branch_protected") is True and not project["docs_branch"] else None
 
 
@@ -224,23 +221,21 @@ def milestone_file(milestone_dir):
     return _doc(milestone_dir, "milestone")
 
 
+def _last(dir, kind, value):
+    """`value(detail)` of the last row of `kind` in the folder's audit.tsv where it is not empty, or None."""
+    rows = read_rows(os.path.join(str(dir), "audit.tsv"))
+    return next((v for row in reversed(rows) if row.get("kind") == kind and (v := value(row.get("detail", "")))), None)
+
+
 def last_stage(dir):
     """The target stage of the last `stage` row of the folder's audit.tsv (the first word of its detail), or None."""
-    found = None
-    for row in read_rows(os.path.join(str(dir), "audit.tsv")):
-        if row.get("kind") == "stage" and row.get("detail", "").split(" ", 1)[0]:
-            found = row["detail"].split(" ", 1)[0]
-    return found
+    return _last(dir, "stage", lambda detail: detail.split(" ", 1)[0])
 
 
 def author(dir):
     """The detail (`<email> <name>`) of the last `author` row of the folder's audit.tsv, or None: a phase made before authors
     were recorded, or by a clone with no git identity, belongs to anyone."""
-    found = None
-    for row in read_rows(os.path.join(str(dir), "audit.tsv")):
-        if row.get("kind") == "author" and row.get("detail", "").strip():
-            found = row["detail"].strip()
-    return found
+    return _last(dir, "author", str.strip)
 
 
 def _email(detail):
@@ -249,13 +244,11 @@ def _email(detail):
 
 def identity(cwd=None):
     """`<email> <name>` of the main checkout's git config, the person this session works as, or None when git has no
-    `user.email` there or the project is not a `project.team` one: authorship is a team's, a solo project's phases are
-    anyone's. Only the checkout's own configuration counts: an environment's GIT_AUTHOR_* does not."""
+    `user.email` there that a row can hold. Authorship is a team's: `team_gate` asks only in one. Only the checkout's own configuration counts: an
+    environment's GIT_AUTHOR_* does not."""
     main = config.main_checkout(cwd)
-    if not config.team(main):
-        return None
     email = _git(main, "config", "user.email").stdout.strip()
-    if not email or " " in email:
+    if not email or re.search(r"[\x00-\x20\x7f-\x9f]", email):  # a space or a control character: the author row could not hold it as written
         return None
     return (email + " " + _git(main, "config", "user.name").stdout.strip()).strip()
 
@@ -275,7 +268,7 @@ def mine(phase_dir, me):
 
 def _owner(p):
     """The phase folder whose author counts for `p`: a part has no author of its own."""
-    return p.parent if _PART_DIR.match(p.name) else p
+    return p.parent if _SUBPHASE.match(p.name) and _PHASE.match(p.parent.name) else p
 
 
 def _refusal(phase_dir, me):
@@ -297,6 +290,13 @@ def _refuse_old_copy(phase):
         return
     if on and Path(os.path.realpath(root)) not in path.parents:
         raise StateError("%s is an old copy: the documents are on apex-docs, in %s: name the folder there" % (phase, root))
+
+
+def subproject_of(phase_dir):
+    """The subproject a phase folder, or a part of one, sits in (`.apex/subprojects/<name>/milestones/<m>/phases/<phase>`), or None at
+    the root. Counted from the end, so a checkout that lies inside another `.apex` folder does not mislead it."""
+    parts = _owner(Path(os.path.abspath(str(phase_dir)))).parts
+    return parts[-5] if parts[-7:-5] == (PLAN_DIR, "subprojects") else None
 
 
 def team_gate(cwd, action, phase=None, *, issue=None, take=False):
@@ -334,10 +334,10 @@ def new_command(cwd=None):
     return "apex phase new SLUG --issue KEY" if config.team(cwd) else "apex phase new SLUG"
 
 
-def open_phases(scope, me=False):
-    """The phases of the current milestone whose last stage is neither `closed` nor `cancelled` and that are `mine(p, me)`; a phase
+def open_phases(scope, me=False, milestone=None):
+    """The phases of `milestone` (default: the current one) whose last stage is neither `closed` nor `cancelled` and that are `mine(p, me)`; a phase
     with no stage row yet (a new discuss) is open."""
-    m = current_milestone(scope)
+    m = milestone or current_milestone(scope)
     return [] if m is None else [p for p in phases(scope, m) if last_stage(p) not in CLOSED_STAGES and mine(p, me)]
 
 
@@ -446,14 +446,12 @@ def resolve(cwd=None, session=None):
 
 _FOLDER = re.compile(r"(subprojects/[^/]+/)?milestones/v\d+(\.\d+)?/phases/\d+(\.\d+)*-[^/]+(/\d+\.\d+-[^/]+)?\Z")  # a phase folder or a part folder, under .apex/
 _NUMBER = re.compile(r"\d+(\.\d+)?\Z")
-_PART_DIR = re.compile(r"\d+\.\d+-")
 FIND_FORMS = "a milestone and a phase number, as in `v1 --phase 8.1` (`.1` only for a part); nothing is the bound phase"
 
 
 def _open_list(scope, milestone, me=False):
     """The open phases of `milestone` as a line; `me` as in `open_phases`: in a team project only this person's."""
-    rows = ["%s/%s [%s]" % (milestone, p.name, last_stage(p) or "no stage")
-            for p in phases(scope, milestone) if last_stage(p) not in CLOSED_STAGES and mine(p, me)] if milestone else []
+    rows = ["%s/%s [%s]" % (milestone, p.name, last_stage(p) or "no stage") for p in open_phases(scope, me, milestone)]
     return "; ".join(rows) if rows else "no open phase"
 
 
@@ -555,29 +553,15 @@ def summary(resolved, cwd=None):
 # ---- TSV ----------------------------------------------------------------------------------------------------------
 
 def _clean(v):
-    """One cell: tab, newline and CR become a space, and a cell starting with `= + - @ "` gets a quote in front (a
-    spreadsheet would read it as a formula). A real number is not text: -9 stays -9."""
-    if v is None:
-        return ""
-    if isinstance(v, int) and not isinstance(v, bool):
-        return str(v)
-    t = re.sub(r"[\t\r\n]", " ", str(v))
-    return "'" + t if t[:1] and t[0] in _FORMULA else t
+    """One cell: None is empty; tab, newline and CR become a space."""
+    return "" if v is None else re.sub(r"[\t\r\n]", " ", str(v))
 
 
 def append_row(path, columns, values):
-    """Add one row, with the header first when the file is new or empty. `values` is a sequence in column order or a dict
-    by column. The row goes in one `os.write` on an O_APPEND descriptor, so a concurrent writer cannot split it. An
+    """Add one row, with the header first when the file is new or empty. `values` is a sequence in column order. The row goes in one `os.write` on an O_APPEND descriptor, so a concurrent writer cannot split it. An
     existing file with another header is refused. Two writers each creating the same new file at the same moment can
     both write the header: a folder's TSVs are created with their header when the folder is made."""
     path, cols = str(path), tuple(columns)
-    if isinstance(values, dict):
-        missing = [c for c in cols if c not in values]
-        extra = [k for k in values if k not in cols]
-        if missing or extra:
-            raise StateError("%s: values do not match the columns (missing %s, unknown %s)" % (path, missing, extra))
-        values = [values[c] for c in cols]
-    values = list(values)
     if len(values) != len(cols):
         raise StateError("%s: %d values for %d columns" % (path, len(values), len(cols)))
     header = "\t".join(cols)
@@ -616,13 +600,14 @@ def audit_rows(dir, kind=None, last=0):
 
 
 def read_rows(path):
-    """The rows of a TSV as dicts by header column; [] when the file is missing or empty. Cells are returned as written."""
+    """The rows of a TSV as dicts by header column; [] when the file is missing or empty. A byte that is not UTF-8 and a control
+    character in a cell are each returned as U+FFFD."""
     try:
-        with open(str(path), encoding="utf-8", newline="") as f:
+        with open(str(path), encoding="utf-8", errors="replace", newline="") as f:
             lines = f.read().split("\n")
     except FileNotFoundError:
         return []
-    lines = [ln[:-1] if ln.endswith("\r") else ln for ln in lines]  # a CRLF checkout reads like an LF one
+    lines = [_CONTROL.sub("\ufffd", ln[:-1] if ln.endswith("\r") else ln) for ln in lines]  # a CRLF checkout reads like an LF one
     cols = lines[0].split("\t") if lines and lines[0] else []
     rows = []
     for line in lines[1:]:
@@ -691,39 +676,33 @@ def _numbers(parent, subphases):
     return [int(re.match(r"\d+(\.\d+)*", n).group(0).split(".")[-1 if subphases else 0]) for n in found]
 
 
-def _next_number(parent, subphases=False):
-    """The number a new folder in `parent` takes first: the highest in use plus one. A seam: a test stands in for a
-    listing that went stale."""
-    return max(_numbers(parent, subphases), default=0) + 1
+@contextlib.contextmanager
+def _number_lock(cwd):
+    """Makes a look at the folder numbers in use and the mkdir of the next one step; an OSError of the lock or of the block is a StateError."""
+    held = config.apex_dir(cwd)  # of the folder the command runs in: `.apex/` may be a link to a folder outside git
+    path = os.path.join(held, "number.lock")
+    try:
+        os.makedirs(held, exist_ok=True)
+        with sysutil.lock(path):
+            yield
+    except OSError as e:
+        raise StateError("cannot make the next folder under the lock %s (%s)" % (path, e))
 
 
-def _number_taken(parent, n, subphases=False):
-    """Whether a folder in `parent` already uses the number n, whatever its slug (a seam, like `_next_number`)."""
-    return n in _numbers(parent, subphases)
-
-
-def _claim(parent, make_name, first, subphases=False):
-    """`os.mkdir` the first folder `make_name(n)`, n from `first` up, whose number is free. A number another writer took
-    since the listing is skipped by a fresh look, and one taken between that look and the mkdir makes the mkdir fail
-    (it creates or fails, it never shares): both move on to the next number."""
-    os.makedirs(str(parent), exist_ok=True)
-    for n in range(first, first + 1000):
-        if _number_taken(parent, n, subphases):
-            continue
-        d = Path(parent) / make_name(n)
-        try:
-            os.mkdir(str(d))
-            return d
-        except FileExistsError:
-            continue
+def _claim(cwd, parent, make_name, subphases=False):
+    """`os.mkdir` the folder `make_name(n)`, n the highest number in use plus one, under `_number_lock`. The mkdir
+    creates or fails, it never shares: a name that is taken all the same is passed over for the next number."""
+    with _number_lock(cwd):
+        os.makedirs(str(parent), exist_ok=True)
+        first = max(_numbers(parent, subphases), default=0) + 1
+        for n in range(first, first + 1000):
+            d = Path(parent) / make_name(n)
+            try:
+                os.mkdir(str(d))
+                return d
+            except FileExistsError:
+                continue
     raise StateError("no free number in %s after 1000 tries" % parent)
-
-
-def _check_scope(scope):
-    p = os.path.abspath(str(scope))
-    if not _SCOPE_PATH.search(p.replace(os.sep, "/")):
-        raise StateError("%s is not a scope: expected .apex or .apex/subprojects/<name>" % scope)
-    return Path(p)
 
 
 def _check_phase_dir(phase_dir, what):
@@ -744,7 +723,7 @@ def new_milestone(scope, name=None):
     """Make `<scope>/milestones/vN/` with its milestone.md and return it. `name` is `vN` or `vN.M`, default the next whole number after
     the highest (v1 in an empty scope); one that exists is refused. `scope` is `.apex` or `.apex/subprojects/<name>`; a missing
     `.apex/` is made with its project.md."""
-    scope = _check_scope(scope)
+    scope = Path(scope)
     if name is not None and not _MILESTONE.match(name):
         raise StateError("bad milestone name %r: vN or vN.M" % (name,))
     project, text = _read_template("project.md"), _read_template("milestone.md")  # both, before any folder
@@ -804,17 +783,18 @@ def new_phase(slug, subproject=None, milestone=None, cwd=None, session=None, iss
     text = _read_template("phase/context.md")  # before any folder
     parent = _place(scope_root(plan_root(cwd), subproject), milestone) / "phases"
     if issue is None:
-        d = _claim(parent, lambda n: "%02d-%s" % (n, slug), _next_number(parent))
+        d = _claim(cwd, parent, lambda n: "%02d-%s" % (n, slug))
     else:
         n = int(_ISSUE.match(issue).group(1))
-        os.makedirs(str(parent), exist_ok=True)
         d = parent / ("%02d-%s" % (n, slug))
-        if _number_taken(parent, n):
-            raise StateError("%s already has a phase numbered %d: %s is taken" % (parent, n, issue))
-        try:
-            os.mkdir(str(d))  # creates or fails: a rival that took the number since the look makes this fail
-        except FileExistsError:
-            raise StateError("%s already has a phase numbered %d: %s is taken" % (parent, n, issue))
+        with _number_lock(cwd):
+            os.makedirs(str(parent), exist_ok=True)
+            if n in _numbers(parent, False):
+                raise StateError("%s already has a phase numbered %d: %s is taken" % (parent, n, issue))
+            try:
+                os.mkdir(str(d))  # creates or fails: a name taken by what `_numbers` does not count
+            except FileExistsError:
+                raise StateError("%s already has a phase numbered %d: %s is taken" % (parent, n, issue))
     _write_new(d / "context.md", text.replace("<phase folder name>", d.name))
     _new_tsv(d / "audit.tsv", AUDIT_COLUMNS)
     if me:
@@ -836,7 +816,7 @@ def new_heal(slug, subproject=None, milestone=None, cwd=None, session=None):
         subproject = bound["subproject"]
     texts = {n: _read_template(n) for n in ("heal/plan.md", "heal/status.md")}  # both, before any folder
     parent = _place(scope_root(plan_root(cwd), subproject), milestone) / "heal"
-    d = _claim(parent, lambda n: "%02d-%s" % (n, slug), _next_number(parent))
+    d = _claim(cwd, parent, lambda n: "%02d-%s" % (n, slug))
     _write_new(d / "plan.md", texts["heal/plan.md"].replace("<heal folder name>", d.name))
     _write_new(d / "status.md", texts["heal/status.md"].replace("<heal folder name>", d.name))
     return d
@@ -852,7 +832,7 @@ def new_subphase(phase_dir, slug):
     if not re.match(r"\d+-", phase.name):
         raise StateError("%s is a converted NN.M phase: it takes no subphases" % phase)
     text = _read_template("phase/plan.md")
-    d = _claim(phase, lambda m: "%s.%d-%s" % (nn.group(0), m, slug), _next_number(phase, True), True)
+    d = _claim(str(phase), phase, lambda m: "%s.%d-%s" % (nn.group(0), m, slug), True)
     _write_new(d / "plan.md", text)
     _new_tsv(d / "audit.tsv", AUDIT_COLUMNS)
     return d
@@ -867,8 +847,7 @@ def cancel_phase(phase_dir):
     for f in ("premortem.md", "plan.md"):
         if (phase / f).exists():
             raise StateError("%s holds %s: the discuss already closed, so the phase is kept, not cancelled" % (phase, f))
-    base = os.path.dirname(str(phase).replace(os.sep, "/").split("/" + PLAN_DIR + "/")[0] + "/" + PLAN_DIR)
-    stored = os.path.relpath(str(phase), base or os.sep).replace(os.sep, "/")
+    stored = _PHASE_PATH.search(str(phase).replace(os.sep, "/")).group(0).lstrip("/")  # as `write_session` wrote it
     sessions = sessions_dir(str(phase))
     shutil.rmtree(str(phase))
     try:
@@ -876,7 +855,7 @@ def cancel_phase(phase_dir):
     except OSError:
         return
     for n in names:
-        if not n.endswith(".json") or n.endswith(".budget.json"):  # a `.budget.json` is an old session's leftover, not a binding
+        if not n.endswith(".json"):
             continue
         try:
             with open(os.path.join(sessions, n), encoding="utf-8") as f:

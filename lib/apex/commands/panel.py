@@ -93,14 +93,8 @@ def _phase_of_branch(branch, root, runs):
             if isinstance(name, str) and m.group(1).startswith(name + "-") and isinstance(st.get("part_dir"), str):
                 phase = _phase_of_part(st["part_dir"])
                 if state._PHASE_PATH.search(phase.replace(os.sep, "/")):  # a heal's part is in no phase
-                    return phase, _subproject_of(phase)
+                    return phase, state.subproject_of(phase)
     return None, None
-
-
-def _subproject_of(phase):
-    """The subproject a phase folder sits in (`.apex/subprojects/<name>/milestones/<milestone>/phases/<phase>`), or None at the root."""
-    parts = os.path.normpath(phase).split(os.sep)
-    return parts[-5] if parts[-7:-5] == [state.PLAN_DIR, "subprojects"] else None
 
 
 def _phase(cwd, runs):

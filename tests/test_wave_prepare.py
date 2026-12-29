@@ -640,6 +640,13 @@ def case_check_base_moves_fresh(R, S):
     refused("a detached HEAD", detached, main_head)
     gone = helpers.add_worktree(sc.repo, "agent-gone")
     refused("a sha that is no commit", gone, main_head, sha="0" * 40)
+    # `origin/HEAD` names the default branch, and a local branch is spelled `origin/<that name>`. Seen red while the short ref name was read:
+    #   FAIL: moves-fresh: origin/HEAD's branch beside a local branch of its long name: exit 0, want 42 and HEAD unmoved
+    helpers.git(sc.repo, "update-ref", "refs/remotes/origin/develop", main_head)
+    helpers.git(sc.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop")
+    develop = helpers.add_worktree(sc.repo, "develop")
+    helpers.git(sc.repo, "branch", "origin/develop", main_head)
+    refused("origin/HEAD's branch beside a local branch of its long name", develop, main_head)
     S.eq("moves-fresh: the main checkout is never moved", (cb(sc.repo, base).returncode, head(sc.repo)), (42, main_head))
 
 
