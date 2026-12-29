@@ -303,14 +303,16 @@ for key in ("checks", "checks_quick", "worktree_setup", "protected_paths"):
         put(tdir, {"schema": 1, "project": {key: value}})
         cfg, _ = load(tdir)
         s.eq("project.%s %r is read" % (key, value), cfg["project"][key] if isinstance(cfg, dict) else cfg, value)
-for label, value in (("with a brace", {"protected_paths": ["src/{auth,pay}/**"]}),
-                     ("of a repos entry with a brace", {"repos": {"a": {"path": "src", "protected_paths": ["{auth,pay}/**"]}}})):
-    helpers.write(tdir, "src/a.txt", "a")
-    put(tdir, {"schema": 1, "project": value})
-    refuses("protected_paths %s" % label, tdir, "no braces (apex's globs read `{` literally); write one glob per alternative")
-for label, value in (("an empty", ""), ("a blank", "  ")):
-    put(tdir, {"schema": 1, "project": {"protected_paths": ["lib/**", value]}})
-    refuses("project.protected_paths with %s string" % label, tdir, "project.protected_paths is")
+helpers.write(tdir, "src/a.txt", "a")
+for glob in ("", "  ", "src/{auth,pay}/**", "/vault/**", "./vault/**", "vault/", " vault/**"):
+    for where, value in (("project", {"protected_paths": ["lib/**", glob]}),
+                         ("project.repos.a", {"repos": {"a": {"path": "src", "protected_paths": [glob]}}})):
+        put(tdir, {"schema": 1, "project": value})
+        label = "%s.protected_paths %r" % (where, glob)
+        refuses(label, tdir, "%s.protected_paths: %r names no path (" % (where, glob))
+        cfg, _ = load(tdir)
+        s.ok("%s: the fix is at the source a setup tool copies" % label, "config/projects/" in str(cfg) and "shared file" in str(cfg),
+             "message: %s" % cfg)
 put(tdir, {"schema": 1, "project": {"protected_paths": [{"command": "make test"}]}})
 refuses("project.protected_paths with a command in it", tdir, "project.protected_paths is")
 

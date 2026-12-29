@@ -60,9 +60,9 @@ def recipe(root, tags):
         raise ValueError("project is %r, not a table" % (project,))
     project = project or {}
     protected = project.get("protected_paths")
-    if protected is not None and not (isinstance(protected, list) and all(isinstance(x, str) and x.strip() for x in protected)):
+    if protected is not None and not (isinstance(protected, list) and all(isinstance(x, str) for x in protected)):
         raise ValueError("project.protected_paths is %r, not a list of globs" % (protected,))
-    for why in filter(None, map(tags.globs.brace_problem, protected or [])):
+    for why in filter(None, map(tags.globs.glob_problem, protected or [])):
         raise ValueError("project.protected_paths: %s" % why)
     return project.get("checks"), protected or []
 

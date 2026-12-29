@@ -323,14 +323,16 @@ CASES.update({
     "protected paths, no recipe": ([pr(MEDIUM)], [MED_NONE], {"recipe": None}),
     "a recipe whose protected paths are null": ([pr(MEDIUM)], [MED_NONE], {"recipe": '{"project": {"protected_paths": null}}'}),
 })
-for bad in (False, 0, "", {}, "src/**", [5], ["src/**", None], [""], ["src/**", "  "]):
+for bad in (False, 0, "", {}, "src/**", [5], ["src/**", None]):
     CASES["a recipe whose protected paths are %r" % (bad,)] = (
         [pr(MEDIUM)], [("error", CANNOT + "project.protected_paths is %r, not a list of globs" % (bad,))],
         {"recipe": json.dumps({"project": {"protected_paths": bad}})})
 
-CASES["a recipe whose protected path has a brace"] = ([pr(MEDIUM)], [("error", CANNOT + "project.protected_paths: 'src/{a,b}': no braces "
-                                                      "(apex's globs read `{` literally); write one glob per alternative")],
-                                                      guarded("src/{a,b}"))
+NO_PATH = ("%r names no path (an outer space, `{`, `\\`, or an empty, `.` or `..` part): write one from the repository's root, "
+           "`dir/**` for a folder, one per alternative, `?` for a brace in a name")
+for bad in ("", "  ", "src/{a,b}", "vault/", "/vault/**"):  # a status description is cut at 140
+    CASES["a recipe whose protected path is %r" % bad] = (
+        [pr(MEDIUM)], [("error", (CANNOT + "project.protected_paths: " + NO_PATH % bad)[:140])], guarded(bad))
 
 # The protections of the merge, each broken on purpose: (the text of the gate, what replaces it, the row that must then fail).
 BREAKS = [
@@ -459,6 +461,9 @@ def main():
         s.ok("control: %r in place of %r fails the row `%s`" % (new, old, name),
              got != CASES[name][1] and [state for state, _ in got] in (["success"], ["pending"]), repr(got))
 
+    status = case(gate, "a recipe whose protected path is 'vault/'")[0][1]
+    s.ok("the status shows every reason a glob is refused for", "`..` part)" in status, status)
+
     # the commits are read once for each pull request at the head, and only for a record that names Dependabot
     for name, prs, want in (("an ordinary record", [bots(record=MED_OK)], []), ("no record", [bots(record=None)], []),
                             ("a stale record of Dependabot", [bots(record=rec("medium", MEDIUM, head=OLD, author="dependabot"))], []),
@@ -552,7 +557,8 @@ def main():
                        ("orca/.gitattributes", "medium")):
         s.eq("%s decides no merge: its severity in apex's catalogue" % path, tags.classify([path], own)["severity"], want)
     # what every executor starts with is a prompt; what an installed plugin declares and allows is the owner's
-    for path, want in (("data/executor-brief.md", "medium"), ("permissions.json", "critical"), (".claude-plugin/plugin.json", "critical"),
+    for path, want in (("data/executor-brief.md", "medium"), ("docs/agent-guide.md", "medium"),
+                       ("permissions.json", "critical"), (".claude-plugin/plugin.json", "critical"),
                        (".claude-plugin/marketplace.json", "critical"), (".antigravity-plugin/plugin.json", "critical"),
                        ("orca/orca-plugin.json", "critical")):
         s.eq("%s: its severity in apex's catalogue" % path, tags.classify([path], own)["severity"], want)

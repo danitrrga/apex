@@ -91,11 +91,10 @@ def validate(data, where):
         if t.get("floor") not in SEVERITIES:
             bad(field + ".floor", "is %r, not one of %s" % (t.get("floor"), "|".join(SEVERITIES)))
         paths = t.get("paths")
-        if not isinstance(paths, list) or not all(isinstance(g, str) and g for g in paths):
+        if not isinstance(paths, list) or not all(isinstance(g, str) for g in paths):
             bad(field + ".paths", "not a list of globs")
-        for g in paths:
-            if globs.brace_problem(g):
-                bad(field + ".paths", globs.brace_problem(g))
+        for why in filter(None, map(globs.glob_problem, paths)):
+            bad(field + ".paths", why)
     return data
 
 
