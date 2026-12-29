@@ -500,7 +500,7 @@ def _update_from_default(top, cfg, run, result, say, soft=False):
         result["ok"], result["conflict"], result["remaining"] = False, {"branch": "origin/" + name, "files": files}, []
         return 1, result
     say(("fast-forwarded the phase branch to origin/%s" if ff else "merged origin/%s into the phase branch") % name)
-    before, result["head"] = result["head"], verify.head(top)
+    before, result["head"], result["moved"] = result["head"], verify.head(top), True
     if _setup_again(top, cfg["project"]["worktree_setup"], result, say):
         return 1, result
     result["quick"] = _quick(top, cfg, say, before)
