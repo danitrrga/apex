@@ -416,6 +416,7 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
         raise WaveError(str(e))
     _repo_checked(top, main, part, cfg)
     phase = str(state._owner(Path(part)))
+    state.subphases(phase)  # a part beside this one whose name no command takes is refused here, by its name
     paths = state.phase_paths(part)
     data = _load(plan.load_plan, paths["plan"], "plan.md")
     owner = state.phase_paths(phase)  # context and the critique are the phase's; a subphase has its own plan and audit only
