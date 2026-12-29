@@ -75,6 +75,7 @@ table = {"repos/{owner}/{repo}/pulls/7": sc["pull"], "repos/{owner}/{repo}": sc[
          "repos/{owner}/{repo}/pulls/7/files": sc["files"],
          "repos/{owner}/{repo}/rules/branches/%s" % sc["repo"]["default_branch"]: sc["rules"],
          "repos/{owner}/{repo}/contents/.github/tags.json": {"content": base64.b64encode(sc["contents"].encode()).decode()} if sc.get("contents") else None,
+         "repos/{owner}/{repo}/contents/.claude/apex.json": {"content": base64.b64encode(sc["recipe"].encode()).decode()} if sc.get("recipe") else None,
          "repos/{owner}/{repo}/commits/%s/status" % sc["pull"]["head"]["sha"]: {"statuses": sc["statuses"]}}
 if route.endswith("/status"):  # paged as GitHub pages it, 30 a page unless asked
     ask = dict(x.split("=") for x in path.partition("?")[2].split("&") if x)
@@ -185,6 +186,12 @@ helpers.write(guarded, ".claude/apex.json", json.dumps({"schema": 1, "project": 
 case("a PR that changes a path the project protects", guarded, scenario(files=[{"filename": "app/secret/x.py"}]), 1, "not armed: owner merges", [])
 case("control: the same project, a path it does not protect", guarded, scenario(files=[{"filename": "app/x.py"}]), 0, "armed",
      ["graphql enablePullRequestAutoMerge"])
+
+# the checks the default branch holds count, as the gate reads them, whatever the checkout's own recipe says
+# Seen red:
+#   FAIL: the default branch's recipe runs a file the PR changes: exit: got 0, want 1
+case("the default branch's recipe runs a file the PR changes", plain, scenario(files=[{"filename": "app/run.py"}], recipe=json.dumps({"schema": 1, "project": {"checks": ["python3 app/run.py"]}})),
+     1, "not armed: owner merges", [])
 
 # rules 3 and 4 hold: armed with one GraphQL enablePullRequestAutoMerge, MERGE, at the head
 code, out, err, calls = case("a docs PR, no status yet", plain, scenario(), 0, "armed", ["graphql enablePullRequestAutoMerge"])
