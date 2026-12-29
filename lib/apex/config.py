@@ -292,7 +292,9 @@ def _check_models(cfg, path):
         what, ok = AGENTS[agent]
         for size, name in sizes.items():
             if not isinstance(name, str) or not ok(name):
-                raise _bad(path, "models.%s.%s is %r, not %s, the model of agent %s" % (role, size, name, what, agent))
+                raise _bad(path, "models.%s.%s is %r, not %s, the model of agent %s" % (role, size, name, what, agent),
+                           "correct it in config/plasma.json plugin_settings.apex.models, then run `plasma sync --apply --all` "
+                           "(edit this file by hand only if you wrote it yourself)")
             if role in RECORD_ROLES and record.model_id(name) is None:
                 raise _bad(path, "models.%s.%s is %r, a model the review record cannot read (core.record.MODELS)" % (role, size, name))
             if role == "council" and "haiku" in name.lower():  # a high or critical parcel owes two real reviewers: core.record never counts a Haiku seat
