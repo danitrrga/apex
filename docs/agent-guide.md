@@ -21,7 +21,7 @@ lib/apex/          the engine: routes, config, state, plan; commands/ (one file 
 skills/<name>/     what the owner starts: SKILL.md and the references it loads
 playbooks/         rules the skills and agents read by path: orchestrating, principles, stage-commands
 agents/<role>.md   one agent each, the neutral source; agents/render.py writes agy's and Codex's forms from it
-data/              stages.json (the stage machine), tags.default.json (the tag catalogue), executor-brief.md
+data/              stages.json (the stage table), tags.default.json (the tag catalogue), executor-brief.md
 templates/         the files `phase new`, `heal new` and `milestone new` write
 gate/ and .github/ the review gate: gate/review_gate.py, the reusable workflow review-gate.yml, checks.yml, tags.json
 orca/              the Orca plugin: the status chip and the sidebar, fed by `apex panel`
@@ -75,7 +75,7 @@ Never write a `.apex/` file by hand: its files come from commands, except the `#
 commits them with `apex docs commit`. `apex phase new`, `apex heal new` and `apex milestone new` make a blank `project.md` only when
 there is no `.apex/` yet; `discuss` says in one line when one of the four is missing or `project.md` is still blank. `brand.md` and `design-contract.md` are not made by this skill.
 
-**Stages.** `data/stages.json` is the machine. A phase starts at `discuss` and moves
+**Stages.** `data/stages.json` is the stage table. A phase starts at `discuss` and moves
 `discuss` → `premortem` → `planning` → `postmortem` → `executing` ⇄ `reviewing` → `phase-review` → `closed`; `cancelled` ends a
 discuss.
 Only the orchestrating session writes a stage, only with `apex stage <folder> <stage> --why-file -`; a refusal exits 1 with
@@ -132,7 +132,7 @@ Every top-level key of `DEFAULTS`, with what it changes:
   `args`, and `reviewer`, by `apex walk start` as `capacity`, the most walkers at once; a number for any other role
   does nothing. A value that is not a positive whole number is an error that names the key, never "no limit". The agents of other sessions
   are not counted; the older keys `on`, `ram_min_free_gb` and `ram_per_agent_mb` are ignored.
-- `rounds` (default `3`): the cap of rounds a job may use; `apex rounds <dir>` counts against it.
+- `rounds` (default `3`): the cap of rounds a phase may use; `apex rounds <dir>` counts against it.
 - `paths` (default `{}`): where a project's own tools are; `paths.verdict` is the verdict tool `apex discuss` reports to the demo agent.
 
 The `project` table:
@@ -742,7 +742,7 @@ change `data/stages.json` does not list: take the allowed path (for instance `ph
 discuss cancelled before `premortem.md` exists is removed with `apex phase remove <dir>`.
 
 **Rounds are used up.** `apex rounds <dir>` shows the count against `rounds`; an owner decision spends or resets one with `--use-file` or
-`--reset-file`. Past the cap the job stops needs-owner: do not reset it to get around the stop.
+`--reset-file`. Past the cap the phase stops needs-owner: do not reset it to get around the stop.
 
 **A run was cut.** `apex wave list` shows each run and its last step; `apex wave run --resume R` polls the workers again by dispatch (a
 dispatch Orca no longer knows ends the resumed run needs-owner, naming it). `apex wave remove --run R` clears what a finished run left.
