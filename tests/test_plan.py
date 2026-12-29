@@ -330,6 +330,23 @@ case("a subphase's folder alone, its tasks in part 2", os.path.join(phase(extra=
 case("a phase named 08.1-slug, a part above size.parts", os.path.join(phase(extra={"phases/08.1-slug/plan.md": alone}), "phases", "08.1-slug"),
      ["plan.md: tasks[S2].part: 2 is above size.parts 1"])
 
+# ---- a value of the wrong type is an error like any other, not a traceback. Red before:
+#   FAIL: no traceback: depends_on null: TypeError: 'NoneType' object is not iterable   (files null the same)
+#   FAIL: no traceback: a wave that is a list: TypeError: unhashable type: 'list'   (size.tag and part the same)
+#   FAIL: no traceback: size that is a string: AttributeError: 'str' object has no attribute 'get'
+for label, fm, extra, want in (
+        ("depends_on null", lambda f: task(f, "T1").update(depends_on=None), None, "plan.md: tasks[T1].depends_on: must be a list"),
+        ("files null", lambda f: task(f, "T1").update(files=None), None, "plan.md: tasks[T1].files: must be a list"),
+        ("a wave that is a list", lambda f: task(f, "T1").update(wave=[1]), None, "plan.md: tasks[T1].wave: must be an integer of at least 1"),
+        ("size that is a string", lambda f: f.update(size="big"), None, "plan.md: size: must be an object"),
+        ("size.tag that is a list", lambda f: f["size"].update(tag=["normal"]), None, "plan.md: size.tag: must be one of small, normal, big"),
+        ("a part that is a list, with subphases", lambda f: (f.clear(), f.update(top()), task(f, "T1").update(part=[1])), subs(),
+         "plan.md: tasks[T1].part: must be an integer of at least 1")):
+    try:
+        case(label, mutated(fm, extra=extra), [want])
+    except Exception as e:  # the fault is the traceback itself: report every case, not the first one
+        s.ok("no traceback: %s" % label, False, "%s: %s" % (type(e).__name__, e))
+
 # ---- the command
 d = phase()
 s.eq("no subcommand: exit 2", subprocess.run([sys.executable, os.path.join(ROOT, "bin", "apex"), "plan"], capture_output=True, text=True, env=helpers.clean_env()).returncode, 2)
