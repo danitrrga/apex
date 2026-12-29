@@ -276,7 +276,8 @@ def _refuse_live(top, run):
 def retire(top, run):
     """`(hold, release_errors)` after retiring a run whose state says `active` but which no process drives (`_refuse_live` found it dead, or its pid
     reused and its branch lock free): each worker not released gets Orca's stop and release, best effort, and the state ends `failed` with the
-    why, unless Orca gave no answer (`orca.answered_no`): then it stays `active`, what was released saved, for the next call to ask again. A machine with no `orca`
+    why, unless Orca gave no answer (`orca.answered_no`): then it stays `active`, what was released saved, for the next call to ask again, and `hold` is None:
+    the caller removes nothing, since the run may be resumed. A machine with no `orca`
     program can never answer, so there the run ends too.
     `hold` is {worktree: why} for a worker Orca would not release (its worktree is kept). Nothing happens for a run that is not `active`
     or whose pid is the caller's (the live driver cleaning up its own run). Call it after `_refuse_live`."""
@@ -297,7 +298,7 @@ def retire(top, run):
             if isinstance(rec.get("worktree"), str):
                 hold[os.path.realpath(rec["worktree"])] = "its worker %s could not be released: %s" % (rec["dispatch"], e)
     if passing:
-        sys.stderr.write("apex wave remove: Orca did not answer, so run %s stays active: run `apex wave remove --run %s` again to ask again\n" % (run, run))
+        sys.stderr.write("apex wave remove: Orca gave no clear answer, so run %s stays active and nothing was removed: run `apex wave remove --run %s` again to ask again\n" % (run, run))
     else:
         dead = isinstance(pid, int) and not isinstance(pid, bool) and not sysutil.pid_alive(pid)
         why = "retired by wave remove: process %s dead" % pid if dead else "retired by wave remove: process %s is not the run's (its branch lock is free)" % pid
@@ -310,7 +311,7 @@ def retire(top, run):
         json.dump(st, f, indent=1)
         f.write("\n")
     sysutil.replace(tmp, path)
-    return hold, errors
+    return None if passing else hold, errors
 
 
 def cleanup(cwd, run, recorded=(), owned=(), hold=None, keep=None):
