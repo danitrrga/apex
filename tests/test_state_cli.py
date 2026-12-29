@@ -1269,7 +1269,7 @@ clean("A: another phase", st(ca, "phase", "new", "x", "--issue", "VIT-44", sessi
 clean("A: docs commit 2", commit_docs(ca, "s-a"), 0)
 r = st(cc, "phase", "new", "y", "--issue", "VIT-44", session="s-c")
 s.eq("C: phase new --issue of a number A took: exit code", r.returncode, 1)
-s.ok("C: pulled before the number was checked", "pulled 2 commit(s)" in r.stderr and "44-x" in os.listdir(os.path.join(cc, ".apex", "milestones", "v1", "phases")), r.stderr)
+s.ok("C: pulled before the number was checked", "pulled 2 commit(s)" in r.stderr and "VIT-44 is taken" in r.stderr and "44-x" in os.listdir(os.path.join(cc, ".apex", "milestones", "v1", "phases")), r.stderr)
 
 
 def clone_of(bare):
