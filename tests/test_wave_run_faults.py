@@ -455,6 +455,33 @@ def case_limit_unanswered(root, S):
         orca.show, orca.release = real
 
 
+def case_idle_looked_twice(root, S):
+    """A worker that is idle for the window with no reply line may only have paused: it is looked at once more, a window later, before it is taken as ended and another
+    one may start. One seen working again in between is looked at twice the next time too.
+    Seen red: FAIL: idle (paused, then its line): got ['still waiting', 'done'], want [None, 'done']"""
+    from apex.execute import orca, run as run_mod
+    idle, busy = {"state": "ready", "activity": "idle", "waitingOnHuman": False}, {"state": "running"}
+    r = object.__new__(run_mod.Run)
+    r.st, r.save, r.limit, r.idle_s = {}, lambda: None, lambda role: 10 ** 10, 0
+    r.settle = lambda rec, state=None: None
+    done = "done /w/.apex-agent/r-1/T1/report.json commits=1"
+    real = orca.show
+    try:
+        for label, shows, texts, want in (("paused, then its line", [idle, idle], ["still waiting", done], [None, "done"]),
+                                          ("no line ever", [idle, idle], ["still waiting", "still waiting"], [None, "still waiting"]),
+                                          ("working in between", [idle, busy, idle, idle], ["still waiting"] * 3, [None, None, None, "still waiting"])):
+            rec = {"unit": "T1", "role": "executor", "dispatch": "ctx_1", "released": False, "started": time.time(), "idle_since": None, "line": None}
+            said, got = iter(texts), []
+            r.reply = lambda rec: next(said)
+            for info in shows:
+                orca.show = lambda d, retry=True, info=info: dict(info)
+                line = r.poll(rec)
+                got.append("done" if line == done else line)
+            S.eq("idle (%s)" % label, got, want)
+    finally:
+        orca.show = real
+
+
 def case_stop_unconfirmed(root, S):
     """A stop Orca cannot confirm is no answer: a worker past its limit pauses the run, not ends it. One Orca refused to stop ends it, and the reason does not say it was stopped.
     Seen red: FAIL: stop (stop_unknown): got ('Stop', True, False), want ('OrcaRefused', False, False)
@@ -644,7 +671,7 @@ def case_gate_command_quoted(root, S):
          ["apex", "wave", "run", "--part-dir", part, "--branch", "apex/a&b", "--from", "gate"])
 
 
-CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_stop_unconfirmed, case_cut_off_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_idle_looked_twice, case_stop_unconfirmed, case_cut_off_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:
