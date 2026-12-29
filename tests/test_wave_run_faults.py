@@ -434,6 +434,27 @@ def case_no_answer_pauses(root, S):
     S.eq("no answer: a missing program is no word on a dispatch", orca.unknown_dispatch(orca.OrcaError("orca orchestration worker-show: [Errno 2] program not found on PATH: 'orca'")), False)
 
 
+def case_limit_unanswered(root, S):
+    """A worker past its limit or its question limit that Orca gives no answer about pauses the run; only one Orca answered about ends it failed."""
+    from apex.execute import orca, run as run_mod
+    r = object.__new__(run_mod.Run)
+    r.st, r.save, r.ending, r.limit, r.keep_report = {}, lambda: None, False, lambda role: 1, lambda rec: None
+    real = orca.show, orca.release
+    orca.release = raising(orca.OrcaError("orca orchestration worker-stop: [Errno 32] Broken pipe"))
+    try:
+        for label, info, more in (("run limit", {"state": "running"}, {}), ("question limit", {"state": "ready", "activity": "idle"}, {"asking": 1.0, "ask_since": 1.0, "asked_idle": True})):
+            orca.show = lambda d, retry=True, info=info: dict(info)
+            rec = dict({"unit": "T1", "role": "executor", "dispatch": "ctx_1", "released": False, "started": 0.0, "idle_since": None}, **more)
+            try:
+                r.poll(rec)
+                got = None
+            except Exception as e:
+                got = (type(e).__name__, "was stopped" in str(e))
+            S.eq("limit unanswered (%s): the run pauses on the error itself" % label, got, ("OrcaError", False))
+    finally:
+        orca.show, orca.release = real
+
+
 def case_terminal_unanswered(root, S):
     """Only a terminal Orca says is closed or detached fences the run; an Orca that does not answer `terminal show` does not. A follow-up with no answer then ends as any
     other (case_repair_no_answer), the next worker starts, and at the end a terminal Orca would neither close nor show stays named in `release_errors`.
@@ -574,7 +595,7 @@ def case_gate_command_quoted(root, S):
          ["apex", "wave", "run", "--part-dir", part, "--branch", "apex/a&b", "--from", "gate"])
 
 
-CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:
