@@ -802,21 +802,27 @@ def case_stall_notice(root, S):
         S.ok("stall control: %s ends done" % label, bool(m) and m.group(2) == "done" and r.returncode == 0, "exit %d, %r" % (r.returncode, r.stdout[-200:]))
 
 
-def limit_stop(agent, unit, role, stop=None, ticks=1):
-    """What `steer` does with Orca's usage-limit escalation about one worker: (the dispatches it stopped, the notes, the ids handled, the OrcaError it let through or None)."""
+def limit_stop(agent, unit, role, stop=None, ticks=1, saved=None):
+    """What `steer` does with Orca's usage-limit escalation about one worker: (the dispatches it stopped, the notes, the ids handled, the OrcaError it let through or None). A
+    list of `stop` errors is one per tick; `saved` takes the `unstopped` mark as each note saves it."""
     from apex.execute import run as run_mod
     r = object.__new__(run_mod.Run)
     r.st = {"terminal": "term_1", "workers": {unit + "/1": {"unit": unit, "role": role, "agent": agent, "dispatch": "ctx_1", "released": False}}}
     r.orchestrator, r.orca_run, r.part, r.run = ORCH, "run_1", "01-a", "R"
     stopped, notes = [], []
-    r.announce, r.save, r.note, r.relay = lambda *a, **k: None, lambda: None, notes.append, lambda: None
+    def note(line):  # `Run.note` saves the state
+        notes.append(line)
+        if saved is not None:
+            saved.append(r.st["workers"][unit + "/1"].get("unstopped"))
+    r.announce, r.save, r.note, r.relay = lambda *a, **k: None, lambda: None, note, lambda: None
     mail = {"id": "msg_1", "type": "escalation", "subject": "Worker hit its usage limit", "body": "Error: Antigravity hit its usage limit.",
             "payload": {"taskId": "task_1", "dispatchId": "ctx_1", "handle": "structworker_1", "agent": agent, "failureKind": "usageLimitReached", "orcaContinues": True}}
 
     def fake_stop(dispatch, retry=True):
         stopped.append(dispatch)
-        if stop:
-            raise stop
+        e = stop.pop(0) if isinstance(stop, list) else stop
+        if e:
+            raise e
     real = orca_mod.peek_questions, orca_mod.stop
     orca_mod.peek_questions, orca_mod.stop = lambda term, run: [mail], fake_stop
     try:
@@ -847,6 +853,14 @@ def case_limit_stop(root, S):
     stopped, notes, done, raised = limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaRefused("orca worker-stop failed (exit 1): stop_unknown: Stop of ctx_1 is unconfirmed."), ticks=2)
     S.eq("limit: an unconfirmed stop is asked again and noted once", (stopped, len([n for n in notes if "stop_unknown" in n and "r1-review" in n]), done, raised and str(raised)),
          (["ctx_1", "ctx_1"], 1, [], None))
+    # the mark is saved with its note, and a refusal after an unconfirmed stop is noted too. Seen red:
+    #   FAIL: limit: the mark is saved with its note: got [None], want [True]
+    #   FAIL: limit: a refusal after an unconfirmed stop is noted: got (1, ['msg_1']), want (2, ['msg_1'])
+    marks = []
+    errors = [orca_mod.OrcaRefused("orca worker-stop failed (exit 1): stop_unknown: unconfirmed"), orca_mod.OrcaRefused("orca worker-stop failed (exit 1): internal: no")]
+    _, notes, done, _ = limit_stop("antigravity", "r1-review", "reviewer", errors, ticks=2, saved=marks)
+    S.eq("limit: the mark is saved with its note", marks[:1], [True])
+    S.eq("limit: a refusal after an unconfirmed stop is noted", (len(notes), done), (2, ["msg_1"]))
     S.ok("limit: Orca down is let through, the run pauses", isinstance(limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaDown("no answer"))[3], orca_mod.OrcaDown))
 
 
