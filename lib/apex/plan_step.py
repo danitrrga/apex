@@ -1,8 +1,8 @@
 """The three steps of the plan block (pre-mortem, planner, post-mortem) as the scripts around the agents see them:
 which agent and model run a step, the brief the agent follows, and what a finished step says about itself.
 
-`head(dir, step)` is `{agent, model, round}`, all a skill needs to launch the agent; `brief(dir, step, ...)` is the text the
-launched agent runs as its first action, so the brief never passes through the orchestrator's context; `status(dir, step, ...)`
+`head(dir, step)` is `{agent, model, round}`, all a skill needs to launch the agent; `brief(dir, step)` is the text the
+launched agent runs as its first action, so the brief never passes through the orchestrator's context; `status(dir, step)`
 is `{status, reason, phase_dir}` after the agent returned. A critique round is counted from the `stage` rows of the phase's
 audit file (`critique_round`), not from lib/apex/core/rounds.py, which counts implement-verify rounds.
 
@@ -236,7 +236,7 @@ def brief(dir, step):
     out = ["# Brief: %s, round %d" % (ROLE[step], f["round"]),
            "",
            "This is your brief: it is your first action and everything you are asked. The phase folder is %s." % d,
-           "Supervised: the owner reads what you return.",
+           "The owner reads what you return.",
            "", "## Read"] + _common(d, paths) + _step_files(d, step, paths)
     extra = _variants(f, step)
     if step == "postmortem":
