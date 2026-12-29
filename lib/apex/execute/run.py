@@ -1023,6 +1023,9 @@ class Run:
         """Stop (unless settled) and release a worker once, then keep its report (after the stop, so nothing it writes is missed; its worktree is still there);
         never raises: what could not be released is in the state, and the error is returned."""
         if rec["released"] or not rec["dispatch"]:
+            if rec["released"] and not rec.get("report") and rec.get("worktree"):  # released by a `wave remove` that left the run active
+                self.keep_report(rec)
+                self.save()
             return
         retry = not self.ending  # a run that is ending asks Orca once: it must not wait minutes on one that is down
         failed = None
