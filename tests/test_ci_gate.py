@@ -373,6 +373,13 @@ def case_fallback(R, S):
     S.eq("a rejected push is never forced: the remote branch is as it was", w.pushed(), other)
     S.eq("a rejected push stops: no local gate, one line", (r.returncode, w.ran(), r.stderr.count("CI gate stopped"), "push" in r.stderr), (1, 0, 1, True))
     S.eq("a rejected push opened no pull request", w.gh_state()["created"], [])
+    S.eq("a rejected push is an answer, not a loss: the run ends", (J(r) or {}).get("lost"), None)
+    stop_scenes()
+    # git's own words for a host it cannot reach (nothing listens on port 9). Seen red: FAIL: a push that cannot reach the host is lost, as a read is: got (None, 0), want (True, 0)
+    w = World()
+    helpers.git(w.sc.repo, "config", "remote.origin.pushurl", "https://127.0.0.1:9/toy.git")
+    r = w.final(R)
+    S.eq("a push that cannot reach the host is lost, as a read is", ((J(r) or {}).get("lost"), w.ran()), (True, 0))
     stop_scenes()
 
 
