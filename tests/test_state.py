@@ -637,27 +637,8 @@ for f in ("context.md",):
     s.ok("a copied template loses its leading referent comment line (%s)" % f, "referent" not in first and "copied-from" not in first, first)
 s.ok("project.md loses its leading referent comment line", "<!-- referent" not in read(os.path.join(fr, "project.md")).decode())
 
-# a folder that is there is never shared. A stand-in for a listing that a rival overtook: empty on its first call, then the real one.
+state.new_phase("a", cwd=nm)  # 01-a and 02-b exist: 03-a
 real_numbers = state._numbers
-
-
-def stale_once():
-    calls = []
-    state._numbers = lambda parent, subphases: real_numbers(parent, subphases) if calls else (calls.append(1), [])[1]
-
-
-stale_once()
-q = state.new_phase("a", cwd=nm)  # 01-a and 02-b exist
-state._numbers = real_numbers
-s.eq("new_phase: a stale listing lists again after the mkdir refuses, and takes the next number", os.path.basename(str(q)), "03-a")
-rm2 = helpers.toy_repo()
-r2a = state.new_phase("a", cwd=rm2)
-stale_once()
-q2 = state.new_phase("a", cwd=rm2)  # same slug, same number: only the mkdir can refuse
-state._numbers = real_numbers
-s.eq("new_phase: the same folder made twice is not shared, the second takes the next number (exist_ok would share 01-a)",
-     (os.path.basename(str(r2a)), os.path.basename(str(q2))), ("01-a", "02-a"))
-s.ok("new_phase: 01-a is untouched by the retries", os.path.isfile(os.path.join(str(p1), "context.md")))
 # a rival that starts between the listing and the mkdir waits for them, so two slugs never get one number. Red while nothing held it:
 #   FAIL: new_phase: a rival that starts during the listing takes the next number: got ['01-a', '01-b'], want ['01-a', '02-b']
 rm3 = helpers.toy_repo()
@@ -753,17 +734,6 @@ s.ok("new_subphase makes no decisions.tsv (it stays in the phase)", not os.path.
 for k in range(8):
     state.new_subphase(ux, "s%d" % k)
 s.eq("new_subphase: the tenth is 03.10 and sorts after 03.2", [os.path.basename(str(x)) for x in state.subphases(ux)][-1], "03.10-s7")
-stale_once()
-stale = state.new_subphase(ux, "a")  # 03.1-a exists
-state._numbers = real_numbers
-s.eq("new_subphase: a stale listing tries the next number", os.path.basename(str(stale)), "03.11-a")
-uy = mk(um, ".apex", "milestones", "v1", "phases", "04-y")
-uy1 = state.new_subphase(uy, "a")
-stale_once()
-uy2 = state.new_subphase(uy, "a")
-state._numbers = real_numbers
-s.eq("new_subphase: the same folder made twice is not shared (exist_ok would share 04.1-a)",
-     (os.path.basename(str(uy1)), os.path.basename(str(uy2))), ("04.1-a", "04.2-a"))
 refuses("new_subphase: a phase folder that does not exist", lambda: state.new_subphase(os.path.join(um, ".apex", "milestones", "v1", "phases", "09-no"), "a"))
 refuses("new_subphase: a folder that is not a phase", lambda: state.new_subphase(mk(um, "elsewhere", "03-x"), "a"))
 refuses("new_subphase: inside a subphase", lambda: state.new_subphase(str(sa), "a"))

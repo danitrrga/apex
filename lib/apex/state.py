@@ -691,12 +691,11 @@ def _number_lock(cwd):
 
 def _claim(cwd, parent, make_name, subphases=False):
     """`os.mkdir` the folder `make_name(n)`, n the highest number in use plus one, under `_number_lock`. The mkdir
-    creates or fails, it never shares: a name taken since the listing is answered by a fresh listing."""
+    creates or fails, it never shares: a name that is taken all the same is passed over for the next number."""
     with _number_lock(cwd):
         os.makedirs(str(parent), exist_ok=True)
-        n = 0
-        for _ in range(1000):
-            n = max([n, *_numbers(parent, subphases)]) + 1  # past a name `_numbers` does not count, such as a file
+        first = max(_numbers(parent, subphases), default=0) + 1
+        for n in range(first, first + 1000):
             d = Path(parent) / make_name(n)
             try:
                 os.mkdir(str(d))
