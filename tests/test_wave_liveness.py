@@ -325,6 +325,28 @@ def case_dead_run_retired():
     s.eq("wave list shows the run failed", [x.get("state") for x in rows], ["failed"])
 
 
+def case_retire_asks_once():
+    """With Orca down, `wave remove` of a cut run asks once per open worker, not again for minutes, and names each one it could not release."""
+    _, wt, head, part, run_id, run_dir = make_scene()
+    calls = os.path.join(helpers.mkdtemp("apex-orca-calls-"), "calls.txt")
+    stub_bin = helpers.mkdtemp("apex-stub-orca-log-")
+    helpers.stub(stub_bin, "orca", "import json, sys\nopen(%r, 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
+                 "print(json.dumps({'ok': False, 'error': {'code': 'runtime_unavailable', 'message': 'restarting'}}))\nsys.exit(1)\n" % calls)
+    gone = subprocess.Popen([PY, "-c", "pass"])
+    gone.wait()
+    write_active_state(run_dir, run_id, "phase", part, wt, head, gone.pid)
+    with open(os.path.join(run_dir, "state.json"), encoding="utf-8") as f:
+        st = json.load(f)
+    st["workers"] = {u: {"unit": u, "worktree": os.path.join(wt, u), "dispatch": "dsp_" + u, "released": False} for u in ("T1", "T2")}
+    helpers.write(run_dir, "state.json", json.dumps(st))
+    env = {"PATH": stub_bin + os.pathsep + os.environ.get("PATH", ""), "APEX_ORCA_RETRY_S": "2", "APEX_ORCA_RETRY_POLL_S": "0.1"}
+    rem = helpers.apex(wt, "wave", "remove", "--run", run_id, env=env)
+    with open(calls, encoding="utf-8") as f:
+        asked = [x.split()[x.split().index("--dispatch") + 1] for x in f.read().splitlines() if "worker-stop" in x]
+    s.eq("orca down: each worker is asked once", asked, ["dsp_T1", "dsp_T2"])
+    s.ok("orca down: each one is named", rem.returncode == 0 and "dsp_T1" in rem.stdout and "dsp_T2" in rem.stdout, "got %r" % ((rem.returncode, rem.stdout[-400:], rem.stderr[-200:]),))
+
+
 def case_unreadable_state():
     """A state file that is there and holds no readable object may be a live run's: `wave remove` refuses it, naming the file, asks Orca nothing and leaves the scratch folder."""
     for text in ("{", "[]"):
@@ -435,6 +457,7 @@ def case_open_runs_git_calls():
 
 case_stale_active_reused_pid()
 case_dead_run_retired()
+case_retire_asks_once()
 case_unreadable_state()
 case_live_lock_holder()
 case_missing_branch_fails_closed()
