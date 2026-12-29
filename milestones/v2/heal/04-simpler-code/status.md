@@ -1,11 +1,10 @@
 # Status: 04-simpler-code
 
 ## Now
-- 98 (repairs of the walk and of the sidebar's data) is reviewed and waits for its merge.
-- 100 (how a run waits for Orca, hears answers and is removed): the last repairs of its reviews are being built.
-- Being built: what a wave leaves is judged by what is true; a save of the documents asks origin once and takes every file git tracks already.
+- 101 (a save of the documents takes every file git tracks already and asks origin once) and 102 (what a wave leaves is judged by what is true) are in review.
+- Being built: CI runs once per commit, two test files side by side.
 - Areas 1 to 6 are read and sorted. What is left of their repairs is joined into about ten pull requests, by the files they touch.
-- Next, in this order: the commands around the gate, CI once per commit, the rest of areas 1 to 6, areas 7 and 8, then the three improvements (see `plan.md`).
+- Next, in this order: the commands around the gate, the rest of areas 1 to 6, areas 7 and 8, then the three improvements (see `plan.md`).
 
 ## Done
 - The order of the areas, in `plan.md`; the map of the code, in `research/context-map.md`, and its history, in `research/context-history.md`.
@@ -22,6 +21,8 @@
 - 96, merged 2026-12-29: `apex wave revert` and `--revert` are gone, 285 lines fewer.
 - 97, merged 2026-12-29: the wave commands know one way to run, 316 lines fewer.
 - 99, merged 2026-12-29: a phase whose work was finished outside Apex's steps can be closed, with a reason and at the owner's word; the last four leftovers of the factory are gone.
+- 98, merged 2026-12-29: repairs of the walk and of the sidebar's data; a browser that a stop could not end is remembered and found again.
+- 100, merged 2026-12-29: with no answer from Orca a run pauses and can be resumed, by one rule; whether a relaunched run lives is read from a lock it holds. 30 lines fewer in the engine.
 
 ## Blocked
 Nothing.
