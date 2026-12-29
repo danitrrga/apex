@@ -23,6 +23,8 @@ SETUP_FAILED = 43  # the exit of `apex base` when the base is right but the work
 SHA = re.compile(r"[0-9a-f]{7,40}\Z")
 AGENT_DIR = ".apex-agent"
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")  # a run or a unit: one folder name, never a path
+# The report.json of a reply line. Only an absolute path may hold a space, so that the words before a path are never taken for a part of it.
+REPORT_PATH = r"(?:(?:[A-Za-z]:[/\\]|/)(?:.*[/\\])?|(?:\S*[/\\])?)\.apex-agent[/\\]\S+[/\\]report\.json"
 
 
 class WaveError(Exception):

@@ -609,6 +609,13 @@ def case_integrate_paths(R, S):
     v = ok_json(S, "a conflict on a non-ASCII path", sk.integrate(R, b), code=1)
     S.eq("a conflict on a non-ASCII path: files", (v.get("conflict") or {}).get("files"), ["src/é.py"])
     sk.stop()
+    # the report's protected paths are matched as the gate and the review match them, whatever their case. Seen red:
+    #   FAIL: a protected path in another case: protected: got [], want ['src/SECRET/k.py']
+    sn = Scene(protected=["src/secret/**"])
+    b = sn.agent("one", [("src/SECRET/k.py", "k = 1\n", None)])
+    v = ok_json(S, "a protected path in another case", sn.integrate(R, b, extra=("--final",)))
+    S.eq("a protected path in another case: protected", v.get("protected"), ["src/SECRET/k.py"])
+    sn.stop()
 
 
 def case_finding_scope(R, S):
@@ -897,7 +904,30 @@ def case_update(R, S):
     r = sd.call(R, "integrate", "--part-dir", sd.part, "--run", sd.run, "--update")
     v = J(r) or {}
     S.eq("update, conflict: exit 1, a resolver is next, nothing merged", (r.returncode, v.get("next"), (v.get("conflict") or {}).get("branch"), sd.head()), (1, "resolve", "origin/master", head))
+    S.ok("update, conflict: the resolver merges the full ref", "git merge --no-commit refs/remotes/origin/master" in runs_file(sd, v.get("brief")), runs_file(sd, v.get("brief"))[:300])
+    # a local branch spelled like the remote one is not what conflicted: FAIL: update, conflict: the default branch gives the resolver no task trailer
+    helpers.git(sd.repo, "branch", "origin/master", sd.agent("local", [("src/b.py", "b2\n", None)]))
+    # named, since that branch makes the short name of origin/HEAD a longer one
+    helpers.write(sd.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"checks": ["true"], "default_branch": "master"}}))
+    again = J(sd.call(R, "integrate", "--part-dir", sd.part, "--run", sd.run, "--update")) or {}
+    text = runs_file(sd, again.get("brief"))
+    S.ok("update, conflict: the default branch gives the resolver no task trailer", "Apex-Run: %s" % sd.run in text and "Apex-Task:" not in text, text.partition("Trailers of every commit:")[2][:120])
     sd.stop()
+
+
+def case_update_full_ref(R, S):
+    """The update fetches the default branch, whatever else on origin bears its name. Seen red before:
+      FAIL: update with a tag named like the default branch: master is merged: got (True, False), want (True, True)"""
+    sc = Scene()
+    helpers.git(sc.repo, "remote", "add", "origin", sc.repo)
+    helpers.git(sc.repo, "fetch", "-q", "origin")
+    helpers.git(sc.repo, "tag", "master", "refs/heads/master")
+    helpers.write(sc.repo, "src/other.py", "o\n")
+    helpers.git(sc.repo, "add", "-A")
+    helpers.git(sc.repo, "commit", "-q", "-m", "master moves on")
+    v = ok_json(S, "update with a tag named like the default branch", sc.call(R, "integrate", "--part-dir", sc.part, "--run", sc.run, "--update"))
+    S.eq("update with a tag named like the default branch: master is merged", (v.get("ok"), exists(os.path.join(sc.cwd, "src", "other.py"))), (True, True))
+    sc.stop()
 
 
 # ---------------------------------------------------------------------------------------------------- cleanup
@@ -1258,7 +1288,8 @@ def case_summary(R, S):
     ok_json(S, "summary, setup: integrate", sf.integrate(R, b, extra=("--final",)))
     r = summ(R, sf)
     S.eq("summary, from the run files: gate: got %r" % (J(r) or {}).get("gate"), ((J(r) or {}).get("gate"), r.returncode), ("pass", 0))
-    S.eq("summary: its call is the second file of the run", sf.step_files(), ["1-integrate.json", "2-summary.json"])
+    # it only reads: the run's files are what they were. Seen red before: FAIL: summary: `wave --run R` writes nothing into the run: got ['1-integrate.json', '2-summary.json'], want ['1-integrate.json']
+    S.eq("summary: `wave --run R` writes nothing into the run", sf.step_files(), ["1-integrate.json"])
     r = summ(R, Scene())
     S.eq("summary, a run with no files and no --part-dir: gate none, exit 2", ((J(r) or {}).get("gate"), r.returncode), ("none", 2))
 
@@ -1414,7 +1445,7 @@ def case_next(R, S):
     S.eq("a conflict: the unit of the resolver that follows", v.get("unit"), "resolve-1")
     S.ok("a conflict: the head it names is the new one, after the merge of the first branch", v.get("head") == sc.head() != sc.base,
          repr((v.get("head"), sc.head(), sc.base)))
-    has(S, "resolver", text, "apex base %s" % sc.head(), "git merge --no-commit %s" % b2, "src/a.py", "Apex-Run: %s" % sc.run, "Apex-Task: 01-alpha/two",
+    has(S, "resolver", text, "apex base %s" % sc.head(), "git merge --no-commit refs/heads/%s" % b2, "src/a.py", "Apex-Run: %s" % sc.run, "Apex-Task: 01-alpha/two",
         "fix nothing outside it",
         "apex scratch new %s resolve-1" % sc.run, "git merge --abort")
     S.ok("the resolver's brief names the plan and the file of the quick checks", os.path.join(sc.part, "plan.md") in text
@@ -1553,7 +1584,7 @@ def case_next_rules(R, S):
 
 CASES = [case_integrate_clean, case_integrate_conflict, case_integrate_quick, case_quick_base, case_quick_base_origin, case_quick_base_brief, case_integrate_dirty, case_integrate_lock,
          case_integrate_findings, case_integrate_resume, case_findings_two_commits, case_integrate_final, case_integrate_default_merge, case_integrate_gate_only,
-         case_integrate_paths, case_finding_scope, case_fix_round, case_mechanical_round, case_fixer_previous, case_wave_fix_ui, case_update, case_cleanup, case_cleanup_ownership, case_cleanup_scratch, case_cleanup_no_proc, case_cleanup_live_run, case_orca_removal, case_summary, case_summary_outside,
+         case_integrate_paths, case_finding_scope, case_fix_round, case_mechanical_round, case_fixer_previous, case_wave_fix_ui, case_update, case_update_full_ref, case_cleanup, case_cleanup_ownership, case_cleanup_scratch, case_cleanup_no_proc, case_cleanup_live_run, case_orca_removal, case_summary, case_summary_outside,
          case_step_files, case_next, case_next_rules]
 
 
