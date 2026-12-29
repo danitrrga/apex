@@ -530,7 +530,9 @@ def do_step(step, argv):
             def keep(paths):  # the workers' reports go into the run's folder before their worktrees go
                 for why in run_mod.keep_reports(top, run, paths):
                     say("report not kept: " + why)
-            cleanup._refuse_live(top, run)
+            st = cleanup._refuse_live(top, run) or {}
+            # a run that can still be resumed: its branch's lock, held until this call returns, so no resume starts while Orca is asked and the state written
+            lock = run_mod.lock_branch(top, st["branch"]) if st.get("state") == "active" and st.get("branch") else None
             hold, release_errors = cleanup.retire(top, run)
             if hold is None:  # the run stayed active: what a resume needs stays
                 result = {"removed": [], "kept": [], "leftover": [], "scratch": []}
