@@ -124,7 +124,7 @@ def case_answer_matching(root, S):
 
 def case_answer_is_a_reply(root, S):
     """An answer is a reply on the run's message: a `status` with no `thread_id` is not given to the worker, though its subject is `Re: <the run's>` and one question waits.
-    Control: the same words as a reply are given."""
+    It is noted once, with what an answer is. Control: the same words as a reply are given."""
     from apex.execute import orca as orca_m
     saved = {k: getattr(orca_m, k) for k in ("peek_answers", "show", "reply")}
     try:
@@ -140,6 +140,10 @@ def case_answer_is_a_reply(root, S):
             r = bare_run(folder, relay={"s_1": dict(entry, subject=mail["subject"][4:])})
             r.relay()
             S.eq("answer: thread %s: what was given" % thread, (given, bool(r.st["relay"]["s_1"]["answer"])), (want, bool(want)))
+            if thread is None:
+                r.relay()
+                notes = [x for x in r.st.get("events") or [] if "reply to the run's message" in x]
+                S.ok("answer: a message with no thread is noted once, with what an answer is -> %s" % r.st.get("events"), len(notes) == 1)
     finally:
         for k, v in saved.items():
             setattr(orca_m, k, v)
