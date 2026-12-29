@@ -132,7 +132,7 @@ class World:
         self.log = os.path.join(self.state, "ab.log")
         app = {"up": "%s %s %d >%s 2>&1 &" % (shlex.quote(SHELL_SAFE), shlex.quote(fwd(os.path.join(APPDIR, "app.py"))), self.port,
                                                     shlex.quote(fwd(os.path.join(self.state, "app.log")))),
-               "down": "%s -c %s" % (shlex.quote(SHELL_SAFE), shlex.quote("import urllib.request; urllib.request.urlopen('%s__quit').read()" % self.url)),
+               "down": 'printf x >>"$TOY_STATE/down-runs"; %s -c %s' % (shlex.quote(SHELL_SAFE), shlex.quote("import urllib.request; urllib.request.urlopen('%s__quit').read()" % self.url)),
                "run": "", "url": self.url, "login": "demo user", "ready": READY, "ready_timeout_s": 20 * SCALE}
         app.update(app_run or {})
         if setup:  # an app that needs what worktree_setup installs: `up` refuses to start without it
@@ -289,6 +289,8 @@ with World(path=mise_dir + os.pathsep + path_dir + os.pathsep + helpers.git_tool
 
 with World(env={"AGENT_BROWSER_SESSION": "evil", "AGENT_BROWSER_HEADED": "1", "AGENT_BROWSER_PROFILE": "evil"}) as w:
     wt = helpers.add_worktree(w.repo, "work")  # another checkout of the project than the one the command runs in: it carries the project's .claude/apex.json
+    os.makedirs(w.run_dir)
+    os.chmod(w.run_dir, 0o755)  # a folder that is there gets the mode too
     r = w.start("--repo", wt)
     s.eq("a start of the toy app: exit %d, want 0" % r.returncode, r.returncode, 0)
     run = w.json("run.json") or {}
@@ -420,6 +422,45 @@ with World(app_run={"up": "%s %s" % (shlex.quote(SHELL_SAFE), shlex.quote(fwd(os
     s.eq("`up` is still running after the start gave up", sysutil.pid_alive(pid), False)
     if sysutil.pid_alive(pid):
         os.kill(pid, signal.SIGTERM)
+
+# an interrupted start ends `up` and the run as one that gives up does
+with World(app_run={"up": "%s %s" % (shlex.quote(SHELL_SAFE), shlex.quote(fwd(os.path.join(APPDIR, "slow.py")))), "ready_timeout_s": 20 * SCALE}) as w:
+    from apex.commands import walk as walk_cmd  # noqa: E402
+    import tempfile  # noqa: E402
+    real, env0, tmp0 = walk_cmd._wait, dict(os.environ), tempfile.tempdir
+
+    def interrupt(until, seconds):
+        real(lambda: w.count("slow.pid") > 0, 20 * SCALE)
+        raise KeyboardInterrupt
+
+    try:
+        walk_cmd._wait, tempfile.tempdir = interrupt, w.tmp
+        os.environ.update(w.env, HOME=w.tmp, USERPROFILE=w.tmp)
+        try:
+            walk_cmd.main(["start", "--dir", w.phase, "--part", "1", "--round", "1", "--repo", w.repo])
+            stopped = False
+        except KeyboardInterrupt:
+            stopped = True
+    finally:
+        walk_cmd._wait, tempfile.tempdir = real, tmp0
+        os.environ.clear()
+        os.environ.update(env0)
+    pid = int(open(os.path.join(w.state, "slow.pid"), encoding="utf-8").read()) if w.count("slow.pid") else 0
+    end = time.monotonic() + 5 * SCALE
+    while pid and sysutil.pid_alive(pid) and time.monotonic() < end:
+        time.sleep(0.1)
+    s.eq("an interrupted start: it stays interrupted, `up` ends, the run is brought down",
+         (stopped, bool(pid) and sysutil.pid_alive(pid), w.json("down.json") is not None), (True, False, True))
+    if pid and sysutil.pid_alive(pid):
+        os.kill(pid, signal.SIGTERM)
+
+# an url that cannot be sent is a usage error that names it
+for url in ("http://localhost:abc/", "http://127.0.0.1:1/a b"):
+    w = World(app_run={"url": url})
+    r = w.start()
+    s.eq("an url that cannot be sent (%s): exit 2, named, not said to answer" % url,
+         (r.returncode, url in r.stderr, "already answers" in r.stderr), (2, True, False))
+    s.eq("an url that cannot be sent (%s): up never ran" % url, w.count("up-count"), 0)
 
 # ---- an url that is not local is exit 2, NOT RUN is exit 77, never 0 (D5, D8); `up` never runs ---------------------------------------
 for label, kw, needles, code in (
@@ -567,6 +608,14 @@ with World(env={"FAKE_AB_CLOSE_LEAVES": "1"}) as w:
     #   FAIL: a second stop with the session still left: got (0, []), want (1, ['w9'])
     r = w.stop()
     s.eq("a second stop with the session still left", (r.returncode, (w.json("down.json") or {}).get("sessions_left")), (1, ["w9"]))
+    # stop --dir takes the run up again, and a start over it is refused
+    r = w.walk("stop", "--dir", w.phase)
+    s.eq("stop --dir over a run with a session left", (r.returncode, '"sessions_left": ["w9"]' in r.stdout), (1, True))
+    r = w.start()
+    s.eq("a start over a run with a session left: exit 2, names the stop",
+         (r.returncode, "apex walk stop --run %s" % os.path.realpath(w.run_dir) in r.stderr), (2, True))
+    s.eq("a start over a run with a session left: up ran", w.count("up-count"), 1)
+    s.ok("the session's pid file is kept", os.path.exists(os.path.join((w.json("run.json") or {}).get("socket_dir", ""), "w9.pid")))
 
 # a `down` that leaves the app up: stop says so and exits 1
 with World(app_run={"down": "true", "ready_timeout_s": 4 * SCALE}) as w:
@@ -574,6 +623,8 @@ with World(app_run={"down": "true", "ready_timeout_s": 4 * SCALE}) as w:
     r = w.stop()
     s.eq("stop exit 0 while :%d answers: exit %d, want 1" % (w.port, r.returncode), r.returncode, 1)
     s.eq("down.json says the app answers", (w.json("down.json") or {}).get("app_answers"), True)
+    r = w.walk("stop", "--dir", w.phase)
+    s.eq("stop --dir over a run whose app was left", (r.returncode, '"app_answers": true' in r.stdout), (1, True))
 
 # stop --dir: every run under <dir>/ui-walk/ with a run.json and no down.json, and no other
 with World() as w:
@@ -953,14 +1004,16 @@ with World(orca=True) as w:
     s.ok("a start after a kept worktree: up ran in another one", cwd3 is not None and not same(cwd3, cwd2), "%s" % cwd3)
     w.stop()
 
-# the second stop of a walk whose worktree the first removed runs `down` from the repository and reports as the first did. Red before:
+# the second stop of a walk whose worktree the first removed reports as the first did and does not run `down` again. Red before:
 #   FAIL: orca: a second stop after the worktree went: got (1, False), want (1, True)
+#   FAIL: orca: `down` ran again after the worktree went: got 2, want 1
 with World(orca=True, env={"FAKE_AB_CLOSE_LEAVES": "1"}) as w:
     s.eq("orca: start before the two stops", w.start().returncode, 0)
     helpers.write((w.json("run.json") or {}).get("socket_dir"), "w9.pid", "not a pid")
     w.stop()
     r = w.stop()
     s.eq("orca: a second stop after the worktree went", (r.returncode, '"sessions_left": ["w9"]' in r.stdout), (1, True))
+    s.eq("orca: `down` ran again after the worktree went", w.count("down-runs"), 1)
 
 # the walk's worktree is prepared like any other: project.worktree_setup runs in it before `up`
 # Seen red before the fix: FAIL: setup: start exit 1, want 0: ... up exited 9 (deps.ok missing in the walk's worktree)
