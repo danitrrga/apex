@@ -1,10 +1,9 @@
 # Status: 04-simpler-code
+Closed: 2026-12-29
+36 pull requests in seven areas: 595 lines fewer in the engine, waiting and CI faster, the real faults repaired; `report.md` says what was found, and #134 holds what is left.
 
 ## Now
-- Last change: pull request 133 (#112, #113). Both reviews are read; their repairs go on the branch `fix/a-drop-and-a-gone-worker`.
-- After it, in this order: the head pushed and CI green; one short look by Gemini at the repairs only; the review record; handed over for the merge.
-- Then: the merge written here, the worktree and the branch of 133 removed, `Closed:` under the title, the final report to the coordinator.
-- What was not done stands in #134, by the word of the owner of 2026-12-29. Nothing else is started.
+Nothing. What was not done stands in #134.
 
 ## Done
 - The order of the areas, in `plan.md`; the map of the code, in `research/context-map.md`, and its history, in `research/context-history.md`.
@@ -43,6 +42,7 @@
 - 111, merged 2026-12-29 by the owner's yes: the review gate counts what a project protects and says what it owes in full; only a real review record counts as one.
 - 130, merged 2026-12-29 by the owner's yes: one rule for the globs of the catalogues and the settings; a change of the guide for agents has one reviewer.
 - 131, merged 2026-12-29: one reader of the runs on disk, 62 lines fewer in the engine; the facts of a part start 9 programs in place of 49 beside 40 runs; `apex wave list --phase` shows the runs of one phase.
+- 133, merged 2026-12-29: a read of GitHub survives a network drop of half a minute, a longer one pauses the run, and a worker whose session is gone is noticed at once (#112, #113).
 
 ## Blocked
 Nothing.
