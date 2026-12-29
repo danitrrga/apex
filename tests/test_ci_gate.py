@@ -295,6 +295,20 @@ def case_runs(R, S):
     r = w.final(R)
     S.eq("a cancelled run of one event beside a green one of another still stops", (r.returncode, ((J(r) or {}).get("verify") or {}).get("rc")), (1, 2))
     stop_scenes()
+    # a closed pull request and a fork have no `pull_requests`: their cancelled run is still replaced by a later one of the event
+    # Seen red:
+    #   FAIL: a cancelled run with no pull request is replaced by a later green one: got (1, []), want (0, [...run-102...])
+    w = World(polls=[[dict(run_of(101, "completed", "cancelled"), pull_requests=[]), dict(run_of(102, "completed", "success"), pull_requests=[{"number": 7}])]])
+    r = w.final(R)
+    S.eq("a cancelled run with no pull request is replaced by a later green one", (r.returncode, [x["commands"] for x in w.rows()]), (0, [[{"cmd": "ci:%s:run-102" % CI, "rc": 0}]]))
+    stop_scenes()
+    # a run cancelled before it started has no `run_started_at`: its `created_at` orders it
+    # Seen red:
+    #   FAIL: a later run cancelled before it started stops: got (0, 0), want (1, 2)
+    w = World(polls=[[dict(run_of(101, "completed", "success"), run_started_at="1"), dict(run_of(102, "completed", "cancelled"), run_started_at=None, created_at="2")]])
+    r = w.final(R)
+    S.eq("a later run cancelled before it started stops", (r.returncode, ((J(r) or {}).get("verify") or {}).get("rc")), (1, 2))
+    stop_scenes()
 
 
 def case_quick_red(R, S):
