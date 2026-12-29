@@ -686,6 +686,24 @@ def evidence_rows(sc):
     return state.read_rows(os.path.join(sc.part, "audit.tsv"))
 
 
+def case_base_reuse_waited(R, S):
+    """The record is asked again once the gate's lock is held: a base another run showed green while this one waited is not run again.
+    Seen red: FAIL: waited: no check runs, and the one row stands: got (0, 1, 2), want (0, 0, 1)"""
+    runs = os.path.join(helpers.mkdtemp("apex-runs-"), "runs")
+    sc = Scene(recipe=[counting(runs)])
+    held = hold_gate(sc)
+    try:
+        p = start(R, sc)
+        S.eq("waited: the run waits at the base check", wait_for_gate(p), True)
+        base = sc.head()
+        ev = {"sha": base, "clean": True, "source": "profile", "commands": [{"cmd": counting(runs), "rc": 0}], "rc": 0}
+        state.append_audit(sc.part, "evidence", detail=json.dumps(ev), rc=0, sha=base)
+    finally:
+        held.close()
+    p.communicate()
+    S.eq("waited: no check runs, and the one row stands", (p.returncode, ran(runs), len(evidence_rows(sc))), (0, 0, 1))
+
+
 def case_base_reuse(R, S):
     runs = os.path.join(helpers.mkdtemp("apex-runs-"), "runs")
     sc = Scene(recipe=[counting(runs)])
@@ -1208,7 +1226,7 @@ def case_context_unreadable(R, S):
 
 CASES = [case_base, case_models, case_clash, case_red_base, case_ignored, case_ignored_not_launching, case_default_branch, case_plan,
          case_cap, case_security, case_small_plan, case_done, case_worktree_checks, case_subphase, case_fix_options, case_from_gate, case_check_base,
-         case_scratch, case_dispatch, case_base_reuse, case_base_reuse_sibling, case_base_reuse_sibling_edges, case_base_moved, case_base_ci, case_base_ci_retry, case_base_ci_stops, case_quick_base, case_nested, case_run_id_claimed, case_part_name, case_orca_missing, case_context_unreadable]
+         case_scratch, case_dispatch, case_base_reuse, case_base_reuse_waited, case_base_reuse_sibling, case_base_reuse_sibling_edges, case_base_moved, case_base_ci, case_base_ci_retry, case_base_ci_stops, case_quick_base, case_nested, case_run_id_claimed, case_part_name, case_orca_missing, case_context_unreadable]
 
 
 
