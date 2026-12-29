@@ -27,7 +27,7 @@ author's, not another reviewer's), of a known family, not Haiku, not the author'
 nor the security lens, nor the "one reviewer" owed. `version` stays 1: a record with no `read_at` and no `recheck` is judged as before.
 
 Models are named by id and read by one parser, model_id, through the table MODELS, as (provider, family, tier): the maker from the
-front of the id, the model from the first word after it, or the version where there is no word; versions, dates, efforts and
+front of the id, the model from the first word after it (an OpenAI id with no such word: its version); versions, dates, efforts and
 variants are not read. Two ids of one (provider, tier) are one model; an id of no known maker cannot count. The newest collaborator
 record at the head decides (judge), malformed or not: a malformed
 record cannot show it is for another head, so it counts as one at the head, and an older passing record does not stand behind it.
@@ -50,7 +50,7 @@ MODELS = [
     (r"(opus|sonnet|haiku|fable)", "anthropic", "claude"),  # an alias of Claude Code
     (r"claude-(?:[\d.]+-)*([a-z]+)(?:[-@].*)?", "anthropic", "claude"),
     (r"gemini-(?:[\d.]+-)*([a-z]+)(?:[-@].*)?", "google", "gemini"),
-    (r"gpt-(?:[\d.]+-)*(?!(?:x?high|low|medium|max|latest|preview|thinking)\b)([a-z]+)(?:[-@].*)?", "openai", "openai"),
+    (r"gpt-(?:[\d.]+-)*(?!(?:x?high|low|medium|minimal|none|max|latest|preview|thinking)\b)([a-z]+)(?:[-@].*)?", "openai", "openai"),
     (r"(gpt-[\d.]+[a-z]?|codex|o\d+)(?:[-@].*)?", "openai", "openai"),
 ]
 _MODELS = [(re.compile(rx + r"\Z"), prov, fam) for rx, prov, fam in MODELS]
