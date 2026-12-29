@@ -373,7 +373,7 @@ BIG = 50000000000  # run ids are past 32 bits
 STALE = check("All checks", "FAILURE", req=True, suite=ran(BIG))
 GOING = check("build", status="IN_PROGRESS", suite=ran(BIG + 1))
 wait("an older run's red check beside a newer run still going: pending", [pull(checks=[STALE, GOING], gate_=GATE_REQ)], 124, "still waiting", rules=["All checks", "Review gate"])
-wait("an older run that started later is still the older one", [pull(checks=[dict(STALE, startedAt=ts(2)), GOING], gate_=GATE_REQ)], 124, "still waiting", rules=["All checks", "Review gate"])
+wait("an older run that started later is still the older one", [pull(checks=[check("build", suite=ran(BIG)), dict(STALE, startedAt=ts(2)), dict(GOING, startedAt=ts(1))], gate_=GATE_REQ)], 124, "still waiting", rules=["All checks", "Review gate"])
 wait("the newest run's own red check counts", [pull(checks=[STALE, check("build", "FAILURE", req=True, suite=ran(BIG + 1))], gate_=GATE_REQ)], 1, "failed: build", rules=["All checks", "Review gate", "build"])
 wait("another workflow of the same name is not an older run", [pull(checks=[STALE, check("build", suite=ran(BIG + 1, workflow=2))], gate_=GATE_REQ)], 1, "failed: All checks")
 wait("another event's run is not an older run", [pull(checks=[STALE, check("build", suite=ran(BIG + 1, event="push"))], gate_=GATE_REQ)], 1, "failed: All checks")
@@ -383,6 +383,17 @@ wait("another event's run is not an older run", [pull(checks=[STALE, check("buil
 #   FAIL: a cancelled check of the newest run beside a later green one of an older run: passed: exit: got 1, want 3
 wait("an older run's check started again and red beside a newer green one", [pull(checks=[dict(STALE, startedAt=ts(2)), check("All checks", req=True, at=ts(1), suite=ran(BIG + 1))], gate_=GATE_REQ, armed=False)], 1, "failed: All checks")
 wait("a cancelled check of the newest run beside a later green one of an older run: passed", [pull(checks=[check("All checks", req=True, at=ts(2), suite=ran(BIG)), check("All checks", "CANCELLED", req=True, at=ts(1), suite=ran(BIG + 1))], gate_=GATE_REQ, armed=False)], 3, "not armed")
+
+# the newest run is the one whose first check run started last, so a run started again counts even with a check only it has
+# Seen red:
+#   FAIL: the newest run cancelled, an older one started again and red: exit: got 124, want 1
+#   FAIL: the newest run cancelled, an older one started again and green: exit: got 124, want 3
+CUT = check("build", "CANCELLED", at=ts(1), suite=ran(BIG + 1))
+AGAIN = check("build", at=ts(2), suite=ran(BIG))
+RULED = ["All checks", "Review gate"]
+wait("the newest run cancelled, an older one started again and red", [pull(checks=[AGAIN, dict(STALE, startedAt=ts(3)), CUT], gate_=GATE_REQ, armed=False)], 1, "failed: All checks", rules=RULED)
+wait("the newest run cancelled, an older one started again and green", [pull(checks=[AGAIN, check("All checks", req=True, at=ts(3), suite=ran(BIG)), CUT], gate_=GATE_REQ, armed=False)], 3, "not armed", rules=RULED)
+wait("a queued job with no start time beside a finished older run: pending", [pull(checks=[AGAIN, check("All checks", req=True, at=ts(3), suite=ran(BIG)), dict(check("build", status="QUEUED", suite=ran(BIG + 1)), startedAt=None)], gate_=GATE_REQ, armed=False)], 124, "still waiting", rules=RULED)
 
 # the required names unread: a name only the older run reported, flagged as required, still has to report
 # Seen red:
