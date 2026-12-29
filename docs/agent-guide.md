@@ -503,7 +503,8 @@ A needs-owner stop is a pause (state `active`, workers kept, `--resume` carries 
 review findings, a fixer with no commit, rounds or the mechanical limit (two fixers per failure) used up and a red base the part did not make are ends, and
 `--resume` refuses them. An interrupt is a pause too: to pause a run, interrupt its own terminal (`orca terminal send --terminal <handle>
 --interrupt`). Its workers are stopped and kept, `--resume` sends each on from where it was, and `apex wave remove --run R` drops the run
-instead. The review runs once at the close (`wave close`).
+instead. Ending the shell that started a run does not end the run: interrupt the run's terminal, or end the pid `apex wave list` shows (its
+workers then go on), and then `--resume` or `apex wave remove --run R`. The review runs once at the close (`wave close`).
 
 **Worktrees.** With Orca on the `PATH` every worktree apex makes is an Orca worktree under `~/orca/workspaces/<project>/`: the phase's
 (`apex worktree phase`), each executor's, the UI walk's app (`<part>-ui-walk-r<K>`) and a second model's critique seat (`apex worktree
