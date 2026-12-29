@@ -385,13 +385,18 @@ def _write_brief(top, part_dir, run, cfg, result, why, branches, findings):
         ctx["previous"] = previous_report(top, ctx["run"], unit, failure)
         facts = brief.fixer_facts(why, result["head"], tasks, unit, ctx, findings=list(findings) if findings_failed else (),
                                   refused=list(branches) if findings_failed else (), fix_brief=earlier)
+    _put_agent(path, facts, failure)
+    return unit, path
+
+
+def _put_agent(path, facts, failure):
+    """Write the brief of a resolver or a fixer, or raise WaveError saying what it lacks; `failure`, when set, is noted beside it (`note_kind`)."""
     missing = brief.agent_missing(facts)
     if missing:
         raise WaveError("; ".join(missing))
     brief.put(path, brief.render_agent(facts))
     if failure:
         note_kind(path, failure)
-    return unit, path
 
 
 def wave_fix_brief(cwd, part_dir, run, head, why, task_ids, beside=None):
@@ -402,11 +407,7 @@ def wave_fix_brief(cwd, part_dir, run, head, why, task_ids, beside=None):
     unit, path = brief.next_unit(ctx["folder"], "fix")
     ctx["previous"] = previous_report(top, run, unit, "wave_ci")
     facts = brief.fixer_facts(why, head, tasks, unit, ctx, beside=None if beside is None else list(beside), wave=task_ids)
-    missing = brief.agent_missing(facts)
-    if missing:
-        raise WaveError("; ".join(missing))
-    brief.put(path, brief.render_agent(facts))
-    note_kind(path, "wave_ci")
+    _put_agent(path, facts, "wave_ci")
     return unit, path
 
 
