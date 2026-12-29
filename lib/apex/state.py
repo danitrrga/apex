@@ -278,8 +278,8 @@ def _owner(p):
 def _refusal(phase_dir, me):
     a = author(phase_dir)
     if me is None:
-        return "%s was made by %s and %s" % (phase_dir, a, no_identity_line()) if a else no_identity_line()
-    return "%s was made by %s: `apex session attach --take %s` takes it over" % (phase_dir, a, shlex.quote(str(phase_dir)))
+        return "%s was made by %r and %s" % (phase_dir, a, no_identity_line()) if a else no_identity_line()
+    return "%s was made by %r: `apex session attach --take %s` takes it over" % (phase_dir, a, shlex.quote(str(phase_dir)))
 
 
 def _refuse_old_copy(phase):

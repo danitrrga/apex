@@ -152,7 +152,7 @@ def cmd_list(a):
     for m in out["milestones"]:
         for p in m["phases"]:
             print("%s/%s  %s  %s%s" % (m["name"], p["name"], p["stage"] or "-", "open" if p["open"] else "done",
-                                         "  " + p["author"] + ("  (yours)" if p.get("yours") else "") if p["author"] else ""))
+                                         "  %r" % p["author"] + ("  (yours)" if p.get("yours") else "") if p["author"] else ""))
             for x in p["subphases"]:
                 print("    %s" % x)
         for h in m["heals"]:
