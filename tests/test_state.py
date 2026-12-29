@@ -1150,4 +1150,15 @@ except state.StateError as e:
     got = str(e)
 s.eq("new_phase beside a file that has the name of the next number: the one after", got, "02-a")
 
+# an e-mail with a control character is no identity: the author row could not hold it as written, so the refusal comes before the folder
+cc = helpers.toy_repo({"README": "toy\n", ".claude/apex.json": json.dumps({"schema": 1, "project": {"team": True}}) + "\n"})
+for label, email in (("an escape", "a\x1bb@example.test"), ("a tab", "a\tb@example.test")):
+    who(cc, email, "Ann")
+    try:
+        got = state.new_phase("work", cwd=cc, session="cc", issue="VIT-%d" % len(label)).name
+    except state.StateError as e:
+        got = str(e)
+    s.ok("new_phase by an e-mail with %s: refused in one line" % label, "git config user.email" in got and "\n" not in got, repr(got))
+s.eq("new_phase by such an e-mail: no folder is made", os.path.exists(os.path.join(cc, ".apex", "milestones")), False)
+
 s.done()
