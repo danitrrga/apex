@@ -1141,4 +1141,13 @@ rival.join()
 s.eq("new_phase for an issue: a rival that starts during the listing is refused",
      (os.listdir(os.path.join(rm4, ".apex", "milestones", "v1", "phases")), len(lost)), (["07-a"], 1))
 
+# a name taken by what the numbers do not count (a file here): the number goes on after it
+ft = helpers.toy_repo()
+helpers.write(ft, ".apex/milestones/v1/phases/01-a", "a file\n")
+try:
+    got = state.new_phase("a", cwd=ft).name
+except state.StateError as e:
+    got = str(e)
+s.eq("new_phase beside a file that has the name of the next number: the one after", got, "02-a")
+
 s.done()
