@@ -16,7 +16,7 @@ This is the one module that starts a worker. What it does that a caller cannot f
     the workers do from their own terminals; worker-show, -read, -stop and -release take none); the workers' `worker_done` go to the run's inbox, not to any chat;
   - the calls the poll loop makes (`show`, `last_text`, `worker_in`, `peek_questions`, `peek_answers`, `send_status`, `reply`, `stop`, `release`) and `run_use` are asked again when Orca answers a transient
     fault (`runtime_unavailable`, a refused or reset connection, a CLI time-out), with a growing pause, for RETRY_S in all (APEX_ORCA_RETRY_S; the pause starts at
-    APEX_ORCA_RETRY_POLL_S); past it `OrcaDown` (an OrcaError) is raised, and the run is fenced, not failed (execute/run.py). A call that starts something
+    APEX_ORCA_RETRY_POLL_S); past it `OrcaDown` (not an OrcaError, which is a refusal or a lost answer) is raised, and the run is fenced, not failed (execute/run.py). A call that starts something
     (`worker-start`, `run-create`, `worktree create`) is never repeated: the answer that was lost may have been a success;
   - `repo` is added once, and not at all when `orca repo list` already shows the checkout.
   - with an orchestrator (`--orchestrator`), a worker's question is read with `check --peek --types question,escalation` and what the run tells the orchestrator is one
@@ -72,7 +72,7 @@ class OrcaRefused(OrcaError):
     `worker-start` or a follow-up that failed), or never came to know the worktree a call needs (`_discover`)."""
 
 
-class OrcaDown(OrcaError):
+class OrcaDown(WaveError):
     """Orca kept answering a transient fault for the whole of RETRY_S: the caller stops where it is (the run is fenced and resumes)."""
 
 
@@ -90,8 +90,6 @@ def retrying(attempt, retry=True):
     while True:
         try:
             return attempt()
-        except OrcaDown:
-            raise
         except OrcaError as e:
             if not retry or not transient(e):
                 raise

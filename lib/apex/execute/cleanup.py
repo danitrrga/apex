@@ -294,7 +294,7 @@ def retire(top, run):
         try:
             orca.release(rec["dispatch"], None)
             rec["released"] = True
-        except (orca.OrcaError, OSError) as e:
+        except (orca.OrcaError, orca.OrcaDown, OSError) as e:
             errors.append("%s: %s" % (rec["dispatch"], e))
             if isinstance(rec.get("worktree"), str):
                 hold[os.path.realpath(rec["worktree"])] = "its worker %s could not be released: %s" % (rec["dispatch"], e)
