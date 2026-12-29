@@ -88,7 +88,10 @@ def build(top, part_dir, states, steps_of):
     # a newest run that ended done with no gate and no merge (a clean close) leaves the last run that has one standing; one that failed, was cut or still runs decides
     gated = newest if newest.get("state") != "done" else next((st for st in reversed(mine) if any(
         r.get("step") == "integrate" and ((r.get("args") or {}).get("final") or (r.get("result") or {}).get("merged")) for r in steps[st["run"]])), newest)
-    code, gate = integrate.run_summary(part_dir, gated["run"], steps[gated["run"]], gated)
+    at = None  # the parts of a phase share its branch: once another part or the close ran on it, the tip is no longer this part's
+    if any(st.get("branch") == gated.get("branch") and not _same(st.get("part_dir"), part_dir) for st in states[states.index(gated) + 1:]):
+        at = next(((r.get("result") or {}).get("head") for r in reversed(steps[gated["run"]]) if r.get("step") == "integrate" and (r.get("args") or {}).get("final")), None)
+    code, gate = integrate.run_summary(part_dir, gated["run"], steps[gated["run"]], gated, at)
     rows = state.read_rows(state.phase_paths(part_dir)["audit"])
     filed = _filed(rows)
     kept = {st["run"]: integrate._kept(top, steps[st["run"]], gate["head"], st["run"]) for st in mine}

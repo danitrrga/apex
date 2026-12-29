@@ -723,12 +723,15 @@ def row_line(row):
         return "evidence %s rc=%s" % (sha, row.get("rc", "").strip())
 
 
-def summary(cwd, part_dir, run=None, steps=(), branch=None, gone=None, ended=""):
+def summary(cwd, part_dir, run=None, steps=(), branch=None, gone=None, ended="", at=None):
     """(exit code, result): {gate, head, evidence_line, rounds, why} and what `_kept` reads from the run's calls. `pass` when the last evidence row of the part is green and is
     the head of `branch` (the run's own, so every checkout of the repo gives the same answer; the cwd's HEAD when the run records none; a recorded branch or checkout (`gone`) that is gone leaves no head and the gate fails), and the run `run` (whose calls are `steps`) passed its own gate (`_own_gate`); `fail` when it is red or another
-    commit's, or the run did not pass its gate (exit 1, `why` says it); `none` with no evidence row or no part (exit 2)."""
+    commit's, or the run did not pass its gate (exit 1, `why` says it); `none` with no evidence row or no part (exit 2). `at`, while the branch still holds it,
+    is judged in place of the tip."""
     top = _top(cwd)
     head = "" if gone else (out(top, "rev-parse", "--verify", "-q", "refs/heads/%s^{commit}" % branch) or "") if branch else verify.head(top)
+    if at and git(top, "merge-base", "--is-ancestor", at, head).returncode == 0:
+        head = at
     kept = _kept(top, steps, head, run)
     if not part_dir:
         return 2, dict({"gate": "none", "head": head, "evidence_line": "", "rounds": None, "why": ""}, **kept)
@@ -746,10 +749,10 @@ def summary(cwd, part_dir, run=None, steps=(), branch=None, gone=None, ended="")
     return (0 if gate == "pass" else 1), dict({"gate": gate, "head": head, "evidence_line": line, "rounds": used, "why": why or ""}, **kept)
 
 
-def run_summary(part_dir, run, steps, saved):
+def run_summary(part_dir, run, steps, saved, at=None):
     """`summary` of the run whose state file is `saved` ({} for none), as `apex wave --run R` and `--facts` call it: in the run's own checkout (its
     repo may not be this one's), on its own branch; a checkout of the run that is gone fails closed."""
     saved = saved or {}
     where = (saved.get("args") or {}).get("checkout")
     gone = where if where and not os.path.isdir(where) else None
-    return summary(where if where and not gone else ".", part_dir, run, steps, saved.get("branch"), gone, (saved.get("result") or {}).get("why") or "")
+    return summary(where if where and not gone else ".", part_dir, run, steps, saved.get("branch"), gone, (saved.get("result") or {}).get("why") or "", at)
