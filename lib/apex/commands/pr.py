@@ -142,8 +142,8 @@ def _key(c):
         return ("StatusContext", _name(c), None, None, None)
     suite = c.get("checkSuite") or {}
     run = suite.get("workflowRun") or {}
-    flow = run.get("workflow") or {}  # by its id: two workflow files can carry one `name:`
-    return ("CheckRun", _name(c), flow.get("databaseId") or flow.get("name"), (suite.get("app") or {}).get("slug"), run.get("event"))
+    flow = (run.get("workflow") or {}).get("databaseId")  # by its id: two workflow files can carry one `name:`
+    return ("CheckRun", _name(c), flow, (suite.get("app") or {}).get("slug"), run.get("event"))
 
 
 def _newest(nodes):
