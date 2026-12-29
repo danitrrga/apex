@@ -704,6 +704,32 @@ def case_base_reuse_waited(R, S):
     S.eq("waited: no check runs, and the one row stands", (p.returncode, ran(runs), len(evidence_rows(sc))), (0, 0, 1))
 
 
+def case_base_row_under_lock(R, S):
+    """The green row is there when the gate's lock is given back, so the run that waited for it reads it. `wave new` runs with the lock watched.
+    Seen red: FAIL: the row is written while the lock is held, once: got (0, '0', 1, ''), want (0, '1', 1, '')"""
+    sc = Scene(recipe=["true"])
+    seen = os.path.join(helpers.mkdtemp("apex-seen-"), "rows")
+    script = os.path.join(os.path.dirname(seen), "watch.py")
+    with open(script, "w", encoding="utf-8") as f:
+        f.write("import contextlib, runpy, sys\n"
+                "root, part, seen = sys.argv[1:4]\n"
+                "sys.path.insert(0, root + '/lib')\n"
+                "from apex import state\n"
+                "from apex.core import verify\n"
+                "real = verify.gate_lock\n"
+                "@contextlib.contextmanager\n"
+                "def watched(top):\n"
+                "    with real(top):\n"
+                "        yield\n"
+                "        open(seen, 'w').write(str(sum(r.get('kind') == 'evidence' for r in state.read_rows(part + '/audit.tsv'))))\n"
+                "verify.gate_lock = watched\n"
+                "sys.argv = [root + '/bin/apex', 'wave', 'new', '--part-dir', part, '--branch', 'phase']\n"
+                "runpy.run_path(sys.argv[0], run_name='__main__')\n")
+    p = subprocess.run([sys.executable, script, R.root, sc.part, seen], cwd=sc.cwd, env=helpers.clean_env(**sc.env), capture_output=True, text=True)
+    rows = open(seen).read() if os.path.exists(seen) else None
+    S.eq("the row is written while the lock is held, once", (p.returncode, rows, len(evidence_rows(sc)), p.stderr[-600:] if p.returncode else ""), (0, "1", 1, ""))
+
+
 def case_base_reuse(R, S):
     runs = os.path.join(helpers.mkdtemp("apex-runs-"), "runs")
     sc = Scene(recipe=[counting(runs)])
@@ -1226,7 +1252,7 @@ def case_context_unreadable(R, S):
 
 CASES = [case_base, case_models, case_clash, case_red_base, case_ignored, case_ignored_not_launching, case_default_branch, case_plan,
          case_cap, case_security, case_small_plan, case_done, case_worktree_checks, case_subphase, case_fix_options, case_from_gate, case_check_base,
-         case_scratch, case_dispatch, case_base_reuse, case_base_reuse_waited, case_base_reuse_sibling, case_base_reuse_sibling_edges, case_base_moved, case_base_ci, case_base_ci_retry, case_base_ci_stops, case_quick_base, case_nested, case_run_id_claimed, case_part_name, case_orca_missing, case_context_unreadable]
+         case_scratch, case_dispatch, case_base_reuse, case_base_reuse_waited, case_base_row_under_lock, case_base_reuse_sibling, case_base_reuse_sibling_edges, case_base_moved, case_base_ci, case_base_ci_retry, case_base_ci_stops, case_quick_base, case_nested, case_run_id_claimed, case_part_name, case_orca_missing, case_context_unreadable]
 
 
 
