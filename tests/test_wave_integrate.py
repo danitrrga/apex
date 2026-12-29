@@ -904,6 +904,7 @@ def case_update(R, S):
     r = sd.call(R, "integrate", "--part-dir", sd.part, "--run", sd.run, "--update")
     v = J(r) or {}
     S.eq("update, conflict: exit 1, a resolver is next, nothing merged", (r.returncode, v.get("next"), (v.get("conflict") or {}).get("branch"), sd.head()), (1, "resolve", "origin/master", head))
+    S.ok("update, conflict: the resolver merges the full ref", "git merge --no-commit refs/remotes/origin/master" in runs_file(sd, v.get("brief")), runs_file(sd, v.get("brief"))[:300])
     sd.stop()
 
 
@@ -1437,7 +1438,7 @@ def case_next(R, S):
     S.eq("a conflict: the unit of the resolver that follows", v.get("unit"), "resolve-1")
     S.ok("a conflict: the head it names is the new one, after the merge of the first branch", v.get("head") == sc.head() != sc.base,
          repr((v.get("head"), sc.head(), sc.base)))
-    has(S, "resolver", text, "apex base %s" % sc.head(), "git merge --no-commit %s" % b2, "src/a.py", "Apex-Run: %s" % sc.run, "Apex-Task: 01-alpha/two",
+    has(S, "resolver", text, "apex base %s" % sc.head(), "git merge --no-commit refs/heads/%s" % b2, "src/a.py", "Apex-Run: %s" % sc.run, "Apex-Task: 01-alpha/two",
         "fix nothing outside it",
         "apex scratch new %s resolve-1" % sc.run, "git merge --abort")
     S.ok("the resolver's brief names the plan and the file of the quick checks", os.path.join(sc.part, "plan.md") in text
