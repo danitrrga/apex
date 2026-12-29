@@ -156,6 +156,22 @@ def case_reuse(wr):
         wr._cleanup_world(w)
 
 
+def case_default_first():
+    """The close compares with the configured default branch first, as the update before it does, whatever its name sorts after. Seen red before:
+      FAIL: the configured default branch comes first: got '<the tip of alpha>', want '<the tip of zeta>'"""
+    from apex.execute import close as close_mod
+    repo = helpers.toy_repo({"README": "toy\n"})
+    rev = lambda ref: helpers.git(repo, "rev-parse", ref).strip()
+    old = rev("HEAD")
+    helpers.git(repo, "update-ref", "refs/remotes/origin/alpha", old)
+    helpers.git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/alpha")
+    helpers.git(repo, "commit", "-q", "--allow-empty", "-m", "zeta moves")
+    tip = rev("HEAD")
+    helpers.git(repo, "branch", "zeta", tip)
+    helpers.git(repo, "commit", "-q", "--allow-empty", "-m", "the phase")
+    s.eq("the configured default branch comes first", close_mod._merge_base(repo, {"project": {"default_branch": "zeta"}}, rev("HEAD")), tip)
+
+
 def case_reuse_base():
     """`_reuse` stands a run's review for the phase only when the review began at the phase's base: its first review's `from` is compared with `base`. A run whose
     review began later covers fewer commits than base..head, whatever its `to` says (PR 369: `base` was a parameter nothing read). Seen red before the fix:
@@ -651,16 +667,17 @@ def case_fallback_words():
             ("a reason with a path of the machine", dict(planted, why="LEAK: D:/user/report.json"), {"agents": {"council": "antigravity"}}, says % " (antigravity, gemini-4-neon)"),
             ("a state with no agents", planted, {}, says % " (gemini-4-neon)"),
             ("a state with no name of the seat", planted, {"models": {k: v for k, v in M.items() if k != "council"}}, says % ""),
-            ("control: the council on Claude by configuration", None, {"agents": {"council": "claude"}}, config_says)):
+            ("control: the council on Claude by configuration", None, {"agents": {"council": "claude"}}, config_says),
+            ("a Claude model on another agent", None, {"agents": {"council": "antigravity"}}, config_says)):
         st = {"run": "run-p", "args": dict({"models": M}, **args), "fallback": fall,
-              "workers": {"a": {"unit": "r1", "started": 1, "dispatch": "d1"}, "b": {"unit": "r1-review", "started": 2, "dispatch": "d2", "agent": "claude", "model": "claude-sonnet-5-5"}}}
+              "workers": {"a": {"unit": "r1", "started": 1, "dispatch": "d1"}, "b": {"unit": "r1-review", "started": 2, "dispatch": "d2", "agent": "antigravity" if name.endswith("another agent") else "claude", "model": "claude-sonnet-5-5"}}}
         saved = close_mod.run_mod.steps
         close_mod.run_mod.steps = lambda top, r: steps
         try:
             rec = close_mod.record_of_run("/x", st, "H", {"severity": "high"})
         finally:
             close_mod.run_mod.steps = saved
-        s.eq("fallback, %s: the sentence" % name, rec["fallback"], want)
+        s.eq("fallback, %s: the sentence" % name, rec.get("fallback"), want)
         s.ok("fallback, %s: no planted text is in the record" % name, "LEAK" not in json.dumps(rec), json.dumps(rec))
         s.eq("fallback, %s: the record passes the gate's rules" % name, record_mod.record_problems(rec, "high", "H", ["a.py"]), [])
         if fall:
@@ -704,6 +721,7 @@ if __name__ == "__main__":
     case_two_part(wr)
     case_reuse(wr)
     case_reuse_base()
+    case_default_first()
     case_reuse_close(wr)
     case_low(wr)
     case_github(wr)

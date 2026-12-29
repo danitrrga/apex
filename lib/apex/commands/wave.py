@@ -62,11 +62,11 @@ something that must stop it before it starts, exit 2 with a reason on stderr):
       counted from the run's own files, so each call is recorded; 2 a usage error, an unreadable plan or configuration
   wave review --part-dir D --run R --from A --to B [--security]
       exit 0 with `next` launch: the briefs of the pass's reviewer, and of the security reviewer when `--security`, the post-mortem or a
-      protected path of the run's last final merge asks for it (execute/review.py); 2 a ref that is no commit, an unreadable plan, a usage error
+      critical parcel (a protected path makes it one) asks for it (execute/review.py); 2 a ref that is no commit, an unreadable plan, a usage error
   wave findings --run R (--report "<last line of a reviewer's reply>"... | --verdicts "<last line of the verifier's reply>")
       exit 0 with `next` relaunch|stop|verify|fix|owner|done (execute/review.py says what each means): the findings numbered by the pass, the
-      verifier only above three items, the verdicts routed; the part is the one the run's `wave review` named; 2 a call with no pass to read
-  wave --part-dir D --facts  what the part left, in one short fixed shape (execute/facts.py says which lines), exit as `wave --run R` for the part's newest run
+      verifier above three items or on a high parcel, the verdicts routed; the part is the one the run's `wave review` named; 2 a call with no pass to read
+  wave --part-dir D --facts  what the part left, in one short fixed shape (execute/facts.py says which lines, and which run gives the exit code)
   wave --run R [--part-dir D] [--json]  exit 0 gate pass, 1 fail, 2 none; the part comes from the run's files unless given. A run
       passes only when its own last `wave merge --final` was green (`why` says when it was not): the evidence
       row is the part's, so another run's green gate on the same head is not this run's
@@ -546,7 +546,7 @@ def do_step(step, argv):
             code, result = integrate.run_summary(part, run, run_mod.steps(top, run), run_mod.load_state(top, run))
             if part is None:
                 say("no --part-dir and no call of run %s names one: gate none" % run)
-        if run:
+        if run and step != "summary":  # the summary only reads: a file of it would be taken for the end of the run (`cost`)
             _record(top, run, step, args, result, code)
     except (base.WaveError, config.ConfigError, state.StateError) as e:
         sys.stderr.write("apex %s: %s\n" % (routes.shown("wave", [step]), e))

@@ -290,7 +290,7 @@ DEFAULT_PROTECTED_PATHS = tags.DEFAULT_PROTECTED_PATHS
 def protected_glob(protected, name):
     """The first glob of `protected` that covers the file or folder `name` of a task, else None (`apex wave new` asks the same question)."""
     p = plan._norm(name) if isinstance(name, str) else ""
-    return next((g for g in protected if p and (globs.matches(p, g) or globs.matches(p + "/", g))), None)
+    return next((g for g in protected if p and (globs.matches(p, g, nocase=True) or globs.matches(p + "/", g, nocase=True))), None)
 
 
 def protected_paths(cfg, repo=None):

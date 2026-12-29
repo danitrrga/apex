@@ -4,15 +4,14 @@ lib/apex/routes.py.
 
 A review pass is read by two commands instead of reviewPass() of workflows/execute.js:
   wave review --part-dir D --run R --from A --to B [--security]   writes the reviewer's brief (and the security reviewer's when
-      `--security`, the post-mortem's `security_review` or a protected path of the last final merge asks for it) and numbers the pass
+      `--security`, the post-mortem's `security_review` or a critical parcel asks for it) and numbers the pass
       (r1, r2 ...); `next` is `launch`.
   wave findings --run R --report LINE...   reads each reviewer's report from the last line of its reply (readReview, validFinding and
       the criteria rule of execute.js), numbers the findings per pass (`r1-F1`), turns a reviewer's `outside` items into findings, and
       says `next`: `relaunch` (a miss, once), `stop` (a second miss), `fix` (the fixer's brief, ids for `wave merge --findings`),
       `verify` (the verifier's brief: only above three items, D10, the one behaviour that is not a port) or `done`.
   wave findings --run R --verdicts LINE   routes each id by the verifier's verdict: fix, consider, note, dismissed, and a large
-      `outside` item to `file`; `next` is `fix` when any is left to fix, `done` otherwise (`owner` when the last final merge named a
-      protected path, as the flow ends in execute.js).
+      `outside` item to `file`; `next` is `fix` when any is left to fix, `done` otherwise.
 
 Builds a toy repo (tests/test_wave_prepare.py `Scene`) and writes each fake reviewer's `.apex-agent/<run>/<unit>/report.json`; the commands
 run through `bin/apex`. Nothing here reads the real HOME or configuration. The two commands record their results in the run's own files
@@ -119,11 +118,6 @@ class World:
     def step_file(self, name, rec, run=RUN):
         helpers.write(self.run_dir(run), name, json.dumps(rec))
 
-    def final_merge(self, protected):
-        """The run's own last `wave merge --final`, as `wave merge` records it, naming the protected paths of the diff."""
-        self.step_file("1-integrate.json", {"step": "integrate", "exit": 0, "args": {"part_dir": self.S.part, "run": RUN, "branches": [], "findings": [], "final": True},
-                                            "result": {"ok": True, "protected": list(protected)}})
-
 
 def nxt(S, label, v, want):
     """The case's check on `next`: the label names what is expected, and says what came instead."""
@@ -198,8 +192,8 @@ def case_default_merge(R, S):
 
 
 def case_security(R, S):
-    """The security reviewer is launched when asked (`--security`), when the plan's post-mortem asks for it, or when the last final merge
-    named a protected path (execute.js: `A.security.needed || st.protected.length > 0`)."""
+    """The security reviewer is launched when asked (`--security`), when the plan's post-mortem asks for it, or when a protected file in the
+    diff makes the parcel critical."""
     def roles(W, *extra):
         r, v = W.review(R, *extra)
         return [(x.get("role"), x.get("unit")) for x in v.get("reviewers") or []], v
@@ -214,17 +208,14 @@ def case_security(R, S):
          all(w in text for w in ("%s..%s" % (W.frm, W.to), "report.json", "apex scratch new %s r1-sec" % RUN)), text[:300])
     got, _ = roles(World(security=True))
     S.eq("the post-mortem's security_review launches the security reviewer", got, both)
-    W = World()
-    W.final_merge(["src/secret/k.py"])
+    # what the seat reads decides, with no final merge in the run; the glob is matched as the gate matches it, whatever its case. Seen red while the list was the
+    # last final merge's: FAIL: a protected file in the diff is named in the security reviewer's brief
+    W = World(config={"project": {"protected_paths": ["N.TXT"]}})
     got, v = roles(W)
-    S.eq("a protected path of the last final merge launches the security reviewer", got, both)
-    S.eq("the protected paths are in the result", v.get("protected"), ["src/secret/k.py"])
+    S.eq("a protected file in the diff launches the security reviewer", [g for g in got if g[0] == "security-reviewer"], [("security-reviewer", "r1-sec")])
+    S.eq("the protected paths are in the result", v.get("protected"), ["n.txt"])
     sec = next((x["brief"] for x in v.get("reviewers", []) if x["role"] == "security-reviewer"), "")
-    S.ok("the security reviewer's brief names the protected paths", os.path.isfile(sec) and "src/secret/k.py" in read(sec), sec)
-    W = World()
-    W.final_merge([])
-    got, _ = roles(W)
-    S.eq("a final merge that named none asks for no security reviewer", got, [("reviewer", "r1")])
+    S.ok("a protected file in the diff is named in the security reviewer's brief", os.path.isfile(sec) and "The diff touches: n.txt." in read(sec), sec)
 
 
 # ---------------------------------------------------------------------------------------------------- wave findings: the threshold
@@ -829,6 +820,9 @@ def case_echoed_path(R, S):
              ("UNC with slashes", "//server/share/.apex-agent/" + tail, False),
              ("root-relative with backslash", "\\evil\\.apex-agent\\" + tail.replace("/", "\\"), False),
              ("drive-relative", "C:foo\\.apex-agent\\" + tail.replace("/", "\\"), False),
+             # FAIL: echoed path refused: two spaces before a share: got 'ACCEPTED', want 'refused'
+             ("two spaces before a share", " \\\\server\\share\\.apex-agent\\" + tail.replace("/", "\\"), False),
+             ("two spaces before another drive", " " + other, False),
              ("a path in the checkout", os.path.join(here, ".apex-agent", run, unit, "report.json"), True)]
     if os.name == "nt":
         cases.append(("another drive", other, False))
@@ -1351,15 +1345,84 @@ def case_record_rows(R, S):
     nxt(S, "a high finding the verifier dismisses is not a blocker (control): done", v, "done")
 
 
+def case_gate_line(R, S):
+    """A seat is told the gate passed only when no evidence row of the head is red. Where the project has CI (a GitHub origin and the workflow at the head) only CI's
+    rows count: a local `apex verify` row neither makes nor hides that line. Seen red:
+      FAIL: gate line, CI red then a local green run: ... The gate passed at the head (data): evidence <head> true=0"""
+    sys.path.insert(0, os.path.join(ROOT, "lib"))
+    from apex import state
+    for label, has_ci, rows, want in (
+            ("CI red then a local green run", True, (("ci", 1), ("profile", 0)), None),
+            ("CI green then a local red run", True, (("ci", 0), ("profile", 1)), "ci=0"),
+            ("CI project with only a local green run", True, (("profile", 0),), None),
+            ("no CI, a red run then a green one", False, (("profile", 1), ("profile", 0)), None),
+            ("no CI, a green run (control)", False, (("profile", 0),), "profile=0")):
+        W = World()
+        if has_ci:
+            helpers.git(W.S.cwd, "remote", "add", "origin", "https://github.com/example/toy.git")
+            W.S.commit(".github/workflows/ci.yml", "name: ci\n")
+            W.to = W.S.head()
+        for source, rc in rows:
+            ev = {"sha": W.to, "clean": True, "source": source, "commands": [{"cmd": source, "rc": rc}], "rc": rc}
+            state.append_audit(W.S.part, "evidence", detail=json.dumps(ev), rc=rc, sha=W.to)
+        r, v = W.review(R)
+        text = read((v.get("reviewers") or [{}])[0].get("brief") or "")
+        said = "The gate passed at the head (data): evidence %s %s\n" % (W.to, want) if want else "No gate evidence is recorded at the head."
+        S.ok("gate line, %s" % label, said in text, text[text.find("## GATE"):][:300])
+
+
+def case_other_drive(R, S):
+    """Windows: a finding or an `outside` item that names a file on another drive or share is one the checkout cannot hold, listed under `consider`, and such a path is
+    not resolved. Seen red before:
+      FAIL: another drive: the findings are listed: exit 1, ... ValueError: Paths don't have the same drive"""
+    if os.name != "nt":
+        return helpers.not_run_case("a finding on another drive or share", "only Windows has drives")
+    W = World()
+    W.review(R)
+    drive = "Q:" if os.path.splitdrive(W.S.cwd)[0].upper() != "Q:" else "R:"
+    line = W.reply("r1", [finding("F1", file=drive + "/other/x.py")], out=[outside(where=drive + "/other/z.py:7")])
+    r, v = W.find(R, line)
+    S.ok("another drive: the findings are listed", r.returncode == 0 and [c["id"] for c in v.get("consider") or []] == ["r1-F1", "r1-O1"],
+         "exit %d, %s" % (r.returncode, (r.stdout + r.stderr)[-300:]))
+    sys.path.insert(0, os.path.join(ROOT, "lib"))
+    from apex.execute import review
+    share, asked, real = "//host.example.test/share/x.py", [], os.path.realpath
+
+    def spy(path, *a, **kw):
+        asked.append(str(path).replace("\\", "/"))
+        return path if "host.example.test" in str(path) else real(path, *a, **kw)
+
+    os.path.realpath = spy
+    try:
+        got = review._uncommittable(W.S.cwd, {"id": "r1-F1", "file": share}, {})
+    except ValueError as e:
+        got = e
+    finally:
+        os.path.realpath = real
+    S.eq("a path on a share is outside the checkout and is not resolved", (got, [a for a in asked if "host.example.test" in a]), (True, []))
+
+
+def case_spaced_path(R, S):
+    """A reply's path may hold a space: a reviewer's and a verifier's report in a folder named `a b` are read. Seen red before:
+      FAIL: a reviewer's and a verifier's reply from a folder with a space -> next relaunch"""
+    W = World()
+    W.review(R)
+    for unit in ("r1", "r1-verifier"):
+        W.dirs[unit] = os.path.join(helpers.mkdtemp("apex-review-"), "a b")
+    r, v = W.find(R, W.reply("r1", [finding("F%d" % i) for i in (1, 2, 3, 4)]))
+    nxt(S, "a reviewer's reply from a folder with a space", v, "verify")
+    r, v = W.verdicts(R, {"r1-F%d" % i: "fix" for i in (1, 2, 3, 4)})
+    nxt(S, "a verifier's reply from a folder with a space", v, "fix")
+
+
 def case_critical_done(R, S):
     """Critical work ends `done` with its parcel in the result, so `wave run` goes on to the close and the PR the gate holds for the owner.
     Seen red on the code before it:
       FAIL: critical, nothing to fix, a protected path named by the last final merge -> next owner: want next 'done', got 'owner' (protected path: hooks/a.py)"""
     W = parcel_world(["hooks/a.py"], config={"project": {"protected_paths": ["hooks/**"]}})
-    W.final_merge(["hooks/a.py"])
     W.review(R)
     r, v = W.find(R, W.reply("r1", []), W.reply("r1-review", []), W.reply("r1-sec", []))
-    nxt(S, "critical, nothing to fix, a protected path named by the last final merge", v, "done")
+    nxt(S, "critical, nothing to fix, a protected path in the diff", v, "done")
     S.eq("critical: the parcel is in the result", (v.get("parcel") or {}).get("severity"), "critical")
     sys.path.insert(0, os.path.join(ROOT, "lib"))
     from apex.execute import integrate
@@ -1471,7 +1534,7 @@ def case_closing_seat_kept(R, S):
     S.eq("the executor's and the verifier's limits are unchanged", (run_mod.LIMIT_S["executor"], run_mod.LIMIT_S["review-verifier"]), (5400, 900))
 
 
-CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected]
+CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected, case_other_drive, case_spaced_path, case_gate_line]
 
 if __name__ == "__main__":
     real = runner(ROOT)
