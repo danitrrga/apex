@@ -363,8 +363,9 @@ def _write_brief(top, part_dir, run, cfg, result, why, branches, findings):
     unit, path = brief.next_unit(folder, kind)
     if kind == "resolve":
         c = result["conflict"]
-        ref = ("refs/remotes/" if c["branch"].startswith("origin/") else "refs/heads/") + c["branch"]
-        facts = brief.resolver_facts(c, result["head"], _trailer_of(top, c["branch"], _branch(top)), unit, ctx,
+        remote = c["branch"].startswith("origin/")  # the default branch: no task's, so it gives no trailer
+        ref = ("refs/remotes/" if remote else "refs/heads/") + c["branch"]
+        facts = brief.resolver_facts(c, result["head"], None if remote else _trailer_of(top, c["branch"], _branch(top)), unit, ctx,
                                      ("git merge --no-commit %s" % ref, "git merge --abort"))
     else:
         findings_failed = result["findings_check"]["ok"] is False
