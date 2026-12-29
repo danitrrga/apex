@@ -174,4 +174,8 @@ helpers.git(repo, "remote", "add", "origin", "https://GitHub.com/example/toy.git
 s.eq("the CI gate takes https://GitHub.com/ as GitHub", ci_gate.has_ci(repo, "HEAD"), True)
 helpers.git(repo, "config", "url.%s.insteadOf" % "https://git.example.org/", "https://GitHub.com/")
 s.eq("a GitHub URL rewritten by insteadOf still names the repository", gh.origin(repo), ("example", "toy"))
+# gh fills {owner}/{repo} from the rewritten remote, so the callers that let it do so must not take this for GitHub
+# Seen red:
+#   FAIL: is_github does not take a URL rewritten away from GitHub: got True, want False
+s.eq("is_github does not take a URL rewritten away from GitHub", gh.is_github(repo), False)
 s.done()
