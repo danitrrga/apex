@@ -176,6 +176,19 @@ sc2.call(rc3, "integrate", {"ok": True, "merged": ["worktree-agent-y"]}, {"branc
 r = sc2.facts()
 s.ok("facts, control: a newer run that merged and never ran the gate fails", r.returncode == 1 and "run %s merged branches and never ran the gate" % rc3 in r.stdout, r.stdout)
 
+# only a run that ended `done` is passed over: a newer run that failed, was cut or still runs without reaching a gate decides. Seen red:
+#   FAIL: facts, a newer run that ended failed with no gate of its own fails: ... gate: pass: evidence ... true=0
+for state_ in ("failed", "needs-owner", "active"):
+    sd2 = Scene()
+    rp2 = sd2.run("01-alpha-8888888-1", 1)
+    sd2.call(rp2, "integrate", {"ok": True, "merged": ["worktree-agent-x"], "verify": {"rc": 0}}, {"final": True})
+    rd2 = sd2.run("01-alpha-8888888-2", 2, run_state=state_, why="the review was cut")
+    sd2.call(rd2, "integrate", {"ok": True, "merged": []}, {"update": True})
+    sd2.evidence(0)
+    r = sd2.facts()
+    s.ok("facts, a newer run that ended %s with no gate of its own fails" % state_,
+         r.returncode == 1 and "gate: fail: run %s has not run its gate" % rd2 in r.stdout, r.stdout)
+
 # a run that merged a report but never reviewed (cut, or none ran)
 sv = Scene()
 rv = sv.run("01-alpha-fffffff-1", 1, run_state="needs-owner", why="cut")
