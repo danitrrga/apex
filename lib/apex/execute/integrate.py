@@ -305,7 +305,7 @@ def previous_report(folder, unit, kind):
     (never an error). Fixers of another kind in between are passed over (review, gate, review: the third has the first's report, the oscillation case), but a newer fixer of the
     same kind with no copied report yields none, and no older one is passed on in its place. A fixer's kind is the one `note_kind` left beside its brief; the `--fix` run's fixer
     (`_fix.md`) and a base fixer (`prepare`) have none, so they pass no report on. The report is the path `wave run` named in `workers` of the run's state.json for that unit's newest attempt,
-    never a file found by its name (the second attempt of the unit `fix` is kept as `reports/fix-2/`); a fixer still running, or whose report was not copied (over `run.REPORT_MAX`), has none.
+    never a file found by its name (the second attempt of the unit `fix` is kept as `reports/fix-2/`); a fixer still running, or whose report was not copied, has none.
     The brief of `unit` names it, so a second attempt at a failure starts from what the first saw (`red`, `assumptions`, `outside`)."""
     n = int(unit.rsplit("-", 1)[1])
     briefs = os.path.join(folder, "briefs")

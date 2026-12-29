@@ -391,6 +391,10 @@ def _dispatch(argv):
     def down_now():  # `down_check: N`: from the N-th `worker-start` on, `orchestration check` and `terminal show` answer runtime_unavailable (Orca went down mid-run)
         return bool(behave.get("down_check")) and state["n"] >= behave["down_check"]
 
+    if " ".join(argv[:2]) in behave.get("no_answer", []):  # the CLI dies with no JSON: no answer of Orca, and no word of TRANSIENT
+        done_log(refused="no_answer")
+        sys.stderr.write("orca: program not found\n")
+        sys.exit(1)
     if (argv[:2] == ["terminal", "show"] or argv[:2] == ["orchestration", "check"]) and down_now():
         done_log(refused="runtime_unavailable")
         say(rc=1, error={"code": "runtime_unavailable", "message": "Orca is restarting"})

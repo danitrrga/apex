@@ -33,6 +33,7 @@ Red before (on 0064d1e, `running` probed every row whose pid answered):
   FAIL: ended run, live pid, lock held: wave list says neither alive nor dead: stdout='01-alpha-da914fd-1 part=01-alpha branch=phase done pid=1388193 dead workers=0/0 step=wave 1'
   FAIL: ended run, live pid: wave list and holder never probe the branch lock: got '2', want '0'
 """
+import errno
 import json
 import os
 import subprocess
@@ -42,6 +43,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 ROOT = helpers.ROOT
+sys.path.insert(0, os.path.join(ROOT, "lib"))
 PY = sys.executable
 
 s = helpers.Suite()  # no /proc gate: cleanup reads a pid's liveness through apex.sysutil without it (10.6 T3)
@@ -295,7 +297,7 @@ def case_dead_run_retired():
     calls = os.path.join(helpers.mkdtemp("apex-orca-calls-"), "calls.txt")
     stub_bin = helpers.mkdtemp("apex-stub-orca-log-")
     helpers.stub(stub_bin, "orca", "import sys\nwith open(%r, 'a') as f:\n    f.write(' '.join(sys.argv[1:]) + '\\n')\n"
-                 "if 'worker-stop' in sys.argv and 'dsp_bad' in sys.argv:\n    sys.stderr.write('refused\\n')\n    sys.exit(1)\n"
+                 "if 'worker-stop' in sys.argv and 'dsp_bad' in sys.argv:\n    print('{\"ok\": false, \"error\": {\"code\": \"internal\", \"message\": \"refused\"}}')\n    sys.exit(1)\n"
                  "print('{\"ok\": true, \"result\": {}}')\n" % calls)
     env = {"PATH": stub_bin + os.pathsep + os.environ.get("PATH", "")}
     gone = subprocess.Popen([PY, "-c", "pass"])
@@ -323,6 +325,188 @@ def case_dead_run_retired():
     got = helpers.apex(wt, "wave", "list", "--json")
     rows = [x for x in json.loads(got.stdout)["runs"] if x.get("run") == run_id] if got.returncode == 0 else []
     s.eq("wave list shows the run failed", [x.get("state") for x in rows], ["failed"])
+
+
+def case_retire_asks_once():
+    """With Orca down, `wave remove` of a cut run asks once per open worker, not again for minutes, and names each one it could not release. The fault passes, so the run stays
+    `active` and the same command asks again. Until then the removal does nothing more: the run's scratch folder and its worktrees stay, for the resume.
+    Seen red: FAIL: orca down: the scratch folder and the worktree stay: got (False, False), want (True, True)
+      FAIL: orca down: stderr says that nothing was removed -> '... so run <id> stays active: run `apex wave remove --run <id>` again to ask again'
+    Seen red: FAIL: orca down: the run stays active: got 'failed', want 'active'
+    Seen red: FAIL: orca down: each worker is asked once: got ['dsp_T1', 'dsp_T1', ..., 'dsp_T2'], want ['dsp_T1', 'dsp_T2']"""
+    _, wt, head, part, run_id, run_dir = make_scene()
+    calls = os.path.join(helpers.mkdtemp("apex-orca-calls-"), "calls.txt")
+    stub_bin = helpers.mkdtemp("apex-stub-orca-log-")
+    helpers.stub(stub_bin, "orca", "import json, sys\nopen(%r, 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
+                 "print(json.dumps({'ok': False, 'error': {'code': 'runtime_unavailable', 'message': 'restarting'}}))\nsys.exit(1)\n" % calls)
+    gone = subprocess.Popen([PY, "-c", "pass"])
+    gone.wait()
+    write_active_state(run_dir, run_id, "phase", part, wt, head, gone.pid)
+    with open(os.path.join(run_dir, "state.json"), encoding="utf-8") as f:
+        st = json.load(f)
+    st["workers"] = {u: {"unit": u, "worktree": os.path.join(wt, u), "dispatch": "dsp_" + u, "released": False} for u in ("T1", "T2")}
+    seat = os.path.join(helpers.mkdtemp("apex-seat-"), "R1")  # the clean detached worktree of a reviewer that had ended
+    helpers.git(wt, "worktree", "add", "-q", "--detach", seat, head)
+    st["worktrees"] = [{"path": os.path.realpath(seat), "branch": None, "id": None, "unit": "R1"}]
+    helpers.write(run_dir, "state.json", json.dumps(st))
+    scratch = os.path.join(wt, ".apex-agent", run_id)
+    helpers.write(scratch, "R1/report.json", "{}")
+    env = {"PATH": stub_bin + os.pathsep + os.environ.get("PATH", ""), "APEX_ORCA_RETRY_S": "2", "APEX_ORCA_RETRY_POLL_S": "0.1"}
+
+    def remove():
+        r = helpers.apex(wt, "wave", "remove", "--run", run_id, env=env)
+        with open(calls, encoding="utf-8") as f:
+            return r, [x.split()[x.split().index("--dispatch") + 1] for x in f.read().splitlines() if "worker-stop" in x]
+    rem, asked = remove()
+    s.eq("orca down: each worker is asked once", asked, ["dsp_T1", "dsp_T2"])
+    s.ok("orca down: each one is named", rem.returncode == 0 and "dsp_T1" in rem.stdout and "dsp_T2" in rem.stdout, "got %r" % ((rem.returncode, rem.stdout[-400:], rem.stderr[-200:]),))
+    with open(os.path.join(run_dir, "state.json"), encoding="utf-8") as f:
+        s.eq("orca down: the run stays active", json.load(f).get("state"), "active")
+    s.eq("orca down: the scratch folder and the worktree stay", (os.path.isdir(scratch), os.path.isdir(seat)), (True, True))
+    s.ok("orca down: stderr says that nothing was removed -> %r" % rem.stderr[-200:], "nothing was removed" in rem.stderr)
+    s.ok("orca down: stderr says the same command asks again -> %r" % rem.stderr[-200:], "apex wave remove --run %s` again" % run_id in rem.stderr)
+    s.eq("orca down: the second call asks again", remove()[1], ["dsp_T1", "dsp_T2"] * 2)
+
+
+def case_retire_unanswered():
+    """An Orca that dies with no answer leaves the cut run active; a machine with no `orca` program at all can never answer, so there the removal ends the run."""
+    from apex import sysutil
+    from apex.execute import cleanup, orca
+    for label, program, want in (("no answer", "orca", "active"), ("no orca program", None, "failed")):
+        _, wt, head, part, run_id, run_dir = make_scene()
+        gone = subprocess.Popen([PY, "-c", "pass"])
+        gone.wait()
+        write_active_state(run_dir, run_id, "phase", part, wt, head, gone.pid)
+        with open(os.path.join(run_dir, "state.json"), encoding="utf-8") as f:
+            st = json.load(f)
+        st["workers"] = {"T1": {"unit": "T1", "worktree": os.path.join(wt, "T1"), "dispatch": "dsp_T1", "released": False}}
+        helpers.write(run_dir, "state.json", json.dumps(st))
+
+        def dies(*a, **k):
+            raise orca.OrcaError("orca orchestration worker-stop failed (exit 1): ")
+        real = orca.call, sysutil.find_program
+        orca.call, sysutil.find_program = dies, lambda name, real=real[1], program=program: program if name == "orca" else real(name)
+        try:
+            cleanup.retire(wt, run_id)
+        finally:
+            orca.call, sysutil.find_program = real
+        with open(os.path.join(run_dir, "state.json"), encoding="utf-8") as f:
+            s.eq("retire, %s: the run's state" % label, json.load(f).get("state"), want)
+
+
+def case_lock_probes():
+    """A reader that only asks holds a lock for an instant: neither another reader nor a starting run takes that for a live run. And the probe opens the file for
+    writing, which an exclusive lock needs on a network folder. `held_for_an_instant` stands for the other reader: it lets go at the first pause."""
+    from apex import sysutil
+    from apex.execute import run
+    repo = helpers.toy_repo()
+    path = os.path.join(helpers.mkdtemp("apex-lock-"), "l")
+    open(path, "wb").close()
+
+    def held_for_an_instant(lock_file, ask):
+        with open(lock_file, "a+b") as other:
+            sysutil.try_lock(other)
+            holding, real = [True], sysutil.time.sleep
+
+            def let_go(seconds):
+                if holding:
+                    holding.pop()
+                    sysutil.unlock(other)
+                real(seconds)
+            sysutil.time.sleep = let_go
+            try:
+                return ask()
+            except Exception as e:
+                return type(e).__name__
+            finally:
+                sysutil.time.sleep = real
+                if holding:
+                    sysutil.unlock(other)
+
+    s.eq("probe: another reader's instant is not held", held_for_an_instant(path, lambda: sysutil.held(path)), False)
+    branch_lock = run.lock_path(repo, "phase")
+    os.makedirs(os.path.dirname(branch_lock), exist_ok=True)
+    got = held_for_an_instant(branch_lock, lambda: run.lock_branch(repo, "phase"))
+    s.ok("probe: a reader's instant does not refuse a starting run -> %r" % got, hasattr(got, "close"))
+    if hasattr(got, "close"):
+        s.eq("probe: a holder that stays is held (control)", sysutil.held(branch_lock), True)
+        got.close()
+
+    real_take = sysutil._take
+
+    def as_on_a_network_folder(f):
+        if not f.writable():
+            raise OSError(errno.EBADF, "Bad file descriptor")
+        real_take(f)
+    sysutil._take = as_on_a_network_folder
+    try:
+        s.eq("probe: a free lock on a network folder is free", sysutil.held(path), False)
+    finally:
+        sysutil._take = real_take
+    s.eq("probe: a file that is not there is no lock", sysutil.held(path + ".none"), None)
+
+
+def case_record_with_no_path():
+    """A worktree record with no path (a start cut inside `worktree create`) is one `kept` line naming its branch, from `wave remove` and from a run's end that could not clean up.
+    Seen red: FAIL: no path: wave remove keeps one line naming the branch -> []
+      FAIL: no path: a run's end that could not clean up says the same -> [{'worktree': None, ..., 'why': 'cleanup could not run: disk'}]"""
+    from apex.execute import cleanup, run as run_mod
+    _, wt, head, part, run_id, run_dir = make_scene()
+    write_active_state(run_dir, run_id, "phase", part, wt, head, 0)
+    with open(os.path.join(run_dir, "state.json"), encoding="utf-8") as f:
+        st = json.load(f)
+    st.update(state="failed", worktrees=[{"path": None, "branch": "apex-wt/r-T1", "id": None, "unit": "T1"}])
+    helpers.write(run_dir, "state.json", json.dumps(st))
+    rem = helpers.apex(wt, "wave", "remove", "--run", run_id)
+    kept = json.loads(rem.stdout)["kept"] if rem.returncode == 0 else []
+    s.ok("no path: wave remove keeps one line naming the branch -> %r" % kept, len(kept) == 1 and "apex-wt/r-T1" in kept[0]["why"] and kept[0]["worktree"], rem.stderr[-200:])
+
+    r = run_mod.Run.__new__(run_mod.Run)
+    r.orchestrator, r.top = None, wt
+    real = cleanup.recorded_of
+
+    def cannot(*a):
+        raise OSError("disk")
+    cleanup.recorded_of = cannot
+    try:
+        kept = run_mod.finish(r, {"run": run_id, "workers": {}, "worktrees": st["worktrees"]}, run_dir, "failed", "")["kept"]
+    finally:
+        cleanup.recorded_of = real
+    s.ok("no path: a run's end that could not clean up says the same -> %r" % kept, len(kept) == 1 and "apex-wt/r-T1" in kept[0]["why"] and kept[0]["worktree"])
+
+
+def case_listed_command_lines():
+    """A process left in a worktree is listed by its pid and its program's name, without its arguments. `/proc` is a folder of the test's here."""
+    from apex.execute import cleanup
+    proc, work = helpers.mkdtemp("apex-proc-"), helpers.mkdtemp("apex-left-")
+    helpers.write(os.path.join(proc, "7"), "comm", "tool\n")
+    helpers.write(os.path.join(proc, "7"), "cmdline", "tool\0--word\0value")
+    real = cleanup.PROC, os.readlink
+    cleanup.PROC, os.readlink = proc, lambda p: work
+    try:
+        got = [(x["pid"], x["cmd"]) for x in cleanup.leftover([work])]
+    finally:
+        cleanup.PROC, os.readlink = real
+    s.eq("listed process: its pid and program, no arguments", got, [(7, "tool")])
+
+
+def case_unreadable_state():
+    """A state file that is there and holds no readable object may be a live run's: `wave remove` refuses it, naming the file and what to do, asks Orca nothing and leaves the scratch folder.
+    Seen red: FAIL: a state file that holds {: wave remove exits 2 naming it: got (0, '{"removed": [], ...')
+      FAIL: a state file that holds []: wave remove exits 2 naming it: got (1, '', "... AttributeError: 'list' object has no attribute 'get'")
+      FAIL: a state file that holds {: the refusal says what to do"""
+    for text in ("{", "[]"):
+        _, wt, _, _, run_id, run_dir = make_scene()
+        path = helpers.write(run_dir, "state.json", text)
+        scratch = helpers.write(os.path.join(wt, ".apex-agent", run_id, "r1"), "report.json", "{}\n")
+        calls = os.path.join(helpers.mkdtemp("apex-orca-calls-"), "calls.txt")
+        stub_bin = helpers.mkdtemp("apex-stub-orca-log-")
+        helpers.stub(stub_bin, "orca", "open(%r, 'a').write('called\\n')\n" % calls)
+        rem = helpers.apex(wt, "wave", "remove", "--run", run_id, env={"PATH": stub_bin + os.pathsep + os.environ.get("PATH", "")})
+        s.ok("a state file that holds %s: wave remove exits 2 naming it" % text, rem.returncode == 2 and os.path.basename(path) in rem.stderr and run_id in rem.stderr,
+             "got %r" % ((rem.returncode, rem.stdout[-200:], rem.stderr[-300:]),))
+        s.ok("a state file that holds %s: the refusal says what to do" % text, "delete it once no process of that run is left" in rem.stderr, rem.stderr[-300:])
+        s.ok("a state file that holds %s: nothing is touched" % text, os.path.exists(scratch) and not os.path.exists(calls))
 
 
 def opened(cwd, **env):
@@ -420,6 +604,12 @@ def case_open_runs_git_calls():
 
 case_stale_active_reused_pid()
 case_dead_run_retired()
+case_retire_asks_once()
+case_retire_unanswered()
+case_lock_probes()
+case_listed_command_lines()
+case_record_with_no_path()
+case_unreadable_state()
 case_live_lock_holder()
 case_missing_branch_fails_closed()
 case_broken_apex_json_wave_list()
