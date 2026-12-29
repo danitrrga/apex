@@ -553,7 +553,7 @@ def do_step(step, argv):
                 say("no --part-dir and no call of run %s names one: gate none" % run)
         if run and step != "summary":  # the summary only reads: a file of it would be taken for the end of the run (`cost`)
             _record(top, run, step, args, result, code)
-    except (base.WaveError, config.ConfigError, state.StateError, plan.PlanError) as e:
+    except (base.WaveError, config.ConfigError, state.StateError) as e:
         sys.stderr.write("apex %s: %s\n" % (routes.shown("wave", [step]), e))
         return 2
     print(json.dumps(result))

@@ -149,7 +149,9 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     try:
         cfg = config.load(top)
         asked = security_asked(integrate._resolve_part(part_dir), data, ctx["paths"].get("subplans") or {}, cfg)
-    except (config.ConfigError, state.StateError) as e:
+        goal = plan.section(owner["context"], "Intent")
+        prototypes = plan.section(owner["context"], "Approved UI") if any(x["ui"] for x in data["tasks"]) else None
+    except (config.ConfigError, state.StateError, plan.PlanError) as e:
         raise WaveError(str(e))
     prior = [r for r in steps if r.get("step") == "review"]
     base = ((prior[0].get("result") or {}).get("from") if prior else None) or frm
@@ -167,8 +169,6 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     why = (["--security"] if security else []) + asked
     wants = bool(why)
     why += ["the parcel is critical"] * (p["severity"] == "critical")
-    goal = plan.section(owner["context"], "Intent")
-    prototypes = plan.section(owner["context"], "Approved UI") if any(x["ui"] for x in data["tasks"]) else None
 
     made, seen = [], []
     globbed = plan_form.protected_paths(cfg)
