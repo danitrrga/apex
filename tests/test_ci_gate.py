@@ -281,6 +281,13 @@ def case_runs(R, S):
     r = w.final(R)
     S.eq("a cancelled run a newer one of the same event replaced is not counted", (r.returncode, [x["commands"] for x in w.rows()]), (0, [[{"cmd": "ci:%s:run-102" % CI, "rc": 0}]]))
     stop_scenes()
+    # an older run started again keeps its id, so the one that started last is the newest: its cancel stops the gate
+    # Seen red:
+    #   FAIL: an older run started again and cancelled is not replaced by a higher id: got (0, 0), want (1, 2)
+    w = World(polls=[[dict(run_of(101, "completed", "cancelled"), run_started_at="2"), dict(run_of(102, "completed", "success"), run_started_at="1")]])
+    r = w.final(R)
+    S.eq("an older run started again and cancelled is not replaced by a higher id", (r.returncode, ((J(r) or {}).get("verify") or {}).get("rc")), (1, 2))
+    stop_scenes()
 
 
 def case_quick_red(R, S):
