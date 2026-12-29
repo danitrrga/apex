@@ -401,6 +401,16 @@ repo2, ph2 = world({"premortem.md": premortem("ok", size="small"), "plan.md": on
 rows(repo2, ph2, "premortem", "planning")
 s.ok("chain, control: a repository with no catalogue classifies by the default", "parcel: medium []: lib/core/x.py matches no tag" in run(repo2, "status", ph2).stdout.splitlines(), run(repo2, "status", ph2).stdout)
 
+helpers.git(repo, "tag", "master", "HEAD~1")
+s.ok("chain, beside a tag of the default branch's name: the branch's catalogue", "parcel: high [area:core]: lib/core/x.py is area:core" in run(repo, "status", ph).stdout.splitlines(), run(repo, "status", ph).stdout)
+helpers.git(repo2, "checkout", "-q", "-b", "side")
+helpers.write(repo2, ".github/tags.json", cat)
+helpers.git(repo2, "add", "-f", ".github/tags.json")
+helpers.git(repo2, "commit", "-q", "-m", "catalogue")
+helpers.git(repo2, "update-ref", "refs/remotes/origin/master", "HEAD")
+helpers.git(repo2, "checkout", "-q", "master")
+s.ok("chain, the default branch as origin has it holds the catalogue", "parcel: high [area:core]: lib/core/x.py is area:core" in run(repo2, "status", ph2).stdout.splitlines(), run(repo2, "status", ph2).stdout)
+
 # after the chain: the stage is past it
 repo, ph = world({"premortem.md": premortem("ok"), "plan.md": good_plan(), "postmortem.md": postmortem("ok")})
 rows(repo, ph, "premortem", "planning", "postmortem", "executing")

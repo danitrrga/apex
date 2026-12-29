@@ -38,7 +38,6 @@ Without `--base`, the ref is `origin/<default_branch>` of the project, else the 
 Exit 0 done (a valid record), 1 the catalogue, the parcel or the record is wrong, 2 a bad option, git cannot say,
 or gh failed.
 """
-import glob
 import json
 import os
 import re
@@ -46,7 +45,7 @@ import subprocess
 import sys
 import urllib.parse
 
-from apex import config, plan, sysutil
+from apex import config, plan, state, sysutil
 from apex.core import arm, gh, reach, record, tags, trusted
 
 USAGE = ("usage: apex tags list [--base REF] [--json]\n"
@@ -124,33 +123,38 @@ def _unlisted(pr, repo, base, head, paths, count):
         why = "the PR's base on GitHub is stale: refresh it with `gh api -X PATCH repos/%s/pulls/%d -f base=%s`, then post again" % (
             on["repo"]["full_name"], pr, on["ref"])
     else:
-        why = "%s here is not the base GitHub compares with (%s): `git fetch origin`, then post again with `--base origin/%s`" % (base, on["sha"][:7], on["ref"])
+        why = "%s here is not the base GitHub compares with (%s): `git fetch origin`, then post again with `--base origin/%s`" % (_short(base), on["sha"][:7], on["ref"])
     return "nothing posted: GitHub lists %d files for #%d and git %d, without %s; %s; never add an unread file to the record" % (len(listed), pr, count, extra[0], why)
 
 
 def _base(opts, cfg):
-    base = opts.get("--base") or _default(cfg) or _origin("HEAD")
+    base = opts.get("--base") or _default(cfg) or config.origin_ref(".", "HEAD")  # a clone has origin/HEAD, with no apex config too
     if not base:
         raise Usage("no --base given, no project.default_branch configured and no origin/HEAD: say which ref holds the catalogue")
     return base
 
 
-def _origin(name):
-    """`origin/<name>` when this repository has it, else None. `origin/HEAD` (a clone has one) is the default branch of a repository with no apex config."""
-    r = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/%s^{commit}" % name], capture_output=True, text=True)
-    return None if r.returncode else "origin/" + name
+def _short(ref):
+    """A ref as a person reads it: `origin/<name>` or `<name>`."""
+    return ref.removeprefix("refs/remotes/").removeprefix("refs/heads/")
+
+
+def _load(repo, ref):
+    """core.tags.load, its source naming the ref short."""
+    catalogue, source = tags.load(repo, ref)
+    return catalogue, _short(source)
 
 
 def _default(cfg):
-    """The project's `default_branch` as origin has it, else the local one (it may be behind, or hold commits no pull request compares with); None when none is configured."""
+    """config.default_ref of the project's `default_branch`; None when none is configured."""
     name = cfg["project"].get("default_branch")
-    return name and (_origin(name) or name)
+    return name and config.default_ref(".", name)
 
 
 def _phase_inputs(dir_):
     """(planner tags, any ui task) of a phase folder's plan.md and its subphases'."""
     found, ui = [], False
-    for path in [os.path.join(dir_, "plan.md")] + sorted(glob.glob(os.path.join(dir_, "*", "plan.md"))):
+    for path in [os.path.join(d, "plan.md") for d in [dir_] + state.subphases(dir_)]:
         if not os.path.isfile(path):
             continue
         try:
@@ -166,7 +170,7 @@ def _phase_inputs(dir_):
 
 def _parcel(opts, cfg, repo, head):
     base = _base(opts, cfg)
-    catalogue, source = tags.load(repo, base)
+    catalogue, source = _load(repo, base)
     paths = tags.changed(repo, base, head)
     planner, ui = _phase_inputs(opts["--phase"]) if opts.get("--phase") else ([], False)
     labels = [x for x in (opts.get("--labels") or "").split(",") if x]
@@ -177,25 +181,17 @@ def _parcel(opts, cfg, repo, head):
 
 
 def _diff_files(repo, base, head):
-    """[{filename, patch}] of base...head, patch False for a binary file (git's numstat `-`), as GitHub omits its patch."""
-    r = subprocess.run(["git", "-C", repo, "diff", "--numstat", "-M", "-z", "%s...%s" % (base, head)], capture_output=True, text=True,
+    """The files of base...head, a rename by its new name only: what a reviewer must have read."""
+    r = subprocess.run(["git", "-C", repo, "diff", "--name-only", "-M", "-z", "%s...%s" % (base, head)], capture_output=True, text=True,
                        encoding="utf-8")
     if r.returncode:
         raise tags.TagsError("git diff %s...%s failed: %s" % (base, head, r.stderr.strip()))
-    fields, out, i = r.stdout.split("\0"), [], 0
-    while i < len(fields) and fields[i]:
-        added, _, path = fields[i].split("\t", 2)
-        if not path:  # a rename: the old and the new name follow
-            path, i = fields[i + 2], i + 3
-        else:
-            i += 1
-        out.append({"filename": path, "patch": added != "-"})
-    return out
+    return r.stdout.split("\0")[:-1]
 
 
 def _list(opts):
     cfg = _cfg()
-    catalogue, source = tags.load(_here(), _base(opts, cfg))
+    catalogue, source = _load(_here(), _base(opts, cfg))
     if opts.get("--json"):
         print(json.dumps({"source": source, "catalogue": catalogue}, indent=2, sort_keys=True))
         return 0
@@ -209,7 +205,7 @@ def _list(opts):
 
 def _check(opts):
     p = _parcel(opts, _cfg(), _here(), "HEAD")
-    print(json.dumps(p, indent=2, sort_keys=True) if opts.get("--json") else tags.line(p))
+    print(json.dumps(dict(p, base=_short(p["base"])), indent=2, sort_keys=True) if opts.get("--json") else tags.line(p))
     return 0
 
 
@@ -273,7 +269,7 @@ def _audit(opts):
     if not pys:
         print("apex tags audit: NOT RUN, NOT ARMED (no Python file to measure)")
         return 77
-    catalogue, source = tags.load(repo, opts.get("--base") or _default(cfg) or "HEAD")
+    catalogue, source = _load(repo, opts.get("--base") or _default(cfg) or "HEAD")
     counts, resolved = reach.fan_in(repo, files)
     try:
         commands = reach.hook_commands(repo)
@@ -350,7 +346,7 @@ def _tag_names(catalogue):
 
 def _sync(opts):
     cfg, repo = _cfg(), _here()
-    catalogue, source = tags.load(repo, opts.get("--base") or _default(cfg) or "HEAD")
+    catalogue, source = _load(repo, opts.get("--base") or _default(cfg) or "HEAD")
     names = _tag_names(catalogue) + [SEV + x for x in tags.SEVERITIES]
     apply = bool(opts.get("--apply"))
     try:
@@ -422,7 +418,7 @@ def _arm(opts):
         raise Usage("arm takes --pr N alone, not %s" % ", ".join(sorted(set(opts) - {"--pr"})))
     cfg, repo = _cfg(), _here()
     try:
-        return arm.run(int(opts["--pr"]), repo, cfg["project"]["checks"], lambda line: print(line))
+        return arm.run(int(opts["--pr"]), repo, cfg["project"], lambda line: print(line))
     except gh.GhNotArmed as e:
         print("arm: NOT RUN, NOT ARMED (%s)" % e)
         return 77
@@ -453,7 +449,7 @@ def main(argv):
     except Usage as e:
         sys.stderr.write("apex tags: %s\n%s" % (e, USAGE))
         return 2
-    except (tags.TagsError, plan.PlanError) as e:
+    except (tags.TagsError, plan.PlanError, state.StateError) as e:
         sys.stderr.write("apex tags: %s\n" % e)
         return 1
     except config.ConfigError as e:
