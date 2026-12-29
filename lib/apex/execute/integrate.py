@@ -473,7 +473,7 @@ def _update_from_default(top, cfg, run, result, say, soft=False):
     if not name:
         return stop(lead + "the default branch is not known: set project.default_branch", True)
     ref = "refs/remotes/origin/" + name
-    fetched = ci_gate._git(top, "fetch", "origin", name, timeout=ci_gate.PUSH_TIMEOUT_S)  # never asks for a password, no stdin, bounded: a timeout is a failed fetch
+    fetched = ci_gate._git(top, "fetch", "origin", "refs/heads/" + name, timeout=ci_gate.PUSH_TIMEOUT_S)  # never asks for a password, no stdin, bounded: a timeout is a failed fetch
     if fetched.returncode:
         say("could not fetch origin %s (%s): merging the origin/%s this checkout has" % (name, (fetched.stderr.strip().splitlines() or ["exit %d" % fetched.returncode])[0][:120], name))
     if git(top, "rev-parse", "--verify", "--quiet", ref + "^{commit}").returncode:

@@ -397,7 +397,7 @@ def _scope(top, run, part_dir, unit, branch, steps, project):
         return None, []
     wave = [t for t in tasks if t["wave"] == task["wave"]]
     parallel = not any(c["wave"] == task["wave"] for c in plan._clashes("plan.md", data)) and len(wave) >= 2
-    r = git(top, "diff", "--name-only", "--no-renames", "-z", "HEAD..." + branch, "--")
+    r = git(top, "diff", "--name-only", "--no-renames", "-z", "HEAD...refs/heads/" + branch, "--")
     if r.returncode != 0:
         raise Unproven("the files that %s changed could not be read from its branch %s: its scope is unproven" % (unit, branch))
     changed = sorted({norm_path(p) for p in r.stdout.split("\0") if norm_path(p)})
