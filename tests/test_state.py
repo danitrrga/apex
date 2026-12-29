@@ -249,6 +249,10 @@ helpers.write(pmain, ".claude/apex.json", json.dumps({"schema": 1, "project": {"
 s.eq("protected + docs_branch, an old branch: <main>/.apex", str(state.plan_root(cwd=pwt)), os.path.join(pmain, ".apex"))
 os.remove(os.path.join(pmain, ".claude", "apex.json"))
 s.eq("no signal at all (no apex.json): stays <main>/.apex", str(state.plan_root(cwd=pwt)), os.path.join(pmain, ".apex"))
+# that lookup reads the configuration quietly, so the command still says it uses defaults. Red while its own line was swallowed:
+#   FAIL: no apex.json, a worktree that tracks .apex/: the command says once that it uses defaults: got (0, 0), want (0, 1)
+code, err = late_cli(pwt, "discuss")
+s.eq("no apex.json, a worktree that tracks .apex/: the command says once that it uses defaults", (code, err.count("using defaults")), (0, 1))
 helpers.write(pmain, ".claude/apex.json", json.dumps({"schema": 1, "project": {"default_branch_protected": True}}))
 umain = helpers.toy_repo()  # protected, but `.apex/` is not tracked: the main checkout keeps it
 uwt = helpers.add_worktree(umain, "other")
