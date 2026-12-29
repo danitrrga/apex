@@ -1,8 +1,10 @@
 # Status: 04-simpler-code
 
 ## Now
-- The last change: a short network drop and a worker whose session is gone (#112, #113).
-- Then this heal closes, by the word of the owner of 2026-12-29; what is left goes into one issue.
+- Last change: pull request 133 (#112, #113). Both reviews are read; their repairs go on the branch `fix/a-drop-and-a-gone-worker`.
+- After it, in this order: the head pushed and CI green; one short look by Gemini at the repairs only; the review record; handed over for the merge.
+- Then: the merge written here, the worktree and the branch of 133 removed, `Closed:` under the title, the final report to the coordinator.
+- What was not done stands in #134, by the word of the owner of 2026-12-29. Nothing else is started.
 
 ## Done
 - The order of the areas, in `plan.md`; the map of the code, in `research/context-map.md`, and its history, in `research/context-history.md`.

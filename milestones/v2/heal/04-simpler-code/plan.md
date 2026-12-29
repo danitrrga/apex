@@ -37,6 +37,8 @@ The tests (33,000 lines, twice the code) are read with the area they pin.
 - Taken out: `apex wave revert` and `--revert`; `layout.py`; three values of `apex session --json`, the text form of `apex discuss` and the demand for Claude Code's `worktree.baseRef`; the factory's options of the wave commands and its table of stages. The plans and the study of the factory stay; it is built fresh.
 - The stop for the documents' former folder name stays until every machine has moved.
 
+Owner (2026-12-29): the clean-up ends once the real faults are repaired. Not done, and in #134: what each review finds and costs, the check of one's own report, the shorter forms of the long agent texts, area 8.
+
 ## Growth
 What would grow the system beyond the problem is not done here: it becomes a new phase, or a milestone if it is big enough, and this heal never takes more work for it.
 
