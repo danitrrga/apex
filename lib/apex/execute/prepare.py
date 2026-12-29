@@ -345,6 +345,8 @@ def _base_is_green(top, base, recipe, folders, say, timeout, cfg):
     if ci_gate.base_green(top, base, say, cfg):
         return []
     with verify.gate_lock(top):  # one recipe at a time per project, as `apex verify` does: two at once fail each other on load; `prepare` refuses an empty recipe
+        if _record(base, recipe, folders):  # asked again: the run this one waited for may have written it
+            return []
         results = [verify.run_check(c, top, timeout) for c in recipe]
     red = [r for r in results if r["rc"] != 0 and not r["timed_out"]]
     late = [r for r in results if r["timed_out"]]
