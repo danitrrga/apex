@@ -255,7 +255,7 @@ def _state(top, run):
     except (OSError, ValueError) as e:
         st = e
     if not isinstance(st, dict):
-        raise WaveError("%s cannot be read as a run's state (%.100s): the run may be live, so nothing of it is touched" % (path, st))
+        raise WaveError("%s cannot be read as a run's state (%.100s): the run may be live, so nothing of it is touched; delete it once no process of that run is left" % (path, st))
     return path, st
 
 
