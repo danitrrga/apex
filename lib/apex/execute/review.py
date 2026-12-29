@@ -134,7 +134,11 @@ def review(cwd, part_dir, run, frm, to, security, steps):
     data, owner, ctx = _context(top, part_dir, run)
     try:
         cfg = config.load(top)
-        asked = prepare._security_why(data, owner["postmortem"], cfg)  # as `wave new` decides it: a small plan may have no post-mortem
+        # as `wave new` decides it: with no post-mortem, a part's own plan answers for it; `whole_plan` keeps the index's answer in `data`
+        subplans = [] if os.path.exists(owner["postmortem"]) else list((ctx["paths"].get("subplans") or {}).values())
+        asked = [w for d in [plan.load_plan(p) for p in subplans] or [data] for w in prepare._security_why(d, owner["postmortem"], cfg)]
+        asked += ["plan.md security_review is true"] if subplans and data.get("security_review") else []
+        asked = list(dict.fromkeys(asked))
     except (config.ConfigError, state.StateError) as e:
         raise WaveError(str(e))
     prior = [r for r in steps if r.get("step") == "review"]
