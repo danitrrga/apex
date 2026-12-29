@@ -354,6 +354,21 @@ case("a part alone on a protected path, the phase's post-mortem says false", lon
      ["../postmortem.md: security_review: task S1 touches a protected path (.github/workflows/**): security_review must be true"], exact=(1, 0))
 case("a part alone and no post-mortem says security_review itself", lone_part(), ["plan.md: " + NEEDS], exact=(1, 0))
 
+# with no post-mortem a phase judges each small part's `security_review: false` as the check of that part alone does. Red before:
+#   FAIL: only these: no postmortem, a small part on a protected path says false: got (0, 0), want (1, 0)
+def one_on_ci(sizes):
+    d = small_parts(sizes, security_review=False)
+    path = os.path.join(d, "01.1-a", "plan.md")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    helpers.write(d, "01.1-a/plan.md", text.replace('"s1.py"', '".github/workflows/ci.yml"'))
+    return d
+
+
+ON_CI = "01.1-a/plan.md: security_review: task S1 of 01.1-a/plan.md touches a protected path (.github/workflows/**): security_review must be true"
+case("no postmortem, a small part on a protected path says false", one_on_ci(("small", "small")), [ON_CI], exact=(1, 0))
+case("no postmortem, the same beside a part that is not small", one_on_ci(("small", "normal")), [ON_CI], exact=(1, 0))
+
 # ---- a workspace whose code lives in nested repositories (`project.repos`): a part is judged against the repository it works in.
 # Red before the code, quoted (the part_repo cases left out, since the module has no part_repo: AttributeError: module
 # 'apex.plan_form' has no attribute 'part_repo'):
