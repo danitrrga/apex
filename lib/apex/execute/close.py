@@ -58,7 +58,7 @@ def _tasks(phase):
 
 
 def _merge_base(top, cfg, head):
-    for name in sorted(verify.default_names(top, cfg)):
+    for name in sorted(verify.default_names(top, cfg), key=lambda n: (n != cfg["project"].get("default_branch"), n)):
         for ref in ("refs/remotes/origin/" + name, "refs/heads/" + name):
             mb = out(top, "merge-base", head, ref)
             if mb:
@@ -157,7 +157,7 @@ def record_of_run(top, st, head, parcel):
         tag, suffix = unit.split("-")[0], _suffix(unit)
         seat = SEATS[suffix]
         model = last.get("model") or ((fall or {}).get("model") if seat == "council" and fall else models["security_reviewer" if seat == "security-reviewer" else seat])
-        if seat == "council" and (last.get("agent") == "claude" or (not last.get("agent") and fall)):
+        if seat == "council" and record.family(model) == "claude":
             council_on_claude = "the council seat runs on Claude (agents.council): Opus and Sonnet stand for the two model families"
             if fall:
                 named = ", ".join(x for x in ((st["args"].get("agents") or {}).get("council"), models.get("council")) if x)
