@@ -319,9 +319,9 @@ def case_replay_merge_fence(root, S):
 
 
 def case_report_contained(root, S):
-    """`keep_report` copies only a report.json whose real path stays in the worker's worktree (report.read_report_json's rule) and of at most REPORT_MAX bytes
-    (DTC-190 review): a `.apex-agent/<run>` that is a link (a symlink, or an NTFS junction on Windows) to a folder outside is not followed, a larger report is
-    not copied and is named in `report_errors`; a plain report is copied.
+    """`keep_report` copies only a report.json whose real path stays in the worker's worktree (report.read_report_json's rule)
+    (DTC-190 review): a `.apex-agent/<run>` that is a link (a symlink, or an NTFS junction on Windows) to a folder outside is not followed; a plain report is copied,
+    whatever its size.
     Seen red on the code before the fix: FAIL: contained: a report behind a linked .apex-agent/<run> is not copied: got True, want False"""
     import types
     from apex.execute import run as run_mod
@@ -340,10 +340,9 @@ def case_report_contained(root, S):
     S.ok("contained: a plain report is copied and named", os.path.isfile(dest) and rec.get("report") == dest and not ns.st.get("report_errors"), "rec %r st %r" % (rec, ns.st))
 
     big = os.path.join(base, "wt", "%s-T2" % run)
-    helpers.write(os.path.join(big, ".apex-agent", run, "T2"), "report.json", "{\"x\": \"" + "a" * (run_mod.REPORT_MAX + 1) + "\"}")
+    helpers.write(os.path.join(big, ".apex-agent", run, "T2"), "report.json", "{\"x\": \"" + "a" * (1 << 20) + "\"}")
     ns, rec, dest = keep(big, "T2")
-    S.ok("contained: a report over REPORT_MAX is not copied and is named in report_errors", not os.path.exists(dest) and "report" not in rec
-         and any("T2" in e and "bytes" in e for e in ns.st.get("report_errors") or []), "rec %r st %r" % (rec, ns.st))
+    S.ok("contained: a report of over a MiB is copied as any other", os.path.isfile(dest) and rec.get("report") == dest and not ns.st.get("report_errors"), "st %r" % ns.st)
 
     outside = os.path.join(base, "outside")
     helpers.write(os.path.join(outside, "T3"), "report.json", json.dumps({"status": "secret"}))
