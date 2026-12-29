@@ -344,10 +344,10 @@ class FakeOrca:
     `mail` is what a peek lists; `refuse` maps "check" or "worker-read" to Orca's error."""
 
     def __init__(self, final="succeeded", reply="done /w/.apex-agent/r/T1/report.json commits=1", settle=2, sender="term-made",
-                 title="apex agent executor", mail=(), refuse=()):
+                 title="apex agent executor", mail=(), refuse=(), liveness="live"):
         self.calls, self.specs, self.shows, self.final, self.reply, self.settle = [], [], 0, final, reply, settle
         self.sender, self.title = sender, title
-        self.mail, self.refuse = list(mail), dict(refuse)
+        self.mail, self.refuse, self.liveness = list(mail), dict(refuse), liveness
 
     def __call__(self, *args, timeout=120):
         args = list(args)
@@ -370,7 +370,7 @@ class FakeOrca:
             result = {"dispatchId": "d-1"}
         elif a == ["orchestration", "worker-show"]:
             self.shows += 1
-            result = {"taskId": "task_1", "runId": "run_1", "state": "running" if self.shows < self.settle else self.final}
+            result = {"taskId": "task_1", "runId": "run_1", "state": "running" if self.shows < self.settle else self.final, "liveness": self.liveness}
         elif a == ["orchestration", "dispatch-show"]:
             result = {"dispatch": {"id": "d-1", "task_id": args[args.index("--task") + 1], "creator_handle": self.sender}}
         elif a == ["orchestration", "worker-read"]:
@@ -487,6 +487,13 @@ if agent_cmd:
     fake = FakeOrca(refuse={"check": "consumer_fenced"})
     code, out = agent_run(fake, {"schema": 1}, "wait", "d-1")
     s.eq("agent wait: a refused peek does not end the wait", (code, told(out)[0]["state"], len(fake.of("orchestration", "check"))), (0, "succeeded", 1))
+    # A session that exited without settling ends the wait with exit 1 and its last line (Orca keeps it `ready`, liveness `exited`). Red before:
+    # FAIL: agent wait: an exited worker that is not settled ends the wait with its last line: got (124, []), want (1, [{'state': 'ready', ...}])
+    code, out = agent_run(FakeOrca(final="ready", settle=1, liveness="exited"), {"schema": 1}, "wait", "d-1", "--timeout", "0")
+    s.eq("agent wait: an exited worker that is not settled ends the wait with its last line", (code, told(out)),
+         (1, [{"state": "ready", "line": "done /w/.apex-agent/r/T1/report.json commits=1"}]))
+    code, out = agent_run(FakeOrca(final="ready", settle=1), {"schema": 1}, "wait", "d-1", "--timeout", "0")
+    s.eq("control: agent wait: a ready worker that is live is waited on", (code, out), (124, ""))
     # Orca down past the bound ends each verb with exit 1, whichever call met it
     for label, call, argv in (("wait, worker-show", "worker-show", ["wait", "d-1"]), ("wait, the peek", "check", ["wait", "d-1"]),
                               ("answer", "worker-show", ["answer", "d-1", "--body-file", "<brief>"])):
