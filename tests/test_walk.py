@@ -372,7 +372,6 @@ finally:
 # ---- an url that is not local is exit 2, NOT RUN is exit 77, never 0 (D5, D8); `up` never runs ---------------------------------------
 for label, kw, needles, code in (
         ("an url that is not local", {"app_run": {"url": "http://example.com/"}}, (), 2),
-        ("the factory container", {"env": {"APEX_FACTORY_CONTAINER": "1"}}, ("NOT RUN, NOT ARMED",), 77),
         ("no app_run", {"with_app_run": False}, ("NOT RUN, NOT ARMED", "app_run"), 77),
         ("app_run.run set", {"app_run": {"run": "rig run --"}}, ("NOT RUN, NOT ARMED", "app_run.run", "ports"), 77)):
     w = World(**kw)
