@@ -114,7 +114,6 @@ REPLY_GRACE_S = 15.0
 READ_ONLY = ("reviewer", "security-reviewer", "review-verifier")  # the roles that write nothing in their worktree: `guard.stray` is checked for them
 REASON_MAX = 20000  # the characters of the last attempt's reason a new attempt's prompt carries; the rest is in its kept report
 QA_MAX = 8000  # the characters of earlier questions and answers a new attempt's prompt carries, newest first; all of them are in state.json
-REPORT_MAX = 1 << 20  # a worker's report.json over this many bytes is not copied into the run's folder (`keep_report`)
 STALL_S = 15 * 60  # a worker Orca shows as working whose `lastActivity` is this old is reported to the orchestrator, once (it is not stopped)
 _AGO = re.compile(r"(\d+)(m|h|d|mo|y) ago$")
 EVENTS = 8  # the last progress lines kept in state.json["events"], for `wave list --json` (the Orca panel)
@@ -210,17 +209,14 @@ def load_state(top, run):
 def copy_report(run, folder, worktree, unit, overwrite=True, attempt=1):
     """Copy the report.json of the worker in `worktree` into the run's `folder`, `reports/<unit>[-<attempt>]/report.json` (the attempt only from the second; never named from the worktree's folder, which Orca chooses): `(path, None)`
     when copied, `(None, None)` when there is none to copy (or, with `overwrite` False, a copy is already there), `(None, why)` when it was not copied. Only a report
-    the run would read is copied: its real path inside the worktree with no link or junction on the way (report.read_report_json), JSON, at most REPORT_MAX
-    bytes. Never raises. One rule for `Run.keep_report` (a worker released) and `apex wave cleanup` (a run that never got to release them)."""
+    the run would read is copied: its real path inside the worktree with no link or junction on the way (report.read_report_json) and JSON.
+    Never raises. One rule for `Run.keep_report` (a worker released) and `apex wave cleanup` (a run that never got to release them)."""
     src = os.path.join(worktree, AGENT_DIR, run, unit, "report.json")
     name = unit if attempt == 1 else "%s-%d" % (unit, attempt)
     dest = os.path.join(folder, "reports", name, "report.json")
     try:
         if not os.path.isfile(src) or (not overwrite and os.path.exists(dest)):
             return None, None
-        size = os.path.getsize(src)
-        if size > REPORT_MAX:
-            return None, "%s: %d bytes, over %d: not copied" % (src, size, REPORT_MAX)
         data = report.read_report_json(src, worktree)
         if data is None:
             return None, "%s: outside its worktree, behind a link, or not JSON: not copied" % src
@@ -1004,7 +1000,7 @@ class Run:
     def keep_report(self, rec):
         """Copy the worker's report.json into the run's folder, `reports/<unit>[-<attempt>]/report.json` (the attempt only from the second), and name it in `rec["report"]`:
         the cleanup removes the worktree, and a failed or cut run must keep its reviewers' evidence (DTC-190). Only a report the run would read is copied: its real
-        path inside the worktree with no link or junction on the way (report.read_report_json), JSON, and at most REPORT_MAX bytes. Never raises; a report not copied
+        path inside the worktree with no link or junction on the way (report.read_report_json), and JSON. Never raises; a report not copied
         is in `report_errors`."""
         dest, error = copy_report(self.run, self.folder, rec["worktree"], rec["unit"], attempt=rec.get("attempt") or 1)
         if error:
