@@ -1069,6 +1069,11 @@ class Run:
         ended = "could not be stopped (%s)" % " ".join(str(failed).split())[:150] if failed else "was stopped"
         raise Stop("failed", "%s %s and %s" % (rec["unit"], over, ended))
 
+    @staticmethod
+    def answered(rec, line):
+        """Whether `line` is a reply line, and not one the worker wrote before it was sent on: the transcript of its session still holds that one."""
+        return bool(orca.REPLY_LINE.match(line)) and line not in (rec.get("repaired_lines") or [])
+
     def poll(self, rec):
         """None while the worker goes on; else its last line (settled, or stopped for idling). Past its limit: Stop failed."""
         try:
@@ -1091,7 +1096,7 @@ class Run:
         if state in orca.SETTLED:
             rec["asking"] = rec["asked_idle"] = rec["ask_since"] = None
             line = rec.get("start_failed") or self.reply(rec)
-            if state == "succeeded" and not orca.REPLY_LINE.match(line):
+            if state == "succeeded" and not self.answered(rec, line):
                 now = time.time()
                 if not rec.get("settled_since"):
                     rec["settled_since"] = now
@@ -1142,7 +1147,7 @@ class Run:
             rec["idle_since"] = rec["idle_since"] or now
             if now - rec["idle_since"] >= self.idle_s:
                 line = self.reply(rec)
-                if not rec.get("looked") and not orca.REPLY_LINE.match(line):  # it may only have paused: one window more before it is taken as ended
+                if not rec.get("looked") and not self.answered(rec, line):  # it may only have paused: one window more before it is taken as ended
                     rec["looked"], rec["idle_since"] = True, now
                     return None
                 rec["line"] = line
