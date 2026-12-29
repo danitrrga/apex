@@ -296,7 +296,7 @@ def case_dead_run_retired():
     calls = os.path.join(helpers.mkdtemp("apex-orca-calls-"), "calls.txt")
     stub_bin = helpers.mkdtemp("apex-stub-orca-log-")
     helpers.stub(stub_bin, "orca", "import sys\nwith open(%r, 'a') as f:\n    f.write(' '.join(sys.argv[1:]) + '\\n')\n"
-                 "if 'worker-stop' in sys.argv and 'dsp_bad' in sys.argv:\n    sys.stderr.write('refused\\n')\n    sys.exit(1)\n"
+                 "if 'worker-stop' in sys.argv and 'dsp_bad' in sys.argv:\n    print('{\"ok\": false, \"error\": {\"code\": \"internal\", \"message\": \"refused\"}}')\n    sys.exit(1)\n"
                  "print('{\"ok\": true, \"result\": {}}')\n" % calls)
     env = {"PATH": stub_bin + os.pathsep + os.environ.get("PATH", "")}
     gone = subprocess.Popen([PY, "-c", "pass"])
