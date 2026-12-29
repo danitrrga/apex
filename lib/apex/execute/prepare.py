@@ -466,10 +466,12 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
     if dirty:
         raise WaveError("the integration checkout %s has uncommitted changes: commit or stash them first" % top)
     fixing = {"source": fix, "findings": _findings(fix)} if fix else None
+    name = os.path.basename(part)
+    done = _done(top, branch, name, tasks)
     if start != "gate":  # `--from gate` needs every task done (refused below), so no path is left to ask
         # `--fix` launches the fixer, whose files are the findings'; a run of the plan, the tasks'
         launched = [{"id": brief.FIX, "wave": 1, "files": _fix_files(top, fixing["findings"])}] if fixing else tasks
-        ignored = _ignored(top, launched, [] if fixing else _done(top, branch, os.path.basename(part), tasks))
+        ignored = _ignored(top, launched, [] if fixing else done)
         if ignored and fixing:
             raise WaveError("a finding of --fix names a file git ignores, so the fixer's commit would not hold it: %s (drop or correct the finding, or un-ignore the file)"
                             % ", ".join(ignored))
@@ -479,10 +481,9 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
     if not recipe:
         raise WaveError("no checks defined: `project.checks` in %s is empty and package.json has no test, lint, typecheck or build "
                         "script, so the base cannot be shown green" % os.path.join(main, config.FILE))
-    name = os.path.basename(part)
     gating = start == "gate"
     if gating:
-        todo = [t["id"] for t in tasks if t["id"] not in _done(top, branch, name, tasks)]
+        todo = [t["id"] for t in tasks if t["id"] not in done]
         if todo:
             raise WaveError("--from gate needs every task on %s, and %s is not: run the waves first" % (branch, ", ".join(todo)))
         base = _part_base(top, branch, name)
@@ -530,7 +531,7 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
             brief.put(base_fix["brief"], base_fix.pop("text"))
         except OSError as e:
             raise WaveError("cannot write the fixer's brief %s: %s" % (base_fix["brief"], e))
-    if not gating and not fixing and tasks and len(_done(top, branch, name, tasks)) == len(tasks):
+    if not gating and not fixing and tasks and len(done) == len(tasks):
         say("every task is already on %s: `execute` has nothing to run; to run the gate on it: "
             "apex wave run --part-dir %s --branch %s --from gate" % (branch, shlex.quote(part_dir), shlex.quote(branch)))
     clashes = plan._clashes("plan.md", data)
@@ -551,7 +552,7 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
                    "review_verifier": _model(cfg, "review-verifier", "small"),
                    "security_reviewer": _apart(cfg, "security-reviewer", size, tasks)},
         "agents": {r: config.agent(cfg, r) for r in ("executor", "reviewer", "council", "review-verifier", "security-reviewer")},
-        "waves": waves, "done": _done(top, branch, name, tasks),
+        "waves": waves, "done": done,
         "security": {"needed": bool(why), "why": " and ".join(why) or "not asked for"},
         "criteria": data["criteria"],
         "fix": dict(fixing, brief=made[brief.FIX][0]["brief"]) if fixing else None,
