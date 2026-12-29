@@ -2,7 +2,7 @@
 import { join } from 'node:path'
 import { assert, test } from 'orca/testing'
 import { DATA } from './fixture'
-import { chip, modelName, needsYou, parsePanel, samePath, span, stageState, toolSummary, usd, view, type Live } from './model'
+import { chip, modelName, needsYou, parsePanel, partState, samePath, span, stageState, toolSummary, usd, view, type Live } from './model'
 import { apexCommand } from './run'
 
 const WT = 'C:\\ws\\apex\\01-T1'
@@ -94,6 +94,14 @@ test('the plan rail: stages before the current are done, after it upcoming; a cl
   assert.equal(stageState('reviewing', 'executing'), 'upcoming')
   assert.equal(stageState('reviewing', 'closed'), 'done')
   assert.equal(stageState('discuss', null), 'upcoming')
+})
+
+// Negative control, the rule without the phase's `closed`: actual [ 'done', 'upcoming', 'upcoming' ], expected [ 'done', 'done', 'done' ]
+test('the plan rail\'s parts: all done in a closed phase; a cancelled one closes none; a running one is at its part', () => {
+  const rail = (stage: string, part: number | null, parts: (string | null)[]) => parts.map((s, i) => partState(i + 1, s, { stage, part }))
+  assert.deepEqual(rail('closed', 2, ['closed', 'executing', null]), ['done', 'done', 'done'])
+  assert.deepEqual(rail('cancelled', null, ['closed', null, null]), ['done', 'upcoming', 'upcoming'])
+  assert.deepEqual(rail('executing', 2, ['closed', 'executing', null]), ['done', 'current', 'upcoming'])
 })
 
 test('a tool call in one line', () => {
