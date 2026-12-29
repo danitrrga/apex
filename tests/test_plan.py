@@ -42,7 +42,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
-from plan_toy import COUNT, POST, PRE, WORK, base, cli, fm_text, test  # noqa: E402
+from plan_toy import COUNT, POST, PRE, base, cli, fm_text, test  # noqa: E402
 
 ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
