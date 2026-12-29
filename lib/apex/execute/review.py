@@ -10,7 +10,7 @@ decides what reviewPass() of execute.js decides at d348f8d (readReview, validFin
 prints `next`:
   relaunch  nothing usable from `relaunch[*].unit`, the first time: launch it again with its brief and `note`, no round spent
   stop      a second miss: the run ends failed with `why` (`gap` is the line for the part report)
-  verify    more than three items: the verifier's brief is `brief`, its unit `unit`; call `findings --verdicts` with its reply
+  verify    more than three items, or any item of a high or critical parcel: the verifier's brief is `brief`, its unit `unit`; call `findings --verdicts` with its reply
   fix       `ids` are to be fixed: `why` is the text of `apex wave fix --why`, `brief` the fixer's, `unit` its unit (what `wave report --unit` takes), `head` the BASE it
             starts from, `ids` the value of `wave merge --findings`
   owner     no brief could be written for the fixer (a protected path or a critical parcel no longer stops the run here: the PR it ends in waits for the owner's merge)
@@ -18,8 +18,8 @@ prints `next`:
 Every result also carries `items` (the pass's findings with their ids), `outside_of` (the outside item each id came from), `reported`, `criteria`
 and the groups `fix`, `consider`, `note`, `dismissed`, `file` with `routes` (id -> group): what the part report reads.
 
-The one behaviour that is not a port is the threshold: the verifier runs only above `THRESHOLD` items (D10), where execute.js ran it on any. Below
-it every item is fixed, a large `outside` item excepted (it is too big for a round: it goes to `file`).
+The one behaviour that is not a port is the threshold: for a parcel below high the verifier runs only above `THRESHOLD` items (D10), where execute.js ran it on any.
+With no verifier every item is fixed, a large `outside` item excepted (it is too big for a round: it goes to `file`).
 D25 (09-trim): an item of severity `low` (the verifier's, else the reviewer's) goes to `consider`, never to `fix`: only medium and high cost a fix
 round and a new gate. So does an item whose file no commit of the worktree can carry (`_uncommittable`: under `.apex/`, outside the worktree, or git-ignored and
 untracked), and it counts nothing towards the threshold.
@@ -486,8 +486,8 @@ def findings(cwd, part_dir, run, lines, verdicts, steps):
         unit, ctx = tag + "-verifier", _context(top, part_dir, run)[2]
         facts = brief.review_facts("review-verifier", tag, unit, passed["from"], passed["to"], ctx, items=items, owes_record=_owes(steps))
         path = _write(brief.review_path(ctx["folder"], "verify-%s" % tag), facts, brief.render_review(facts))
-        return 0, _result("verify", tag, why="more than %d items: launch the verifier with its brief, then `apex wave findings --run %s --verdicts \"<last line of its reply>\"`"
-                          % (THRESHOLD, run), unit=unit, brief=path, items=items, outside_of=outside_of, criteria=criteria, reported=len(items), looked_at=looked, seat_of=seat_of, parcel=passed.get("parcel"))
+        return 0, _result("verify", tag, why="launch the verifier with its brief, then `apex wave findings --run %s --verdicts \"<last line of its reply>\"`"
+                          % run, unit=unit, brief=path, items=items, outside_of=outside_of, criteria=criteria, reported=len(items), looked_at=looked, seat_of=seat_of, parcel=passed.get("parcel"))
     groups, routes, severities = _route(top, items, outside_of, None)
     return 0, _conclude(top, part_dir, run, tag, steps, items, outside_of, criteria, groups, routes, severities, looked_at=looked, seat_of=seat_of)
 

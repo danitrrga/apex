@@ -24,7 +24,7 @@ $acceptance
 $verify
 
 ## TIMEBOX
-$minutes minutes: a guide, since nothing cuts an agent off; on expiry, return partial findings and stop rather than run on: commit what is sound, report `failed` with the reason `timebox`.
+$minutes minutes: a guide; far past it the run stops you and ends failed; on expiry, return partial findings and stop rather than run on: commit what is sound, report `failed` with the reason `timebox`.
 
 ## STANDING
 Your standing orders are your agent definition, $standing; they hold beside everything above.
