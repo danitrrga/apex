@@ -403,9 +403,6 @@ def _wave_warnings(label, data, w):
 def _plan_warnings(label, data, w):
     size = data.get("size") if isinstance(data.get("size"), dict) else {}
     tasks = _tasks_of(data)
-    tag = size.get("tag")
-    if isinstance(tag, str) and tag in BAND and len(tasks) > BAND[tag]:
-        w.append("%s: tasks: %d tasks, the %s band is %d" % (label, len(tasks), tag, BAND[tag]))
     widest = max([sum(1 for t in tasks if t.get("wave") == n) for n in {t["wave"] for t in tasks if _int(t.get("wave"))}], default=0)
     if _int(size.get("agents")) and tasks and size["agents"] != widest:
         w.append("%s: size.agents: %d, but the widest wave has %d task(s)" % (label, size["agents"], widest))
@@ -433,6 +430,12 @@ def check_phase(dir):
         data, found = _problems_of(path, rel, problems)
         errors.extend(str(e) for e in found)
         return data
+
+    def valid(rel, problems):
+        """The frontmatter of a critique file when it is there and has no problem, else None."""
+        before = len(errors)
+        data = read(rel, problems)
+        return data if len(errors) == before else None
 
     def count(rel, data):
         out["plans"] += 1
@@ -478,18 +481,13 @@ def check_phase(dir):
                     if t.get("part") not in parts_of:
                         errors.append("%s: tasks[%s].part: %s, but the phase's task %s is part %s"
                                       % (rel, t["id"], t.get("part"), owners[0]["id"], owners[0].get("part")))
-    premortem = read("premortem.md", _premortem_problems)
-    read("postmortem.md", _postmortem_problems)
+    premortem = valid("premortem.md", _premortem_problems)
+    postmortem = valid("postmortem.md", _postmortem_problems)
     for c in out["clashes"]:
         errors.append("%s: waves[%d].files: %s and %s both write %s" % (c["plan"], c["wave"], c["tasks"][0], c["tasks"][1], c["file"]))
     for rel, data in seen.items():
         if data is not None:
             _plan_warnings(rel, data, warnings)
-    if isinstance(premortem, dict) and isinstance(seen.get("plan.md"), dict) and not _premortem_problems(premortem):
-        size = seen["plan.md"].get("size") if isinstance(seen["plan.md"].get("size"), dict) else {}
-        for field, mine, theirs in (("size.tag", size.get("tag"), premortem["size_tag"]), ("size.parts", size.get("parts"), premortem["parts"])):
-            if mine != theirs:
-                warnings.append("plan.md: %s: %s, but premortem.md says %s" % (field, mine, theirs))
     from apex import plan_form  # here, not at the top: plan_form imports this module
-    plan_form.check(dir, seen, out)
+    plan_form.check(dir, seen, out, premortem, postmortem)
     return out

@@ -4,8 +4,9 @@ referent: pstack plugins/pstack/skills/poteto-mode/scripts/check-plan.mjs @36885
 lines, the code-fence logic) and the plan-form prototype (history, undefined ids, `file:line` cites, a budget). pstack's prose
 style rules (dashes, quotes, colons), lanes, perf boxes and appendices are not adopted: they belong to its program format.
 
-`plan.check_phase` calls `check(dir, seen, out)` once, after the structure checks: `seen` is {file relative to `dir`: frontmatter
-or None} of every plan file it read (`plan.md` and the `plan.md` of each subphase), `out` its result, to which this adds
+`plan.check_phase` calls `check(dir, seen, out, premortem, postmortem)` once, after the structure checks: `seen` is {file relative to `dir`: frontmatter
+or None} of every plan file it read (`plan.md` and the `plan.md` of each subphase), `premortem` and `postmortem` the frontmatter of those files (None
+when missing or invalid), `out` its result, to which this adds
 errors and warnings as `<file>: <field>: <reason>`. A plan file whose frontmatter did not load is left alone here: its
 structure error is the one to fix first. Everything is an error but the first budget step.
 
@@ -216,15 +217,17 @@ def _cites(f, rel, body):
 
 
 def _size(f, rel, data, sections, premortem):
-    """A plan that warned about its size says why in `## Size`; a task that lists too many files is warned about, or refused (see TASK_FILES_*)."""
+    """A plan over its band or unlike `premortem.md` is warned about and says why in `## Size`; a task that lists too many files is warned about, or refused (see TASK_FILES_*)."""
     size = data.get("size") if isinstance(data.get("size"), dict) else {}
     tag, tasks = size.get("tag"), plan._tasks_of(data)
     reasons = []
     if isinstance(tag, str) and tag in plan.BAND and len(tasks) > plan.BAND[tag]:
+        f.warn(rel, "tasks", "%d tasks, the %s band is %d" % (len(tasks), tag, plan.BAND[tag]))
         reasons.append("the plan exceeds the %s band (%d tasks, %d allowed)" % (tag, len(tasks), plan.BAND[tag]))
     if premortem is not None and rel == "plan.md":
         for field, mine, theirs in (("size.tag", tag, premortem["size_tag"]), ("size.parts", size.get("parts"), premortem["parts"])):
             if mine != theirs:
+                f.warn(rel, field, "%s, but premortem.md says %s" % (mine, theirs))
                 reasons.append("%s is %s and premortem.md says %s" % (field, mine, theirs))
     text = "\n".join(t for t, _ in sections.get("Size", [])).strip()
     for t in tasks:
@@ -240,15 +243,6 @@ def _size(f, rel, data, sections, premortem):
         return
     if not text:
         f.error(rel, "## Size", "%s, but %s: say why" % ("missing" if "Size" not in sections else "empty", "; ".join(reasons)))
-
-
-def _valid(path, problems):
-    """The frontmatter of a file when it loads and passes `problems`, else None."""
-    try:
-        data = plan.read_frontmatter(path)
-    except plan.PlanError:
-        return None
-    return None if problems(data) else data
 
 
 def _premortem(f, rel, data, sections):
@@ -375,13 +369,11 @@ def _task_tags(f, seen):
                     f.error(rel, "tasks[%s].tags" % t.get("id"), "%s is not in the catalogue" % name)
 
 
-def check(dir, seen, out):
+def check(dir, seen, out, premortem, postmortem):
     """Add the form errors and warnings of the phase folder `dir` to `out`; see the module text."""
     f = _Form(dir, out)
     _repo_names(f, seen)
     _task_tags(f, seen)
-    pre_path = os.path.join(dir, "premortem.md")
-    premortem = _valid(pre_path, plan._premortem_problems) if os.path.exists(pre_path) else None
     for rel, data in seen.items():
         scanned = _scan(os.path.join(dir, rel)) if data is not None else None
         if scanned is None:
@@ -391,18 +383,15 @@ def check(dir, seen, out):
         _ids(f, rel, body, data)
         _cites(f, rel, body)
         _size(f, rel, data, sections, premortem)
-    for name, semantic in (("premortem.md", _premortem), ("postmortem.md", _postmortem)):
-        path = os.path.join(dir, name)
-        scanned = _scan(path) if os.path.exists(path) else None
+    for name, data, semantic in (("premortem.md", premortem, _premortem), ("postmortem.md", postmortem, _postmortem)):
+        scanned = _scan(os.path.join(dir, name))  # None when the file is not there
         if scanned is None:
             continue
         f.headings(name, scanned)
-        data = _valid(path, plan._premortem_problems if name == "premortem.md" else plan._postmortem_problems)
         if data is not None:
             semantic(f, name, data, scanned[1])
     post_path = os.path.join(dir, "postmortem.md")
-    post = _valid(post_path, plan._postmortem_problems) if os.path.exists(post_path) else None
-    if post is not None and post["security_review"] is False:
+    if postmortem is not None and postmortem["security_review"] is False:
         _security(f, "postmortem.md", seen)
     elif not os.path.exists(post_path) and isinstance(seen.get("plan.md"), dict):
         if seen["plan.md"].get("security_review") is False:
