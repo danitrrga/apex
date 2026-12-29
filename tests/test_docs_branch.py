@@ -1036,6 +1036,19 @@ cn = clone(seed_world({"team": True}))
 helpers.write(cn, ".apex/notes.md", "n\n")
 s.eq("calls: a save on the default branch", calls("calls: a save on the default branch", cn, "docs", "commit", "-m", "n"), SAVE)
 
+# ---- the default branch is fetched by its full ref: a list takes what origin's branch holds ----------------------------------------
+# Seen red: FAIL: full ref: phase list pulled the branch: got '', want 'n\n'
+cn = clone(seed_world({"team": True}))
+mover = clone(helpers.git(cn, "remote", "get-url", "origin").strip(), B, "Bea Bee")
+helpers.git(mover, "tag", "master")
+helpers.write(mover, ".apex/notes.md", "n\n")
+helpers.git(mover, "add", ".apex/notes.md")
+helpers.git(mover, "commit", "-q", "-m", "notes")
+helpers.git(mover, "push", "-q", "origin", "refs/heads/master", "refs/tags/master")
+r = apex(cn, "phase", "list")
+s.eq("full ref: phase list: exit code", r.returncode, 0)
+s.eq("full ref: phase list pulled the branch", read(os.path.join(cn, ".apex", "notes.md")), "n\n")
+
 # ---- Windows: a file held open, then a working directory inside .apex/ ---------------------------------------------------------
 if not WINDOWS:
     helpers.not_run_case("a stale .apex/ file held open and a working directory inside .apex/", "Windows only: a held handle blocks git's unlink there")
