@@ -254,7 +254,7 @@ export function planStep(stage: string | null): string {
 
 /** A phase's mark in the milestone's list: a cancelled one, in view or not, has none. */
 export function rowState(r: RoadmapRow): 'done' | 'current' | 'upcoming' | null {
-  return r.stage === 'cancelled' ? null : r.current ? 'current' : r.open ? 'upcoming' : 'done'
+  return r.stage === 'cancelled' ? null : !r.open ? 'done' : r.current ? 'current' : 'upcoming'
 }
 
 /** Where part `n` (from 1), at its own `stage`, sits in the phase's plan. A closed phase closes them all, a cancelled one none. */
