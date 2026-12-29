@@ -253,6 +253,24 @@ def case_sender_reopened(root, S):
             setattr(orca_m, k, v)
 
 
+def case_senders_asked_once(root, S):
+    """The workers' names are asked once per tick, at the first reply to be judged, however many wait. Seen red:
+    FAIL: asked once: three replies judged in one tick: got ['ctx_1', 'ctx_2', 'ctx_1', 'ctx_2', 'ctx_1', 'ctx_2'], want ['ctx_1', 'ctx_2']"""
+    from apex.execute import orca as orca_m
+    saved = {k: getattr(orca_m, k) for k in ("peek_answers", "show")}
+    try:
+        asked = []
+        orca_m.show = lambda d, retry=True: asked.append(d) or {"state": "running", "terminal": "structworker_" + d}
+        orca_m.peek_answers = lambda term, run: [{"id": "a_%d" % k, "type": "status", "subject": "Re: x", "body": "blue", "thread_id": "s_1", "from_handle": "dispatch:ctx_1"} for k in range(3)]
+        workers = {u + "/1": {"unit": u, "dispatch": d, "released": False} for u, d in (("T1", "ctx_1"), ("T2", "ctx_2"))}
+        entry = {"question": "q_1", "dispatch": "ctx_1", "unit": "T1", "subject": "which?", "text": "which?", "answer": None}
+        bare_run(helpers.mkdtemp("apex-once-"), workers=workers, relay={"s_1": entry}).relay()
+        S.eq("asked once: three replies judged in one tick", asked, ["ctx_1", "ctx_2"])
+    finally:
+        for k, v in saved.items():
+            setattr(orca_m, k, v)
+
+
 def case_answer_unknown_dispatch(root, S):
     """A question that names no dispatch while two workers run (`dispatch:unknown`): the answer still goes to the question, which Orca routes to its asker, and is not kept under
     the unit `?` (S6, O11). Seen red on the code before: FAIL: unknown: the answer reached the asker through its question -> (None, [])"""
@@ -862,7 +880,7 @@ def case_steer_other_terminal(root, S):
     kill_group(q)
 
 
-CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_sender, case_sender_replaced_dispatch, case_sender_reopened, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_notices_unanswered, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_sender, case_sender_replaced_dispatch, case_sender_reopened, case_senders_asked_once, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_notices_unanswered, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:
