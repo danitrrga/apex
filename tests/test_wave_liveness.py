@@ -358,6 +358,32 @@ def case_retire_asks_once():
     s.eq("orca down: the second call asks again", remove()[1], ["dsp_T1", "dsp_T2"] * 2)
 
 
+def case_retire_unanswered():
+    """An Orca that dies with no answer leaves the cut run active; a machine with no `orca` program at all can never answer, so there the removal ends the run."""
+    from apex import sysutil
+    from apex.execute import cleanup, orca
+    for label, program, want in (("no answer", "orca", "active"), ("no orca program", None, "failed")):
+        _, wt, head, part, run_id, run_dir = make_scene()
+        gone = subprocess.Popen([PY, "-c", "pass"])
+        gone.wait()
+        write_active_state(run_dir, run_id, "phase", part, wt, head, gone.pid)
+        with open(os.path.join(run_dir, "state.json"), encoding="utf-8") as f:
+            st = json.load(f)
+        st["workers"] = {"T1": {"unit": "T1", "worktree": os.path.join(wt, "T1"), "dispatch": "dsp_T1", "released": False}}
+        helpers.write(run_dir, "state.json", json.dumps(st))
+
+        def dies(*a, **k):
+            raise orca.OrcaError("orca orchestration worker-stop failed (exit 1): ")
+        real = orca.call, sysutil.find_program
+        orca.call, sysutil.find_program = dies, lambda name, real=real[1], program=program: program if name == "orca" else real(name)
+        try:
+            cleanup.retire(wt, run_id)
+        finally:
+            orca.call, sysutil.find_program = real
+        with open(os.path.join(run_dir, "state.json"), encoding="utf-8") as f:
+            s.eq("retire, %s: the run's state" % label, json.load(f).get("state"), want)
+
+
 def case_record_with_no_path():
     """A worktree record with no path (a start cut inside `worktree create`) is one `kept` line naming its branch, from `wave remove` and from a run's end that could not clean up.
     Seen red: FAIL: no path: wave remove keeps one line naming the branch -> []
@@ -517,6 +543,7 @@ def case_open_runs_git_calls():
 case_stale_active_reused_pid()
 case_dead_run_retired()
 case_retire_asks_once()
+case_retire_unanswered()
 case_listed_command_lines()
 case_record_with_no_path()
 case_unreadable_state()
