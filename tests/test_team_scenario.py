@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """The team flow of apex end to end in a toy world whose documents live on `apex-docs`: a bare remote in a temp folder (no network) and
 four clones, A and B who open phases and push them at the same moment, C who never commits, D with no `user.email`. Each clone runs the
-real `bin/apex` as its own process. It holds what no other test checks: the set-up of the four clones, the two writers at once, what a
-reader sees of them, and a pushed phase removed on the documents branch. The refusals of a teammate's phase, `--take`, a clone with no
-identity and the documents-only guard are test_state_cli.py's, test_team_gate_paths.py's and test_discuss.py's.
+real `bin/apex` as its own process. No other test has two real writers at once, a clone with no identity that sets up, or a pushed
+phase removed on the documents branch; the set-up of the clones, C's list and B's refused part are what those need or are seen with.
+The other refusals of a teammate's phase, `--take` and the documents-only guard are test_state_cli.py's, test_team_gate_paths.py's and
+test_discuss.py's.
 
 Seen red before `apex docs branch` existed, on part 2's head with this file copied in:
   FAIL: docs world: A: docs branch: exit code: got 2, want 0   (`apex docs: unknown verb: branch`)
@@ -67,19 +68,12 @@ def rev(repo, ref="HEAD"):
     return helpers.git(repo, "rev-parse", ref).strip()
 
 
-def who(repo, email, name=None):
-    if email is None:
-        for k in ("user.email", "user.name"):
-            subprocess.run(["git", "-C", repo, "config", "--unset", k], capture_output=True, env=helpers.clean_env())
-        return
-    helpers.git(repo, "config", "user.email", email)
-    helpers.git(repo, "config", "user.name", name or "Person " + email[0].upper())
-
-
-def clone(bare, email, name=None):
+def clone(bare, email=None, name=None):
     d = os.path.join(helpers.mkdtemp("apex-clone-"), "c")
     helpers.git(os.path.dirname(d), "clone", "-q", bare, d)
-    who(d, email, name)
+    if email:  # a clone without one has no identity of its own
+        helpers.git(d, "config", "user.email", email)
+        helpers.git(d, "config", "user.name", name)
     return d
 
 
@@ -107,7 +101,7 @@ seed = helpers.toy_repo({"README": "toy\n", ".claude/apex.json": json.dumps({"sc
 bare = helpers.mkdtemp("apex-bare-")
 helpers.git(bare, "init", "-q", "--bare", "-b", "master")
 helpers.git(seed, "push", "-q", bare, "master")
-ca, cb, cc, cd = clone(bare, A, "Ann Ay"), clone(bare, B, "Bea Bee"), clone(bare, C, "Cy Cee"), clone(bare, None)
+ca, cb, cc, cd = clone(bare, A, "Ann Ay"), clone(bare, B, "Bea Bee"), clone(bare, C, "Cy Cee"), clone(bare)
 # A's run creates apex-docs on origin; the others set up from it (D has no identity and creates nothing)
 for label, c in (("A", ca), ("B", cb), ("C", cc), ("D", cd)):
     exits("%s: docs branch" % label, run(c, "s-" + label.lower(), "docs", "branch"))
