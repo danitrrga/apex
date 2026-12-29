@@ -188,6 +188,9 @@ for why, over, want in (
         ("a low change: CI alone is what the gate asks", {"gate": ("pending", "low [area:docs]: CI alone; owner merges")}, True),
         ("a `review` label on a reviewed PR", {"labels": {"review"}}, True)):
     s.eq("merge offered: %s" % why, panel_mod._pr_view({}, facts(**over))["can_merge"], want)
+for listed, want in (("area:core, area:part-00, ...", ["area:core", "area:part-00"]), ("...", [])):
+    v = panel_mod._pr_view({}, facts(gate=("pending", "critical [%s]: no review record; owner merges" % listed)))
+    s.eq("`...` for the tags the status leaves out is no tag: [%s]" % listed, (v["severity"], v["tags"]), ("critical", want))
 v = panel_mod._pr_view({}, facts(checks=(2, 3), failed=["lint"]))
 s.eq("a failing check: neither arm nor merge", (v["can_arm"], v["can_merge"]), (False, False))
 
