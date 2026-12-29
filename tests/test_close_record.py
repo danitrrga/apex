@@ -500,8 +500,8 @@ def case_sec_fix():
 
 
 def case_subphase_order():
-    """`_tasks` uses state.subphases so 01.2 sorts before 01.10 and non-subphase folders like research/ are ignored."""
-    from apex.execute import close as close_mod
+    """`whole_plan` uses state.subphases so 01.2 sorts before 01.10 and non-subphase folders like research/ are ignored."""
+    from apex.execute import integrate
     d = helpers.mkdtemp("apex-sub-")
     phase = os.path.join(d, "01-demo")
     mk = lambda tid: wp.front({"size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": wp.CRIT,
@@ -510,9 +510,9 @@ def case_subphase_order():
     for name, tid in (("01.10-ten", "T10"), ("01.2-two", "T2")):
         helpers.write(os.path.join(phase, name), "plan.md", mk(tid))
     helpers.write(os.path.join(phase, "research"), "plan.md", "not a plan")
-    _, tasks, parts, _ = close_mod._tasks(phase)
-    s.eq("subphase order: numeric order and ignores research/", [os.path.basename(p) for p in parts], ["01.2-two", "01.10-ten"])
-    s.eq("subphase order: tasks match subphase order", [t["id"] for t in tasks], ["T1", "T2", "T10"])
+    data, subplans = integrate.whole_plan(phase)
+    s.eq("subphase order: numeric order and ignores research/", list(subplans), ["01.2-two", "01.10-ten"])
+    s.eq("subphase order: tasks match subphase order", [t["id"] for t in data["tasks"]], ["T1", "T2", "T10"])
 
 
 def case_landed_after_ci_repair():

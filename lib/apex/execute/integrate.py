@@ -328,30 +328,41 @@ def previous_report(folder, unit, kind):
     return None
 
 
-def _brief_context(top, part_dir, run, cfg, head=None):
-    """(tasks, ctx) of the briefs of a resolver or a fixer: the plan's tasks (and those of its subphases) and what the brief names around them."""
-    part = _resolve_part(part_dir)
+def whole_plan(part):
+    """(data, {subpart: the path of its plan}) of the part folder `part`: its plan's data with the tasks and criteria of every planned subpart behind its own, a
+    subpart's criteria namespaced `<part>/C<n>` (`18.2/C1`). A subpart folder with no plan.md is passed over."""
     try:
         data = plan.load_plan(state.phase_paths(part)["plan"])
     except (plan.PlanError, OSError) as e:
         raise WaveError("the plan of the part cannot be read: %s" % e)
-    tasks, subplans = list(data["tasks"]), {}
+    data = dict(data, tasks=list(data["tasks"]), criteria=list(data["criteria"]))
+    subplans = {}
     for sub in state.subphases(part):
-        sp = state.phase_paths(sub)["plan"]
-        if sp.is_file():
-            try:
-                tasks += plan.load_plan(sp)["tasks"]
-            except (plan.PlanError, OSError) as e:
-                raise WaveError("the plan of %s cannot be read: %s" % (sub.name, e))
-            subplans[sub.name] = str(sp)
+        path = state.phase_paths(sub)["plan"]
+        if not path.is_file():
+            continue
+        try:
+            got = plan.load_plan(path)
+        except (plan.PlanError, OSError) as e:
+            raise WaveError("the plan of %s cannot be read: %s" % (sub.name, e))
+        data["tasks"] += got["tasks"]
+        data["criteria"] += [dict(c, id="%s/%s" % (sub.name.split("-")[0], c["id"])) for c in got["criteria"]]
+        subplans[sub.name] = str(path)
+    return data, subplans
+
+
+def _brief_context(top, part_dir, run, cfg, head=None):
+    """(tasks, ctx) of the briefs of a resolver or a fixer: the plan's tasks (and those of its subphases) and what the brief names around them."""
+    part = _resolve_part(part_dir)
+    data, subplans = whole_plan(part)
     owner = state.phase_paths(_owner_dir(part))
     paths = {"context": str(owner["context"]), "plan": str(state.phase_paths(part)["plan"]),
              "config": os.path.join(config.main_checkout(top), config.FILE)}
     if subplans:
         paths["subplans"] = subplans
     folder = brief.folder_of(config.apex_dir(top), run)
-    return tasks, {"run": run, "part": os.path.basename(part), "folder": folder, "paths": paths,
-                   "quick": fill_base(top, cfg, head, evidence.project_commands(cfg["project"]["checks_quick"]))}
+    return data["tasks"], {"run": run, "part": os.path.basename(part), "folder": folder, "paths": paths,
+                           "quick": fill_base(top, cfg, head, evidence.project_commands(cfg["project"]["checks_quick"]))}
 
 
 def _write_brief(top, part_dir, run, cfg, result, why, branches, findings):

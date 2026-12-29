@@ -15,8 +15,8 @@ labelled by `apex tags label` (a severity is only raised). With no GitHub origin
 the phase folder. Prints `Parcel: <severity> [<tags>]: <why>` first: the line that goes to the top of the PR body.
 
 `close(cwd, phase_dir, pr, say, emit, orchestrator=None)` is the exit code (the closing run steers `orchestrator`, as `wave run --orchestrator` does), each line given to `emit` as it is known (the `Parcel:` line is the first, before the closing review's own progress lines): 0 done, 1 the record does not pass (or the closing review failed), 3 needs-owner;
-WaveError for what stops it before anything is written. Imports the standard library, apex.config, apex.plan, apex.plan_step, apex.state, apex.core and
-execute.base, orca, prepare, review and run.
+WaveError for what stops it before anything is written. Imports the standard library, apex.config, apex.plan_step, apex.state, apex.core and
+execute.base, integrate, orca, prepare, review and run.
 """
 import json
 import os
@@ -25,9 +25,9 @@ import re
 import subprocess
 import sys
 
-from apex import config, plan, plan_step, state
+from apex import config, plan_step, state
 from apex.core import gh, record, tags, verify
-from apex.execute import orca, prepare, review, run as run_mod
+from apex.execute import integrate, orca, prepare, review, run as run_mod
 from apex.execute.base import WaveError, out, require_top
 
 RECORD_FILE = os.path.join("research", "close-record.json")
@@ -36,25 +36,6 @@ FIXED = "fixed on this branch: its text is withheld here and kept in the run's f
 UNIT = re.compile(r"r\d+(-review|-sec|-recheck)?\Z")
 STATUS = {0: "done", 1: "failed", 3: "needs-owner"}
 SEATS = {"": "reviewer", "-review": "council", "-sec": "security-reviewer", "-recheck": "reviewer"}
-
-
-def _tasks(phase):
-    """(the phase's plan data, every task of its plan and its subparts' plans, the parts: subpart folders, or the phase itself, the criteria of the phase and of each part, a part's namespaced `<part>/C<n>`)."""
-    paths = state.phase_paths(phase)
-    try:
-        data = plan.load_plan(paths["plan"])
-    except (plan.PlanError, OSError) as e:
-        raise WaveError("the plan of the phase cannot be read: %s" % e)
-    parts = [str(p) for p in state.subphases(phase) if state.phase_paths(p)["plan"].is_file()]
-    tasks, criteria = list(data["tasks"]), list(data["criteria"])
-    for part in parts:
-        try:
-            sub = plan.load_plan(state.phase_paths(part)["plan"])
-        except (plan.PlanError, OSError) as e:
-            raise WaveError("the plan of %s cannot be read: %s" % (os.path.basename(part), e))
-        tasks += sub["tasks"]
-        criteria += [dict(c, id="%s/%s" % (os.path.basename(part).split("-")[0], c["id"])) for c in sub["criteria"]]
-    return data, tasks, parts or [phase], criteria
 
 
 def _merge_base(top, cfg, head):
@@ -212,13 +193,13 @@ def _reuse(top, phase, base, head, parcel, files):
     return None
 
 
-def _fresh(top, cfg, phase, data, tasks, base, head, say, orchestrator=None):
+def _fresh(top, cfg, phase, data, base, head, say, orchestrator=None):
     """The closing review: a run of its own, driven to its end. (status, line, state of the run)."""
     branch = out(top, "symbolic-ref", "--short", "-q", "HEAD")
     if not branch:
         raise WaveError("the checkout %s is on no branch (detached HEAD): the closing review runs on the phase branch" % top)
     prepare.need_orca()
-    size = data["size"]["tag"]
+    size, tasks = data["size"]["tag"], data["tasks"]
     run = prepare._run_id(top, phase, head, "-close")
     args = {
         "run": run, "cap": prepare._cap(cfg), "part_dir": phase,
@@ -284,8 +265,8 @@ def _close(cwd, phase_dir, pr, say, emit, orchestrator=None):
         raise WaveError(str(e))
     head = out(top, "rev-parse", "HEAD")
     base = _merge_base(top, cfg, head)
-    data, tasks, _, _ = _tasks(phase)
-    parcel = review.parcel(top, {"tasks": tasks}, cfg, base, head)
+    data = integrate.whole_plan(str(phase))[0]
+    parcel = review.parcel(top, data, cfg, base, head)
     emit("Parcel: " + tags.line(parcel))
     files = _files(top, base, head)
     rec, how = None, None
@@ -296,14 +277,14 @@ def _close(cwd, phase_dir, pr, say, emit, orchestrator=None):
         if shut:
             rec, how = shut[0], "reused the closing review of run %s (it covered %s)" % (shut[1], head[:8])
         else:
-            status, line, st = _fresh(top, cfg, phase, data, tasks, base, head, say, orchestrator)
+            status, line, st = _fresh(top, cfg, phase, data, base, head, say, orchestrator)
             if status != "done" or not st:
                 emit("closing review: %s" % line)
                 return 3 if status == "needs-owner" else 1
             head = out(top, "rev-parse", "HEAD")  # the closing run's fixes moved the branch: the record is for the head they made
             base = _merge_base(top, cfg, head)
             files = _files(top, base, head)
-            moved = review.parcel(top, {"tasks": tasks}, cfg, base, head)
+            moved = review.parcel(top, data, cfg, base, head)
             if moved != parcel:
                 parcel = moved
                 emit("Parcel: " + tags.line(parcel))
