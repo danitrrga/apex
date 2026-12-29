@@ -605,7 +605,7 @@ def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda li
         result["verify"] = {"ran": True, "rc": code, "line": line + (" (%s)" % ", ".join(urls) if urls else "")}
         result["ok"] = code == 0
         if result["ok"]:
-            result["protected"] = [p for p in _changed(top, base, cfg) if globs.matches_any(p, plan_form.protected_paths(cfg))]
+            result["protected"] = [p for p in _changed(top, base, cfg) if globs.matches_any(p, plan_form.protected_paths(cfg), nocase=True)]
     return (0 if result["ok"] else 1), result
 
 
