@@ -353,6 +353,24 @@ case("two subphases, clean", phase(top, body=GOAL + "## Approach\nT1, then T2; D
 case("a subphase citing D9 is fine", phase(top, body=GOAL + "## Approach\nT1, then T2; D1 and C1.\n\n" + SIZE, pre_fm=dict(PRE, parts=2), extra=subs(b2=SBODY.replace("D1", "D9"))),
      exact=(0, 0))
 
+# With several parts, all small, `wave new` reads each part's own plan.md, so lint asks each. Seen red:
+#   FAIL: error: no postmortem, two small parts without security_review: '01.1-a/plan.md: security_review: missing: ...' not in []
+NEEDS = "security_review: missing: a small plan that skips the post-mortem says whether it needs the security review (true or false)"
+
+
+def small_parts(sizes=("small", "small"), **keys):
+    plans = {"01.%d-%s/plan.md" % (n, x): dict(SUB(n, n), **keys) for n, x in ((1, "a"), (2, "b"))}
+    for fm, tag in zip(plans.values(), sizes):
+        fm["size"] = dict(fm["size"], tag=tag)
+    bodies = {rel: fm_text(fm) + SBODY.replace("S1", fm["tasks"][0]["id"]) for rel, fm in plans.items()}
+    return phase(top, body=GOAL + "## Approach\nT1, then T2; D1 and C1.\n\n" + SIZE, post=None, pre_fm=dict(PRE, parts=2), extra=bodies)
+
+
+case("no postmortem, two small parts without security_review", small_parts(),
+     ["01.1-a/plan.md: " + NEEDS, "01.2-b/plan.md: " + NEEDS], exact=(2, 0))
+case("no postmortem, two small parts that say security_review", small_parts(security_review=False), exact=(0, 0))
+case("no postmortem, one part of two is not small: the post-mortem is owed", small_parts(("small", "normal")), exact=(0, 0))
+
 # ---- a workspace whose code lives in nested repositories (`project.repos`): a part is judged against the repository it works in.
 # Red before the code, quoted (the part_repo cases left out, since the module has no part_repo: AttributeError: module
 # 'apex.plan_form' has no attribute 'part_repo'):
