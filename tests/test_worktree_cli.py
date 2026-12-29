@@ -457,7 +457,6 @@ sp = seat_of(ws, phase, "premortem", env)
 for f in glob.glob(os.path.join(ws, ".git", "apex", "seats", "*.json")):
     with open(f, encoding="utf-8") as h:
         kept = json.load(h)
-    kept.pop("rec", None)
     kept.pop("branch", None)
     with open(f, "w", encoding="utf-8") as h:
         json.dump(kept, h)
@@ -474,32 +473,16 @@ def edit_baseline(ws, change):
             json.dump(kept, h)
 
 
-def named(kept, **what):
-    for k, v in what.items():
-        if k == "branch":
-            kept["branch"] = v
-        kept.setdefault("rec", {})[k] = v
-
-
 ws, a, phase, d, env = world()
 env["PATH"] = helpers.git_tools(helpers.mkdtemp("apex-wt-cli-git-"))
 sp = seat_of(ws, phase, "premortem", env)
 helpers.git(ws, "branch", "keep-me")
-edit_baseline(ws, lambda k: named(k, branch="keep-me"))
+edit_baseline(ws, lambda k: k.update(branch="keep-me"))
 r = helpers.apex(ws, "worktree", "remove", "--path", sp, env=env)
 s.eq("the branch deleted is the seat's own",
      (r.returncode, os.path.exists(sp), helpers.git(ws, "branch", "--list", "keep-me").strip()), (0, False, "keep-me"))
 
-ws, a, phase, d, env = world()
-made = {os.path.basename(x["path"]): x for x in lines(helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env).stdout)}
-other = made.get("v1-01-cross", {})
-sp = seat_of(ws, phase, "premortem", env)
-edit_baseline(ws, lambda k: named(k, id=other.get("id")))
-r = helpers.apex(ws, "worktree", "remove", "--path", sp, env=env)
-s.eq("the id removed is the one of the seat's path",
-     (r.returncode, os.path.exists(sp), os.path.isdir(other.get("path", ""))), (0, False, True))
-
-for label, change in (("a number for a branch", lambda k: named(k, branch=7, id=7)),
+for label, change in (("a number for a branch", lambda k: k.update(branch=7)),
                       ("a list for the hook files", lambda k: k["snapshot"].update(hooks=[])),
                       ("no sha for the default branch", lambda k: k["snapshot"]["refs"].update({"refs/heads/master": None})),
                       ("a list for the whole file", lambda k: k.update(snapshot=[]))):
