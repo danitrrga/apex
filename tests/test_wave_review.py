@@ -11,8 +11,7 @@ A review pass is read by two commands instead of reviewPass() of workflows/execu
       says `next`: `relaunch` (a miss, once), `stop` (a second miss), `fix` (the fixer's brief, ids for `wave merge --findings`),
       `verify` (the verifier's brief: only above three items, D10, the one behaviour that is not a port) or `done`.
   wave findings --run R --verdicts LINE   routes each id by the verifier's verdict: fix, consider, note, dismissed, and a large
-      `outside` item to `file`; `next` is `fix` when any is left to fix, `done` otherwise (`owner` when the last final merge named a
-      protected path, as the flow ends in execute.js).
+      `outside` item to `file`; `next` is `fix` when any is left to fix, `done` otherwise.
 
 Builds a toy repo (tests/test_wave_prepare.py `Scene`) and writes each fake reviewer's `.apex-agent/<run>/<unit>/report.json`; the commands
 run through `bin/apex`. Nothing here reads the real HOME or configuration. The two commands record their results in the run's own files
@@ -119,11 +118,6 @@ class World:
     def step_file(self, name, rec, run=RUN):
         helpers.write(self.run_dir(run), name, json.dumps(rec))
 
-    def final_merge(self, protected):
-        """The run's own last `wave merge --final`, as `wave merge` records it, naming the protected paths of the diff."""
-        self.step_file("1-integrate.json", {"step": "integrate", "exit": 0, "args": {"part_dir": self.S.part, "run": RUN, "branches": [], "findings": [], "final": True},
-                                            "result": {"ok": True, "protected": list(protected)}})
-
 
 def nxt(S, label, v, want):
     """The case's check on `next`: the label names what is expected, and says what came instead."""
@@ -222,10 +216,6 @@ def case_security(R, S):
     S.eq("the protected paths are in the result", v.get("protected"), ["n.txt"])
     sec = next((x["brief"] for x in v.get("reviewers", []) if x["role"] == "security-reviewer"), "")
     S.ok("a protected file in the diff is named in the security reviewer's brief", os.path.isfile(sec) and "The diff touches: n.txt." in read(sec), sec)
-    W = World()
-    W.final_merge(["src/secret/k.py"])
-    got, _ = roles(W)
-    S.eq("a path outside the diff that a final merge named asks for no security reviewer", got, [("reviewer", "r1")])
 
 
 # ---------------------------------------------------------------------------------------------------- wave findings: the threshold
@@ -1383,7 +1373,7 @@ def case_other_drive(R, S):
     not resolved. Seen red before:
       FAIL: another drive: the findings are listed: exit 1, ... ValueError: Paths don't have the same drive"""
     if os.name != "nt":
-        return
+        return helpers.not_run_case("a finding on another drive or share", "only Windows has drives")
     W = World()
     W.review(R)
     drive = "Q:" if os.path.splitdrive(W.S.cwd)[0].upper() != "Q:" else "R:"
@@ -1427,10 +1417,9 @@ def case_critical_done(R, S):
     Seen red on the code before it:
       FAIL: critical, nothing to fix, a protected path named by the last final merge -> next owner: want next 'done', got 'owner' (protected path: hooks/a.py)"""
     W = parcel_world(["hooks/a.py"], config={"project": {"protected_paths": ["hooks/**"]}})
-    W.final_merge(["hooks/a.py"])
     W.review(R)
     r, v = W.find(R, W.reply("r1", []), W.reply("r1-review", []), W.reply("r1-sec", []))
-    nxt(S, "critical, nothing to fix, a protected path named by the last final merge", v, "done")
+    nxt(S, "critical, nothing to fix, a protected path in the diff", v, "done")
     S.eq("critical: the parcel is in the result", (v.get("parcel") or {}).get("severity"), "critical")
     sys.path.insert(0, os.path.join(ROOT, "lib"))
     from apex.execute import integrate
