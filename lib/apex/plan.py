@@ -173,8 +173,7 @@ def _object(p, obj, key, field, keys, required=True):
 
 
 def _list(p, obj, key, field, required=True):
-    v = p.value(obj, key, field, lambda v: isinstance(v, list), "a list", required)
-    return v
+    return p.value(obj, key, field, lambda v: isinstance(v, list), "a list", required)
 
 
 def _reasons(p, items, field):
@@ -227,11 +226,11 @@ def _plan_problems(data):
 def _tasks(p, tasks):
     ids = {}
     for i, t in enumerate(tasks):
-        if isinstance(t, dict) and nonblank(t.get("id")) and isinstance(t["id"], str):
+        if isinstance(t, dict) and nonblank(t.get("id")):
             ids.setdefault(t["id"], t)
     seen = set()
     for i, t in enumerate(tasks):
-        tid = t.get("id") if isinstance(t, dict) and isinstance(t.get("id"), str) and t["id"].strip() else None
+        tid = t.get("id") if isinstance(t, dict) and nonblank(t.get("id")) else None
         name = "tasks[%s]" % (tid if tid else i)
         if not isinstance(t, dict):
             p.add(name, "must be an object")
@@ -268,7 +267,7 @@ def _tasks(p, tasks):
         if fx and ui is False:
             p.add(name + ".firefox", "true needs ui: true")
         p.one_of(t, "review", name, REVIEWS, required=False)
-        p.value(t, "tags", name, lambda v: isinstance(v, list) and all(nonblank(x) and isinstance(x, str) for x in v),
+        p.value(t, "tags", name, lambda v: isinstance(v, list) and all(nonblank(x) for x in v),
                 "a list of tag names", required=False)  # the names are plan_form's, against the repository's catalogue
         tests = _list(p, t, "tests", name)
         if tests is not None:
@@ -284,30 +283,26 @@ def _tasks(p, tasks):
                     p.value(test, k, tn, nonblank, "a non-empty string")
 
 
-def _round_problems(data, keys, extra):
+def _round(data, keys):
+    """What the two critique files share: no other field, a verdict and a round."""
     p = _Problems()
     p.unknown(data, keys, "")
     p.one_of(data, "verdict", "", VERDICTS)
     p.value(data, "round", "", lambda v: _int(v) and v >= 1, "an integer of at least 1")
-    extra(p, data)
-    return p.found
-
-
-def _premortem_extra(p, data):
-    p.one_of(data, "size_tag", "", TAGS)
-    p.value(data, "parts", "", lambda v: _int(v) and v >= 1, "an integer of at least 1")
-
-
-def _postmortem_extra(p, data):
-    p.value(data, "security_review", "", lambda v: isinstance(v, bool), "true or false")
+    return p
 
 
 def _premortem_problems(data):
-    return _round_problems(data, ("verdict", "size_tag", "parts", "round"), _premortem_extra)
+    p = _round(data, ("verdict", "size_tag", "parts", "round"))
+    p.one_of(data, "size_tag", "", TAGS)
+    p.value(data, "parts", "", lambda v: _int(v) and v >= 1, "an integer of at least 1")
+    return p.found
 
 
 def _postmortem_problems(data):
-    return _round_problems(data, ("verdict", "security_review", "round"), _postmortem_extra)
+    p = _round(data, ("verdict", "security_review", "round"))
+    p.value(data, "security_review", "", lambda v: isinstance(v, bool), "true or false")
+    return p.found
 
 
 def _load(path, label, problems):

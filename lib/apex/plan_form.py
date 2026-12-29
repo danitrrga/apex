@@ -28,6 +28,7 @@ and gives nothing.
 Imports the standard library, `config`, `plan`, `core.globs` and `core.tags`; the checks that need git or the configuration reach them only when
 a cite or a task asks.
 """
+import functools
 import os
 import re
 
@@ -79,8 +80,6 @@ def _items(lines):
 class _Form:
     def __init__(self, dir, out):
         self.dir, self.errors, self.warnings = dir, out["errors"], out["warnings"]
-        self._main = False  # not looked for yet; then (root, None) or (None, why)
-        self._cfg = False  # likewise: (configuration, None) or (None, why)
 
     def error(self, rel, field, reason):
         self.errors.append("%s: %s: %s" % (rel, field, reason))
@@ -88,38 +87,36 @@ class _Form:
     def warn(self, rel, field, reason):
         self.warnings.append("%s: %s: %s" % (rel, field, reason))
 
+    @functools.cached_property
     def cfg(self):
         """(configuration, None), or (None, why not)."""
-        if self._cfg is False:
-            try:
-                self._cfg = (config.load(self.dir, quiet=True), None)
-            except config.ConfigError as e:
-                self._cfg = (None, str(e))
-        return self._cfg
+        try:
+            return config.load(self.dir, quiet=True), None
+        except config.ConfigError as e:
+            return None, str(e)
 
     def repo(self, rel):
         """The repository of `project.repos` the plan file `rel` works in (`part_repo`), or None."""
-        cfg, _ = self.cfg()
+        cfg, _ = self.cfg
         return part_repo(os.path.dirname(os.path.join(self.dir, rel)), cfg) if cfg else None
 
     def checkout(self, rel):
         """(where the cites of plan file `rel` are looked up, None), or (None, why not): the repository of its part when that is
         declared, else the main checkout."""
-        root, why = self.main()
-        cfg = self.cfg()[0]
+        root, why = self.main
+        cfg = self.cfg[0]
         entry = cfg["project"]["repos"].get(self.repo(rel)) if cfg else None
         if root is not None and entry:
             root = os.path.realpath(os.path.join(root, entry["path"]))
         return root, why
 
+    @functools.cached_property
     def main(self):
         """(main checkout, None), or (None, why not)."""
-        if self._main is False:
-            try:
-                self._main = (os.path.realpath(config.main_checkout(self.dir)), None)
-            except config.ConfigError as e:
-                self._main = (None, str(e))
-        return self._main
+        try:
+            return os.path.realpath(config.main_checkout(self.dir)), None
+        except config.ConfigError as e:
+            return None, str(e)
 
     def headings(self, rel, scanned):
         for h in HEADINGS[os.path.basename(rel)]:
@@ -291,7 +288,7 @@ def _security(f, rel, seen):
     tasks = [(r, t) for r, d in seen.items() if d is not None for t in plan._tasks_of(d) if isinstance(t.get("files"), list)]
     if not tasks:
         return
-    cfg, why = f.cfg()
+    cfg, why = f.cfg
     if cfg is None:
         f.warn(rel, "security_review", "NOT RUN, NOT ARMED: the protected paths are unknown (%s)" % why)
         return
@@ -326,7 +323,7 @@ def _repo_names(f, seen):
         name = data.get("repo") if data is not None else None
         if not isinstance(name, str) or not name.strip():
             continue
-        cfg, why = f.cfg()
+        cfg, why = f.cfg
         if cfg is None:
             f.warn(rel, "repo", "NOT RUN, NOT ARMED: project.repos is unknown (%s)" % why)
         elif name not in cfg["project"]["repos"]:
@@ -341,7 +338,7 @@ def _task_tags(f, seen):
         named = [t for t in plan._tasks_of(data or {}) if isinstance(t.get("tags"), list) and t["tags"]]
         if not named:
             continue
-        cfg, why = f.cfg()
+        cfg, why = f.cfg
         root, why_root = f.checkout(rel)
         if cfg is None or root is None:
             f.warn(rel, "tasks[%s].tags" % named[0].get("id"), "NOT RUN, NOT ARMED: the catalogue is unknown (%s)" % (why or why_root))
