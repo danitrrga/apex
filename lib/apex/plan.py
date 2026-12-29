@@ -403,8 +403,9 @@ def _wave_warnings(label, data, w):
 def _plan_warnings(label, data, w):
     size = data.get("size") if isinstance(data.get("size"), dict) else {}
     tasks = _tasks_of(data)
-    widest = max([sum(1 for t in tasks if t.get("wave") == n) for n in {t["wave"] for t in tasks if _int(t.get("wave"))}], default=0)
-    if _int(size.get("agents")) and tasks and size["agents"] != widest:
+    waves = [t.get("wave") for t in tasks]
+    widest = max(map(waves.count, waves), default=0) if all(map(_int, waves)) else 0  # a wave that is no number: nothing to count
+    if _int(size.get("agents")) and widest and size["agents"] != widest:
         w.append("%s: size.agents: %d, but the widest wave has %d task(s)" % (label, size["agents"], widest))
     _wave_warnings(label, data, w)
 
