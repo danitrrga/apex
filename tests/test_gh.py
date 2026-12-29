@@ -91,6 +91,17 @@ go("a GET that fails on every try ends as GhError after 3 tries", [fail("HTTP 50
 s.eq("the backoff ran between the tries, not after the last", len(SLEPT), 2)
 go("a GET that fails twice then answers", [fail("HTTP 502"), fail("HTTP 504"), GREEN], 3, {"ok": True}, PULL)
 
+# a lost network, as gh 2.106.0 words it: a name that does not resolve, a proxy that is down
+NO_NAME = "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com"
+NO_ROUTE = ('Get "https://api.github.com/x": proxyconnect tcp: dial tcp 127.0.0.1:9: connectex: No connection could be made '
+            "because the target machine actively refused it.")
+for label, msg in [("an unresolved name", NO_NAME), ("a refused dial", NO_ROUTE), ("no such host", "lookup api.github.com: no such host")]:
+    go("a GET that fails once with %s is answered" % label, [fail(msg), GREEN], 2, {"ok": True}, PULL)
+del os.environ["APEX_GH_BACKOFF_S"]
+go("a GET through a lost network ends as GhError after 3 tries", [fail(NO_NAME)], 3, gh.GhError, PULL)
+s.ok("the tries of a read span a drop of 30 seconds: waited %s s" % sum(SLEPT), sum(SLEPT) >= 30)
+os.environ["APEX_GH_BACKOFF_S"] = "0"
+
 # a write is never tried again: the first call may have been done
 for method in ("POST", "PATCH"):
     go("a %s that fails with HTTP 502 is called once" % method, [fail("HTTP 502"), GREEN], 1, gh.GhError, PULL + "/comments", method, {"body": "x"})
