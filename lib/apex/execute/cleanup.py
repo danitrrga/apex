@@ -171,7 +171,7 @@ def leftover(paths):
                         cmd = f.read().replace(b"\0", b" ").decode("utf-8", "replace").strip()
                 except OSError:
                     cmd = ""
-                found.append({"pid": int(name), "cwd": cwd, "worktree": p, "cmd": cmd[:200]})
+                found.append({"pid": int(name), "cwd": cwd, "worktree": p, "cmd": verify.redact(cmd)[:200]})
                 break
     return found
 
