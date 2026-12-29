@@ -1007,6 +1007,35 @@ s.eq("open phase: the old copy is as it was", (read(os.path.join(old, "audit.tsv
 s.eq("open phase: docs commit from its worktree", apex(wm, "docs", "commit", "-m", "stage", env=SESSION).returncode, 0)
 s.ok("open phase: the stage is on origin's apex-docs", b"planning" in tree_files(bare_m, "apex-docs").get(OPEN + "/audit.tsv", b""))
 
+# ---- each question goes to origin once: the calls of a command that reach it ------------------------------------------------------
+# Seen red with the answer read again before the first push, one fetch per branch and the former name asked for every time:
+#   FAIL: calls: docs branch: got ['ls-remote', 'fetch', 'fetch', 'ls-remote'], want ['ls-remote', 'fetch']
+#   FAIL: calls: a save on apex-docs: got ['ls-remote', 'fetch', 'fetch', 'ls-remote', 'fetch', 'fetch', 'push'], want ['ls-remote', 'fetch', 'push']
+#   FAIL: calls: a list: got ['ls-remote', 'fetch', 'fetch'], want ['ls-remote', 'fetch']
+#   FAIL: calls: a save on the default branch: got ['ls-remote', 'fetch', 'ls-remote', 'fetch', 'push'], want ['ls-remote', 'fetch', 'push']
+def calls(label, repo, *args):
+    trace = os.path.join(helpers.mkdtemp("apex-trace-"), "trace")
+    r = apex(repo, *args, env={"GIT_TRACE2": trace, "GIT_TRACE2_BRIEF": "1"})
+    s.eq("%s: exit code" % label, (r.returncode, r.stderr), (0, ""))
+    return re.findall(r"^start \S*git(?:\.exe)? .*? (ls-remote|fetch|push) ", read(trace), re.M)
+
+
+SAVE = ["ls-remote", "fetch", "push"]
+bare_n = seed_world({"docs_branch": True}, docs={"project.md": "published\n"})
+cn = clone(bare_n)
+s.eq("calls: docs branch", calls("calls: docs branch", cn, "docs", "branch"), ["ls-remote", "fetch"])
+helpers.write(cn, ".apex/notes.md", "n\n")
+s.eq("calls: a save on apex-docs", calls("calls: a save on apex-docs", cn, "docs", "commit", "-m", "n"), SAVE)
+s.eq("calls: a list", calls("calls: a list", cn, "phase", "list"), ["ls-remote", "fetch"])
+helpers.git(cn, "remote", "set-url", "origin", os.path.join(helpers.mkdtemp("apex-none-"), "no-such-repo"))
+helpers.write(cn, ".apex/notes.md", "offline\n")
+r = apex(cn, "docs", "commit", "-m", "offline")
+s.eq("calls: origin out of reach: exit code", r.returncode, 1)
+s.ok("calls: origin out of reach: the save says nothing was pushed", "fetch from origin failed, so nothing was pushed" in r.stderr, r.stderr)
+cn = clone(seed_world({"team": True}))
+helpers.write(cn, ".apex/notes.md", "n\n")
+s.eq("calls: a save on the default branch", calls("calls: a save on the default branch", cn, "docs", "commit", "-m", "n"), SAVE)
+
 # ---- Windows: a file held open, then a working directory inside .apex/ ---------------------------------------------------------
 if not WINDOWS:
     helpers.not_run_case("a stale .apex/ file held open and a working directory inside .apex/", "Windows only: a held handle blocks git's unlink there")
