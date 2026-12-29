@@ -481,7 +481,7 @@ gate` and `--resume R` take a correction, the gate again and a cut run up. `--or
 that chat each worker's question (or escalation), a stall notice and one status line at the end. Orca's own `escalation` about a worker (a usage
 limit, a prompt a person must answer) is told once and asks for no reply; the council seat at its usage limit is stopped and starts on
 Claude, any other worker waits. The chat answers a worker by replying to the run's forwarded message (`orca orchestration reply --id <its id> --body-file -`; the run's progress line prints the
-id): the run hands the reply to the worker as its coordinator, and the worker carries on in its worktree. Each question and its
+id): the run hands the reply to the worker as its coordinator, and the worker carries on in its worktree. A reply sent by a worker of the run is no answer. Each question and its
 answer is kept per task in the run's `state.json`, and every later attempt of that task reads them in its prompt, the newest first
 and cut at a cap, with all of them in `state.json`. With an orchestrator, an executor is told to ask instead of ending `failed` when
 what stops it lies outside its code (its worktree, its scope, an owner step). A retry reads the reason of the failure first and
@@ -499,7 +499,7 @@ in `.github/tags.json` is above the task's own severity (Principle 12) has faile
 the new attempt is told to drop the change and report the defect in `outside`.
 
 A needs-owner stop is a pause (state `active`, workers kept, `--resume` carries on) when Orca gave a call no answer (a fault that passes is asked again first, for
-`APEX_ORCA_RETRY_S`, 300 s, and a stop Orca cannot confirm is no answer; a follow-up to a worker that gets no answer ends the run instead, and so does a worker that cannot be stopped after a change of the shared git setup), when Orca gave no clear answer to a worker's start (the resume asks it whether the worker is there) or to `worktree create` (the resume names the branch that may be left and makes another), when the shared git setup changed while a batch ran, and when a read-only seat changed tracked files (or HEAD) in its worktree twice; open
+`APEX_ORCA_RETRY_S`, 300 s, and a stop Orca cannot confirm is no answer, except that of a seat at its usage limit, which is asked again; a follow-up to a worker that gets no answer ends the run instead, and so does a worker that cannot be stopped after a change of the shared git setup), when Orca gave no clear answer to a worker's start (the resume asks it whether the worker is there) or to `worktree create` (the resume names the branch that may be left and makes another), when the shared git setup changed while a batch ran, and when a read-only seat changed tracked files (or HEAD) in its worktree twice; open
 review findings, a fixer with no commit, rounds or the mechanical limit (two fixers per failure) used up and a red base the part did not make are ends, and
 `--resume` refuses them. An interrupt is a pause too: to pause a run, interrupt its own terminal (`orca terminal send --terminal <handle>
 --interrupt`). Its workers are stopped and kept, `--resume` sends each on from where it was, and `apex wave remove --run R` drops the run

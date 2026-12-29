@@ -83,18 +83,28 @@ def case_reply_retried(root, S):
 
 def case_reply_refused(root, S):
     """A reply Orca refuses for good leaves the question unanswered in the state and is told to the orchestrator, never a silent park (S7, O7).
-    Seen red on the code before: FAIL: refused: the orchestrator is told the answer was not given -> []"""
+    Seen red on the code before: FAIL: refused: the orchestrator is told the answer was not given -> []
+    and while the refused reply was not kept: FAIL: refused: the one reply is not noted as a second answer: got ["a second answer to T1 ctx_1 was not given: the run's reply was refused"], want []"""
     w = ask_world({"T1": {"mode": "ask", "question": "which colour?"}}, reply_fail="the question is gone")
     p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: status_id(w, "which colour?") or p.poll() is not None)
     orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "blue")
-    told = wait_for(lambda: [x for x in sent(w, ORCH) if "answer not given" in x["subject"]] or p.poll() is not None)
+    def refused():  # the run saves it after the notice is sent, so the state is what is waited for
+        try:
+            return any(v.get("refused") for v in w.state(w.runs()[0]).get("relay", {}).values())
+        except (OSError, ValueError, IndexError):
+            return False
+    wait_for(lambda: refused() or p.poll() is not None)
     told = [x for x in sent(w, ORCH) if "answer not given" in x["subject"]]
     S.ok("refused: the orchestrator is told the answer was not given -> %s" % [x["subject"] for x in told], len(told) == 1 and "the question is gone" in told[0]["body"])
     run = w.runs()[0] if w.runs() else ""
     rel = (w.state(run).get("relay") or {}) if run else {}
     S.ok("refused: the question stays unanswered, the refusal kept -> %s" % rel, bool(rel) and all(v.get("answer") is None and v.get("refused") for v in rel.values()))
     S.eq("refused: nothing was delivered", run_replies(w), [])
+    reads = lambda: len([c for c in w.calls() if "status" in (c.get("check", {}).get("types") or "")])
+    seen = reads()
+    wait_for(lambda: reads() >= seen + 2 or p.poll() is not None)  # a whole read of the inbox after the refusal, the reply still unread
+    S.eq("refused: the one reply is not noted as a second answer", [e for e in events(w) if "second answer" in e], [])
     kill_group(p)
 
 
@@ -143,6 +153,146 @@ def case_answer_is_a_reply(root, S):
                 r.relay()
                 notes = [x for x in r.st.get("events") or [] if "reply to the run's message" in x]
                 S.ok("answer: a message with no thread is noted once, with what an answer is -> %s" % r.st.get("events"), len(notes) == 1)
+    finally:
+        for k, v in saved.items():
+            setattr(orca_m, k, v)
+
+
+def case_answer_sender(root, S):
+    """An answer is a reply from somebody other than the run's own workers: a reply sent as the asker's terminal, a sibling's terminal or a sibling's `dispatch:` name is noted
+    once and not given, and the question goes on waiting. The orchestrator answers from a chat, or, as a dispatched worker of another run, from a `structworker_` handle."""
+    for label, other in (("chat", None), ("worker of another run", "structworker_9999")):
+        w = ask_world({"T1": {"mode": "ask", "question": "which colour?"}, "T2": "later"})
+        p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
+        wait_for(lambda: (status_id(w, "which colour?") and len(units(w)) == 2) or p.poll() is not None)
+        by_unit = {d["unit"]: (did, d["terminal"]) for did, d in w.dispatches().items()}
+        env = w.env()
+        for k in ("ORCA_AGENT_SESSION_ID", "ORCA_AGENT_SESSION_SPAWN_TOKEN", "ORCA_STRUCTURED_SESSION"):  # a reply sent as a handle carries no chat session
+            env.pop(k)
+
+        def answer(handle, body):
+            return subprocess.run([os.path.join(w.bin, "orca"), "orchestration", "reply", "--from", handle, "--id", str(status_id(w, "which colour?")), "--body", body, "--json"],
+                                  env=env, capture_output=True, text=True, timeout=60)
+
+        def noted():
+            return [x for x in events(w) if "from a worker of this run" in x]
+        for handle, body in ((by_unit["T1"][1], "own"), (by_unit["T2"][1], "sibling"), ("dispatch:" + by_unit["T2"][0], "sibling's dispatch")):
+            answer(handle, body)
+        wait_for(lambda: len(noted()) >= 3 or run_replies(w) or p.poll() is not None)
+        time.sleep(0.5 * T)  # more ticks with the three still unread
+        S.eq("sender (%s): no reply of a worker is given" % label, [x["body"] for x in run_replies(w)], [])
+        S.eq("sender (%s): each is noted once" % label, len(noted()), 3)
+        if other:
+            answer(other, "green")
+        else:
+            orchestra(w, "orchestration", "reply", "--id", str(status_id(w, "which colour?")), "--body", "green")
+        wait_for(lambda: run_replies(w) or p.poll() is not None)
+        helpers.write(w.dir, "go-T2", "")
+        r = finish_run(p, timeout=120 * T)
+        S.ok("sender (%s): the run is done" % label, bool(line_of(r)) and line_of(r).group(2) == "done", "exit %d, %r %r" % (r.returncode, r.stdout[-300:], r.stderr[-300:]))
+        S.eq("sender (%s): the orchestrator's answer is the one given" % label, [x["body"] for x in run_replies(w)], ["green\n"])
+
+
+def case_sender_reopened(root, S):
+    """Every dispatch a worker has had, and the terminal Orca names for each, is a name of that worker: a reply sent under one of them is no answer. A tick with no reply
+    to judge asks Orca nothing."""
+    from types import SimpleNamespace
+    from apex.execute import orca as orca_m
+    saved = {k: getattr(orca_m, k) for k in ("peek_answers", "show", "reply")}
+    try:
+        terminals = {"ctx_1": "structworker_1", "ctx_2": "structworker_2"}
+        asked = []
+        orca_m.show = lambda d, retry=True: asked.append(d) or {"state": "running", "terminal": terminals[d]}
+        for how in ("unpause", "repair"):
+            mail, given = [], []
+            orca_m.peek_answers = lambda term, run: list(mail)
+            orca_m.reply = lambda *a: given.append(a[1])
+            rec = {"unit": "T1", "dispatch": "ctx_1", "released": False, "line": "done"}
+            entry = {"question": "q_1", "dispatch": "ctx_1", "unit": "T1", "subject": "which?", "text": "which?", "answer": None}
+            r = bare_run(helpers.mkdtemp("apex-reopened-"), workers={"T1/1": rec}, relay={"s_1": entry})
+            r.send_on, r.signal = lambda *a: "ctx_2", None
+            if how == "unpause":
+                r.unpause(rec)
+            else:
+                r.repair(SimpleNamespace(rec=rec, replaying=False, unit="T1", best_effort=None), "note", "why")
+            S.eq("reopened (%s): the worker is on its new dispatch" % how, rec["dispatch"], "ctx_2")
+            for k, handle in enumerate(("dispatch:ctx_1", "structworker_1", "dispatch:ctx_2", "structworker_2")):
+                mail.append({"id": "a_%d" % k, "type": "status", "subject": "Re: x", "body": "blue", "thread_id": "s_1", "from_handle": handle})
+            r.relay()
+            S.eq("reopened (%s): no reply under a name of the worker is an answer" % how, (given, r.st["relay"]["s_1"]["answer"]), ([], None))
+            del asked[:]
+            r.relay()
+            S.eq("quiet tick (%s): with no reply to judge Orca is asked nothing" % how, asked, [])
+    finally:
+        for k, v in saved.items():
+            setattr(orca_m, k, v)
+
+
+def case_senders_asked_once(root, S):
+    """The workers' names are asked once per tick, at the first reply to be judged, however many wait. Seen red:
+    FAIL: asked once: three replies judged in one tick: got ['ctx_1', 'ctx_2', 'ctx_1', 'ctx_2', 'ctx_1', 'ctx_2'], want ['ctx_1', 'ctx_2']"""
+    from apex.execute import orca as orca_m
+    saved = {k: getattr(orca_m, k) for k in ("peek_answers", "show")}
+    try:
+        asked = []
+        orca_m.show = lambda d, retry=True: asked.append(d) or {"state": "running", "terminal": "structworker_" + d}
+        orca_m.peek_answers = lambda term, run: [{"id": "a_%d" % k, "type": "status", "subject": "Re: x", "body": "blue", "thread_id": "s_1", "from_handle": "dispatch:ctx_1"} for k in range(3)]
+        workers = {u + "/1": {"unit": u, "dispatch": d, "released": False} for u, d in (("T1", "ctx_1"), ("T2", "ctx_2"))}
+        entry = {"question": "q_1", "dispatch": "ctx_1", "unit": "T1", "subject": "which?", "text": "which?", "answer": None}
+        bare_run(helpers.mkdtemp("apex-once-"), workers=workers, relay={"s_1": entry}).relay()
+        S.eq("asked once: three replies judged in one tick", asked, ["ctx_1", "ctx_2"])
+    finally:
+        for k, v in saved.items():
+            setattr(orca_m, k, v)
+
+
+def case_sender_unnamed(root, S):
+    """An unknown dispatch, an earlier one and a released worker count by their dispatch names when Orca refuses to show them, and an empty name is no name. A refusal about the
+    present dispatch of a worker that is not released is raised, and the reply stays unread."""
+    from apex.execute import orca as orca_m
+    saved = {k: getattr(orca_m, k) for k in ("peek_answers", "show", "reply")}
+    try:
+        def refuses(code, only="ctx_1"):
+            def show(d, retry=True):
+                if d == only:
+                    raise orca_m.OrcaRefused("orca worker-show failed (exit 1): %s: no" % code)
+                return {"state": "running"}
+            return show
+        mail = []
+        orca_m.peek_answers = lambda term, run: list(mail)
+        orca_m.reply = lambda *a: None
+
+        def run_of(**rec):
+            del mail[:]
+            entry = {"question": "q_1", "dispatch": "ctx_1", "unit": "T1", "subject": "which?", "text": "which?", "answer": None}
+            return bare_run(helpers.mkdtemp("apex-unnamed-"), workers={"T1/1": dict({"unit": "T1", "dispatch": "ctx_1", "released": False}, **rec)}, relay={"s_1": entry})
+
+        def reply_from(mid, handle):
+            mail.append({"id": mid, "type": "status", "subject": "Re: x", "body": "blue", "thread_id": "s_1", "from_handle": handle})
+
+        for label, code, rec in (("unknown dispatch", "dispatch_not_found", {}), ("released worker", "unavailable", {"released": True}),
+                                 ("earlier dispatch", "unavailable", {"dispatch": "ctx_2", "earlier": ["ctx_1"]})):
+            r, orca_m.show = run_of(**rec), refuses(code)
+            reply_from("a_1", "dispatch:ctx_1")
+            reply_from("a_2", "orchestrator")
+            try:
+                r.relay()
+            except orca_m.OrcaError as e:
+                S.ok("unnamed: %s: judged by the dispatch name -> raised %s" % (label, e), False)
+                continue
+            S.eq("unnamed: %s: judged by the dispatch name" % label, (r.st.get("relay_strays"), r.st["relay"]["s_1"]["answer"]), (["a_1"], "a_2"))
+        r, orca_m.show = run_of(), refuses("unavailable")
+        reply_from("a_1", "orchestrator")
+        try:
+            r.relay()
+            raised = False
+        except orca_m.OrcaError:
+            raised = True
+        S.eq("unnamed: present dispatch: raised, the reply not judged", (raised, r.st["relay"]["s_1"]["answer"], r.st.get("relay_strays")), (True, None, []))
+        r, orca_m.show = run_of(), lambda d, retry=True: {"state": "running", "terminal": ""}
+        reply_from("a_1", "")
+        r.relay()
+        S.eq("unnamed: an empty name is no name", r.st["relay"]["s_1"]["answer"], "a_1")
     finally:
         for k, v in saved.items():
             setattr(orca_m, k, v)
@@ -390,7 +540,7 @@ def case_no_message_id(root, S):
     Seen red on the code before: FAIL: no id: the orchestrator is told the answer cannot be relayed -> []"""
     w = ask_world({"T1": {"mode": "ask", "question": "which colour?"}}, no_ids=True)
     p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
-    wait_for(lambda: [x for x in sent(w, ORCH) if "cannot be relayed" in x["subject"]] or p.poll() is not None)
+    wait_for(lambda: any("cannot be relayed" in e for e in events(w)) or p.poll() is not None)  # written after the notice is sent
     told = [x for x in sent(w, ORCH) if "cannot be relayed" in x["subject"]]
     S.ok("no id: the orchestrator is told the answer cannot be relayed -> %s" % [x["subject"] for x in told], len(told) == 1)
     S.ok("no id: the progress says so", any("cannot be relayed" in e for e in events(w)), repr(events(w)))
@@ -632,25 +782,32 @@ def case_stall_notice(root, S):
         S.ok("stall control: %s ends done" % label, bool(m) and m.group(2) == "done" and r.returncode == 0, "exit %d, %r" % (r.returncode, r.stdout[-200:]))
 
 
-def limit_stop(agent, unit, role, stop=None):
-    """What `steer` does with Orca's usage-limit escalation about one worker: (the dispatches it stopped, the notes, the ids handled, the OrcaError it let through or None)."""
+def limit_stop(agent, unit, role, stop=None, ticks=1, saved=None):
+    """What `steer` does with Orca's usage-limit escalation about one worker: (the dispatches it stopped, the notes, the ids handled, the OrcaError it let through or None). A
+    list of `stop` errors is one per tick; `saved` takes the `unstopped` mark as each note saves it."""
     from apex.execute import run as run_mod
     r = object.__new__(run_mod.Run)
     r.st = {"terminal": "term_1", "workers": {unit + "/1": {"unit": unit, "role": role, "agent": agent, "dispatch": "ctx_1", "released": False}}}
     r.orchestrator, r.orca_run, r.part, r.run = ORCH, "run_1", "01-a", "R"
     stopped, notes = [], []
-    r.announce, r.save, r.note, r.relay = lambda *a, **k: None, lambda: None, notes.append, lambda: None
+    def note(line):  # `Run.note` saves the state
+        notes.append(line)
+        if saved is not None:
+            saved.append(r.st["workers"][unit + "/1"].get("unstopped"))
+    r.announce, r.save, r.note, r.relay = lambda *a, **k: None, lambda: None, note, lambda: None
     mail = {"id": "msg_1", "type": "escalation", "subject": "Worker hit its usage limit", "body": "Error: Antigravity hit its usage limit.",
             "payload": {"taskId": "task_1", "dispatchId": "ctx_1", "handle": "structworker_1", "agent": agent, "failureKind": "usageLimitReached", "orcaContinues": True}}
 
     def fake_stop(dispatch, retry=True):
         stopped.append(dispatch)
-        if stop:
-            raise stop
+        e = stop.pop(0) if isinstance(stop, list) else stop
+        if e:
+            raise e
     real = orca_mod.peek_questions, orca_mod.stop
     orca_mod.peek_questions, orca_mod.stop = lambda term, run: [mail], fake_stop
     try:
-        r.steer()
+        for _ in range(ticks):  # the escalation stays unread in the inbox
+            r.steer()
         raised = None
     except (orca_mod.OrcaError, orca_mod.OrcaDown) as e:
         raised = e
@@ -671,6 +828,19 @@ def case_limit_stop(root, S):
     # a stop Orca refuses is said and the run goes on. Seen red while it ended the run failed: FAIL: limit: a refused stop is noted, the run goes on: got (0, [], 'orca worker-stop failed (exit 1): internal: no')
     _, notes, done, raised = limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaRefused("orca worker-stop failed (exit 1): internal: no"))
     S.eq("limit: a refused stop is noted, the run goes on", (len([n for n in notes if "internal: no" in n and "r1-review" in n]), done, raised and str(raised)), (1, ["msg_1"], None))
+    # an unconfirmed stop is asked again on the next tick and noted once, the escalation not yet handled. Seen red:
+    #   FAIL: limit: an unconfirmed stop is asked again and noted once: got (['ctx_1'], 1, ['msg_1'], None), want (['ctx_1', 'ctx_1'], 1, [], None)
+    stopped, notes, done, raised = limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaRefused("orca worker-stop failed (exit 1): stop_unknown: Stop of ctx_1 is unconfirmed."), ticks=2)
+    S.eq("limit: an unconfirmed stop is asked again and noted once", (stopped, len([n for n in notes if "stop_unknown" in n and "r1-review" in n]), done, raised and str(raised)),
+         (["ctx_1", "ctx_1"], 1, [], None))
+    # the mark is saved with its note, and a refusal after an unconfirmed stop is noted too. Seen red:
+    #   FAIL: limit: the mark is saved with its note: got [None], want [True]
+    #   FAIL: limit: a refusal after an unconfirmed stop is noted: got (1, ['msg_1']), want (2, ['msg_1'])
+    marks = []
+    errors = [orca_mod.OrcaRefused("orca worker-stop failed (exit 1): stop_unknown: unconfirmed"), orca_mod.OrcaRefused("orca worker-stop failed (exit 1): internal: no")]
+    _, notes, done, _ = limit_stop("antigravity", "r1-review", "reviewer", errors, ticks=2, saved=marks)
+    S.eq("limit: the mark is saved with its note", marks[:1], [True])
+    S.eq("limit: a refusal after an unconfirmed stop is noted", (len(notes), done), (2, ["msg_1"]))
     S.ok("limit: Orca down is let through, the run pauses", isinstance(limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaDown("no answer"))[3], orca_mod.OrcaDown))
 
 
@@ -751,7 +921,7 @@ def case_steer_other_terminal(root, S):
     kill_group(q)
 
 
-CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_notices_unanswered, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_sender, case_sender_reopened, case_senders_asked_once, case_sender_unnamed, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_notices_unanswered, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:

@@ -23,7 +23,7 @@ Orchestrator steering (Orca 1.4.273, live probe): a worker's `worker_done` and a
 --terminal T --run R --peek [--types a,b]` lists the unread ones of that run (only those types when `--types` is given) and never marks them read, `--peek` with `--all` is refused, a
 check with neither consumes; `send --type escalation` from a run's terminal is refused (`sender_not_assignee`), `--type status` to `orca_session_id:<uuid>` lands in `state.json["chat"]`
 (`behave["status_fail"]` refuses it); every `send` that is not a follow-up answers with its message's id (`{"message": {"id": "msg_<n>"}}`), and `check --full` gives the rows as Orca keeps
-them (`from_handle`, `to_handle`, `thread_id`). `orchestration reply --id M` (live probes C and D): `--from` with the session variables in the environment is refused
+them (`from_handle`, `to_handle`, `thread_id`). A worker sends as its `terminal`, which `worker-show` names (live, Orca 1.4.311). `orchestration reply --id M` (live probes C and D): `--from` with the session variables in the environment is refused
 (`consumer_fenced`: a chat cannot reply in another caller's name); a reply to a worker's question wakes that worker as a `send` to its dispatch does; a reply to a status the run
 sent lands in that run's inbox (the run bound to the sender terminal) as a `status` titled `Re: <its subject>` with `thread_id` M; `--retry-request R` is a UUID (any other text is refused, Orca 1.4.311), and one seen before replays
 its first answer and delivers nothing; `reply_fail` refuses the run's reply for good, `reply_down: N` answers the first N `runtime_unavailable` (nothing delivered), `reply_lost: N`
@@ -641,10 +641,10 @@ def _dispatch(argv):
                                     "pages": pspec.get("pages", 1), "trailing": pspec.get("trailing"), "reply_delay": pspec.get("reply_delay", 0),
                                     "settled_at": None, "launch": launch, "orca_run": flag(argv, "--run"), "task": "task_%d" % state["n"], "creator": sender,
                                     "before_park": pspec.get("before_park"), "after_answer": pspec.get("after_answer"),
-                                    "last_activity": pspec.get("last_activity"), "activity": pspec.get("activity")}
+                                    "last_activity": pspec.get("last_activity"), "activity": pspec.get("activity"), "terminal": "structworker_%d" % state["n"]}
         if mode == "ask":  # `no_payload`: a question that names no dispatch (Orca keeps the asker as `owner`, which no row shows)
             post(state, run=flag(argv, "--run"), type=pspec.get("type", "question"), subject=pspec.get("subject", "Question"), body=pspec.get("question", "which one?"),
-                 to="run:" + str(flag(argv, "--run")), payload={} if pspec.get("no_payload") else dict(pspec.get("payload") or {}, dispatchId=did), owner=did)
+                 to="run:" + str(flag(argv, "--run")), payload={} if pspec.get("no_payload") else dict(pspec.get("payload") or {}, dispatchId=did), owner=did, **{"from": "structworker_%d" % state["n"]})
         elif mode in ("ok", "bad-outside", "bad-report", "failed-report", "question", "wrong-base"):
             post(state, run=flag(argv, "--run"), type="worker_done", subject="done " + unit, to="run:" + str(flag(argv, "--run")), payload={"dispatchId": did})
         if behave.get("close_sender_after") == state["n"] and sender in state.get("terminals", {}):  # the owner closes the run's terminal after the N-th start
@@ -702,7 +702,7 @@ def _dispatch(argv):
         if sh.get("state") == "succeeded" and d.get("settled_at") is None:
             d["settled_at"] = time.time()
         done_log(dispatch=flag(argv, "--dispatch"))
-        say(dict(sh, dispatchId=flag(argv, "--dispatch"), taskId=d["task"], runId=d["orca_run"], liveness="alive"))
+        say(dict(sh, dispatchId=flag(argv, "--dispatch"), taskId=d["task"], runId=d["orca_run"], liveness="alive", terminal=d["terminal"]))
     if argv[:2] == ["orchestration", "dispatch-show"]:
         did, d = next(((k, x) for k, x in reversed(list(state["dispatches"].items())) if x["task"] == flag(argv, "--task")), (None, None))
         done_log(dispatch=did)
