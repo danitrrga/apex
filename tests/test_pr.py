@@ -172,11 +172,11 @@ def ts(hour):
 def check(name, state="SUCCESS", status="COMPLETED", req=False, at=ts(0), suite=None):
     """A check run as the query asks for it: `req` is its isRequired, `at` the time it started (a newer run of a name has a later one),
     `suite` the (workflow name, event, app slug) of the check suite it belongs to (None: no suite given), and after them, when the case needs
-    them, the workflow run's databaseId and the workflow's (GitHub always gives the workflow one: 1 for `CI`, else 2)."""
+    them, the workflow run's databaseId and the workflow's."""
     node = {"__typename": "CheckRun", "name": name, "status": status, "conclusion": None if status != "COMPLETED" else state,
             "startedAt": at, "completedAt": at if status == "COMPLETED" else None, "isRequired": req}
     if suite:  # a suite with no workflow and no event is a non-Actions app's: its workflowRun is null
-        node["checkSuite"] = {"app": {"slug": suite[2]}, "workflowRun": {"event": suite[1], "workflow": {"name": suite[0], "databaseId": 1 if suite[0] == "CI" else 2}} if suite[0] or suite[1] else None}
+        node["checkSuite"] = {"app": {"slug": suite[2]}, "workflowRun": {"event": suite[1], "workflow": {"name": suite[0]}} if suite[0] or suite[1] else None}
         if len(suite) > 3:
             node["checkSuite"]["workflowRun"]["databaseId"] = suite[3]
             node["checkSuite"]["workflowRun"]["workflow"]["databaseId"] = suite[4]
