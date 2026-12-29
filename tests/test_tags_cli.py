@@ -62,6 +62,10 @@ helpers.write(phase, "12.1-x/plan.md", "---\n" + json.dumps({"tasks": [{"id": "T
 helpers.git(repo, "reset", "-q", "--hard", "HEAD~1")
 r = helpers.apex(repo, "tags", "check", "--base", "master", "--phase", phase)
 s.eq("tags check --phase: a ui task adds surface:ui", first(r)[:2], (0, ["medium [area:docs, surface:ui]: a ui task"]))
+odd = os.path.join(helpers.mkdtemp("apex-phase-"), "[x]")  # brackets in the path are part of the name, not a pattern
+helpers.write(odd, "12.1-x/plan.md", "---\n" + json.dumps({"tasks": [{"id": "T1", "ui": True}]}) + "\n---\n")
+r = helpers.apex(repo, "tags", "check", "--base", "master", "--phase", odd)
+s.eq("tags check --phase in a folder with brackets: its part's ui task counts", first(r)[:2], (0, ["medium [area:docs, surface:ui]: a ui task"]))
 r = helpers.apex(repo, "tags", "check", "--base", "HEAD")
 s.eq("tags check with nothing changed: exit 1, never low", (r.returncode, "no changed path" in r.stderr), (1, True))
 # a malformed catalogue at the base: exit 1 naming the field, never the default
