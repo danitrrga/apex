@@ -475,6 +475,28 @@ def case_rules_once(R, S):
     S.ok("rules once: the standing orders hold the section `Resolving a conflict`, with `git merge --abort`", "`git merge --abort`" in resolving, resolving)
 
 
+def case_review_rules_once(R, S):
+    """A reviewer, a security reviewer and a verifier are started with their agent file in the prompt, so their briefs repeat nothing of it.
+    Seen red: FAIL: review rules once: no review brief repeats `## STANDING`: got ['reviewer', 'security-reviewer', 'review-verifier'], want []"""
+    import test_wave_review as wr
+    W = wr.parcel_world(["src/core/x.py"], catalogue=wr.CORE)
+    _r, v = W.review(R, "--security")
+    briefs = {x.get("role"): read(x.get("brief") or os.devnull) for x in v.get("reviewers") or []}
+    _r, v = W.find(R, W.reply("r1", [wr.finding("F1")]), W.reply("r1-sec", []), W.reply("r1-review", []))
+    briefs["review-verifier"] = read(v.get("brief") or os.devnull)
+    orders = {n: read(os.path.join(ROOT, "agents", n + ".md")) for n in ("reviewer", "security-reviewer", "review-verifier")}
+    S.eq("review rules once: the three briefs are made", [n for n in orders if "## DIFF" in briefs.get(n, "")], list(orders))
+    for text in ("## STANDING", "## FORBIDDEN", "TMPDIR", "the one line", "targeted test", "not reviewable"):
+        S.eq("review rules once: no review brief repeats `%s`" % text, [n for n, x in briefs.items() if text in x], [])
+    for n, x in orders.items():
+        S.ok("review rules once: the orders of the %s give the report, the TMPDIR and the reply line" % n,
+             all(w in x for w in ("report.json", "TMPDIR", "Your whole reply is one line")))
+    for n in ("reviewer", "security-reviewer"):
+        S.ok("review rules once: the %s is told that `.apex/` is not reviewable and to cite the gate evidence" % n,
+             "`.apex/` are not reviewable" in orders[n] and "targeted test" in orders[n])
+    S.ok("review rules once: the reviewer's orders leave what a recheck judges to its brief", "broke anything" not in orders["reviewer"])
+
+
 def case_review_files(R, S):
     """A review of the whole run lists the files of its diff and says each is read and named in `looked_at` (DTC-215: the closing record refuses a seat that did
     not read every changed file, and three seats of a 57-file phase read 36, 22 and 26). A pass over a fix's commits only lists none. Seen red before the brief
@@ -513,8 +535,7 @@ def case_review_evidence(R, S):
     for role in ("reviewer", "security-reviewer"):
         parts, order = got.get(role, ({}, []))
         gate = parts.get("GATE", "")
-        S.ok("review evidence: the %s's brief states the gate evidence at the head and the rule" % role,
-             line in gate and "cited as met, not re-run" in gate, repr(order) + gate)
+        S.ok("review evidence: the %s's brief states the gate evidence at the head" % role, line in gate, repr(order) + gate)
     text = next((read(x["brief"]) for x in v.get("reviewers") or [] if x.get("role") == "reviewer"), "")
     S.ok("review evidence: the success criteria no longer say to run each measure",
          "SUCCESS CRITERIA" in text and "run the measure of each" not in text, text[-600:])
@@ -553,8 +574,8 @@ def case_true_words(R, S):
     W = wr.parcel_world(["src/core/x.py"], catalogue=wr.CORE)
     W.review(R)
     _r, v = W.find(R, W.reply("r1", [wr.finding("F1")]), W.reply("r1-review", []))
-    report = sections(read(v.get("brief") or os.devnull))[0].get("REPORT", "")
-    S.ok("true words: the verifier's brief claims nothing of its standing orders", "`verdicts <report path>`" in report and "structured output" not in report, report)
+    text = read(v.get("brief") or os.devnull)
+    S.ok("true words: the verifier's brief claims nothing of its standing orders", "## SCRATCH" in text and "structured output" not in text, text[-600:])
     S.ok("true words: the step that calls for the verifier gives no count", v.get("next") == "verify" and "more than" not in v.get("why", ""), v.get("why"))
 
 
@@ -632,7 +653,7 @@ def case_integrate_subparts(R, S):
          "plan.md of 01.1-first:" in text and "plan.md of 01.2-second:" in text, err[-300:] or text[:600])
 
 
-CASES = [case_integrate_subparts, case_fix_subparts, case_review_evidence, case_true_words, case_fix_tests, case_review_files, case_briefs, case_refused, case_ui, case_ui_reference, case_module, case_fix, case_fix_walk_row, case_agents, case_rules_once]
+CASES = [case_integrate_subparts, case_fix_subparts, case_review_rules_once, case_review_evidence, case_true_words, case_fix_tests, case_review_files, case_briefs, case_refused, case_ui, case_ui_reference, case_module, case_fix, case_fix_walk_row, case_agents, case_rules_once]
 
 if __name__ == "__main__":
     real = wp.runner(ROOT)
