@@ -455,6 +455,32 @@ def case_limit_unanswered(root, S):
         orca.show, orca.release = real
 
 
+def case_cut_off_unanswered(root, S):
+    """A best-effort job whose follow-up and whose release both get no answer pauses the run with the record whole: its line, why it gave up, and the hold on its worktree.
+    A resume then judges the record and starts no second worker.
+    Seen red: FAIL: cut off: the paused record is whole: got (None, None, []), want ('failed: no answer to the follow-up', 'no answer to the follow-up', ['wt'])"""
+    from apex.execute import orca, run as run_mod
+    saved = [{}]
+    r = object.__new__(run_mod.Run)
+    r.st, r.ending, r.poll_s, r.hold, r.signal, r.keep_report = {}, False, 0, True, None, lambda rec: None
+    rec = {"unit": "fix-1", "dispatch": "ctx_1", "worktree": "wt", "state": "succeeded", "released": True, "line": None}
+    r.save = lambda: saved.append(json.loads(json.dumps({"rec": rec, "st": r.st})))
+    real = orca.release
+    orca.release = raising(orca.OrcaError("orca orchestration worker-release: [Errno 32] Broken pipe"))
+    try:
+        try:
+            r.cut_off(rec, run_mod.NoAnswer("needs-owner", "no answer to the follow-up"))
+            got = None
+        except Exception as e:
+            got = type(e).__name__
+    finally:
+        orca.release = real
+    S.eq("cut off: the run pauses on the error itself", got, "OrcaError")
+    last = saved[-1]
+    S.eq("cut off: the paused record is whole", (last.get("rec", {}).get("line"), last.get("rec", {}).get("gave_up"), list(last.get("st", {}).get("held") or {})),
+         ("failed: no answer to the follow-up", "no answer to the follow-up", ["wt"]))
+
+
 def case_terminal_unanswered(root, S):
     """Only a terminal Orca says is closed or detached fences the run; an Orca that does not answer `terminal show` does not. A follow-up with no answer then ends as any
     other (case_repair_no_answer), the next worker starts, and at the end a terminal Orca would neither close nor show stays named in `release_errors`.
@@ -596,7 +622,7 @@ def case_gate_command_quoted(root, S):
          ["apex", "wave", "run", "--part-dir", part, "--branch", "apex/a&b", "--from", "gate"])
 
 
-CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_cut_off_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:
