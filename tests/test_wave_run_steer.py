@@ -271,6 +271,53 @@ def case_senders_asked_once(root, S):
             setattr(orca_m, k, v)
 
 
+def case_sender_unnamed(root, S):
+    """While Orca refuses to say who a worker that has not ended is, a reply is not judged: it stays unread, with one note, and is judged on the tick Orca says. An unknown
+    dispatch and a released worker count by their dispatch names, and an empty name is no name."""
+    from apex.execute import orca as orca_m
+    saved = {k: getattr(orca_m, k) for k in ("peek_answers", "show", "reply")}
+    try:
+        def refuses(code):
+            def show(d, retry=True):
+                raise orca_m.OrcaRefused("orca worker-show failed (exit 1): %s: no" % code)
+            return show
+        names_it = lambda d, retry=True: {"state": "running", "terminal": "structworker_1"}
+        mail, given = [], []
+        orca_m.peek_answers = lambda term, run: list(mail)
+        orca_m.reply = lambda *a: given.append(a[1])
+
+        def run_of(released=False):
+            del mail[:], given[:]
+            entry = {"question": "q_1", "dispatch": "ctx_1", "unit": "T1", "subject": "which?", "text": "which?", "answer": None}
+            return bare_run(helpers.mkdtemp("apex-unnamed-"), workers={"T1/1": {"unit": "T1", "dispatch": "ctx_1", "released": released}}, relay={"s_1": entry})
+
+        def reply_from(mid, handle):
+            mail.append({"id": mid, "type": "status", "subject": "Re: x", "body": "blue", "thread_id": "s_1", "from_handle": handle})
+
+        r, orca_m.show = run_of(), refuses("unavailable")
+        reply_from("a_1", "structworker_1")
+        r.relay()
+        r.relay()
+        S.eq("unnamed: the reply is not judged", (given, r.st["relay"]["s_1"]["answer"], r.st.get("relay_strays")), ([], None, []))
+        S.eq("unnamed: noted once", len([x for x in r.st.get("events") or [] if "not judged yet" in x]), 1)
+        orca_m.show = names_it
+        r.relay()
+        S.eq("unnamed: judged when Orca says, as the worker's own", (given, r.st.get("relay_strays")), ([], ["a_1"]))
+        for label, code, released in (("unknown dispatch", "dispatch_not_found", False), ("released worker", "unavailable", True)):
+            r, orca_m.show = run_of(released), refuses(code)
+            reply_from("a_1", "dispatch:ctx_1")
+            reply_from("a_2", "orchestrator")
+            r.relay()
+            S.eq("unnamed: %s: judged by the dispatch name" % label, (r.st.get("relay_strays"), r.st["relay"]["s_1"]["answer"]), (["a_1"], "a_2"))
+        r, orca_m.show = run_of(), lambda d, retry=True: {"state": "running", "terminal": ""}
+        reply_from("a_1", "")
+        r.relay()
+        S.eq("unnamed: an empty name is no name", r.st["relay"]["s_1"]["answer"], "a_1")
+    finally:
+        for k, v in saved.items():
+            setattr(orca_m, k, v)
+
+
 def case_answer_unknown_dispatch(root, S):
     """A question that names no dispatch while two workers run (`dispatch:unknown`): the answer still goes to the question, which Orca routes to its asker, and is not kept under
     the unit `?` (S6, O11). Seen red on the code before: FAIL: unknown: the answer reached the asker through its question -> (None, [])"""
@@ -880,7 +927,7 @@ def case_steer_other_terminal(root, S):
     kill_group(q)
 
 
-CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_sender, case_sender_replaced_dispatch, case_sender_reopened, case_senders_asked_once, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_notices_unanswered, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_sender, case_sender_replaced_dispatch, case_sender_reopened, case_senders_asked_once, case_sender_unnamed, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_notices_unanswered, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:
