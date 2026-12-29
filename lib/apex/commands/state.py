@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -485,7 +486,7 @@ def _publish(main, default):
         try:
             rc, line = docs_branch.remote(repo, "push", "-q", *lease, "origin", "HEAD:refs/heads/" + branch, options=docs_branch.main_hooks(main, repo))
         except docs_branch.HookRefused as e:
-            here = 'git -C "%s"' % repo.replace(os.sep, "/")
+            here = "git -C %s" % shlex.quote(repo.replace(os.sep, "/"))
             raise state.StateError("%s. The documents are committed here: correct them and run this again. When the hook reads every commit, the "
                                    "earlier ones keep the refused text: take them back first with `%s reset -q $(%s merge-base HEAD origin/%s)` "
                                    "(the files stay as they are)" % (e, here, here, branch))
