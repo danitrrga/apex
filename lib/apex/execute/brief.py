@@ -124,7 +124,7 @@ def approved_ui(context):
 
 def _ui_reference(facts):
     """What a UI task's ACCEPTANCE holds: the owner's settled page as the reference (02 lane 6, D6 D21). It refuses nothing. The brief does not
-    know which screen the task builds, so with no page and no waiver that names a screen it says to return `status: question`, and otherwise
+    know which screen the task builds, so with no page and no waiver that names a screen it says to ask, and otherwise
     it says it conditionally: a waiver of one screen never silences the question for another (the planner's `back-to-discuss` is the first catch)."""
     lines = facts["approved_ui"]
     page = any(HTML_PATH.search(x) for x in lines)
@@ -133,10 +133,10 @@ def _ui_reference(facts):
     if page:
         out.append("Build the screen to match the settled page, as `A UI task` of your standing orders says.")
     if not page and not waiver:
-        out.append("Approved UI names no settled page and no waived screen: stop, report `status: question`, and say which screen has no settled page.")
+        out.append("Approved UI names no settled page and no waived screen: stop and ask, saying which screen has no settled page.")
     else:
-        out.append("If this task's screen is neither a settled page above nor named by a `none: <screen>: <his words>` line, stop and report "
-                   "`status: question` naming the screen.")
+        out.append("If this task's screen is neither a settled page above nor named by a `none: <screen>: <his words>` line, stop and ask, "
+                   "naming the screen.")
     return out
 
 
