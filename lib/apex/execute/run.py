@@ -30,7 +30,8 @@ Each gets a worktree of the part's repository (the workspace's own, or the neste
 A worker is polled through `worker-show`. `succeeded` or `failed` is settled; when a `succeeded` worker's transcript does not yet match
 `orca.REPLY_LINE` (`worker_done` flips state inside the tool call before the final assistant reply line lands), `poll()` waits up to
 `min(idle_s, REPLY_GRACE_S)` and re-reads the transcript before settling and calling `worker-release`. `ready` and idle on two polls IDLE_S apart means it ended its turn
-without `worker_done`: its last line is read from its transcript, it is stopped and the line is judged as its reply. A worker that Orca says is
+without `worker_done`: its last line is read from its transcript (one that is no reply line is read once more IDLE_S later, since the worker may only have paused), it is
+stopped and the line is judged as its reply. A worker that Orca says is
 waiting on a prompt only a person can answer is left alone for the owner to answer in Orca, until its limit; past its limit (LIMIT_S, by role) a
 worker is stopped and the run ends failed. Every dispatch not settled gets `worker-stop` before `worker-release`: on a limit, on idle, and in
 `finally` after a failure or a raised error. The poll, the idle window and the limit are read from APEX_RUN_POLL_S, APEX_RUN_IDLE_S and
@@ -979,7 +980,7 @@ class Run:
     def new_dispatch(self, rec, new):
         """The worker of `rec` is on the dispatch `new`: its clocks start again, and the earlier dispatch stays one of its names (`worker_senders`)."""
         rec.setdefault("earlier", []).append(rec["dispatch"])
-        rec.update(dispatch=new, paused=False, released=False, state=None, line=None, report=None, started=time.time(), idle_since=None, settled_since=None, asking=None, asked_idle=None, ask_since=None)
+        rec.update(dispatch=new, paused=False, released=False, state=None, line=None, report=None, started=time.time(), idle_since=None, looked=None, settled_since=None, asking=None, asked_idle=None, ask_since=None)
 
     def replay_repairs(self, job, rec):
         """A resumed run: the lines this worker's reports had before it was repaired (`rec["repaired_lines"]`) go through `on_line` first, which takes the journal's rejection for each
@@ -1140,11 +1141,15 @@ class Run:
             now = time.time()
             rec["idle_since"] = rec["idle_since"] or now
             if now - rec["idle_since"] >= self.idle_s:
-                rec["line"] = self.reply(rec)
+                line = self.reply(rec)
+                if not rec.get("looked") and not orca.REPLY_LINE.match(line):  # it may only have paused: one window more before it is taken as ended
+                    rec["looked"], rec["idle_since"] = True, now
+                    return None
+                rec["line"] = line
                 self.settle(rec, state)
                 return rec["line"]
         else:
-            rec["idle_since"] = None
+            rec["idle_since"] = rec["looked"] = None
         return None
 
     def watch(self):
