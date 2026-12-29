@@ -9,7 +9,7 @@ A review pass is read by two commands instead of reviewPass() of workflows/execu
   wave findings --run R --report LINE...   reads each reviewer's report from the last line of its reply (readReview, validFinding and
       the criteria rule of execute.js), numbers the findings per pass (`r1-F1`), turns a reviewer's `outside` items into findings, and
       says `next`: `relaunch` (a miss, once), `stop` (a second miss), `fix` (the fixer's brief, ids for `wave merge --findings`),
-      `verify` (the verifier's brief: only above three items, D10, the one behaviour that is not a port) or `done`.
+      `verify` (the verifier's brief: above three items or on a high parcel, D10, the one behaviour that is not a port) or `done`.
   wave findings --run R --verdicts LINE   routes each id by the verifier's verdict: fix, consider, note, dismissed, and a large
       `outside` item to `file`; `next` is `fix` when any is left to fix, `done` otherwise.
 

@@ -6,7 +6,7 @@ A phase closes with ONE review record at its head that core.record accepts: ever
 alone fail the gate's rule (`reviewer 1 (...) did not read <the other part's file>`, the control below). `wave close` computes the parcel of the whole phase
 (default branch's merge-base to HEAD, the plan's task tags and ui), then:
   low                                      no record (a `record: not owed` line), the `Parcel:` line only;
-  a one-part phase whose review covered the head   that review stands, no second pass (`reused the review of run R`);
+  a closing review that already ended `done` at the head   that review stands, no second pass (`reused the closing review of run R`);
   anything else                            a closing review: fresh reviewer workers started through orca.start for the parcel's seats over base..HEAD;
 and writes `<phase>/research/close-record.json`, posts it with `apex tags record --post --pr N` and labels the PR with `apex tags label` when the origin is GitHub (a fake
 `gh` on PATH records the calls); otherwise the post and the labels are SKIP lines and the record stays in the phase folder.
