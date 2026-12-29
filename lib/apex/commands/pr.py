@@ -14,8 +14,9 @@ been posted; auto-merge on when GitHub holds a request). A check counts when the
 classic protection require (read from GitHub: the branch's `protection`, which needs read access only), and a name is met only by a context
 GitHub says is the required one (`isRequired` on a check run or status context, `Review gate` included). A required name that has not reported
 is not in the PR's list of checks: it is pending, never green. When no check is required, when the required names cannot be read, or when the
-PR is held to a name that list lacks, every check counts (and every name either gives still has to report). Of a workflow's runs of one event only the newest one's check runs
-count (`_current`), and a name is read once per workflow (or app) and event, from its newest run.
+PR is held to a name that list lacks, every check counts (and every name either gives still has to report). A check run of an older run of a
+workflow and event counts only when the newest run has its name too (`_current`), and a name is read once per workflow (or app) and event,
+from the run of it that started last.
 `wait` reads again every `APEX_PR_POLL_S` (30 s) and, on the first read that decides (or at the timeout), writes the PR's status comment (below),
 prints that line with ` -> <outcome>` and exits:
 
@@ -145,8 +146,9 @@ def _key(c):
 
 
 def _current(nodes):
-    """`nodes` without the check runs of an older run of one workflow, app and event: a job that reports only at its run's end (`needs`,
-    `always()`) is not yet there in the newer run, so the older run's result would stand for it. Run ids only grow; a status has none."""
+    """`nodes` without the check runs of an older run of one workflow, app and event whose name the newest run lacks: a job that reports only
+    at its run's end (`needs`, `always()`) is not yet there, so the older run's result would stand for it. A name both runs have is left to
+    `_newest`: an older run can be started again and keeps its id. Run ids only grow; a status has none."""
     def ran(c):
         suite = c.get("checkSuite") or {}
         run = suite.get("workflowRun") or {}
@@ -155,7 +157,8 @@ def _current(nodes):
     last = {}
     for flow, n in map(ran, nodes):
         last[flow] = max(n, last.get(flow, 0))
-    return [c for c in nodes if ran(c)[1] == last[ran(c)[0]]]
+    there = {(ran(c)[0], _name(c)) for c in nodes if ran(c)[1] == last[ran(c)[0]]}
+    return [c for c in nodes if (ran(c)[0], _name(c)) in there]
 
 
 def _newest(nodes):
