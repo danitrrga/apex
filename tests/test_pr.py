@@ -171,11 +171,15 @@ def ts(hour):
 
 def check(name, state="SUCCESS", status="COMPLETED", req=False, at=ts(0), suite=None):
     """A check run as the query asks for it: `req` is its isRequired, `at` the time it started (a newer run of a name has a later one),
-    `suite` the (workflow name, event, app slug) of the check suite it belongs to (None: no suite given)."""
+    `suite` the (workflow name, event, app slug) of the check suite it belongs to (None: no suite given), and after them, when the case needs
+    them, the workflow run's databaseId and the workflow's."""
     node = {"__typename": "CheckRun", "name": name, "status": status, "conclusion": None if status != "COMPLETED" else state,
             "startedAt": at, "completedAt": at if status == "COMPLETED" else None, "isRequired": req}
     if suite:  # a suite with no workflow and no event is a non-Actions app's: its workflowRun is null
         node["checkSuite"] = {"app": {"slug": suite[2]}, "workflowRun": {"event": suite[1], "workflow": {"name": suite[0]}} if suite[0] or suite[1] else None}
+        if len(suite) > 3:
+            node["checkSuite"]["workflowRun"]["databaseId"] = suite[3]
+            node["checkSuite"]["workflowRun"]["workflow"]["databaseId"] = suite[4]
     return node
 
 
@@ -354,9 +358,25 @@ wait("a rerun in the same workflow and event still replaces its older run", [pul
 wait("the same name, both runs green, in two workflows: both pass", [pull(checks=[check("build", at=OLD, suite=CI), check("build", at=NEW, suite=DOCS)], gate_=GREEN_GATE, armed=False)], 3, "checks 2/2")
 code, out, err, calls = ask("status", "7", answers=[pull(checks=[check("build", at=OLD, suite=CI)], gate_=GREEN_GATE)])
 body = json.loads(calls[0]["body"])
-s.ok("the read asks each check run's workflow, app and event", all(x in body["query"] for x in ("checkSuite", "app { slug }", "workflowRun { event workflow { name } }")), body["query"])
+s.ok("the read asks each check run's workflow, app and event", all(x in body["query"] for x in ("checkSuite", "app { slug }", "workflowRun { databaseId event workflow { databaseId name } }")), body["query"])
 code, out, err, calls = ask("wait", "7", "--timeout", "0", answers=[pull(checks=[check("build", "FAILURE", at=OLD, suite=CI), check("build", at=NEW, suite=DOCS)], gate_=GREEN_GATE)])
 s.ok("the table tells two rows of one name apart", "| build (CI, pull_request) |" in FIRST() and "| build (Docs, pull_request) |" in FIRST(), FIRST())
+
+# of one workflow's runs at the commit only the newest one's check runs count: a job of it that reports at its end (`All checks`) is not there yet.
+# Seen red:
+#   FAIL: an older run's red check beside a newer run still going: pending: exit: got 1, want 124
+def ran(run, workflow=1, event="pull_request"):
+    return ("CI", event, "github-actions", run, workflow)
+
+
+BIG = 50000000000  # run ids are past 32 bits
+STALE = check("All checks", "FAILURE", req=True, suite=ran(BIG))
+GOING = check("build", status="IN_PROGRESS", suite=ran(BIG + 1))
+wait("an older run's red check beside a newer run still going: pending", [pull(checks=[STALE, GOING], gate_=GATE_REQ)], 124, "still waiting", rules=["All checks", "Review gate"])
+wait("an older run that started later is still the older one", [pull(checks=[dict(STALE, startedAt=ts(2)), GOING], gate_=GATE_REQ)], 124, "still waiting", rules=["All checks", "Review gate"])
+wait("the newest run's own red check counts", [pull(checks=[STALE, check("build", "FAILURE", req=True, suite=ran(BIG + 1))], gate_=GATE_REQ)], 1, "failed: build", rules=["All checks", "Review gate", "build"])
+wait("another workflow of the same name is not an older run", [pull(checks=[STALE, check("build", suite=ran(BIG + 1, workflow=2))], gate_=GATE_REQ)], 1, "failed: All checks")
+wait("another event's run is not an older run", [pull(checks=[STALE, check("build", suite=ran(BIG + 1, event="push"))], gate_=GATE_REQ)], 1, "failed: All checks")
 
 # the gate's row shows whether GitHub requires it
 code, out, err, calls = ask("wait", "7", "--timeout", "0", answers=[pull(checks=OK, gate_=GREEN_GATE, armed=False)], rules=["All checks"])
