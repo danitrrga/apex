@@ -589,7 +589,30 @@ def case_relay_resume(root, S):
     S.eq("relay resume: the worker was not started again", units(w), ["T1"])
 
 
-CASES = [case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
+def case_resume_after_remove(root, S):
+    """A `wave remove` Orca only partly answers leaves the cut run active with its workers stopped: the resume sends each on in its own worktree, one whose stop Orca could not
+    confirm as much as one it released.
+    Seen red: FAIL: removed: no second worker is started: got ['T1', 'T1', 'T2', 'T2'], want ['T1', 'T2']; FAIL: removed: both are sent on -> []: got 0, want 2"""
+    w = world(cap=2, tasks=[task("T1", 1, ["src/a.py"]), task("T2", 1, ["src/b.py"])], behave={"units": {"T1": ["hang", "ok"], "T2": ["hang", "ok"]}})
+    p = start_run(w, root, APEX_RUN_LIMIT_S=str(60 * T))
+    S.ok("removed: both workers are recorded", bool(wait_for(lambda: (recorded(w, "T1") and recorded(w, "T2")) or p.poll() is not None)) and p.poll() is None, "units %r" % units(w))
+    kill_group(p)
+    run = w.runs()[0] if w.runs() else ""
+    w.behave["stop_unknown"] = {"T1": 1}
+    w.set_behave()
+    rem = subprocess.run([sys.executable, os.path.join(root, "bin", "apex"), "wave", "remove", "--run", run], cwd=w.cwd, env=w.env(), capture_output=True, text=True, timeout=120)
+    S.eq("removed: exit 0 and the run stays active", (rem.returncode, w.state(run)["state"]), (0, "active"))
+    w.behave.pop("stop_unknown")
+    w.set_behave()
+    r = w.run("--resume", run, root=root, APEX_RUN_LIMIT_S=str(60 * T))
+    m = line_of(r)
+    S.ok("removed: the resumed run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
+    S.eq("removed: no second worker is started", sorted(units(w)), ["T1", "T2"])
+    sent_on = sorted(c["send"]["subject"] for c in w.calls() if c.get("reopened"))
+    S.eq("removed: both are sent on -> %s" % sent_on, len(sent_on), 2)
+
+
+CASES = [case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
 
 if __name__ == "__main__":
     try:
