@@ -609,6 +609,13 @@ def case_integrate_paths(R, S):
     v = ok_json(S, "a conflict on a non-ASCII path", sk.integrate(R, b), code=1)
     S.eq("a conflict on a non-ASCII path: files", (v.get("conflict") or {}).get("files"), ["src/é.py"])
     sk.stop()
+    # the report's protected paths are matched as the gate and the review match them, whatever their case. Seen red:
+    #   FAIL: a protected path in another case: protected: got [], want ['Src/Secret/k.py']
+    sn = Scene(protected=["src/secret/**"])
+    b = sn.agent("one", [("Src/Secret/k.py", "k = 1\n", None)])
+    v = ok_json(S, "a protected path in another case", sn.integrate(R, b, extra=("--final",)))
+    S.eq("a protected path in another case: protected", v.get("protected"), ["Src/Secret/k.py"])
+    sn.stop()
 
 
 def case_finding_scope(R, S):
