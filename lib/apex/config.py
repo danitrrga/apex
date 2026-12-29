@@ -181,8 +181,8 @@ def _check_globs(protected, where, path):
     for why in filter(None, map(globs.glob_problem, protected or [])):
         # a setup tool copies the globs as they are, so a sync alone writes the same one again
         raise _bad(path, "%s.protected_paths: %s" % (where, why),
-                   "correct protected_paths in the project's file under plasma's config/projects/, then run `plasma sync --apply --all` "
-                   "(edit this file by hand only if you wrote it yourself)")
+                   "correct protected_paths where the project sets it (its file under plasma's config/projects/, or the shared file that "
+                   "one names), then run `plasma sync --apply --all` (edit this file by hand only if you wrote it yourself)")
 
 
 def _declared(ws, project, path):

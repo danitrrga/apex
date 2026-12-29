@@ -311,7 +311,8 @@ for glob in ("", "  ", "src/{auth,pay}/**", "/vault/**", "./vault/**", "vault/",
         label = "%s.protected_paths %r" % (where, glob)
         refuses(label, tdir, "%s.protected_paths: %r names no path: write one from the repository's root" % (where, glob))
         cfg, _ = load(tdir)
-        s.ok("%s: the fix is at the source a setup tool copies" % label, "config/projects/" in str(cfg), "message: %s" % cfg)
+        s.ok("%s: the fix is at the source a setup tool copies" % label, "config/projects/" in str(cfg) and "shared file" in str(cfg),
+             "message: %s" % cfg)
 put(tdir, {"schema": 1, "project": {"protected_paths": [{"command": "make test"}]}})
 refuses("project.protected_paths with a command in it", tdir, "project.protected_paths is")
 
