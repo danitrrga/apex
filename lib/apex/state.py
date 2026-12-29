@@ -38,6 +38,7 @@ _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 _MILESTONE = re.compile(r"v\d+(\.\d+)?\Z")  # v1, or a version with a dot: v1.102
 _PHASE = re.compile(r"\d+(\.\d+)*-.+\Z", re.S)  # NN-slug, NN.M-slug, NN.M.K-slug
 _SUBPHASE = re.compile(r"\d+\.\d+-.+\Z", re.S)  # NN.M-slug inside a phase
+_CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]")  # the control characters but the tab, which parts the cells
 _STAGE_WORD = re.compile(r"[a-z][a-z-]*(\s|\Z)")
 _ISSUE = re.compile(r"(?:#|[A-Z][A-Z0-9]*-)?([1-9][0-9]*)\Z")  # group 1 is the folder number
 ISSUE_FORMS = "42, '#42' in quotes, or VIT-42"  # 42 first: bash and PowerShell read an unquoted #42 as a comment
@@ -272,8 +273,8 @@ def _owner(p):
 def _refusal(phase_dir, me):
     a = author(phase_dir)
     if me is None:
-        return "%s was made by %r and %s" % (phase_dir, a, no_identity_line()) if a else no_identity_line()
-    return "%s was made by %r: `apex session attach --take %s` takes it over" % (phase_dir, a, shlex.quote(str(phase_dir)))
+        return "%s was made by %s and %s" % (phase_dir, a, no_identity_line()) if a else no_identity_line()
+    return "%s was made by %s: `apex session attach --take %s` takes it over" % (phase_dir, a, shlex.quote(str(phase_dir)))
 
 
 def _refuse_old_copy(phase):
@@ -598,13 +599,14 @@ def audit_rows(dir, kind=None, last=0):
 
 
 def read_rows(path):
-    """The rows of a TSV as dicts by header column; [] when the file is missing or empty. Cells are returned as written."""
+    """The rows of a TSV as dicts by header column; [] when the file is missing or empty. A byte that is not UTF-8 and a control
+    character in a cell are each returned as U+FFFD."""
     try:
         with open(str(path), encoding="utf-8", errors="replace", newline="") as f:
             lines = f.read().split("\n")
     except FileNotFoundError:
         return []
-    lines = [ln[:-1] if ln.endswith("\r") else ln for ln in lines]  # a CRLF checkout reads like an LF one
+    lines = [_CONTROL.sub("\ufffd", ln[:-1] if ln.endswith("\r") else ln) for ln in lines]  # a CRLF checkout reads like an LF one
     cols = lines[0].split("\t") if lines and lines[0] else []
     rows = []
     for line in lines[1:]:
