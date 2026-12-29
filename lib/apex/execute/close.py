@@ -282,8 +282,8 @@ def close(cwd, phase_dir, pr, say, emit, orchestrator=None):
                 os.makedirs(os.path.dirname(body), exist_ok=True)
                 with open(body, "w", encoding="utf-8", newline="\n") as f:
                     f.write(last_line(phase_dir, code, lines) + "\n")
-                orca.send_status(term, orchestrator, "[%s] close %s" % (os.path.basename(os.path.normpath(phase_dir)), STATUS[code]), body)
-            except (orca.OrcaError, orca.OrcaDown, OSError) as e:
+                orca.send_status(term, orchestrator, "[%s] close %s" % (os.path.basename(os.path.normpath(phase_dir)), STATUS[code]), body, retry=False)
+            except (orca.OrcaError, OSError) as e:
                 say("the end mail to %s was not sent: %s" % (orchestrator, e))
     return code
 
