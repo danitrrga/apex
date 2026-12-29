@@ -1132,6 +1132,42 @@ r = save(cf)
 s.eq("force-staged: the ignored document stays out", (r.returncode, sorted(k for k in tree_files(cf, "HEAD") if k.startswith(".apex/"))), (0, [".apex/project.md"]))
 s.eq("force-staged: and stays staged", helpers.git(cf, "diff", "--cached", "--name-only").split(), [".apex/private/x.md"])
 
+# ---- every state a document can be in, on both branches: in HEAD, in the index, on the disk, matched by the ignore rules ---------
+# A file is named by what holds it: h HEAD, i the index, d the disk, each `-` when it does not; under ign/ the rules match it.
+# ign/kept.md was taken out with `git rm --cached` and not edited.
+# Seen red, on both branches: FAIL: states on apex-docs: what the branch holds: got {'ign/h-d.md': b'new\n', ...}, want {..., 'ign/h-d.md': b'old\n', ...}
+STATES = [(g, h + i + d) for g in ("ign", "ok") for h in ("h", "-") for i in ("i", "-") for d in ("d", "-")] + [("ign", "kept")]
+held = {"%s/%s.md" % (g, c): "old\n" for g, c in STATES if c[0] != "-"}
+for label, docs_on in (("states on apex-docs", True), ("states on the default branch", False)):
+    bare_s = seed_world({"docs_branch": True}, docs=held) if docs_on else seed_world({}, files={".apex/" + p: t for p, t in held.items()})
+    cs = clone(bare_s)
+    if docs_on:
+        s.eq("%s: set up" % label, docs_branch(cs).returncode, 0)
+    repo, pre = (os.path.join(cs, ".apex"), "") if docs_on else (cs, ".apex/")
+    helpers.write(cs, ".gitignore", "/.apex/ign/\n")
+    for g, c in STATES:
+        path = "%s/%s.md" % (g, c)
+        disk = os.path.join(cs, ".apex", g, c + ".md")
+        if c == "kept":
+            helpers.git(repo, "rm", "-q", "--cached", pre + path)
+            continue
+        if c[:2] == "h-":
+            helpers.git(repo, "rm", "-q", "--cached", pre + path)
+        if c[2] == "d" or c[:2] == "-i":
+            helpers.write(cs, ".apex/" + path, "new\n")
+        if c[:2] == "-i":
+            helpers.git(repo, "add", "-f", pre + path)
+        if c[2] == "-" and os.path.exists(disk):
+            os.remove(disk)
+    r = save(cs)
+    s.eq("%s: the save" % label, (r.returncode, r.stderr), (0, ""))
+    saved = tree_files(bare_s, "apex-docs") if docs_on else tree_files(cs, "HEAD")
+    want = {"%s/%s.md" % (g, c): b"new\n" for g, c in STATES if c[2] == "d" and (g == "ok" or c[:2] == "hi")}
+    want.update({"ign/h-d.md": b"old\n", "ign/kept.md": b"old\n"})
+    s.eq("%s: what the branch holds" % label, {k[len(pre):]: v for k, v in saved.items() if k.startswith(pre)}, want)
+    s.eq("%s: the file taken out of git stays on the disk, and out of the index" % label,
+         (read(os.path.join(cs, ".apex", "ign", "h-d.md")), helpers.git(repo, "ls-files", pre + "ign/h-d.md")), ("new\n", ""))
+
 # ---- an answer nobody got is not a no: origin's default branch has no ref in this clone -------------------------------------------
 # Seen red while the failed `ls-tree` read as no `.apex/` there:
 #   FAIL: unread default branch: a save pushes nothing: got (0, False, True), want (1, True, False)
