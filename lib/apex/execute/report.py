@@ -463,7 +463,7 @@ def _next(top, part_dir, run, unit, steps, project, rep, worktree):
             rep, status = {"status": "failed", "reason": "scope breach: " + breach}, "failed"
     # The head would not move: no gate of the same commit again and no other fixer.
     branch = rep["branch"] if status == "done" else recorded_branch(top, run, unit)
-    idle = FIXER.match(unit) and status in ("done", "failed") and not out(top, "rev-list", "-1", "refs/heads/%s" % branch, "--not", "HEAD")
+    idle = FIXER.match(unit) and status in ("done", "failed") and not (branch and out(top, "rev-list", "-1", "refs/heads/%s" % branch, "--not", "HEAD"))
     if status == "done" and not idle:
         # `wave merge` reads in `reason` which findings the fixer refused, so its assumptions do not stand in for it and no id is cut off
         return _result("merge", branch=rep["branch"], claimed=claimed, reason=_said({"reason": rep.get("reason")}, None))

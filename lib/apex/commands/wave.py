@@ -66,7 +66,7 @@ something that must stop it before it starts, exit 2 with a reason on stderr):
   wave findings --run R (--report "<last line of a reviewer's reply>"... | --verdicts "<last line of the verifier's reply>")
       exit 0 with `next` relaunch|stop|verify|fix|owner|done (execute/review.py says what each means): the findings numbered by the pass, the
       verifier above three items or on a high parcel, the verdicts routed; the part is the one the run's `wave review` named; 2 a call with no pass to read
-  wave --part-dir D --facts  what the part left, in one short fixed shape (execute/facts.py says which lines), exit as `wave --run R` for the part's newest run
+  wave --part-dir D --facts  what the part left, in one short fixed shape (execute/facts.py says which lines), exit as `wave --run R` for the newest run that ran a gate
   wave --run R [--part-dir D] [--json]  exit 0 gate pass, 1 fail, 2 none; the part comes from the run's files unless given. A run
       passes only when its own last `wave merge --final` was green (`why` says when it was not): the evidence
       row is the part's, so another run's green gate on the same head is not this run's
