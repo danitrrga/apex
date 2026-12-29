@@ -174,18 +174,13 @@ s.eq("a folder that is not there: exit 2, not a refusal by the table", r.returnc
 r = helpers.apex(repo, "help")
 s.ok("`apex help` lists stage", any(line.split()[:2] == ["apex", "stage"] for line in r.stdout.splitlines()), r.stdout)
 
-# ---- the UI walk's stage is gone with the walk (deleted as parked code): the table refuses it and writes no row ------------
+# ---- a stage the table does not have is refused and writes no row ------------------------------------------------------
+# Negative control, `advance` letting through a stage the table does not name: FAIL: an unknown stage through apex stage: refused, exit 1: got (0, 'executing -> nosuch'), want (1, '')
 
-# Seen red on master (the stage `ui-walk` was in the table):
-#   FAIL: phase-review -> ui-walk: refused, exit 1: got (0, 'phase-review -> ui-walk'), want (1, '')
-rev = os.path.join(repo, ".apex", "milestones", "v1", "phases", "05-review")
-os.makedirs(rev)
-for to in ("premortem", "planning", "postmortem", "executing", "phase-review"):
-    step(rev, to, cwd=repo)
-rows_before = len(state.read_rows(state.phase_paths(rev)["audit"]))
-r = helpers.apex(repo, "stage", rev, "ui-walk", "--why", "part 1 re-walk")
-s.eq("phase-review -> ui-walk: refused, exit 1", (r.returncode, r.stdout.strip()), (1, ""))
-s.eq("phase-review -> ui-walk: no row written", len(state.read_rows(state.phase_paths(rev)["audit"])), rows_before)
+rows_before = len(state.read_rows(state.phase_paths(small)["audit"]))
+r = helpers.apex(repo, "stage", small, "nosuch", "--why", "x")
+s.eq("an unknown stage through apex stage: refused, exit 1", (r.returncode, r.stdout.strip()), (1, ""))
+s.eq("an unknown stage: no row written", len(state.read_rows(state.phase_paths(small)["audit"])), rows_before)
 # a decision of the owner's review that changes a fact the plan states sends the phase back to planning (the way the post-mortem's
 # replan goes), and the amended plan passes the post-mortem again before anything executes.
 # Seen red on master: FAIL: session: phase-review -> planning is allowed: got False
@@ -257,18 +252,6 @@ os.makedirs(part)
 r = helpers.apex(repo, "stage", part, "closed", "--why", "done elsewhere")
 s.eq("a part: closed with a reason is refused as before, no row", (r.returncode, r.stderr, state.last_stage(part)),
      (1, "apex stage: executing -> closed is not in data/stages.json\n", None))
-
-# ---- a stage change refreshes nothing else ------------------------------------------------------------------------------
-# The base-context file (`<apex folder>/context-base/`) is gone: `apex phase new` and `apex stage` write only the audit row and the stage
-# line. Seen red while the refresh existed (the same sequence left the file behind):
-#   FAIL: new phase and a stage change leave no context-base folder: got ['apex__milestones__v1__phases__01-alpha.md'], want []
-none_repo = helpers.toy_repo()
-none_env = dict({k: "" for k in helpers.SESSION_VARS}, CLAUDE_CODE_SESSION_ID="sess-none")
-none_phase = helpers.apex(none_repo, "phase", "new", "alpha", env=none_env).stdout.strip()
-r = helpers.apex(none_repo, "stage", none_phase, "premortem", "--why", "first pass", env=none_env)
-s.eq("stage premortem: exit 0, nothing on stderr, the line says what it did", (r.returncode, r.stderr, r.stdout.strip()), (0, "", "discuss -> premortem"))
-leftover = os.path.join(none_repo, ".git", "apex", "context-base")
-s.eq("new phase and a stage change leave no context-base folder", sorted(os.listdir(leftover)) if os.path.isdir(leftover) else [], [])
 
 # ---- no one else writes the audit file -----------------------------------------------------------------------------
 

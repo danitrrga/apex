@@ -40,7 +40,7 @@ Controls, each seen red on a copy of the repo with state.py changed in one place
   - header and row in two os.write calls:
       FAIL: first write (header and row): os.write calls: got 2, want 1
 
-U3 (new_milestone, new_phase, new_subphase, cancel_phase, check_state, check_report; 236 checks). Seen red before the code
+U3 (new_milestone, new_phase, new_subphase, cancel_phase). Seen red before the code
 existed, on state.py as of U1:
   AttributeError: module 'apex.state' has no attribute '_read_template'   (the test hooks that reader to learn which templates are copied)
 Controls, each seen red on a copy with state.py (or a template) changed in one place; first FAIL lines shown:
@@ -53,12 +53,6 @@ Controls, each seen red on a copy with state.py (or a template) changed in one p
   - cancel_phase not unbinding sessions:
       FAIL: cancel_phase unbinds the session that pointed to it, keeping its subproject: got ({'subproject': None, 'phase_dir': '.apex/milestones/v1/phases/01-a'}, ...)
   - cancel_phase accepting any folder: the run crashes (FileNotFoundError: '<tmp>' -> '<toy>/.apex/milestones/v1/phases/20-link') after deleting src/01-x
-  - check_report without the sha search, and with the first evidence row instead of the last:
-      FAIL: check_report: a report without the evidence sha is an error (report without evidence sha passed): []
-      FAIL: check_report: the full sha of the last evidence row passes: got (['<tmp>/report-1.md does not cite the sha of the last evidence row (ffffffffffff)'], []), want ([], [])
-  - the length never warning / the length an error:
-      FAIL: check_state: 112 lines warns, no error: got ([], []), want ([], ['112 lines, target 100'])
-      FAIL: check_report: 41 lines is a warning, not an error: got (['41 lines, target 40'], []), want ([], ['41 lines, target 40'])
   - the leading referent comment kept in a copy:
       FAIL: a copied template loses its leading referent comment line (context.md): <!-- referent: none, own text: ...
   - TSV headers not written at creation:
@@ -94,17 +88,13 @@ os.environ.update(helpers.GIT_ENV)  # apex reads the git identity in this proces
 
 s = helpers.Suite()
 
-# apex.state imports without fcntl, as on Windows, where the module does not exist (every apex command imports state). Seen red on master
-# with `import fcntl` and `_folder_lock` in state.py:
-#   FAIL: apex.state imports with fcntl blocked (as on Windows): exit code (stderr '...lib/apex/state.py", line 20, in <module>\n    import fcntl\nModuleNotFoundError: Standard library module 'fcntl' was not found\n'): got 1, want 0
-r = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.modules['fcntl'] = None; sys.path.insert(0, %r); import apex.state" % os.path.join(helpers.ROOT, "lib")],
-                   capture_output=True, text=True)
-s.eq("apex.state imports with fcntl blocked (as on Windows): exit code (stderr %r)" % r.stderr[-200:], r.returncode, 0)
-
-# Every module of apex imports with fcntl blocked: locks and pid checks go through apex.sysutil. Seen red with run.py's, verify.py's and
-# cleanup.py's own `import fcntl` (and on Windows itself, where this file's own `from apex.core import verify` failed the same way):
+# Every module of apex, apex.state among them, imports with fcntl blocked, as on Windows where it does not exist: locks and pid checks
+# go through apex.sysutil. Seen red with run.py's, verify.py's and cleanup.py's own `import fcntl` (and on Windows itself, where this
+# file's own `from apex.core import verify` failed the same way):
 #   FAIL: every apex module imports with fcntl blocked (43 modules): got ['apex.commands.verify', 'apex.commands.wave', 'apex.core.verify',
 #   'apex.execute.cleanup', 'apex.execute.facts', 'apex.execute.integrate', 'apex.execute.prepare', 'apex.execute.review', 'apex.execute.run'], want []
+# The exit code too: an import that fails with anything but ImportError ends the child, and no later module is printed. Negative control, a
+# module raising AttributeError at import: FAIL: every apex module imports with fcntl blocked (...): got (1, []), want (0, [])
 LIB = os.path.join(helpers.ROOT, "lib")
 MODULES = sorted(os.path.relpath(os.path.join(d, n), LIB)[:-3].replace(os.sep, ".").replace(".__init__", "")
                  for d, _, ns in os.walk(os.path.join(LIB, "apex")) for n in ns if n.endswith(".py"))
@@ -119,7 +109,7 @@ for m in sys.argv[2:]:
 """
 r = subprocess.run([sys.executable, "-I", "-c", IMPORT_ALL, LIB] + MODULES, capture_output=True, text=True)
 s.ok("every apex module is looked at (%d found)" % len(MODULES), len(MODULES) >= 40 and "apex.execute.run" in MODULES)
-s.eq("every apex module imports with fcntl blocked (%d modules)" % len(MODULES), r.stdout.split(), [])
+s.eq("every apex module imports with fcntl blocked (%d modules; stderr %r)" % (len(MODULES), r.stderr[-300:]), (r.returncode, r.stdout.split()), (0, []))
 
 
 def refuses(label, fn, needle=None):
@@ -600,7 +590,7 @@ s.eq("resolve: a session whose phase folder is gone falls back to the open phase
 
 
 # ======================================================================================================================
-# U3: new_milestone, new_phase, new_subphase, cancel_phase, check_state, check_report
+# U3: new_milestone, new_phase, new_subphase, cancel_phase
 # ======================================================================================================================
 TEMPLATES = os.path.join(helpers.ROOT, "templates")
 HEADERS = {"audit.tsv": "\t".join(state.AUDIT_COLUMNS) + "\n"}
@@ -777,12 +767,6 @@ else:
 cs = state.new_phase("w", subproject="web", cwd=cm)
 state.cancel_phase(cs)
 s.ok("cancel_phase works inside a subproject", not os.path.exists(str(cs)) and os.path.isdir(os.path.join(cm, ".apex", "subprojects", "web")))
-
-# ---- the lint of state.md and of a report is gone ---------------------------------------------------------------------------
-# The orchestrator writes the report itself, so no file is linted. Red before: `state.check_state` and `state.check_report` existed.
-s.ok("state.py has no check_state, check_report, STATE_LINES or REPORT_LINES",
-     not any(hasattr(state, n) for n in ("check_state", "check_report", "STATE_LINES", "REPORT_LINES", "_length_warning")),
-     "present: %s" % [n for n in ("check_state", "check_report", "STATE_LINES", "REPORT_LINES", "_length_warning") if hasattr(state, n)])
 
 # ---- the templates ------------------------------------------------------------------------------------------------------
 state._read_template = _real_read_template

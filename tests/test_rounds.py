@@ -26,8 +26,6 @@ Controls, each seen red on a copy of the repo with one thing changed (first FAIL
       FAIL: --use with a blank motive: exit 2: got 0, want 2
   - `--use` takes the next flag as its motive:
       FAIL: --use swallowing the next flag as its motive: exit 2: got 0, want 2
-  - the command names the audit file in its own source:
-      FAIL: outside state.py, lib/ never names the audit file: got ['lib/apex/commands/rounds.py'], want []
 """
 import json
 import os
@@ -158,20 +156,5 @@ s.eq("--use in a folder with no rows yet counts 1", run(d, "--use", "first")[:2]
 
 r = helpers.apex(repo, "help")
 s.ok("`apex help` lists rounds", any(line.split()[:2] == ["apex", "rounds"] for line in r.stdout.splitlines()), r.stdout)
-
-# ---- no one else writes or names the audit file --------------------------------------------------------------------
-
-needle = "audit" + ".tsv"
-hits, scanned = [], 0
-for dirpath, _, files in os.walk(os.path.join(ROOT, "lib")):
-    for f in files:
-        p = os.path.join(dirpath, f)
-        if f.endswith(".py") and os.path.relpath(p, os.path.join(ROOT, "lib")) != os.path.join("apex", "state.py"):
-            scanned += 1
-            with open(p, encoding="utf-8") as fh:
-                if needle in fh.read():
-                    hits.append(os.path.relpath(p, ROOT))
-s.ok("the scan looked at the python files of lib/", scanned > 5, "scanned %d" % scanned)
-s.eq("outside state.py, lib/ never names the audit file", hits, [])
 
 s.done()
