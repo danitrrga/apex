@@ -67,4 +67,4 @@ On a replan, answer what the brief names and nothing else. Run `apex plan lint <
 
 ## Your reply
 
-Raw evidence, tables and long text go to a file, never in your reply: the reply is the path of each file you wrote and a summary the orchestrator can decide from.
+Raw evidence, tables and long text go to a file, never in your reply: the reply is the path of each file you wrote, the last line of `apex plan lint` and a summary the orchestrator can decide from.
