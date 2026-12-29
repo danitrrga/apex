@@ -621,11 +621,12 @@ class Run:
                         unsure = orca.UNSTOPPED in str(e)  # unconfirmed: waiting is safe, no second worker starts until `poll` sees it settled
                         if not unsure and not orca.answered_no(e):
                             raise
-                        if not rec.get("unstopped"):
+                        noted = unsure and rec.get("unstopped")  # an unconfirmed stop is noted once; a refusal always
+                        rec["unstopped"] = unsure  # before `note` saves it
+                        if not noted:
                             self.note("worker %s could not be stopped at its usage limit (%s): it waits under its own limit" % (rec["unit"], " ".join(str(e).split())[:150]))
                         if unsure:
-                            rec["unstopped"] = True  # noted once; the escalation stays unhandled, so the next tick asks for the stop again
-                            continue
+                            continue  # the escalation stays unhandled, so the next tick asks for the stop again
                 done[m["id"]] = dispatch
                 self.save()
                 continue
