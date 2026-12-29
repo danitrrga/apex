@@ -651,12 +651,12 @@ class Run:
         self.relay()
 
     def relay(self):
-        """The orchestrator's reply to a forwarded question (a `status` in the run's inbox threaded on the message the run sent; no other message is an answer) is written to `told/`, given to the worker as the run's reply to its question (`orca.reply`) and kept with
+        """The orchestrator's reply to a forwarded question (a `status` in the run's inbox threaded on the message the run sent, from a sender that is no worker of this run; no other message is an answer) is written to `told/`, given to the worker as the run's reply to its question (`orca.reply`) and kept with
         the question in `st["qa"][<unit>]` for the unit's later attempts. The reply carries a stable `--retry-request` id, saved as `giving` before it is sent: a repeat
         (a transient fault, a cut run) replays the first delivery instead of a second one. A worker that has ended (released, or settled when Orca is asked just before) is not
         reopened: the answer is only kept. A reply Orca refuses (it answered no) leaves the question unanswered and is told to the orchestrator; a reply with no answer
         from Orca leaves it waiting, asked again on the next tick under the same id. A second reply to an answered question, one threaded on a message the run
-        relays nothing for and a message with no thread are each noted once and not given. The inbox is read while a question waits or a worker that asked still runs."""
+        relays nothing for, a message with no thread and a reply from a worker of the run are each noted once and not given. The inbox is read while a question waits or a worker that asked still runs."""
         relay = self.st.get("relay") or {}
         waiting = {sid: r for sid, r in relay.items() if not r.get("answer") and not r.get("refused")}
         live = {w["dispatch"] for w in self.st["workers"].values() if w.get("dispatch") and not w["released"]}
@@ -672,20 +672,23 @@ class Run:
             if m["id"] in used:
                 continue
             sid = m.get("thread_id")
-            if sid in relay and sid not in waiting:  # a second reply to a question already answered (or refused)
+            strays = self.st.setdefault("relay_strays", [])
+            if m["id"] in strays:
+                continue
+            own = sid in relay and str(m.get("from_handle")).removeprefix("dispatch:") in self.worker_senders()  # an Orca that names no sender: the reply counts
+            if not own and sid in relay and sid not in waiting:  # a second reply to a question already answered (or refused)
                 relay[sid].setdefault("extra", []).append(m["id"])
                 used.add(m["id"])
                 self.note("a second answer to %s %s was not given: %s" % (relay[sid]["unit"] or "?", relay[sid]["dispatch"],
                                                                             "the run's reply was refused" if relay[sid].get("refused") else "the worker already had one"))
                 self.save()
                 continue
-            if sid not in relay:  # no thread, or one on a message the run keeps no relay for (a status): said once
-                stray = self.st.setdefault("relay_strays", [])
-                if m["id"] not in stray:
-                    stray.append(m["id"])
-                    self.note("a reply to %s matches no forwarded question the run can relay: not given" % sid if sid else
-                              "a message with no thread is no answer, an answer is a reply to the run's message: not given")
-                    self.save()
+            if own or sid not in relay:  # a worker's own reply, no thread, or one on a message the run keeps no relay for (a status): said once
+                strays.append(m["id"])
+                self.note("a reply to %s from a worker of this run is no answer: not given" % sid if own else
+                          "a reply to %s matches no forwarded question the run can relay: not given" % sid if sid else
+                          "a message with no thread is no answer, an answer is a reply to the run's message: not given")
+                self.save()
                 continue
             r = waiting.pop(sid)
             used.add(m["id"])
@@ -723,6 +726,26 @@ class Run:
             if r["unit"]:
                 self.st.setdefault("qa", {}).setdefault(r["unit"], []).append({"q": r["text"], "a": answer})
             self.save()
+
+    def learn_sender(self, rec, info):
+        """Keep in `rec["senders"]` the names the worker of `rec` sends mail as, from its `worker-show` answer `info`: its terminal and its dispatch, the earlier ones kept."""
+        new = [x for x in (rec["dispatch"], info.get("terminal")) if x and x not in rec.get("senders", ())]
+        if new:
+            rec.setdefault("senders", []).extend(new)
+            self.save()
+
+    def worker_senders(self):
+        """Every name a worker of this run sends mail as. Orca is asked only for a worker the run has not polled yet."""
+        names = set()
+        for rec in self.st["workers"].values():
+            if rec.get("dispatch") and not rec.get("senders"):
+                try:
+                    self.learn_sender(rec, orca.show(rec["dispatch"]))
+                except orca.OrcaError as e:
+                    if not orca.answered_no(e):
+                        raise
+            names.update(rec.get("senders") or [rec.get("dispatch")])
+        return names
 
     def worker_ended(self, dispatch):
         """Whether the worker of `dispatch` has ended: released by the run, or settled when Orca is asked now. A dispatch the run does not know, or Orca cannot say, is
@@ -1044,6 +1067,7 @@ class Run:
             if orca.unknown_dispatch(e):
                 raise Stop("needs-owner", "Orca does not know the dispatch %s of %s (%s): the owner looks at its worktree %s" % (rec["dispatch"], rec["unit"], " ".join(str(e).split())[:150], rec["worktree"]))
             raise
+        self.learn_sender(rec, info)
         state = info.get("state")
         rec["state"] = state
         if rec.get("paused") and state not in ("stopping", "stop_unknown"):  # until Orca knows whether the pause stopped it, it is only polled
