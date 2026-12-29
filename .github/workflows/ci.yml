@@ -5,7 +5,7 @@ name: CI
 # copied-from: forge repo-kit/files/common/.github/workflows/ci.yml @a10bd73b, with six changes: the default branch filled in (master);
 # the action pins of plasma's own ci.yml (harden-runner v2.24.0, zizmor-action v0.9.2); the comment and the two scan steps of the
 # gitleaks job as plasma's own ci.yml has them (@457e4446); `All checks` fails unless every needed job succeeded (a skipped job passed it); each push to master
-# has a concurrency group of its own; and marking a draft ready starts no run, as that commit has one.
+# has a concurrency group of its own; and marking a draft ready starts no run, because its head has one, against the default branch as it was then.
 # referent: trigger.dev .github/workflows/pr_checks.yml (the shape) and workflow-checks.yml (workflow security), Apache-2.0,
 # reimplemented in words of its own; NOTICE lists it.
 #

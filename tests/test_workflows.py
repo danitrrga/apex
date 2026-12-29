@@ -21,7 +21,7 @@ Seen red on the ci.yml whose scans skipped merge commits, for the parts in SCANS
 Seen red on a ci.yml whose scans lost `2>&1 | tee "$RUNNER_TEMP/gitleaks.log"`, for the TEE rows (without them the suite passed):
   FAIL: ci.yml is sound: got ['gitleaks, new commits: does not log what git says in gitleaks', ...], want []
 Seen red on the ci.yml whose `pull_request` types listed `ready_for_review`:
-  FAIL: ci.yml is sound: got ['ci.yml starts a second run on a commit it has checked when a draft is marked ready'], want []
+  FAIL: ci.yml is sound: got ['ci.yml starts a run when a draft is marked ready, though its head has one, against the default branch as it was then'], want []
 Seen red on the step that ran a shard's files one after the other, in the glob's order:
   FAIL: shards: the two files of shard 1 ran side by side, the red file fails shard 2 alone, a 77 fails none: got [1, 0, 0], want [0, 1, 0]
 The other added checks are negative controls on mutated text.
@@ -102,7 +102,7 @@ def judge(text):
     if re.search(r"^    uses: \./\.github/workflows/checks\.yml(\s|$)", code, re.M) is None:
         out.append("ci.yml does not call ./.github/workflows/checks.yml")
     if re.search(r"^    types: .*\bready_for_review\b", code, re.M):
-        out.append("ci.yml starts a second run on a commit it has checked when a draft is marked ready")
+        out.append("ci.yml starts a run when a draft is marked ready, though its head has one, against the default branch as it was then")
     scans = steps(code)
     out += ["%s: %s" % (step, problem) for step, part, _, problem in SCANS if part not in scans.get(step, "")]
     js = jobs(code)
@@ -188,7 +188,7 @@ else:
     refused("a ci.yml that calls no checks.yml", ci.replace("checks.yml", "other.yml"), "does not call")
     refused("a ci.yml whose checks.yml call is commented out",
             ci.replace("    uses: ./.github/workflows/checks.yml", "    # uses: ./.github/workflows/checks.yml"), "does not call")
-    refused("a ci.yml that runs again on ready_for_review", ci.replace("reopened]", "reopened, ready_for_review]"), "marked ready")
+    refused("a ci.yml that runs on ready_for_review, though its head has a run", ci.replace("reopened]", "reopened, ready_for_review]"), "marked ready")
     refused("a ci.yml whose pull_request trigger is commented out", ci.replace("\n  pull_request:", "\n  # pull_request:"), "pull_request")
     refused("an `All checks` without `if: always()`", ci.replace("    if: always()\n", ""), "always()")
     refused("`All checks` that lets a skipped job pass", ci.replace("contains(needs.*.result, 'skipped')", "contains(needs.*.result, 'nothing')"), "skipped")
