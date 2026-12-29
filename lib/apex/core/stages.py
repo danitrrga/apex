@@ -63,7 +63,8 @@ def advance(dir, to, why="", cwd=None):
     frm = current(dir)
     if to == "closed" and frm != "phase-review" and frm not in state.CLOSED_STAGES:  # not a table row: the table cannot ask for a reason
         if not (why or "").strip():
-            raise Refused("%s -> closed needs a reason: pass --why (or --why-file) with where the result of the work lives" % frm)
+            raise Refused("%s -> closed is not in data/stages.json: the steps close a phase from phase-review; work finished outside them is closed only at "
+                          "the owner's word, with --why (or --why-file) saying where the result of the work lives" % frm)
     elif not allowed(frm, to):
         raise Refused("%s -> %s is not in data/stages.json" % (frm, to))
     detail = ("%s %s" % (to, why or "")).strip()

@@ -153,8 +153,8 @@ for code, to in ((0, "planning"), (0, "discuss"), (0, "planning"), (1, "closed")
     r = helpers.apex(repo, "stage", small, to)
     s.eq("small phase: -> %s: exit" % to, r.returncode, code)
     if code:
-        s.ok("small phase: -> %s: the refusal asks for a reason" % to,
-             "planning -> closed needs a reason" in r.stderr, r.stderr)
+        s.ok("small phase: -> %s: the refusal is the table's, and says what else it takes" % to,
+             "planning -> closed is not in data/stages.json" in r.stderr and "--why" in r.stderr, r.stderr)
 s.eq("small phase: the stage is executing and the refused move left no row", state.last_stage(small), "executing")
 s.eq("small phase: four moves, four rows", len(state.read_rows(state.phase_paths(small)["audit"])), 4)
 # `--why=TEXT` is `--why TEXT`, as `apex rounds --use=TEXT` takes it (a why that starts with `-` is still a why). Seen red on master:
@@ -213,14 +213,17 @@ s.eq("closed -> planning stays refused (negative control)", r.returncode, 1)
 #   FAIL: no row: closed with a reason: got (1, 'apex stage: discuss -> closed is not in data/stages.json\n'), want (0, '')
 #   FAIL: executing: closed with a reason: got (1, 'apex stage: executing -> closed is not in data/stages.json\n'), want (0, '')
 #   FAIL: no reason ('--why', ' '): one line that says what to write: apex stage: discuss -> closed is not in data/stages.json
+# and on the line that only asked for a reason:
+#   FAIL: no reason (): one line that says who may, and what to write: apex stage: discuss -> closed needs a reason: pass --why (or --why-file) with where the result of the work lives
 out_repo = helpers.toy_repo()
 out_env = dict({k: "" for k in helpers.SESSION_VARS}, CLAUDE_CODE_SESSION_ID="sess-out")
 done = helpers.apex(out_repo, "phase", "new", "alpha", env=out_env).stdout.strip()
 for why in ((), ("--why", " ")):
     r = helpers.apex(out_repo, "stage", done, "closed", *why, env=out_env)
     s.eq("no reason %s: exit 1, no row" % (why,), (r.returncode, state.last_stage(done)), (1, None))
-    s.ok("no reason %s: one line that says what to write" % (why,),
-         r.stderr.count("\n") == 1 and "needs a reason" in r.stderr and "where the result of the work lives" in r.stderr, r.stderr)
+    s.ok("no reason %s: one line that says who may, and what to write" % (why,),
+         r.stderr.count("\n") == 1 and all(x in r.stderr for x in ("discuss -> closed is not in data/stages.json", "from phase-review",
+                                                                  "owner's word", "where the result of the work lives")), r.stderr)
 r = helpers.apex(out_repo, "stage", done, "closed", "--why", "merged by hand in PR 7", env=out_env)
 s.eq("no row: closed with a reason", (r.returncode, r.stderr), (0, ""))
 r = helpers.apex(out_repo, "phase", "list", "--json", env=out_env)
