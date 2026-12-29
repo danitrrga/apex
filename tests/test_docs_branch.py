@@ -1122,6 +1122,16 @@ helpers.write(ci, ".apex/notes.md", "n\n")
 r = apex(ci, "docs", "commit", "-m", "first")
 s.eq("index: no commit yet: the document is saved", (r.returncode, r.stderr, list(tree_files(ci, "HEAD"))), (0, "", [".apex/notes.md"]))
 
+# ---- a new ignored document that somebody force-staged stays out on the default branch too ----------------------------------------
+# Seen red while the index said what was tracked there: FAIL: force-staged: the ignored document stays out: got (0, ['.apex/private/x.md', '.apex/project.md']), want (0, ['.apex/project.md'])
+cf = clone(seed_world({}, files={".gitignore": "/.apex/private/\n"}))
+for rel in ("project.md", "private/x.md"):
+    helpers.write(cf, ".apex/" + rel, "n\n")
+helpers.git(cf, "add", "-f", ".apex/private/x.md")
+r = save(cf)
+s.eq("force-staged: the ignored document stays out", (r.returncode, sorted(k for k in tree_files(cf, "HEAD") if k.startswith(".apex/"))), (0, [".apex/project.md"]))
+s.eq("force-staged: and stays staged", helpers.git(cf, "diff", "--cached", "--name-only").split(), [".apex/private/x.md"])
+
 # ---- Windows: a file held open, then a working directory inside .apex/ ---------------------------------------------------------
 if not WINDOWS:
     helpers.not_run_case("a stale .apex/ file held open and a working directory inside .apex/", "Windows only: a held handle blocks git's unlink there")
