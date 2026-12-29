@@ -848,6 +848,13 @@ def case_base_ci(R, S):
     sc = scene(branch=None)
     r, n = go(sc, tool_dir(stub(sc, [ok])))
     S.eq("ci stops, no default_branch: exit 1, the checks do not run here", (r.returncode, n), (1, 0))
+    # no workflow at the base: GitHub is not asked, a push run it knows of does not count (the rule of every other gate on CI)
+    # Seen red:
+    #   FAIL: ci not used, no ci.yml at the base: gh is not asked and the checks run here: got (0, 0, ''), want (0, 1, '')
+    sc = scene(ci=False)
+    tools = tool_dir(stub(sc, [ok]))
+    r, n = go(sc, tools)
+    S.eq("ci not used, no ci.yml at the base: gh is not asked and the checks run here", (r.returncode, n, asked(tools)), (0, 1, ""))
     for label, origin, gh in [
             ("the origin is not on GitHub", "https://git.example.org/o/r.git", True),
             ("there is no origin", None, True)]:
