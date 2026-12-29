@@ -1,7 +1,7 @@
 # referent: none, own code: no source arms GitHub's auto-merge from a review gate's own verdict
 """Arm GitHub's auto-merge on a PR as the owner, only when the review gate would let it merge.
 
-`run(pr, repo, checks, say)` applies four rules to PR `pr` of the repository checked out at `repo` and says,
+`run(pr, repo, project, say)` applies four rules to PR `pr` of the repository checked out at `repo` and says,
 one line through `say` each time it refuses; it returns the exit code the `apex tags arm` verb exits with:
 
   1. `gh` is present and logged in: else GhNotArmed (the verb says NOT RUN, NOT ARMED, exit 77).
@@ -10,7 +10,7 @@ one line through `say` each time it refuses; it returns the exit code the `apex 
   3. The severity of the PR's files and its current labels is below the `owner_merges` of the catalogue the default branch holds
      now (read through the contents API, as the gate reads it: never the PR's base) and the PR has no `review` label (matched as
      the gate matches it, ignoring case): else `not armed: owner merges`, exit 1. The parcel is the gate's: both names of a
-     rename, the labels only raising, the trusted edits of the recipe.
+     rename, the labels only raising, the trusted edits of the recipe; and the project's `protected_paths`, as `tags check` counts them.
   4. `Review gate` on the head, when it has a status, names that same severity (its description opens with it) and does not say
      `owner merges`: else `not armed: Review gate says ...`, exit 1. A head with no status yet is armed: the gate has not run, and a new push has none.
 
@@ -45,10 +45,10 @@ def disarm(repo, node_id):
     gh.api("graphql", "POST", {"query": DISABLE, "variables": {"id": node_id}}, repo)
 
 
-def _parcel(pr, repo, catalogue, labels, checks):
+def _parcel(pr, repo, catalogue, labels, project):
     listed = gh.pages("repos/{owner}/{repo}/pulls/%d/files" % pr, cwd=repo)
     paths = list(dict.fromkeys([f["filename"] for f in listed] + [f["previous_filename"] for f in listed if f.get("previous_filename")]))
-    return tags.classify(paths, catalogue, labels=labels, trusted=trusted.trusted_edits(paths, checks))
+    return tags.classify(paths, catalogue, labels=labels, protected=project["protected_paths"] or [], trusted=trusted.trusted_edits(paths, project["checks"]))
 
 
 def _catalogue(repo, default):
@@ -88,7 +88,7 @@ def _merge(pr, repo, sha):
         raise gh.GhError("gh pr merge %d failed (%d): %s" % (pr, r.returncode, r.stderr.strip() or r.stdout.strip() or "no output"))
 
 
-def run(pr, repo, checks, say):
+def run(pr, repo, project, say):
     meta = gh.api("repos/{owner}/{repo}/pulls/%d" % pr, cwd=repo) or {}
     info = gh.api("repos/{owner}/{repo}", cwd=repo) or {}
     default, sha = info.get("default_branch"), (meta.get("head") or {}).get("sha")
@@ -108,7 +108,7 @@ def run(pr, repo, checks, say):
         return 1
     catalogue = _catalogue(repo, default)
     labels = [x.get("name") or "" for x in meta.get("labels") or []]
-    parcel = _parcel(pr, repo, catalogue, labels, checks)
+    parcel = _parcel(pr, repo, catalogue, labels, project)
     sev = parcel["severity"]
     if tags.rank(sev) >= tags.rank(tags.owner_merges(catalogue)) or OWNER_LABEL in [x.lower() for x in labels]:
         say("not armed: owner merges (%s)" % tags.line(parcel))

@@ -422,7 +422,7 @@ def _arm(opts):
         raise Usage("arm takes --pr N alone, not %s" % ", ".join(sorted(set(opts) - {"--pr"})))
     cfg, repo = _cfg(), _here()
     try:
-        return arm.run(int(opts["--pr"]), repo, cfg["project"]["checks"], lambda line: print(line))
+        return arm.run(int(opts["--pr"]), repo, cfg["project"], lambda line: print(line))
     except gh.GhNotArmed as e:
         print("arm: NOT RUN, NOT ARMED (%s)" % e)
         return 77
