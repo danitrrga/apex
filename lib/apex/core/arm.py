@@ -77,7 +77,10 @@ def _checks(repo, default, own):
     """The checks whose edits count: those the default branch commits, which the gate reads, and the checkout's own (more checks only raise)."""
     try:
         text = _held(repo, default, RECIPE)
-        theirs = [] if text is None else trusted.raw_commands((json.loads(text).get("project") or {}).get("checks"))
+        project = None if text is None else json.loads(text).get("project")
+        if project is not None and not isinstance(project, dict):
+            raise ValueError("project is %r, not a table" % (project,))
+        theirs = trusted.raw_commands((project or {}).get("checks"))
     except (AttributeError, KeyError, TypeError, ValueError, binascii.Error) as e:
         raise gh.GhError("%s at %s is not a recipe (%s)" % (RECIPE, default, e))
     return theirs + list(own or [])
