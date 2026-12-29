@@ -5,8 +5,10 @@
   "tags": {
     "area:docs": {"floor": "low", "paths": ["**/*.md", "**/*.png", "**/*.svg"],
                   "description": "prose and pictures: reversible in the repository (what steers an agent is area:prompts)"},
-    "area:prompts": {"floor": "medium", "paths": ["agents/**", "skills/**", "playbooks/**", "templates/**"],
+    "area:prompts": {"floor": "medium", "paths": ["agents/**", "skills/**", "playbooks/**", "templates/**", "data/executor-brief.md"],
                      "description": "what steers apex's agents"},
+    "area:hooks": {"floor": "critical", "paths": ["permissions.json", ".claude-plugin/**", ".antigravity-plugin/**"],
+                   "description": "what an installed plugin declares to the harness and is allowed to run on every machine"},
     "area:agent-config": {"floor": "medium",
                           "paths": ["**/CLAUDE.md", "**/CLAUDE.local.md", "**/AGENTS.md", "**/AGENTS.local.md", "**/.claude/**", "**/SKILL.md"],
                           "description": "what steers the agents that work here: their instructions, settings and skills"},
