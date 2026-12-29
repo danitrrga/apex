@@ -632,8 +632,8 @@ there is none. Neither a phase nor a heal needs it first: each makes v1 by itsel
 
 ### apex docs
 
-`apex docs commit -m MESSAGE [PATH...]` commits the `.md` and `.tsv` files and the `demo/` pages of `.apex/` in the main checkout, and
-nothing else, except that with `project.docs_branch` a file that branch tracks already is committed whatever its name, changed or deleted. A file that `git rm --cached` took out and the ignore rules match is left as it is: the branch keeps its last saved text until you commit that removal with plain git. Several sessions share that checkout: name your phase's or heal's folder, and only the documents under the PATHs are
+`apex docs commit -m MESSAGE [PATH...]` commits the `.md` and `.tsv` files, the `demo/` pages and the `board/` files (`.excalidraw`, `.svg`, `.png`,
+`.jpg`: a phase's design boards; not a `board/` inside `demo/` or `research/`) of `.apex/` in the main checkout, and nothing else, except that with `project.docs_branch` a file that branch tracks already is committed whatever its name, changed or deleted. A file that `git rm --cached` took out and the ignore rules match is left as it is: the branch keeps its last saved text until you commit that removal with plain git. Several sessions share that checkout: name your phase's or heal's folder, and only the documents under the PATHs are
 committed, deleted ones included. A commit that git refuses (a hook) leaves the index as it was. In a team project, or with
 `project.docs_branch`, it then pushes them (section 4, which also says what to do when a pre-push hook refuses); in any other they stay local.
 

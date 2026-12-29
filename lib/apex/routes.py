@@ -35,7 +35,7 @@ ROWS = [
     ("subphase new", "state new-subphase", "state", ["new-subphase"], "make the next subphase folder of a phase"),
     ("milestone new", "state new-milestone", "state", ["new-milestone"], "make the next milestone (or vN, vN.M) of a scope"),
     ("audit", None, "state", ["audit"], "the rows of a folder's audit log, as TSV under its header: <dir> [--kind K] [--last N]"),
-    ("docs commit", None, "state", ["commit-docs"], "commit the .md and .tsv files and the demo/ pages of .apex/ in the main checkout and every file the documents branch tracks, or only those under PATH: -m MESSAGE [PATH...]"),
+    ("docs commit", None, "state", ["commit-docs"], "commit the .md and .tsv files, the demo/ pages and the board/ files of .apex/ in the main checkout and every file the documents branch tracks, or only those under PATH: -m MESSAGE [PATH...]"),
     ("docs branch", None, "docs_branch", [], "set this clone up to keep .apex/ on origin's apex-docs branch (project.docs_branch), once per clone"),
     # the plan
     ("plan lint", "plan check", "plan", ["check"], "lint the plan files of a phase: <dir> [--json]"),

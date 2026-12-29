@@ -140,6 +140,6 @@ Apex keeps its documents inside `.apex/` in your repository:
     heal/01-wrong-total/                   a repair: plan.md, status.md
 ```
 
-The session commits the phase documents, saving the `.md` and `.tsv` files along with the pages in `demo/`. Everything else in `.apex/` stays local to this computer: `research/close-record.json` (the review record), `research/cost.json`, and the screenshots and findings in `ui-walk/`. With GitHub, the review record is also posted as a comment on the pull request.
+The session commits the phase documents, saving the `.md` and `.tsv` files, the pages in `demo/` and the drawings and pictures in `board/`. Everything else in `.apex/` stays local to this computer: `research/close-record.json` (the review record), `research/cost.json`, and the screenshots and findings in `ui-walk/`. With GitHub, the review record is also posted as a comment on the pull request.
 
 You can read any of these files. If you edit by hand, edit only your project documents in `project.md` and `durable/` (see [Say what your project is for](/docs/say-what-your-project-is-for/)), or a line under Decisions or Assumptions in `context.md` while the discussion is still open.
