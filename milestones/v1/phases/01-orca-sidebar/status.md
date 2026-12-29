@@ -1,6 +1,6 @@
 # Status: 01-orca-sidebar
 
-Finished on 2026-12-23, outside the steps of Apex: the sidebar is live, merged as pull request 18 of danitrrga/apex, with its code in `orca/` and `orca-ui/`. The owner agreed on 2026-12-29 to close the phase. `apex phase list` still shows it as open, since the stage table has no way from `discuss` to `closed`. What follows is how it stood on 2026-12-22.
+Finished on 2026-12-23, outside the steps of Apex: the sidebar is live, merged as pull request 18 of danitrrga/apex, with its code in `orca/` and `orca-ui/`. The owner agreed on 2026-12-29 to close the phase. The phase is closed in `apex phase list`. What follows is how it stood on 2026-12-22.
 
 Stopped at a clean point on 2026-12-22 (usage limit, resets 02:10). No worker, wave or review is running.
 
