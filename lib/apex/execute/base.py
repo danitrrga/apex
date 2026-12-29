@@ -12,11 +12,13 @@ git resolves (`HEAD` would always match).
 `.gitignore` included. Nothing is written under `.git`: Claude Code asks permission for it as a sensitive path under
 `acceptEdits`, and refuses an isolated agent's write outside its worktree. The ignore file is written once and never rewritten.
 
-Imports only the standard library.
+Imports the standard library and apex.config.
 """
 import os
 import re
 import subprocess
+
+from apex import config
 
 WRONG_BASE = 42  # the exit of `apex base` for "do not start"
 SETUP_FAILED = 43  # the exit of `apex base` when the base is right but the worktree's setup failed: do not start either
@@ -89,11 +91,7 @@ def _fresh(top):
     branch = out(top, "symbolic-ref", "--short", "-q", "HEAD")
     if not branch or out(top, "status", "--porcelain", "--untracked-files=normal") != "":
         return False
-    default = {"main", "master"}
-    remote = out(top, "symbolic-ref", "-q", "refs/remotes/origin/HEAD")
-    if remote:
-        default.add(remote[len("refs/remotes/origin/"):])
-    if branch in default:
+    if branch in ("main", "master", config.default_branch(top)):
         return False
     log = out(top, "reflog", "show", "--format=%gs", "refs/heads/" + branch) or ""
     return len(log.splitlines()) == 1 and log.startswith("branch: Created from")
