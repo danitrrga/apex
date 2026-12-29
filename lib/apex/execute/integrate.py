@@ -25,7 +25,7 @@ context file) makes the next step `owner` and says why. The session spends the r
 `fix_round(cwd, part_dir, why)` decides whether a failure may be fixed and spends the round for it. A failure is
 allowed only when fewer than `rounds` were spent before it: the third round is fixed, only the failure after it ends the job.
 
-`summary(...)` says whether the gate
+`run_summary(...)` says whether the gate
 of the run passes, and carries what the part report reads, from the run's own recorded calls (`_kept`; 09.5 T54): `findings` ({reported, fix, consider, note, dismissed, fixed: [{id, commit, severity}], outside}: the passes `wave findings` ended,
 and the commits of the `Apex-Finding` trailers of the findings a `wave merge --findings` merged), `criteria`, `outside` (the items of every
 report that was read, merged or not), `tried` (one line per round spent), `gaps` and `protected`. Imports the standard library, apex.state, apex.config, apex.plan, apex.plan_form, apex.plan_step, apex.core and execute.base, brief, cleanup and worktree_setup.
@@ -730,12 +730,18 @@ def row_line(row):
         return "evidence %s rc=%s" % (sha, row.get("rc", "").strip())
 
 
-def summary(cwd, part_dir, run=None, steps=(), branch=None, gone=None, ended="", at=None):
-    """(exit code, result): {gate, head, evidence_line, rounds, why} and what `_kept` reads from the run's calls. `pass` when the last evidence row of the part is green and is
-    the head of `branch` (the run's own, so every checkout of the repo gives the same answer; the cwd's HEAD when the run records none; a recorded branch or checkout (`gone`) that is gone leaves no head and the gate fails), and the run `run` (whose calls are `steps`) passed its own gate (`_own_gate`); `fail` when it is red or another
-    commit's, or the run did not pass its gate (exit 1, `why` says it); `none` with no evidence row or no part (exit 2). `at`, while the branch still holds it,
-    is judged in place of the tip."""
-    top = _top(cwd)
+def run_summary(part_dir, run, steps, saved, at=None):
+    """(exit code, result) of the run `run` whose calls are `steps` and whose state file is `saved` ({} or None for none), as `apex wave --run R` and `--facts` call it:
+    {gate, head, evidence_line, rounds, why} and what `_kept` reads from the calls. It looks in the run's own checkout (its repo may not be this one's) and on its own
+    branch. `pass` when the last evidence row of the part is green and is the head of that branch (so every checkout of the repo gives the same answer; the cwd's HEAD
+    when the run records none; a recorded branch or checkout that is gone leaves no head and the gate fails), and the run passed its own gate (`_own_gate`); `fail` when
+    it is red or another commit's, or the run did not pass its gate (exit 1, `why` says it); `none` with no evidence row or no part (exit 2). `at`, while the branch
+    still holds it, is judged in place of the tip."""
+    saved = saved or {}
+    where = (saved.get("args") or {}).get("checkout")
+    gone = where if where and not os.path.isdir(where) else None
+    branch = saved.get("branch")
+    top = _top(where if where and not gone else ".")
     head = "" if gone else (out(top, "rev-parse", "--verify", "-q", "refs/heads/%s^{commit}" % branch) or "") if branch else verify.head(top)
     if at and git(top, "merge-base", "--is-ancestor", at, head).returncode == 0:
         head = at
@@ -750,16 +756,7 @@ def summary(cwd, part_dir, run=None, steps=(), branch=None, gone=None, ended="",
         return 2, dict({"gate": "none", "head": head, "evidence_line": "", "rounds": used, "why": ""}, **kept)
     last = seen[-1]
     rc, sha = last.get("rc", "").strip(), last.get("sha", "")
-    why = "checkout %s not found" % gone if gone else "branch %s not found" % branch if branch and not head else (_own_gate(run, steps, ended) if run else None)
+    why = "checkout %s not found" % gone if gone else "branch %s not found" % branch if branch and not head else (_own_gate(run, steps, (saved.get("result") or {}).get("why") or "") if run else None)
     gate = "pass" if rc == "0" and sha == head and not why else "fail"
     line = row_line(last)
     return (0 if gate == "pass" else 1), dict({"gate": gate, "head": head, "evidence_line": line, "rounds": used, "why": why or ""}, **kept)
-
-
-def run_summary(part_dir, run, steps, saved, at=None):
-    """`summary` of the run whose state file is `saved` ({} for none), as `apex wave --run R` and `--facts` call it: in the run's own checkout (its
-    repo may not be this one's), on its own branch; a checkout of the run that is gone fails closed."""
-    saved = saved or {}
-    where = (saved.get("args") or {}).get("checkout")
-    gone = where if where and not os.path.isdir(where) else None
-    return summary(where if where and not gone else ".", part_dir, run, steps, saved.get("branch"), gone, (saved.get("result") or {}).get("why") or "", at)
