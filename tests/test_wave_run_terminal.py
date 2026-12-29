@@ -599,6 +599,27 @@ def case_reporter():
         S.eq("launch: the start marker is locked while the relaunched run lives", seen.get("held"), True)
         S.eq("launch: launch.json (it may hold a token) is removed as soon as it is read", seen.get("launch_left"), False)
 
+        os.remove(res)
+        real = sysutil.wait_lock, sysutil.try_lock
+
+        def no_locks(*a, **k):
+            raise OSError("no locks here")
+        sysutil.wait_lock = sysutil.try_lock = no_locks
+        try:
+            os.environ["APEX_WAVE_RUN_RESULT"] = res
+            try:
+                relaunch.reporting(launched)([])
+            except OSError:
+                pass
+            S.eq("lock: a marker the relaunched run cannot lock is its line, not a silent end", read() if os.path.exists(res) else None, {"code": 1, "line": "apex wave run: OSError: no locks here"})
+            try:
+                got = sysutil.held(os.path.join(d, "started.json"))
+            except OSError as e:
+                got = repr(e)
+            S.eq("lock: a lock that cannot be asked counts as held, so the waiting process goes on waiting", got, True)
+        finally:
+            sysutil.wait_lock, sysutil.try_lock = real
+
         called = []
         sys.stderr = io.StringIO()
         os.environ["APEX_WAVE_RUN_RESULT"] = os.path.join(d, "gone", "result.json")
