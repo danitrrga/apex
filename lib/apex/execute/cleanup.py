@@ -39,6 +39,7 @@ import json
 import os
 import re
 import shutil
+import sys
 
 from apex import config, sysutil
 from apex.core import verify
@@ -275,13 +276,14 @@ def _refuse_live(top, run):
 def retire(top, run):
     """`(hold, release_errors)` after retiring a run whose state says `active` but which no process drives (`_refuse_live` found it dead, or its pid
     reused and its branch lock free): each worker not released gets Orca's stop and release, best effort, and the state ends `failed` with the
-    why. `hold` is {worktree: why} for a worker Orca would not release (its worktree is kept). Nothing happens for a run that is not `active`
+    why, unless Orca failed with a fault that passes (`orca.transient`): then it stays `active`, what was released saved, for the next call to ask again.
+    `hold` is {worktree: why} for a worker Orca would not release (its worktree is kept). Nothing happens for a run that is not `active`
     or whose pid is the caller's (the live driver cleaning up its own run). Call it after `_refuse_live`."""
     path, st = _state(top, run)
     pid = (st or {}).get("pid")
     if st is None or st.get("state") != "active" or pid == os.getpid():
         return {}, []
-    hold, errors = {}, []
+    hold, errors, passing = {}, [], False
     for rec in (st.get("workers") or {}).values():
         if not isinstance(rec, dict) or rec.get("released") or not rec.get("dispatch"):
             continue
@@ -290,12 +292,16 @@ def retire(top, run):
             rec["released"] = True
         except (orca.OrcaError, OSError) as e:
             errors.append("%s: %s" % (rec["dispatch"], e))
+            passing = passing or orca.transient(e)
             if isinstance(rec.get("worktree"), str):
                 hold[os.path.realpath(rec["worktree"])] = "its worker %s could not be released: %s" % (rec["dispatch"], e)
-    dead = isinstance(pid, int) and not isinstance(pid, bool) and not sysutil.pid_alive(pid)
-    why = "retired by wave remove: process %s dead" % pid if dead else "retired by wave remove: process %s is not the run's (its branch lock is free)" % pid
-    st["state"] = "failed"
-    st["result"] = {"status": "failed", "why": why, "kept": [], "removed": [], "leftover": []}
+    if passing:
+        sys.stderr.write("apex wave remove: Orca did not answer, so run %s stays active: run `apex wave remove --run %s` again to ask again\n" % (run, run))
+    else:
+        dead = isinstance(pid, int) and not isinstance(pid, bool) and not sysutil.pid_alive(pid)
+        why = "retired by wave remove: process %s dead" % pid if dead else "retired by wave remove: process %s is not the run's (its branch lock is free)" % pid
+        st["state"] = "failed"
+        st["result"] = {"status": "failed", "why": why, "kept": [], "removed": [], "leftover": []}
     if errors:
         st.setdefault("release_errors", []).extend(errors)
     tmp = path + ".tmp"
