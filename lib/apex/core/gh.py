@@ -6,7 +6,7 @@ Every call is `gh api <path>` run in the repository's checkout (`{owner}` and `{
 the checkout's remote), with the caller's environment (`gh` reads its own token). A failure of `gh` is `GhError` with gh's
 own message; a list that is still full after MAX_PAGES pages is `GhError` too, because a truncated list is a wrong answer.
 
-`upsert_comment(pr, marker, body)` edits in place the first comment of the PR that starts with `marker` and is a collaborator's (`OURS`;
+`upsert_comment(pr, marker, body)` edits in place the first comment of the PR that starts with `marker` and is a collaborator's (core.record.HUMAN;
 a comment that only quotes it further in is another's, and is left alone), or creates one: it returns `"created"`, `"updated"` or `"unchanged"` (the body already is the
 one asked for). The comments are read page by page. `repo=(owner, name)` names the repository, else gh fills it from the checkout's remote.
 
@@ -22,7 +22,7 @@ a transient error (a timeout, an HTTP 5xx, a connection reset, an EOF) is run ag
 leading whitespace and `#` comments, does not start with `mutation`: `api` decides it from the method, the path and the body. A
 write, an HTTP 4xx and a missing `gh` or login are called once.
 
-Imports only the standard library, apex.sysutil and apex.util.
+Imports only the standard library, apex.core.record, apex.sysutil and apex.util.
 """
 import json
 import re
@@ -31,6 +31,7 @@ import time
 import urllib.parse
 
 from apex import sysutil
+from apex.core.record import HUMAN
 from apex.util import env_seconds
 
 PER_PAGE = 100
@@ -38,7 +39,6 @@ MAX_PAGES = 30
 TIMEOUT_S = 60
 TRIES = 3
 BACKOFF_S = 2.0
-OURS = ("OWNER", "MEMBER", "COLLABORATOR")  # the author_association of a comment apex edits
 
 
 class GhError(Exception):
@@ -171,7 +171,7 @@ def upsert_comment(pr, marker, body, cwd=None, repo=None):
         raise ValueError("the body must start with the marker %r, or the next run could not find the comment" % (marker,))
     base = "repos/{owner}/{repo}/issues" if repo is None else "repos/%s/%s/issues" % tuple(urllib.parse.quote(x, safe="") for x in repo)
     for c in pages("%s/%d/comments" % (base, pr), cwd=cwd):
-        if (c.get("body") or "").startswith(marker) and c.get("author_association") in OURS:
+        if (c.get("body") or "").startswith(marker) and c.get("author_association") in HUMAN:
             if c["body"] == body:
                 return "unchanged"
             api("%s/comments/%d" % (base, c["id"]), "PATCH", {"body": body}, cwd)
