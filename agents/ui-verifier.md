@@ -18,7 +18,7 @@ Inputs: `plan.md`, the repo and its base commit, the phase's `demo/` folder and 
   "files": ["src/settings/SaveBar.tsx"]}]
 ```
 
-Each screen carries its own `reference`: an approved settled page's path (Read it) or `## Decisions` line when there is one, else an unchanged sibling screen, else "none".
+Each screen carries its own `reference`: an approved settled page's path (the critic gets the picture of the settled page) or `## Decisions` line when there is one, else an unchanged sibling screen, else "none".
 
 ## Mode `verify`
 

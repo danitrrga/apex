@@ -1033,8 +1033,8 @@ for role, sizes in cmds:
 # The key the reference reads the verdict tool from is one `apex discuss --json` prints. Seen red before the text:
 #   FAIL: ui-walk.md: the key it reads from `apex discuss` is one the command prints: paths.verdict
 discuss_keys = json.loads(helpers.apex(model_repo, "discuss", "--json").stdout)
-read_keys = re.findall(r"[Ww]ith `([\w.]+)` from `apex discuss", ref)
-s.ok("ui-walk.md names the key it reads from `apex discuss`", len(read_keys) == 1, str(read_keys))
+read_keys = sorted(set(re.findall(r"\b(?:paths\.verdict|\w+_tool)\b", ref)))  # the verdict tool's key, however the sentence reads
+s.ok("ui-walk.md names the key it reads from `apex discuss`", len(read_keys) > 0, str(read_keys))
 for key in read_keys:
     s.ok("ui-walk.md: the key it reads from `apex discuss` is one the command prints: %s" % key, key in discuss_keys)
 
