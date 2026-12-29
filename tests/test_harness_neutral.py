@@ -489,6 +489,9 @@ if agent_cmd:
     code, out = agent_run(FakeOrca(final="ready", settle=1, liveness="exited"), {"schema": 1}, "wait", "d-1", "--timeout", "0")
     s.eq("agent wait: an exited worker that is not settled ends the wait with its last line", (code, told(out)),
          (1, [{"state": "ready", "line": "done /w/.apex-agent/r/T1/report.json commits=1"}]))
+    # an open question comes first: Seen red: FAIL: agent wait: an exited worker with an open question exits 3: got 1, want 3
+    code, out = agent_run(FakeOrca(final="ready", settle=1, liveness="exited", mail=[mail(1)]), {"schema": 1}, "wait", "d-1", "--timeout", "0")
+    s.eq("agent wait: an exited worker with an open question exits 3", code, 3)
     code, out = agent_run(FakeOrca(final="ready", settle=1), {"schema": 1}, "wait", "d-1", "--timeout", "0")
     s.eq("control: agent wait: a ready worker that is live is waited on", (code, out), (124, ""))
     # Orca down past the bound ends each verb with exit 1, whichever call met it

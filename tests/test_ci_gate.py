@@ -383,6 +383,29 @@ def case_fallback(R, S):
     stop_scenes()
 
 
+def case_push_words(R, S):
+    """What a failed push is: lost (the run pauses) when the connection was not made or broke, an answer (the run ends) when the server refused it, even where the
+    connection broke after. Seen red: FAIL: push, a connection reset: lost: got False, want True (and the 503 and the time-out with no words)"""
+    from apex.core import ci_gate
+    real = ci_gate._git, ci_gate.gh.api
+    ci_gate.gh.api = lambda *a, **k: {}
+    try:
+        for label, rc, err, lost in (("a connection reset", 128, "error: RPC failed; curl 56 Recv failure: Connection was reset\nfatal: the remote end hung up unexpectedly", True),
+                                     ("a server error", 128, "fatal: unable to access 'https://example.com/x.git/': The requested URL returned error: 503", True),
+                                     ("the time-out, by its exit code", 124, "", True),
+                                     ("a refusal beside a hang-up", 1, " ! [remote rejected] phase -> phase (pre-receive hook declined)\nfatal: the remote end hung up unexpectedly", False),
+                                     ("a 403", 128, "fatal: unable to access 'https://example.com/x.git/': The requested URL returned error: 403", False)):
+            ci_gate._git = lambda *a, rc=rc, err=err, **k: subprocess.CompletedProcess([], rc, "", err)
+            try:
+                ci_gate._push(".", "o", "r", "phase")
+                got = None
+            except ci_gate.CiStop as e:
+                got = e.lost
+            S.eq("push, %s: lost" % label, got, lost)
+    finally:
+        ci_gate._git, ci_gate.gh.api = real
+
+
 def case_conflict(R, S):
     """DTC-324: a pull request that conflicts with its base gets no CI, and the answer is a merge of the default branch, not the checks here.
     The default branch moves (`master` of the toy gets a commit); the fake gh answers `mergeable: false` until the merge is pushed.
@@ -587,7 +610,7 @@ def case_base_reuse(R, S):
     S.eq("a green row of other checks that is not CI's still stands in for nothing", (r.returncode, ran(runs)), (0, n + 1))
 
 
-CASES = [case_green, case_red, case_log_command, case_runs, case_quick_red, case_fallback, case_conflict, case_by_hand, case_verify_pr, case_final_after_merge, case_base_reuse]
+CASES = [case_green, case_red, case_log_command, case_runs, case_quick_red, case_push_words, case_fallback, case_conflict, case_by_hand, case_verify_pr, case_final_after_merge, case_base_reuse]
 
 
 if __name__ == "__main__":

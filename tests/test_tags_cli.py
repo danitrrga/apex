@@ -472,8 +472,9 @@ helpers.git(home, "worktree", "add", "-q", "-b", "fix/\u00c1", far)
 helpers.write(far, "\u00c1.txt", "x\n")
 helpers.git(far, "add", "-A")
 helpers.git(far, "commit", "-q", "-m", "a change")
-r = helpers.apex(far, "tags", "check", "--base", "master", env=ASCII)
-s.ok("a path outside the code page: tags check", r.returncode == 0, "got %d %s" % (r.returncode, r.stderr[-300:]))
+if os.name == "nt":  # an ASCII locale elsewhere cannot name the folder at all: Python refuses the path, whatever apex does
+    r = helpers.apex(far, "tags", "check", "--base", "master", env=ASCII)
+    s.ok("a path outside the code page: tags check", r.returncode == 0, "got %d %s" % (r.returncode, r.stderr[-300:]))
 code = "import sys; sys.path.insert(0, sys.argv[1]); from apex.commands import panel; print(ascii(panel._branch(sys.argv[2])))"
 r = subprocess.run([sys.executable, "-c", code, os.path.join(helpers.ROOT, "lib"), far], env=helpers.clean_env(**ASCII), capture_output=True, text=True)
 s.eq("a branch outside the code page: the panel reads it", r.stdout.strip(), ascii("fix/\u00c1"))
