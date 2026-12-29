@@ -3,9 +3,9 @@
 ## Now
 - 111 (what the review gate counts, and what it says) is reviewed and green. Its files are critical, so the owner merges it.
 - 122 (judging what a wave leaves, 92 lines fewer) is in review.
-- Area 7, the texts that steer the agents, is read and its findings are checked: the wrong and unclear ones are being repaired, the shorter forms follow.
-- Being built: tests with one case per rule. Area 8, the code of the sidebar and the web page, is being read.
-- Next: what the stop before a run shows (#116), the briefs of the agents (#114), the gate on CI written once.
+- 124 (the agent texts say what holds, one rule for what is published) is in review. The shorter forms of the same texts follow.
+- From here on one change at a time.
+- Next: what the stop before a run shows (#116), the briefs of the agents (#114), the gate on CI written once, area 8 (the code of the sidebar and the web page).
 - After them: the rest of areas 1 to 4 (a run, the preparing of a run), then the three improvements (see `plan.md`).
 
 ## Done
@@ -35,6 +35,7 @@
 - 108, merged 2026-12-29: the state layer and the settings, 71 lines fewer in the engine; two sessions no longer make two phases of one number.
 - 110, merged 2026-12-29: in the sidebar a closed phase in view has its check, and an old run of a cancelled phase asks for nobody.
 - 121, merged 2026-12-29: the check of a plan says each rule once and judges a part as the run does; its main test takes 10 s instead of 85 on Windows.
+- 123, merged 2026-12-29: one test case for each rule of the settings and the state, 245 lines fewer; the team test takes 16 s instead of 52 on Windows.
 
 ## Blocked
 Nothing.
