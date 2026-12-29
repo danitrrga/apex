@@ -1725,7 +1725,7 @@ class Run:
         else:
             todo = [w for w in args["waves"] if any(t["id"] not in done for t in w["tasks"])]
             if not todo:
-                raise Stop("needs-owner", "every task of the part is already on the phase branch: nothing to execute; to run the gate and the review on it: "
+                raise Stop("needs-owner", "every task of the part is already on the phase branch: nothing to execute; to run the gate on it: "
                            "apex wave run --part-dir %s --branch %s --from gate" % (shlex.quote(self.part), shlex.quote(args["branch"])))
             if args.get("base_fix"):
                 self.fix_base(args["base_fix"])
