@@ -1034,6 +1034,13 @@ class Run:
                 raise
             return ""
 
+    def stop_over(self, rec, state, over):
+        """The worker of `rec` is over a limit: released, then Stop failed. With no answer from Orca the run pauses instead, as in `settle`."""
+        failed = self.release(rec, state)
+        if failed and not orca.answered_no(failed):
+            raise failed
+        raise Stop("failed", "%s %s and was stopped" % (rec["unit"], over))
+
     def poll(self, rec):
         """None while the worker goes on; else its last line (settled, or stopped for idling). Past its limit: Stop failed."""
         try:
@@ -1085,15 +1092,13 @@ class Run:
             ask_limit = 3 * self.limit(rec["role"])
             if rec.get("asking") and now - (rec.get("ask_since") or rec["asking"]) > ask_limit:
                 if rec.get("asked_idle"):
-                    self.release(rec, state)
-                    raise Stop("failed", "%s waited past its question limit of %d s and was stopped" % (rec["unit"], ask_limit))
+                    self.stop_over(rec, state, "waited past its question limit of %d s" % ask_limit)
                 rec["asking"] = rec["asked_idle"] = rec["ask_since"] = None
                 changed = True
             if changed:
                 self.save()
         if time.time() - rec["started"] > self.limit(rec["role"]):
-            self.release(rec, state)
-            raise Stop("failed", "%s ran past its limit of %d s and was stopped" % (rec["unit"], self.limit(rec["role"])))
+            self.stop_over(rec, state, "ran past its limit of %d s" % self.limit(rec["role"]))
         quiet = _quiet_s(info)
         if quiet is not None and quiet >= STALL_S:  # working, but Orca has seen nothing from it for STALL_S: one notice, no stop, the limit goes on
             who = "%s %s dispatch:%s" % (os.path.basename(self.part), rec["unit"], rec["dispatch"])
