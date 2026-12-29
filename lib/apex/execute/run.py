@@ -208,7 +208,7 @@ def keep_reports(top, run, paths):
     already in the run's folder (DTC-190: a coordinator killed outright released nobody), but for a worker whose record names none: that copy is an earlier dispatch's
     (`new_dispatch`). The list of what was not copied, with why."""
     st = load_state(top, run) or {}
-    units = {os.path.realpath(w["path"]): (w["unit"], 1, False) for w in st.get("worktrees") or [] if isinstance(w, dict) and w.get("path") and w.get("unit")}
+    units = {os.path.realpath(w["path"]): (w["unit"], w.get("attempt") or 1, False) for w in st.get("worktrees") or [] if isinstance(w, dict) and w.get("path") and w.get("unit")}
     units.update({os.path.realpath(w["worktree"]): (w["unit"], w.get("attempt") or 1, not w.get("report")) for w in (st.get("workers") or {}).values()
                   if isinstance(w, dict) and w.get("worktree") and w.get("unit")})
     errors = []
@@ -854,6 +854,8 @@ class Run:
                           sha=job.head, branch="apex-wt/%s-%s%s" % (self.run, job.unit, suffix), role=job.role, unit=job.unit,
                           comment="%s, %s, %s" % (job.role, agent, model), parent=self.parent)
         worktree = wt["path"]
+        wt["attempt"] = k  # a start cut before the worker's record leaves only this one to say whose report it holds (`keep_reports`)
+        self.save()
         orca.prepare_worker(self.main, worktree, job.role, self.run, job.unit)
         rec = self.record(job, k, worktree)
         title = "%s %s (%s%s)" % (os.path.basename(self.part), job.unit, job.role, ", #%d" % k if k > 1 else "")
