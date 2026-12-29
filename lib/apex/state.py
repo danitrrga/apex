@@ -695,8 +695,10 @@ def _claim(cwd, parent, make_name, subphases=False):
     creates or fails, it never shares: a name taken since the listing is answered by a fresh listing."""
     with _number_lock(cwd):
         os.makedirs(str(parent), exist_ok=True)
+        n = 0
         for _ in range(1000):
-            d = Path(parent) / make_name(max(_numbers(parent, subphases), default=0) + 1)
+            n = max([n, *_numbers(parent, subphases)]) + 1  # past a name `_numbers` does not count, such as a file
+            d = Path(parent) / make_name(n)
             try:
                 os.mkdir(str(d))
                 return d
