@@ -870,6 +870,7 @@ class Run:
         rec = self.st["workers"].get(key)
         if rec:
             self.replay_repairs(job, rec)
+            rec["idle_since"] = rec["looked"] = None  # a window is one this process saw, not one that began before a cut
             if rec.get("paused"):
                 rec["started"] = time.time()  # its limit did not run in the pause; `poll` looks at what became of it
             return rec
