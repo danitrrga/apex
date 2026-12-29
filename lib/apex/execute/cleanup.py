@@ -255,15 +255,25 @@ def branch_locked(top, branch):
         f.close()
 
 
+def _state(top, run):
+    """(path, the run's state), the state None when there is no file. WaveError naming the file that is there and holds no readable object: that run may be live."""
+    path = os.path.join(config.apex_dir(top), "runs", run, "state.json")
+    try:
+        st = sysutil.read_json(path)
+    except FileNotFoundError:
+        return path, None
+    except (OSError, ValueError) as e:
+        st = e
+    if not isinstance(st, dict):
+        raise WaveError("%s cannot be read as a run's state (%.100s): the run may be live, so nothing of it is touched" % (path, st))
+    return path, st
+
+
 def _refuse_live(top, run):
     """Raise WaveError when the run is another live process's: its state says `active`, its pid answers, and its branch lock is held
     (falling back to the pid check alone if `branch` is absent)."""
-    try:
-        with open(os.path.join(config.apex_dir(top), "runs", run, "state.json"), encoding="utf-8") as f:
-            st = json.load(f)
-    except (OSError, ValueError, config.ConfigError):
-        return
-    if not isinstance(st, dict):
+    st = _state(top, run)[1]
+    if st is None:
         return
     pid = st.get("pid")
     if st.get("state") == "active" and isinstance(pid, int) and not isinstance(pid, bool) and pid != os.getpid() and sysutil.pid_alive(pid):
@@ -278,14 +288,9 @@ def retire(top, run):
     reused and its branch lock free): each worker not released gets Orca's stop and release, best effort, and the state ends `failed` with the
     why. `hold` is {worktree: why} for a worker Orca would not release (its worktree is kept). Nothing happens for a run that is not `active`
     or whose pid is the caller's (the live driver cleaning up its own run). Call it after `_refuse_live`."""
-    path = os.path.join(config.apex_dir(top), "runs", run, "state.json")
-    try:
-        with open(path, encoding="utf-8") as f:
-            st = json.load(f)
-    except (OSError, ValueError):
-        return {}, []
-    pid = st.get("pid") if isinstance(st, dict) else None
-    if st.get("state") != "active" or pid == os.getpid():
+    path, st = _state(top, run)
+    pid = (st or {}).get("pid")
+    if st is None or st.get("state") != "active" or pid == os.getpid():
         return {}, []
     hold, errors = {}, []
     for rec in (st.get("workers") or {}).values():
