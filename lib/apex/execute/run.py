@@ -372,9 +372,9 @@ class Job:
     """One agent to start and judge: `unit` (the folder `apex scratch new` makes), `role` (its agent file), `model`, its `brief`, the `head` it starts
     at, and `on_line(line)`: True when the job ended, False to start it again (the new `note` and `prev` are on the job)."""
 
-    def __init__(self, unit, role, model, brief, head, on_line, branch=False, beside="", seat=None):
+    def __init__(self, unit, role, model, brief, head, on_line, branch=False, seat=None):
         self.unit, self.role, self.model, self.brief, self.head, self.on_line = unit, role, model, brief, head, on_line
-        self.branch, self.beside, self.seat = branch, beside, seat  # `seat`: the council seat is a reviewer (its agent file) that has its own agent and model
+        self.branch, self.seat = branch, seat  # `seat`: the council seat is a reviewer (its agent file) that has its own agent and model
         self.note, self.prev, self.result = "", None, None
         self.prev_kept = None  # the kept report of the attempt that returned `prev` (`Run.keep_report`), named in the next attempt's prompt
         self.best_effort = None  # `best_effort(result)`: the job ends with no result instead of a round or a stop (the fixer of a red wave CI; `Run.executor`)
@@ -767,7 +767,7 @@ class Run:
     def spec(self, job, k):
         parts = [orca.agent_body(job.role)]
         head = ("Your brief is %s. Read it first and follow it. BASE: %s, the tip of the phase branch now, which your worktree starts from; "
-                "your first step is `apex base %s`." % (job.brief, job.head, job.head)) + job.beside
+                "your first step is `apex base %s`." % (job.brief, job.head, job.head))
         if self.orchestrator and job.role == "executor":
             head += ASK_BEST_EFFORT if job.best_effort else ASK
         if job.prev:  # F3.3: why it failed first (up to REASON_MAX), then the rest of its report, cut, and where the whole report is kept
@@ -1332,20 +1332,11 @@ class Run:
         return True
 
     # ---- jobs ------------------------------------------------------------------------------------------------------------------
-    def beside(self, unit):
-        """The files of the other tasks of the wave `unit` runs in, and the rule for a defect outside the task: Principle 12's test of a big one."""
-        wave = next((w for w in self.args["waves"] if any(t["id"] == unit for t in w["tasks"])), None)
-        mine = next((t for t in (wave or {"tasks": []})["tasks"] if t["id"] == unit), {}).get("files", [])
-        files = sorted({f for t in (wave or {"tasks": []})["tasks"] if t["id"] != unit for f in t["files"]} - set(mine))
-        return (" BESIDE YOU, the files of the other tasks of this wave: %s. A defect you see outside your task is yours to fix, in its own commit, when it is small: "
-                "its fix changes one file outside your task, not one of these and not one whose floor in `.github/tags.json` is above your task's severity "
-                "(`apex wave report` sends such a change back). Otherwise it is big: it goes in `outside` with its fix (playbooks/principles.md rule 12)." % (", ".join(files) or "none"))
-
-    def executor(self, unit, model, brief, head, beside="", best_effort=None, ids=()):
+    def executor(self, unit, model, brief, head, best_effort=None, ids=()):
         """A job whose reply is an executor's report (`wave report`): `.branch` is set when it is good. With `best_effort(result)` (the fixer of a red wave CI) a report
         that is not a fix (a retry, a question, a stop) ends the job with no result: `best_effort` is told, no round is spent and the run goes on.
         `ids` are the findings still open while it works: a stop for the owner and the end of the rounds name them."""
-        job = Job(unit, "executor", model, brief, head, None, branch=True, beside=beside)
+        job = Job(unit, "executor", model, brief, head, None, branch=True)
         job.best_effort = best_effort
 
         def on_line(line):
@@ -1743,7 +1734,7 @@ class Run:
             for i, w in enumerate(todo):
                 self.at("wave %s" % w["n"])
                 self.wave_now = w["n"]
-                jobs = [self.executor(t["id"], args["models"]["executor"][t["id"]], t["brief"], self.head, self.beside(t["id"])) for t in w["tasks"] if t["id"] not in done]
+                jobs = [self.executor(t["id"], args["models"]["executor"][t["id"]], t["brief"], self.head) for t in w["tasks"] if t["id"] not in done]
                 self.run_jobs(jobs, 1 if w["serial"] else None, tick=self.wave_ci_tick)
                 first = self.wave_ci_settle()  # the fixer of the earlier wave's red CI merges before this wave's branches
                 self.merge(first + [j.result for j in jobs], final=i == len(todo) - 1)
