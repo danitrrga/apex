@@ -4,7 +4,7 @@ which agent and model run a step, the brief the agent follows, and what a finish
 `head(dir, step)` is `{agent, model, round, launch}`, all a skill needs to launch the agent; `brief(dir, step)` is the text the
 launched agent runs as its first action, so the brief never passes through the orchestrator's context; `status(dir, step)`
 is `{status, reason, phase_dir}` after the agent returned. A critique round is counted from the `stage` rows of the phase's
-audit file (`critique_round`), not from lib/apex/core/rounds.py, which counts implement-verify rounds.
+audit file (`file_round` numbers it, `critique_round` says it was entered since the last discuss), not from lib/apex/core/rounds.py.
 
 `chain(dir)` is where the whole chain stands, as a few lines of text (`apex plan status <dir>` with no step): whether it is finished (the stop
 waits for the owner), each step's word (`done`, `objections`, `failed: ...`, `not run`), the size tag and the parts with what blocks on the owner.
@@ -68,31 +68,51 @@ def _destination(row):
     return words[0] if words else ""
 
 
+def _stages(dir):
+    """The destinations of the `stage` rows of the folder's audit file."""
+    return [_destination(row) for row in state.read_rows(state.phase_paths(dir)["audit"]) if row.get("kind") == "stage"]
+
+
 def critique_round(dir, stage):
     """The `stage` rows of the folder's audit file whose destination is `stage`, since the last one whose destination is
     `discuss` (a return to the discuss starts the counting again). 0 when the phase has not entered that stage."""
     n = 0
-    for row in state.read_rows(state.phase_paths(dir)["audit"]):
-        if row.get("kind") != "stage":
-            continue
-        if _destination(row) == "discuss":
-            n = 0
-        elif _destination(row) == stage:
-            n += 1
+    for to in _stages(dir):
+        n = 0 if to == "discuss" else n + (to == stage)
     return n
 
 
+def file_round(dir, stage):
+    """The `round` a critique writes in its file: all the `stage` rows of the audit, those before a `discuss` too, so no two files share one."""
+    return _stages(dir).count(stage)
+
+
 def postmortem_counts(path):
-    """Whether the postmortem.md at `path` is there and of this round (`critique_round`): a file left by a round before a return to the discuss is none. With no
-    `discuss` or `postmortem` stage row there is no other round, and a file that does not load counts, so its reader says why."""
-    try:
-        data = plan.load_postmortem(path)
-    except plan.PlanError:
-        return os.path.exists(path)
+    """Whether the postmortem.md at `path` is there and counts: of the `discuss`, `planning` and `postmortem` rows the last is a `postmortem`, and the file's
+    round is `file_round`. With none of these rows there is no other round. The rows are asked first; a file that counts and does not load is its reader's to say."""
+    if not os.path.exists(path):
+        return False
     d = os.path.dirname(os.path.abspath(path))
-    if data["round"] == critique_round(d, "postmortem"):
+    rows = [to for to in _stages(d) if to in ("discuss", "planning", "postmortem")]
+    if not rows:
         return True
-    return not any(r.get("kind") == "stage" and _destination(r) in ("discuss", "postmortem") for r in state.read_rows(state.phase_paths(d)["audit"]))
+    if rows[-1] != "postmortem":
+        return False
+    try:
+        return plan.load_postmortem(path)["round"] == file_round(d, "postmortem")
+    except plan.PlanError:
+        return True
+
+
+def _since_discuss(path):
+    """Whether the postmortem.md at `path` was written since the last `discuss`: a replan reads it, though it no longer counts."""
+    if not os.path.exists(path):
+        return False
+    d = os.path.dirname(os.path.abspath(path))
+    try:
+        return plan.load_postmortem(path)["round"] > file_round(d, "postmortem") - critique_round(d, "postmortem")
+    except plan.PlanError:
+        return critique_round(d, "postmortem") > 0
 
 
 def _config(d):
@@ -138,7 +158,7 @@ def _facts(d, step):
         model = config.model(cfg, ROLE[step], size)
     except config.ConfigError as e:
         raise CannotRun(str(e))
-    return {"dir": d, "paths": paths, "premortem": premortem, "round": n, "size": size, "model": model, "cfg": cfg}
+    return {"dir": d, "paths": paths, "premortem": premortem, "round": n if step == "plan" else file_round(d, stage), "size": size, "model": model, "cfg": cfg}
 
 
 def _agent_tool(role, cfg):
@@ -210,9 +230,9 @@ def _step_files(d, step, paths):
         out.append("- premortem.md: %s" % paths["premortem"])
     if step == "postmortem":
         out += ["- %s: %s" % (os.path.relpath(p, d), p) for p in _plans(d)]
-    elif step == "plan" and _exists(paths["postmortem"]):
+    elif step == "plan" and _since_discuss(paths["postmortem"]):
         out.append("- postmortem.md (the last round): %s" % paths["postmortem"])
-    if step == "postmortem" and _exists(paths["postmortem"]):
+    if step == "postmortem" and _since_discuss(paths["postmortem"]):
         out.append("- postmortem.md (the previous round, to be replaced): %s" % paths["postmortem"])
     if step == "plan":  # the planner has no plugin-root variable: the plan format comes with its brief (3.3 U4)
         out.append("- plan.md template: %s" % (state._TEMPLATES / "phase" / "plan.md"))
@@ -222,7 +242,7 @@ def _step_files(d, step, paths):
 def _variants(f, step):
     """The lines that depend on what the earlier rounds left."""
     d, paths, out = f["dir"], f["paths"], []
-    if step == "plan" and _exists(paths["postmortem"]):
+    if step == "plan" and _since_discuss(paths["postmortem"]):
         if _exists(paths["plan"]):
             out.append("The plan being replaced: " + plan.report_lines(plan.check_phase(d))[-1].replace("checked ", "", 1) + ".")
     elif step == "plan" and f["premortem"] and f["premortem"]["verdict"] == "objections":
@@ -273,9 +293,9 @@ def _verdict(d, step):
             return "failed", "errors: %s%s" % (r["errors"][0], more)
         return "done", "ok: %d plan file(s), %d tasks, %d warnings" % (r["plans"], r["tasks"], len(r["warnings"]))
     data = _load(plan.load_premortem if step == "premortem" else plan.load_postmortem, path, "%s.md" % step)
-    want = critique_round(d, STAGE[step])
-    if data["round"] != want:
-        raise Missing("%s.md: round: %d in the file, but this is round %d (a dead agent or an old file)" % (step, data["round"], want))
+    want = file_round(d, STAGE[step]) if critique_round(d, STAGE[step]) else 0
+    if not (postmortem_counts(path) if step == "postmortem" else data["round"] == want):
+        raise Missing("%s.md: an old file (round: %d, %d counted): `premortem` makes this round's" % (step, data["round"], want))
     verdict = data["verdict"]
     if verdict == "back-to-discuss":
         why = _why(path)
@@ -317,7 +337,7 @@ def _step_word(d, step):
     r = status(d, step)
     if r["status"] == "failed":
         return "failed: " + r["reason"], None, r["status"]
-    rnd = critique_round(d, STAGE[step]) if step != "plan" else None  # `status` has checked the file says this round
+    rnd = file_round(d, STAGE[step]) if step != "plan" else None  # `status` has checked the file says this round
     word = r["status"] if r["status"] != "done" else "objections" if r["reason"].startswith("objections") else "done"
     return word, rnd, r["status"]
 

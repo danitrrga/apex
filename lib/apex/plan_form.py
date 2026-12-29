@@ -15,7 +15,7 @@ repository, the main checkout when it has none); a plan's `repo` is a repo of `p
 body, and `plan.md` has no required heading. `premortem.md`: `## Verdict`, `## Failure reasons`, and the verdict matches the failure
 reasons listed. `postmortem.md`: `## Verdict`, `## Findings` and `## Needs from the owner before executing`; each finding (a list item under `## Findings`) has a severity and an `evidence:` field, a blocker or warning
 with `unproven` evidence is an error, and the verdict matches the findings; `security_review` is true when a task writes a file
-that `DEFAULT_PROTECTED_PATHS` or `project.protected_paths` cover (the `protected_paths` of the part's repo instead, when it has one); with no `postmortem.md`, the same rule applies to `plan.md`'s own `security_review` when it is false, and to each small part's in a phase of several; a small plan (each part's, when every one of several is small) must say it.
+that `DEFAULT_PROTECTED_PATHS` or `project.protected_paths` cover (the `protected_paths` of the part's repo instead, when it has one); with no `postmortem.md` that counts, the same rule applies to `plan.md`'s own `security_review` when it is false, and to each small part's in a phase of several; a small plan (each part's, when every one of several is small) must say it.
 
 A heading is required only where a script reads it (`## Verdict`, `## Findings`, `## Failure reasons` and the post-mortem's needs
 section); no order of headings is checked.
@@ -25,14 +25,14 @@ with no repository or catalogue to read, give a
 `NOT RUN, NOT ARMED` warning (neither a pass nor an error). A cite or a protected path the plan does not have is nothing to look at
 and gives nothing.
 
-Imports the standard library, `config`, `plan`, `plan_step`, `core.globs` and `core.tags`; the checks that need git or the configuration reach them only when
+Imports the standard library, `config`, `plan`, `core.globs` and `core.tags`; the checks that need git or the configuration reach them only when
 a cite or a task asks.
 """
 import functools
 import os
 import re
 
-from apex import config, plan, plan_step
+from apex import config, plan
 from apex.core import globs, tags
 
 HEADINGS = {
@@ -377,13 +377,13 @@ def check(dir, seen, out, premortem, postmortem, post):
         _cites(f, rel, body)
         _size(f, rel, data, sections, premortem)
     for name, data, semantic in (("premortem.md", premortem, _premortem), (post, postmortem, _postmortem)):
-        scanned = _scan(os.path.join(dir, name))  # None when the file is not there
-        if scanned is None:
+        scanned = name and _scan(os.path.join(dir, name))  # None when the file is not there, or does not count
+        if not scanned:
             continue
         f.headings(name, scanned)
         if data is not None:
             semantic(f, name, data, scanned[1])
-    if plan_step.postmortem_counts(os.path.join(dir, post)):
+    if post:
         if postmortem is not None and postmortem["security_review"] is False:
             _security(f, post, seen)
     elif isinstance(seen.get("plan.md"), dict):

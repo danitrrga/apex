@@ -8,7 +8,7 @@ A red base that this part itself made is the exception to RedBase (below, `base_
 
 The part is `part_dir`: a phase folder or a subphase folder (it uses the `context.md` of the phase that
 holds it). Its `plan.md` and `postmortem.md` must load (`plan.load_plan`, `plan.load_postmortem`); no
-`postmortem.md` of this round (`plan_step.postmortem_counts`) is accepted only for a `small` plan that says `security_review` (_security_why: the planner's answer and a task on a
+`postmortem.md` that counts (`plan_step.postmortem_counts`) is accepted only for a `small` plan that says `security_review` (_security_why: the planner's answer and a task on a
 default protected path or a `project.protected_paths` glob stand in for the post-mortem's). Refused with
 exit 2, in this order of cost: no `orca` on PATH (`need_orca`, before anything is read); a plan that does not load; a checkout that is not a worktree of the repository the part works in (the plan's `repo`,
 else the workspace: nested repos, `project.repos`); the requested branch is a default branch, or is not the one the checkout is on; the checkout holds uncommitted work; a `--fix`
@@ -118,14 +118,14 @@ def _load(loader, path, label):
 
 
 def _security_why(data, post_path, cfg):
-    """The reasons the security review is needed, from the post-mortem of this round, or from the plan when a small plan skips it (no
+    """The reasons the security review is needed, from a post-mortem that counts and the plan's own `true`, or from the plan when a small plan skips it (no
     such postmortem.md is accepted only then, and the plan must say `security_review`: a default would let an unasked-for review through).
     A task on a default protected path (`plan_form.DEFAULT_PROTECTED_PATHS`) or a `project.protected_paths` glob forces the review in a plan with no post-mortem, whatever the planner wrote."""
     if plan_step.postmortem_counts(post_path):
         post = _load(plan.load_postmortem, post_path, "postmortem.md")
-        return ["postmortem.md security_review is true"] if post["security_review"] else []
+        return ["%s.md security_review is true" % f for f, asked in (("postmortem", post), ("plan", data)) if asked.get("security_review")]
     if data["size"]["tag"] != "small":
-        raise WaveError("%s is missing or of an earlier round: only a small plan may skip the post-mortem, and this one is %s" % (post_path, data["size"]["tag"]))
+        raise WaveError("%s is missing or does not count (`premortem` runs the post-mortem): only a small plan may skip the post-mortem, and this one is %s" % (post_path, data["size"]["tag"]))
     if "security_review" not in data:
         raise WaveError("plan.md: security_review: missing: a small plan that skips the post-mortem says whether it needs the security review "
                         "(true or false), because nothing else would ask")
