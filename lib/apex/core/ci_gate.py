@@ -165,12 +165,17 @@ def _pull(root, owner, repo, branch, cfg, say, info):
 
 
 def _runs(root, owner, repo, query):
-    """The runs of `CI_WORKFLOW` that `query` (it names the sha) finds: [{id, status, conclusion, event, html_url}]."""
+    """The runs of `CI_WORKFLOW` that `query` (it names the sha) finds: [{id, status, conclusion, event, html_url}], without a cancelled run that a newer one of
+    the same event replaced."""
     got = gh.api("repos/%s/%s/actions/runs?%s&per_page=100" % (owner, repo, query), cwd=root) or {}
     runs = got.get("workflow_runs") if isinstance(got, dict) else None
     if not isinstance(runs, list):
         raise gh.GhError("GitHub answered %s with no workflow_runs" % query)
-    return [r for r in runs if isinstance(r, dict) and str(r.get("path") or "").split("@")[0] == CI_WORKFLOW]
+    runs = [r for r in runs if isinstance(r, dict) and str(r.get("path") or "").split("@")[0] == CI_WORKFLOW]
+    newest = {}
+    for r in runs:
+        newest[r.get("event")] = max(newest.get(r.get("event"), 0), r.get("id") or 0)
+    return [r for r in runs if r.get("conclusion") != "cancelled" or (r.get("id") or 0) >= newest[r.get("event")]]
 
 
 def _evidence(sha, commands, rc):
