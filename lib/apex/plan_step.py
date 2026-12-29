@@ -377,7 +377,9 @@ def chain(dir):
     own, parts = _part_plans(d)
     tags = [(p or {}).get("size", {}).get("tag") if isinstance((p or {}).get("size"), dict) else None for _, p in parts]
     plan_done = words["plan"][2] == "done"
-    if stage in PAST:
+    if stage == "closed" and words["plan"][0] == "not run":
+        head = "closed (the phase has no plan)"
+    elif stage in PAST:
         head = "passed (stage %s)" % stage if plan_done else "past the chain (stage %s), but the plan is %s" % (stage, words["plan"][0])
     elif stage == "postmortem" and words["postmortem"][2] == "done" and plan_done:
         head = "finished (stage postmortem)"

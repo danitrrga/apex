@@ -319,6 +319,13 @@ rows(repo, ph, "premortem")
 chain("nothing has run", repo, ph, ["chain: not finished: the stage is premortem", "premortem: not run", "plan: not run", "postmortem: not run",
                                     "size: none", "parcel: none (no planned file)", "parts: none"])
 
+# closed before it had a plan: closed is all there is to say. Seen red before the fix:
+#   FAIL: chain, closed with no plan: stdout: got 'chain: past the chain (stage closed), but the plan is not run\n...
+repo, ph = world()
+rows(repo, ph, "discuss", "closed")
+chain("closed with no plan", repo, ph, ["chain: closed (the phase has no plan)", "premortem: not run", "plan: not run", "postmortem: not run",
+                                        "size: none", "parcel: none (no planned file)", "parts: none"])
+
 repo, ph = world({"premortem.md": premortem("ok"), "plan.md": "---\nnot json\n---\n"})
 rows(repo, ph, "premortem", "planning")
 r = run(repo, "status", ph)
