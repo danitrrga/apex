@@ -227,12 +227,14 @@ def cmd_audit(a):
     return 0
 
 
-DOCS = re.compile(r"(?!(.*/)?ui-walk/)((.*/)?[^/]*\.(md|tsv)|(.*/)?demo/.*\.html)\Z")  # a path under .apex/, with /; never a walk's run folder (app text)
+# A path under .apex/, with /; never a walk's run folder (app text). A board/ folder holds a phase's design boards: drawings and pictures.
+DOCS = re.compile(r"(?!(.*/)?ui-walk/)((.*/)?[^/]*\.(md|tsv)|(.*/)?demo/.*\.html|(.*/)?board/.*\.(excalidraw|svg|png|jpg))\Z")
 
 
 def docs_files(main):
-    """The documents `apex docs commit` commits in the checkout `main`, relative to it with /: the .md and .tsv files and the demo/
-    pages under `.apex/`, no file whose name starts with a dot (plasma's ignore block un-ignores the same set: tests/test_framework_ignore_block.py)."""
+    """The documents `apex docs commit` commits in the checkout `main`, relative to it with /: the .md and .tsv files, the demo/
+    pages and the board/ drawings and pictures under `.apex/`, no file whose name starts with a dot. plasma's ignore block un-ignores
+    all but the board/ files (tests/test_framework_ignore_block.py), so a project's own rule keeps a picture local."""
     root = os.path.join(main, state.PLAN_DIR)
     return sorted(os.path.relpath(os.path.join(d, n), main).replace(os.sep, "/") for d, _, names in os.walk(root) for n in names
                   if not n.startswith(".") and DOCS.match(os.path.relpath(os.path.join(d, n), root).replace(os.sep, "/")))
@@ -328,7 +330,7 @@ def _commit(repo, files, message, options=()):
 
 
 def cmd_commit_docs(a):
-    """The documents of `.apex/` (its .md and .tsv files and demo/ pages, no file whose name starts with a dot) committed with git alone,
+    """The documents of `.apex/` (its .md and .tsv files, demo/ pages and board/ files, no file whose name starts with a dot) committed with git alone,
     so it runs from any shell: a log, a capture or any other file stays out, unless the documents branch tracks it already. With PATHs, only what lies under them
     (several sessions share the checkout). In the main checkout; in a clone set
     up on `apex-docs` (project.docs_branch) in `.apex/` itself, a worktree of that branch, from a main checkout on any branch."""
@@ -550,7 +552,7 @@ def parser():
     sp.add_argument("dir")
     sp.add_argument("--kind", choices=state.AUDIT_KINDS)
     sp.add_argument("--last", type=int, default=0, metavar="N", help="only the last N rows (0: all)")
-    sp = add("commit-docs", cmd_commit_docs, "commit the .md and .tsv files and the demo/ pages of .apex/ in the main checkout, and every file the documents branch tracks")
+    sp = add("commit-docs", cmd_commit_docs, "commit the .md and .tsv files, the demo/ pages and the board/ files of .apex/ in the main checkout, and every file the documents branch tracks")
     sp.add_argument("-m", dest="message", required=True, metavar="MESSAGE")
     sp.add_argument("paths", nargs="*", metavar="PATH", help="only the documents, deleted ones included, under these files or folders of .apex/")
     return p
