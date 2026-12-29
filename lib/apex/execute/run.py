@@ -618,7 +618,7 @@ class Run:
                     try:
                         orca.stop(dispatch)  # it settles `stopped`, and the seat falls back to Claude (`reviewers`)
                     except orca.OrcaError as e:
-                        if not orca.answered_no(e):
+                        if not orca.answered_no(e) and orca.UNSTOPPED not in str(e):  # unconfirmed: waiting is safe, no second worker starts until `poll` sees it settled
                             raise
                         self.note("worker %s could not be stopped at its usage limit (%s): it waits under its own limit" % (rec["unit"], " ".join(str(e).split())[:150]))
                 done[m["id"]] = dispatch
