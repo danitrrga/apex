@@ -640,7 +640,8 @@ def case_gate_command_quoted(root, S):
         why = e.reason
     finally:
         orca.run_create = made
-    S.eq("gate command: read back", shlex.split(why.partition("review on it: ")[2]),
+    # the review is the close's, not this command's. Seen red: FAIL: gate command: read back: got []
+    S.eq("gate command: read back", shlex.split(why.partition("to run the gate on it: ")[2]),
          ["apex", "wave", "run", "--part-dir", part, "--branch", "apex/a&b", "--from", "gate"])
 
 
