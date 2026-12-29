@@ -1284,7 +1284,7 @@ def refused(label, repo, want, hint):
     r = st(repo, "phase", "list", "--json", session="s-c")
     clean(label, r, 0)
     s.ok(label + ": one line with the command to run", len([l for l in r.stderr.splitlines() if hint in l]) == 1 and want in r.stderr, r.stderr)
-    s.ok(label + ": it still lists what is on disk", isinstance(js(r.stdout), dict), r.stdout)
+    s.ok(label + ": it still lists what is on disk", bool(js(r.stdout).get("milestones")), r.stdout)
     return head
 
 
@@ -1613,7 +1613,7 @@ s.eq("F: HEAD and origin unchanged", (rev(cf), rev(bare, "apex-docs"), rev(bare,
 r = st(cf, "phase", "list", "--json", session="s-f")
 clean("F: phase list", r, 0)
 s.ok("F: phase list prints the line", "apex docs branch" in r.stderr, r.stderr)
-s.ok("F: phase list lists from disk", isinstance(js(r.stdout), dict), r.stdout)
+s.ok("F: phase list lists from disk", "milestones" in js(r.stdout), r.stdout)
 s.eq("F: the pull moved nothing", rev(cf), head)
 makes_nothing("F", cf, "apex docs branch")
 helpers.git(cf, "switch", "-q", "-c", "feat/x")

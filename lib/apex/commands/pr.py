@@ -258,6 +258,7 @@ def read(number):
     required = known if known is not None and not incomplete else set()  # else every check counts
     must = (known or set()) | (flagged if required else {_name(c) for c in nodes})  # but every name that counts still has to report
     names = [_name(c) for c in seen]
+    keys = {_key(c) for c in seen}
 
     def counts(c):
         """A context counts when every check counts, or when its name is required and GitHub does not say this context is not the required one."""
@@ -282,7 +283,8 @@ def read(number):
                 pending.append(label)
             else:
                 failed.append(label)
-    for name in sorted(must - met):  # required but not reported (or only by a context that is not the required one): pending, never green
+    gone = {_name(c) for c in nodes if counts(c) and _key(c) not in keys}  # dropped by _newest: the same name green elsewhere does not stand for it
+    for name in sorted((must - met) | gone):  # required but not reported (or only by a context that is not the required one): pending, never green
         rows.append((name, True, "not reported yet"))
         if name != GATE:  # a gate not posted is already pending
             pending.append(name)

@@ -24,25 +24,22 @@ CI is never a stop: whatever cannot be asked or answered is "lost" and the final
 `base_green(top, base, say, cfg)` is D22's check of a base that came from the default branch: a green push run of `CI_WORKFLOW` on `base`. A
 project with CI (`has_ci`) never falls back to the local checks: it waits for a run in progress and raises `CiStop` for any other answer but green.
 
-Imports the standard library, apex.sysutil, core.evidence and core.gh.
+Imports the standard library, apex.config, apex.util, core.evidence and core.gh.
 """
 import os
-import re
 import subprocess
 import time
 from urllib.parse import quote
 
-from apex import config, sysutil
+from apex import config
 from apex.core import evidence, gh
 from apex.util import env_seconds
 
 CI_WORKFLOW = ".github/workflows/ci.yml"  # the workflow whose last job is `All checks`; on a push to the default branch it runs every suite
-CI_TIMEOUT_S = 20  # one `gh api` of the base check
 GIT_TIMEOUT_S = 30
 PUSH_TIMEOUT_S = 120
 POLL_S = 15.0
 NO_RUN_S = 300.0  # how long a pushed sha may have no run before CI is taken for not running it
-_GITHUB = re.compile(r"(?:https?://(?:[^/@]+@)?|ssh://git@|git@)github\.com[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?/?\Z")
 
 
 def _git(root, *args, timeout=GIT_TIMEOUT_S):
@@ -58,17 +55,6 @@ def _git(root, *args, timeout=GIT_TIMEOUT_S):
 
 def _first_line(text, limit=160):
     return ((text or "").strip().splitlines() or [""])[0][:limit]
-
-
-def _repo(root):
-    """((owner, repo), why not): the GitHub repository of `origin`."""
-    r = _git(root, "remote", "get-url", "origin")
-    url = r.stdout.strip() if r.returncode == 0 else ""
-    configured = _git(root, "config", "--get", "remote.origin.url").stdout.strip()  # `get-url` applies `insteadOf`: a GitHub URL rewritten to a mirror still names the repository
-    found = _GITHUB.match(url) or _GITHUB.match(configured)
-    if not found:
-        return None, "the origin is not a GitHub repository" if url else "no origin remote"
-    return found.groups(), None
 
 
 class CiStop(Exception):
@@ -88,9 +74,19 @@ class Conflict(Exception):
         self.number = number
 
 
+def _ci(root, sha):
+    """((owner, repo), None) when CI can be asked about `sha`: `origin` is a GitHub repository (`gh.origin`) and `CI_WORKFLOW` is in the tree of `sha`; else (None, why not)."""
+    found = gh.origin(root)
+    if not found:
+        return None, "no origin remote" if _git(root, "remote", "get-url", "origin").returncode else "the origin is not a GitHub repository"
+    if _git(root, "cat-file", "-e", "%s:%s" % (sha, CI_WORKFLOW)).returncode:
+        return None, "%s is not at %s" % (CI_WORKFLOW, sha[:7])
+    return found, None
+
+
 def has_ci(root, sha):
-    """True when the project has CI at `sha`: the origin is a GitHub repository and `CI_WORKFLOW` is in the tree of `sha`."""
-    return _repo(root)[0] is not None and _git(root, "cat-file", "-e", "%s:%s" % (sha, CI_WORKFLOW)).returncode == 0
+    """True when the project has CI at `sha` (`_ci`)."""
+    return _ci(root, sha)[0] is not None
 
 
 def _failed_jobs(top, found, run_id):
@@ -104,80 +100,50 @@ def _failed_jobs(top, found, run_id):
 
 def base_green(top, base, say, cfg):
     """True when GitHub has run `CI_WORKFLOW` on a push of the sha `base` to the default branch (`config.default_branch`, that one name), at least once, and
-    every such run is completed with the conclusion success. Only when that push query finds no run is the sha asked for in any event (a
+    every such run is completed with the conclusion success (`_verdict`). Only when that push query finds no run is the sha asked for in any event (a
     base that is a phase-branch commit, never pushed to the default branch, has the run of its pull request). A run queued or in progress is polled until it completes (`APEX_CI_POLL_S`), for at most
-    `project.check_timeout_s`, and then judged. When the project has no CI (`has_ci` false: no GitHub origin, no workflow at `base`) any other
-    answer is False with one stderr line saying why, and the caller runs the checks here. When it has CI, a red run, no run, a gh that is missing
+    `project.check_timeout_s`, and then judged. A project with no CI (`has_ci` false: no GitHub origin, no workflow at `base`) is not asked about: False,
+    with one stderr line saying why, and the caller runs the checks here. With CI, a red run, no run, a gh that is missing
     or fails, or a run still going at the limit raises CiStop: the checks are never run here in its place. No row is written for a CI answer."""
-    def no(why):
+    found, why = _ci(top, base)
+    if not found:
         say("base checks: CI not used (%s); running the checks here" % why)
         return False
 
     def undecided(why, detail="", hint=""):
-        if not has_ci(top, base):
-            return no(why)
         raise CiStop("base %s: CI cannot show it green: %s%s" % (base[:8], why, hint), detail)
 
-    found, why = _repo(top)
-    if not found:
-        return no(why)
     branch = config.default_branch(top, ((cfg or {}).get("project") or {}).get("default_branch"))
     if not branch:
-        return undecided("project.default_branch is not set and there is no origin/HEAD", hint=": set it so CI can be asked")
+        undecided("project.default_branch is not set and there is no origin/HEAD", hint=": set it so CI can be asked")
     limit = ((cfg or {}).get("project") or {}).get("check_timeout_s") or 1200
-    poll, started = env_seconds("APEX_CI_POLL_S", POLL_S), time.monotonic()
-    root = "repos/%s/%s/actions/runs?head_sha=%s" % (found[0], found[1], base)
-    api = "%s&event=push&branch=%s&per_page=100" % (root, quote(branch, safe=""))  # the base of a run that came from the default branch
-    anywhere = "%s&per_page=100" % root  # the base is a phase-branch commit that never got a push run: its pull request's run counts
-    jq = '.workflow_runs[] | [.path, .status, (.conclusion // ""), (.id | tostring), (.html_url // "")] | @tsv'
-    told = False
-
-    def rows_of(query):
-        try:
-            cmd = [sysutil.program("gh"), "api", query, "--jq", jq]  # a read: gh.retry runs it again after a transient failure
-            r = gh.retry(lambda: subprocess.run(cmd, cwd=top, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                                stdin=subprocess.DEVNULL, timeout=CI_TIMEOUT_S))
-        except subprocess.TimeoutExpired:
-            return undecided("gh did not answer in %d s" % CI_TIMEOUT_S)
-        except OSError as e:
-            return undecided("cannot run gh: %s" % e, hint=" (install or log in to gh)")
-        if r.returncode != 0:
-            return undecided("gh failed: %s" % ((r.stderr.strip().splitlines() or ["exit %d" % r.returncode])[0][:120]), hint=" (install or log in to gh)")
-        rows = [line.split("\t") + ["", "", "", "", ""] for line in r.stdout.splitlines()]
-        return [x for x in rows if x[0].split("@")[0] == CI_WORKFLOW]  # a path may carry its ref, as in `_runs`
-
-    while True:
-        got = rows_of(api)
-        if got is False:
-            return False
-        if not got:
-            got = rows_of(anywhere)
-            if got is False:
-                return False
-        if not got:
-            return undecided("no run of %s for %s on %s or on any pull request: the base is a phase-branch commit that no CI has run" % (CI_WORKFLOW, base[:7], branch),
-                             hint="; run `apex wave run ... --from gate` to judge the head, or push it so the pull request's CI runs")
-        if any(x[1] != "completed" for x in got):
-            if not has_ci(top, base):
-                return no("%s on %s is %s" % (CI_WORKFLOW, branch, ", ".join(sorted({x[1] for x in got if x[1] != "completed"}))))
+    poll, started, told = env_seconds("APEX_CI_POLL_S", POLL_S), time.monotonic(), False
+    try:
+        while True:
+            runs = (_runs(top, *found, "head_sha=%s&event=push&branch=%s" % (base, quote(branch, safe="")))  # the base of a run that came from the default branch
+                    or _runs(top, *found, "head_sha=%s" % base))  # a phase-branch commit that never got a push run: its pull request's run counts
+            if not runs:
+                undecided("no run of %s for %s on %s or on any pull request: the base is a phase-branch commit that no CI has run" % (CI_WORKFLOW, base[:7], branch),
+                          hint="; run `apex wave run ... --from gate` to judge the head, or push it so the pull request's CI runs")
+            going = [r for r in runs if r.get("status") != "completed"]
+            if not going:
+                break
             if time.monotonic() - started >= limit:
-                return undecided("%s on %s was still running after %d s (project.check_timeout_s)" % (CI_WORKFLOW, branch, limit))
+                undecided("%s on %s was still running after %d s (project.check_timeout_s)" % (CI_WORKFLOW, branch, limit))
             if not told:
                 told = True
-                say("base checks: waiting for %s on %s (%s)" % (CI_WORKFLOW, base[:7], ", ".join(x[4] or x[3] for x in got if x[1] != "completed")))
+                say("base checks: waiting for %s on %s (%s)" % (CI_WORKFLOW, base[:7], ", ".join(str(r.get("html_url") or r.get("id")) for r in going)))
             time.sleep(poll)
-            continue
-        bad = [x for x in got if x[2] != "success"]
-        if bad:
-            if not has_ci(top, base):
-                return no("%s on %s is %s" % (CI_WORKFLOW, branch, ", ".join(sorted({" ".join(x[1:3]).strip() for x in bad}))))
-            lines = []
-            for x in bad:
-                jobs = _failed_jobs(top, found, x[3])
-                lines.append("run %s %s: %s, failed jobs: %s" % (x[3], x[2] or "with no conclusion", x[4] or "no URL", ", ".join(jobs) or "none named"))
-            raise CiStop("base %s is red in CI: %s" % (base[:8], "; ".join(lines)), "\n".join(lines), red=any(x[2] == "failure" for x in bad))  # a cancelled, skipped or unfinished run proves nothing: only `failure` is a red verdict
-        say("base checks: CI passed %s (%s on %s, success)" % (base[:7], CI_WORKFLOW, branch))
-        return True
+        lines = []
+        ev, why = _verdict(top, *found, base, runs, lines.append)
+    except gh.GhError as e:
+        undecided(_first_line(str(e), 400), hint=" (install or log in to gh)")
+    if ev is None:
+        undecided(why)
+    if ev["rc"]:
+        raise CiStop("base %s is red in CI: %s" % (base[:8], "; ".join(lines)), "\n".join(lines), red=True)  # only `failure` is a red verdict
+    say("base checks: CI passed %s (%s on %s, success)" % (base[:7], CI_WORKFLOW, branch))
+    return True
 
 
 def _pull(root, owner, repo, branch, cfg, say, info):
@@ -198,13 +164,21 @@ def _pull(root, owner, repo, branch, cfg, say, info):
     return made["number"]
 
 
-def _runs(root, owner, repo, sha):
-    """The `pull_request` runs of `CI_WORKFLOW` on `sha`: [{id, status, conclusion, html_url}]."""
-    got = gh.api("repos/%s/%s/actions/runs?head_sha=%s&event=pull_request&per_page=100" % (owner, repo, sha), cwd=root) or {}
+def _runs(root, owner, repo, query):
+    """The runs of `CI_WORKFLOW` that `query` (it names the sha) finds: [{id, status, conclusion, event, html_url}], without a cancelled run that one of the same
+    event started later replaced."""
+    got = gh.api("repos/%s/%s/actions/runs?%s&per_page=100" % (owner, repo, query), cwd=root) or {}
     runs = got.get("workflow_runs") if isinstance(got, dict) else None
     if not isinstance(runs, list):
-        raise gh.GhError("GitHub answered the runs of %s with no workflow_runs" % sha[:7])
-    return [r for r in runs if isinstance(r, dict) and str(r.get("path") or "").split("@")[0] == CI_WORKFLOW]
+        raise gh.GhError("GitHub answered %s with no workflow_runs" % query)
+    runs = [r for r in runs if isinstance(r, dict) and str(r.get("path") or "").split("@")[0] == CI_WORKFLOW]
+    def began(r):  # a run started again keeps its id
+        return str(r.get("run_started_at") or r.get("created_at") or ""), r.get("id") or 0
+
+    newest = {}
+    for r in runs:
+        newest[r.get("event")] = max(newest.get(r.get("event"), ("", 0)), began(r))
+    return [r for r in runs if r.get("conclusion") != "cancelled" or began(r) >= newest[r.get("event")]]
 
 
 def _evidence(sha, commands, rc):
@@ -227,11 +201,35 @@ def _verdict(root, owner, repo, sha, runs, say):
         if urls:
             ev["urls"] = urls
         return ev, None
-    odd = sorted({"run %s ended %s" % (r.get("id"), r.get("conclusion") or "with no conclusion") for r in runs if r.get("conclusion") != "success"})
+    odd = sorted({"run %s ended %s (%s)" % (r.get("id"), r.get("conclusion") or "with no conclusion", r.get("html_url") or "no URL") for r in runs if r.get("conclusion") != "success"})
     if odd:
         return None, "; ".join(odd)
     ids = ",".join(str(r.get("id")) for r in runs)
     return _evidence(sha, [{"cmd": "ci:%s:run-%s" % (CI_WORKFLOW, ids), "rc": 0}], 0), None
+
+
+def _push(root, owner, repo, branch):
+    """gh answers, then `branch` is pushed (never forced): GitHub's answer for the repository. gh.GhError when gh does not answer, CiStop when the push fails."""
+    info = gh.api("repos/%s/%s" % (owner, repo), cwd=root)
+    got = _git(root, "push", "origin", "refs/heads/%s:refs/heads/%s" % (branch, branch), timeout=PUSH_TIMEOUT_S)
+    if got.returncode:
+        raise CiStop("the push of %s failed: %s" % (branch, _first_line(got.stderr or got.stdout)))
+    return info
+
+
+def _look(root, owner, repo, number, sha):
+    """One look at the pull request and its runs on `sha`. Conflict when GitHub says this head of it conflicts with its base."""
+    pr = gh.api("repos/%s/%s/pulls/%d" % (owner, repo, number), cwd=root) or {}
+    if pr.get("mergeable") is False and (pr.get("head") or {}).get("sha") == sha:  # right after a push GitHub may still answer for the old head
+        raise Conflict(number)
+    return _runs(root, owner, repo, "head_sha=%s&event=pull_request" % sha)
+
+
+def _judge(root, owner, repo, sha, runs, say):
+    """`_verdict` once every run is completed, else (None, None)."""
+    if not runs or any(r.get("status") != "completed" for r in runs):
+        return None, None
+    return _verdict(root, owner, repo, sha, runs, say)
 
 
 def _ready(root, sha, protected):
@@ -242,12 +240,8 @@ def _ready(root, sha, protected):
         return None, "the checkout is on no branch"
     if branch in protected:
         return None, "%s is a default or a production branch: the gate never pushes it" % branch
-    found, why = _repo(root)
-    if not found:
-        return None, why
-    if _git(root, "cat-file", "-e", "%s:%s" % (sha, CI_WORKFLOW)).returncode:
-        return None, "%s is not at %s" % (CI_WORKFLOW, sha[:7])
-    return found + (branch,), None
+    found, why = _ci(root, sha)
+    return (found + (branch,) if found else None), why
 
 
 def run(root, sha, cfg, say, timeout, protected):
@@ -267,30 +261,27 @@ def run(root, sha, cfg, say, timeout, protected):
     if not found:
         return no(why)
     owner, repo, branch = found
+    poll, patience = env_seconds("APEX_CI_POLL_S", POLL_S), env_seconds("APEX_CI_NO_RUN_S", NO_RUN_S)
     try:
-        info = gh.api("repos/%s/%s" % (owner, repo), cwd=root)  # gh answers before anything is pushed
+        info = _push(root, owner, repo, branch)
     except gh.GhError as e:
         return stop("%s (install or log in to gh)" % _first_line(str(e)))
-    pushed = _git(root, "push", "origin", "refs/heads/%s:refs/heads/%s" % (branch, branch), timeout=PUSH_TIMEOUT_S)
-    if pushed.returncode:
-        return stop("the push of %s failed: %s" % (branch, _first_line(pushed.stderr or pushed.stdout)))
+    except CiStop as e:
+        return stop(str(e))
     say("pushed %s at %s" % (branch, sha[:7]))
-    poll, patience, started = env_seconds("APEX_CI_POLL_S", POLL_S), env_seconds("APEX_CI_NO_RUN_S", NO_RUN_S), time.monotonic()
     try:
         number = _pull(root, owner, repo, branch, cfg, say, info)
+        started = time.monotonic()
         say("waiting for CI on pull request #%d" % number)
         told = False
         while True:
-            pr = gh.api("repos/%s/%s/pulls/%d" % (owner, repo, number), cwd=root) or {}
-            if pr.get("mergeable") is False and (pr.get("head") or {}).get("sha") == sha:  # right after a push GitHub may still answer for the old head
-                raise Conflict(number)
-            runs = _runs(root, owner, repo, sha)
+            runs = _look(root, owner, repo, number, sha)
             if runs and not told:  # the run exists: its address, for whoever watches the wait
                 told = True
                 say("CI run %s" % ", ".join(str(r.get("html_url") or r.get("id")) for r in runs))
             waited = time.monotonic() - started
-            if runs and all(r.get("status") == "completed" for r in runs):
-                ev, why = _verdict(root, owner, repo, sha, runs, say)
+            ev, why = _judge(root, owner, repo, sha, runs, say)
+            if ev or why:
                 return ev if ev else stop(why)
             if not runs and waited >= patience:
                 return stop("no run of %s for %s in %d s" % (CI_WORKFLOW, sha[:7], patience))
@@ -303,10 +294,11 @@ def run(root, sha, cfg, say, timeout, protected):
 
 def read(root, sha, say):
     """CI's verdict on `sha`, read and nothing else (`apex verify --pr N`, DTC-408): the evidence dict, green or red as `run` returns it, or None, after one `say` line, when the
-    project has no CI at `sha` (the caller runs the local checks). It composes `has_ci`, `_repo`, `_runs` and `_verdict` and never `run`: it pushes nothing, opens no pull request
+    project has no CI at `sha` (the caller runs the local checks). It composes `_ci`, `_runs` and `_verdict` and never `run`: it pushes nothing, opens no pull request
     and waits for nothing. CiStop, after a `say` line, when CI has no answer to give: `gh` does not answer, no run of `CI_WORKFLOW` is finished at `sha` (none, or one still going: push the commit
     and wait, or run `apex verify` again later), or the finished runs ended any way but success or failure. Never the local checks in its place, as in `run`."""
-    if not has_ci(root, sha):
+    found, _why = _ci(root, sha)
+    if not found:
         say("CI not read (the origin is no GitHub repository, or %s is not at %s); running the checks here" % (CI_WORKFLOW, sha[:7]))
         return None
 
@@ -314,9 +306,9 @@ def read(root, sha, say):
         say("CI not read (%s); the checks are not run here, the project has CI" % why)
         raise CiStop(why)
 
-    owner, repo = _repo(root)[0]
+    owner, repo = found
     try:
-        runs = _runs(root, owner, repo, sha)
+        runs = _runs(root, owner, repo, "head_sha=%s&event=pull_request" % sha)
         if not runs:
             return stop("no finished run of %s for %s: push the commit and wait for CI" % (CI_WORKFLOW, sha[:7]))
         if not all(r.get("status") == "completed" for r in runs):
@@ -338,14 +330,9 @@ def start(root, sha, cfg, say, protected):
         return None
     owner, repo, branch = found
     try:
-        info = gh.api("repos/%s/%s" % (owner, repo), cwd=root)
-        pushed = _git(root, "push", "origin", "refs/heads/%s:refs/heads/%s" % (branch, branch), timeout=PUSH_TIMEOUT_S)
-        if pushed.returncode:
-            say("wave CI not started (the push of %s failed: %s)" % (branch, _first_line(pushed.stderr or pushed.stdout)))
-            return None
-        number = _pull(root, owner, repo, branch, cfg, say, info)
-    except gh.GhError as e:
-        say("wave CI not started (%s)" % _first_line(str(e)))
+        number = _pull(root, owner, repo, branch, cfg, say, _push(root, owner, repo, branch))
+    except (CiStop, gh.GhError) as e:
+        say("wave CI not started (%s)" % (e if isinstance(e, CiStop) else _first_line(str(e))))
         return None
     say("pushed %s at %s: CI runs while the next wave starts" % (branch, sha[:7]))
     return {"sha": sha, "branch": branch, "number": number, "since": time.time()}
@@ -354,23 +341,20 @@ def start(root, sha, cfg, say, protected):
 def look(root, pend, say):
     """One look at the pending verdict of `start`: ("running", None), ("done", the evidence dict, green or red like `run`'s) or ("lost", why): the pull
     request conflicts, a run ended any other way, no run appeared in `NO_RUN_S`, or gh does not answer. A lost verdict is not a failure: the final gate decides."""
-    found, _why = _repo(root)
+    found = gh.origin(root)
     if not found:
         return "lost", "the origin is no GitHub repository"
     owner, repo = found
     sha = pend["sha"]
     try:
-        pr = gh.api("repos/%s/%s/pulls/%d" % (owner, repo, pend["number"]), cwd=root) or {}
-        if pr.get("mergeable") is False and (pr.get("head") or {}).get("sha") == sha:
-            return "lost", "pull request #%d conflicts with its base" % pend["number"]
-        runs = _runs(root, owner, repo, sha)
-        if not runs:
-            if time.time() - pend["since"] >= env_seconds("APEX_CI_NO_RUN_S", NO_RUN_S):
-                return "lost", "no run of %s for %s" % (CI_WORKFLOW, sha[:7])
-            return "running", None
-        if not all(r.get("status") == "completed" for r in runs):
-            return "running", None
-        ev, why = _verdict(root, owner, repo, sha, runs, say)
-        return ("done", ev) if ev else ("lost", why)
+        runs = _look(root, owner, repo, pend["number"], sha)
+        ev, why = _judge(root, owner, repo, sha, runs, say)
+    except Conflict as e:
+        return "lost", "pull request #%d conflicts with its base" % e.number
     except gh.GhError as e:
         return "lost", _first_line(str(e))
+    if ev or why:
+        return ("done", ev) if ev else ("lost", why)
+    if not runs and time.time() - pend["since"] >= env_seconds("APEX_CI_NO_RUN_S", NO_RUN_S):
+        return "lost", "no run of %s for %s" % (CI_WORKFLOW, sha[:7])
+    return "running", None

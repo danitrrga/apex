@@ -27,11 +27,6 @@ DEFAULT_RUNNER = "npm run"
 CI_SOURCE = "ci"  # the `source` of evidence the gate took from GitHub CI (core.ci_gate)
 
 
-def project_commands(project_checks):
-    """The commands the project itself lists (no package.json fallback): `plan_checks` without a root."""
-    return trusted.commands(project_checks)
-
-
 def plan_checks(project_checks, repo_root):
     """The effective recipe, a list of commands: the project's, else the package.json scripts, else []."""
     recipe = trusted.commands(project_checks)

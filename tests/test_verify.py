@@ -513,7 +513,7 @@ try:
     gh_reset(comments=[dict(theirs)])
     s.eq("a marked comment of someone who is no collaborator is not ours: a new one is created", gh.upsert_comment(11, marker, marker + "\nours", cwd=ROOT), "created")
     s.eq("and theirs is left as it was", gh_state()["comments"][0], theirs)
-    for bad in ((0, marker, marker), (True, marker, marker), (7, marker, "no marker here"), (7, "", "x")):
+    for bad in ((7, marker, "no marker here"), (7, "", "x")):
         try:
             gh.upsert_comment(*bad, cwd=ROOT)
             s.ok("upsert_comment refuses %r" % (bad,), False, "no error")

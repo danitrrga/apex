@@ -151,7 +151,7 @@ class World:
         if origin:
             helpers.git(sc.repo, "remote", "add", "origin", origin)
             helpers.git(sc.repo, "config", "remote.origin.pushurl", self.bare)
-            # A fetch of the GitHub URL reaches the bare repository, never the network (`ci_gate._repo` reads the URL as configured, not as rewritten)
+            # A fetch of the GitHub URL reaches the bare repository, never the network (`gh.origin` reads the URL as configured, not as rewritten)
             helpers.git(sc.repo, "config", "url.%s.insteadOf" % self.bare.replace("\\", "/"), origin)
         self.tools = helpers.mkdtemp("apex-tools-")
         self.path = helpers.git_tools(self.tools)
@@ -274,6 +274,40 @@ def case_runs(R, S):
     w = World(polls=[[dict(run_of(204, "completed", "success"), path=CI + "@refs/pull/7/merge")]])
     r = w.final(R)
     S.eq("a run path that carries its ref is the workflow's", (r.returncode, [x["source"] for x in w.rows()]), (0, ["ci"]))
+    stop_scenes()
+    # Seen red:
+    #   FAIL: a cancelled run a newer one of the same event replaced is not counted: got (1, []), want (0, [...run-102...])
+    w = World(polls=[[run_of(101, "completed", "cancelled"), run_of(102, "completed", "success")]])
+    r = w.final(R)
+    S.eq("a cancelled run a newer one of the same event replaced is not counted", (r.returncode, [x["commands"] for x in w.rows()]), (0, [[{"cmd": "ci:%s:run-102" % CI, "rc": 0}]]))
+    stop_scenes()
+    # an older run started again keeps its id, so the one that started last is the newest: its cancel stops the gate
+    # Seen red:
+    #   FAIL: an older run started again and cancelled is not replaced by a higher id: got (0, 0), want (1, 2)
+    w = World(polls=[[dict(run_of(101, "completed", "cancelled"), run_started_at="2"), dict(run_of(102, "completed", "success"), run_started_at="1")]])
+    r = w.final(R)
+    S.eq("an older run started again and cancelled is not replaced by a higher id", (r.returncode, ((J(r) or {}).get("verify") or {}).get("rc")), (1, 2))
+    stop_scenes()
+    # a run of another event replaces nothing
+    # Seen red with the event left out of what groups the runs:
+    #   FAIL: a cancelled run of one event beside a green one of another still stops: got (0, 0), want (1, 2)
+    w = World(polls=[[dict(run_of(101, "completed", "cancelled"), event="push"), dict(run_of(102, "completed", "success"), event="pull_request")]])
+    r = w.final(R)
+    S.eq("a cancelled run of one event beside a green one of another still stops", (r.returncode, ((J(r) or {}).get("verify") or {}).get("rc")), (1, 2))
+    stop_scenes()
+    # a closed pull request and a fork have no `pull_requests`: their cancelled run is still replaced by a later one of the event
+    # Seen red:
+    #   FAIL: a cancelled run with no pull request is replaced by a later green one: got (1, []), want (0, [...run-102...])
+    w = World(polls=[[dict(run_of(101, "completed", "cancelled"), pull_requests=[]), dict(run_of(102, "completed", "success"), pull_requests=[{"number": 7}])]])
+    r = w.final(R)
+    S.eq("a cancelled run with no pull request is replaced by a later green one", (r.returncode, [x["commands"] for x in w.rows()]), (0, [[{"cmd": "ci:%s:run-102" % CI, "rc": 0}]]))
+    stop_scenes()
+    # a run cancelled before it started has no `run_started_at`: its `created_at` orders it
+    # Seen red:
+    #   FAIL: a later run cancelled before it started stops: got (0, 0), want (1, 2)
+    w = World(polls=[[dict(run_of(101, "completed", "success"), run_started_at="1"), dict(run_of(102, "completed", "cancelled"), run_started_at=None, created_at="2")]])
+    r = w.final(R)
+    S.eq("a later run cancelled before it started stops", (r.returncode, ((J(r) or {}).get("verify") or {}).get("rc")), (1, 2))
     stop_scenes()
 
 
@@ -443,7 +477,9 @@ def case_verify_pr(R, S):
     """DTC-408: `apex verify --pr N` on a CI project reads CI's verdict at HEAD and posts it, and never pushes, opens a pull request or runs a local check (read-only: no `ci_gate.run`).
     A head with no finished run is exit 2 with nothing posted. A project with no CI, and `apex verify` without `--pr`, keep the local gate. Seen red on the code before:
       FAIL: verify --pr, green CI at HEAD: exit 0, no local check, nothing pushed, one comment: got (0, 1, '', 1), want (0, 0, '', 1)
-      FAIL: verify --pr, no run at HEAD: exit 2, nothing posted, no local check: got (0, 1, 1), want (2, 0, 0)"""
+      FAIL: verify --pr, no run at HEAD: exit 2, nothing posted, no local check: got (0, 1, 1), want (2, 0, 0)
+    The comment names the origin's repository, as the head is read. Seen red:
+      FAIL: verify --pr, green CI at HEAD: no pull request opened, no write to GitHub but the comment: got (..., ['api --method POST repos/{owner}/{repo}/issues/7/comments --input -']), want (..., ['api --method POST repos/example/toy/issues/7/comments --input -'])"""
     w = World(polls=[[run_of(101, "completed", "success")]], pr_head="head")
     r = w.pr(R)
     S.eq("verify --pr, green CI at HEAD: exit 0, no local check, nothing pushed, one comment", (r.returncode, w.ran(), w.pushed(), len(w.posted())), (0, 0, "", 1))
@@ -451,7 +487,7 @@ def case_verify_pr(R, S):
     S.ok("verify --pr, green CI at HEAD: the comment is CI's evidence line", "ci:%s:run-101=0" % CI in "".join(w.posted()), repr(w.posted()))
     S.ok("verify --pr, green CI at HEAD: the PR's head is asked of the origin's repository (R4), not gh's default", "api --method GET repos/example/toy/pulls/7" in w.calls(), "\n".join(w.calls()))
     S.eq("verify --pr, green CI at HEAD: no pull request opened, no write to GitHub but the comment",
-         (w.gh_state().get("created"), [c for c in w.calls() if "--method POST" in c or "--method PATCH" in c]), ([], ["api --method POST repos/{owner}/{repo}/issues/7/comments --input -"]))
+         (w.gh_state().get("created"), [c for c in w.calls() if "--method POST" in c or "--method PATCH" in c]), ([], ["api --method POST repos/example/toy/issues/7/comments --input -"]))
     stop_scenes()
     w = World(polls=[[run_of(101, "completed", "failure")]], jobs={"101": [{"name": "unit", "conclusion": "failure"}]}, pr_head="head")
     r = w.pr(R)

@@ -149,31 +149,33 @@ except gh.GhNotArmed:
 os.environ["PATH"] = saved
 s.eq("a missing gh is GhNotArmed with no backoff", (got, len(SLEPT)), ("not armed", 0))
 
-# the retry rule on its own, for a caller that runs gh itself (ci_gate's base check)
-tries = []
-
-
-def flaky():
-    tries.append(1)
-    return gh.subprocess.CompletedProcess(["gh"], 1 if len(tries) < 2 else 0, "", "HTTP 502" if len(tries) < 2 else "")
-
-
-if s.ok("gh.retry is the one function of the rule", hasattr(gh, "retry"), "no gh.retry"):
-    r = gh.retry(flaky)
-    s.eq("retry: a transient failure is run again", (r.returncode, len(tries)), (0, 2))
-    del tries[:]
-    r = gh.retry(lambda: (tries.append(1), gh.subprocess.CompletedProcess(["gh"], 1, "", "gh: Not Found (HTTP 404)"))[1])
-    s.eq("retry: a 4xx is run once and handed back", (r.returncode, len(tries)), (1, 1))
-
 # the owner and name of origin, which gh fills in no request body
 AT = "@"  # the lint reads a literal user@host as an address
 for url, want in [("https://github.com/example/toy.git", ("example", "toy")), ("https://github.com/example/toy", ("example", "toy")),
                   ("https://user" + AT + "github.com/example/toy.git/", ("example", "toy")), ("git" + AT + "github.com:example/toy.git", ("example", "toy")),
-                  ("ssh://git" + AT + "github.com/example/toy.git", ("example", "toy")), ("https://git.example.org/example/toy.git", None),
+                  ("ssh://git" + AT + "github.com/example/toy.git", ("example", "toy")), ("http://github.com/example/toy.git", ("example", "toy")),
+                  ("https://git.example.org/example/toy.git", None),
                   ("https://notgithub.com/example/toy.git", None), ("https://github.com/example", None), ("https://github.com/a/b/c", None)]:
     repo = helpers.toy_repo()
     helpers.git(repo, "remote", "add", "origin", url)
     s.eq("origin of %s" % url, gh.origin(repo), want)
     s.eq("is_github of %s" % url, gh.is_github(repo), want is not None)
 s.eq("origin with no origin remote", gh.origin(helpers.toy_repo()), None)
+
+# the gate on CI and every other command read the origin the same way, a GitHub URL rewritten to a mirror included
+# Seen red:
+#   FAIL: origin of http://github.com/example/toy.git: got None, want ('example', 'toy')
+#   FAIL: a GitHub URL rewritten by insteadOf still names the repository: got None, want ('example', 'toy')
+#   FAIL: the CI gate takes https://GitHub.com/ as GitHub: got False, want True
+from apex.core import ci_gate  # noqa: E402
+
+repo = helpers.toy_repo({".github/workflows/ci.yml": "name: CI\n"})
+helpers.git(repo, "remote", "add", "origin", "https://GitHub.com/example/toy.git")
+s.eq("the CI gate takes https://GitHub.com/ as GitHub", ci_gate.has_ci(repo, "HEAD"), True)
+helpers.git(repo, "config", "url.%s.insteadOf" % "https://git.example.org/", "https://GitHub.com/")
+s.eq("a GitHub URL rewritten by insteadOf still names the repository", gh.origin(repo), ("example", "toy"))
+# gh fills {owner}/{repo} from the rewritten remote, so the callers that let it do so must not take this for GitHub
+# Seen red:
+#   FAIL: is_github does not take a URL rewritten away from GitHub: got True, want False
+s.eq("is_github does not take a URL rewritten away from GitHub", gh.is_github(repo), False)
 s.done()

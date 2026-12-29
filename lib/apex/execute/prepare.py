@@ -24,7 +24,7 @@ with exit 2 before the base is run.
 Then the base is run: the effective recipe (`evidence.plan_checks`) in the checkout, unless the audit rows of the part or its phase
 already hold a green `evidence` row for the base sha whose commands are exactly the recipe (`base checks: reused the passing record
 of <sha7>`), or GitHub CI already passed the base: the workflow `.github/workflows/ci.yml` ran on a push of that exact sha to `project.default_branch`
-and every such run is completed with the conclusion success (`gh api .../actions/runs`, asked for at most `ci_gate.CI_TIMEOUT_S`; `base checks: CI passed
+and every such run is completed with the conclusion success (`gh api .../actions/runs`; `base checks: CI passed
 <sha7> (.github/workflows/ci.yml on <branch>, success)`); no row is written for it, so the next `wave new` asks again. Any other answer,
 or none, is not green. A project without CI (no GitHub origin, or no `.github/workflows/ci.yml` at the base sha) then runs the recipe here, one stderr line
 saying why. A project with CI never does (DTC-324): a run queued or in progress is waited for (`APEX_CI_POLL_S`, at most `project.check_timeout_s`) and judged, and a red
@@ -57,7 +57,7 @@ so a refusal and a red base leave nothing behind. With `--fix` the one brief is 
 plan get none. `--fix` is a list of findings in the
 shape of plan C.5 (execute/brief.py `finding_problems`); anything else is refused.
 
-Imports the standard library, apex.plan, plan_form, plan_step, state, config, sysutil, core.ci_gate, core.evidence, core.rounds, core.verify and execute.base, execute.brief and execute.worktree_setup.
+Imports the standard library, apex.plan, plan_form, plan_step, state, config, sysutil, core.ci_gate, core.evidence, core.rounds, core.trusted, core.verify and execute.base, execute.brief and execute.worktree_setup.
 """
 import itertools
 import json
@@ -68,7 +68,7 @@ import shlex
 from pathlib import Path
 
 from apex import config, plan, plan_form, plan_step, state, sysutil
-from apex.core import ci_gate, evidence, rounds, verify
+from apex.core import ci_gate, evidence, rounds, trusted, verify
 from apex.execute import brief, integrate, worktree_setup
 from apex.execute.base import WaveError, git, linked, out, require_top
 
@@ -371,7 +371,7 @@ def _unmoved(top, base):
 def _remember(part, base, recipe, cfg):
     """The evidence row of a base that ran green (shaped as `apex verify` writes it). `clean` is True because `_unmoved` has just measured
     it, as `apex verify` does."""
-    source = ("profile" if evidence.project_commands(cfg["project"]["checks"]) else "package")
+    source = ("profile" if trusted.commands(cfg["project"]["checks"]) else "package")
     ev = {"sha": base, "clean": True, "source": source, "commands": [{"cmd": c, "rc": 0} for c in recipe], "rc": 0}
     state.append_audit(part, "evidence", detail=json.dumps(ev), rc=0, sha=base)
 
@@ -464,7 +464,7 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
     ctx = {"run": run, "part": name, "folder": folder,
            "paths": {"context": str(owner["context"]),
                      "plan": str(paths["plan"])}}
-    quick = integrate.fill_base(top, cfg, base, evidence.project_commands(cfg["project"]["checks_quick"]))  # the briefs show `{base}` as the commit it stands for
+    quick = integrate.fill_base(top, cfg, base, trusted.commands(cfg["project"]["checks_quick"]))  # the briefs show `{base}` as the commit it stands for
     made = {} if gating else _briefs(data, ctx, fixing, size, quick)
     _setup(top, cfg, say)
     stopped = None  # (reason, shown) of a red base: the part's own goes to a fixer (`base_fix`), any other is RedBase
