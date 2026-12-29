@@ -1257,6 +1257,13 @@ def case_summary(R, S):
     S.eq("summary: head, the evidence line, the rounds", (v.get("head"), v.get("evidence_line"), v.get("rounds")),
          (sc.head(), "evidence %s true=0 python3 t.py=0" % sc.head(), "0/3"))
 
+    # a command is decoded from the row's JSON, after the file was read: its control characters are replaced in the line too
+    se = Scene()
+    se.evidence(0, cmds=(("a\x1bb\nc", 0),))
+    plant(se, "integrate", {"final": True}, {"ok": True, "merged": [], "verify": {"rc": 0}})
+    v = ok_json(S, "summary, a command with control characters", summ(R, se, "--part-dir", se.part))
+    S.eq("summary: the control characters of a command are replaced in the line", v.get("evidence_line"), "evidence %s a\ufffdb\ufffdc=0" % se.head())
+
     # `apex wave --run R --json` is what the part report reads (09.5 C4, 09.6): JSON is the only output, so the flag changes nothing
     # Red before: apex wave --run R --json: exit: got 2, want 0   (stderr: usage: apex wave --run R [--part-dir D])
     j = summ(R, sc, "--part-dir", sc.part, "--json")
