@@ -205,7 +205,7 @@ def _cites(f, rel, body):
 
 def _size(f, rel, data, sections, premortem):
     """A plan over its band or unlike `premortem.md` is warned about and says why in `## Size`; a task that lists too many files is warned about, or refused (see TASK_FILES_*)."""
-    size = data.get("size") if isinstance(data.get("size"), dict) else {}
+    size = _size_of(data)
     tag, tasks = size.get("tag"), plan._tasks_of(data)
     reasons = []
     if isinstance(tag, str) and tag in plan.BAND and len(tasks) > plan.BAND[tag]:
