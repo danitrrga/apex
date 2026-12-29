@@ -192,6 +192,10 @@ case("control: the same project, a path it does not protect", guarded, scenario(
 #   FAIL: the default branch's recipe runs a file the PR changes: exit: got 0, want 1
 case("the default branch's recipe runs a file the PR changes", plain, scenario(files=[{"filename": "app/run.py"}], recipe=json.dumps({"schema": 1, "project": {"checks": ["python3 app/run.py"]}})),
      1, "not armed: owner merges", [])
+# a recipe the gate refuses is no recipe here either
+# Seen red:
+#   FAIL: the default branch's project is not a table: exit: got 0, want 2
+case("the default branch's project is not a table", plain, scenario(recipe=json.dumps({"schema": 1, "project": False})), 2, "is not a recipe", [])
 
 # rules 3 and 4 hold: armed with one GraphQL enablePullRequestAutoMerge, MERGE, at the head
 code, out, err, calls = case("a docs PR, no status yet", plain, scenario(), 0, "armed", ["graphql enablePullRequestAutoMerge"])
