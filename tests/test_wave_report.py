@@ -28,7 +28,7 @@ from test_wave_prepare import runner  # noqa: E402
 
 ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
-from apex.execute import facts, integrate, report  # noqa: E402
+from apex.execute import facts, integrate, orca, report  # noqa: E402
 
 s = helpers.Suite()
 RUN = "01-alpha-abc1234-1"
@@ -337,6 +337,22 @@ def case_outside_carried(R, S):
 
 
 # ---------------------------------------------------------------------------------------------------- failed, wrong-base, question
+
+def case_spaced_path(R, S):
+    """A reply's path may hold a space: the executor's report in a folder named `a b` is read, and each of the three reply lines from such a folder is one
+    `orca.REPLY_LINE` knows. Seen red before:
+      FAIL: an executor's reply from a folder with a space -> next relaunch"""
+    W = World()
+    branch = W.agent("T1", {"src/a.py": "a2\n"})
+    W.dirs["T1"] = os.path.join(helpers.mkdtemp("apex-report-"), "a b")
+    r, v = W.judge(R, "T1", branch=branch)
+    nxt(S, "an executor's reply from a folder with a space", v, "merge")
+    path = "D:\\a b\\wt\\.apex-agent\\r\\u\\report.json"
+    for label, line in (("an executor's", "done %s commits=2" % path), ("a reviewer's", "reviewed %s looked_at=1 findings=0 criteria_no=0 criteria_unproven=0" % path),
+                        ("a verifier's", "verdicts %s" % path)):
+        S.ok("%s line with a space in its path is a reply line" % label, orca.REPLY_LINE.match(line), line)
+    S.ok("control: a line whose path is no report of a scratch folder is none", not orca.REPLY_LINE.match("verdicts D:\\a b\\report.json"), "")
+
 
 def case_branching(R, S):
     """check_executor_misses: `wrong-base` and `failed` spend a round and launch a new attempt told what the last one returned
@@ -744,7 +760,7 @@ def case_branch(R, S):
          (None, "the report is JSON null"))
 
 
-CASES = [case_good, case_misses, case_outside, case_outside_carried, case_branching, case_setup, case_no_commit, case_no_cure, case_scope, case_tag_floor, case_branch, case_usage, case_recorded]
+CASES = [case_good, case_misses, case_outside, case_outside_carried, case_spaced_path, case_branching, case_setup, case_no_commit, case_no_cure, case_scope, case_tag_floor, case_branch, case_usage, case_recorded]
 
 if __name__ == "__main__":
     real = runner(ROOT)

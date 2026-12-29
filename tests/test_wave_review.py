@@ -1383,6 +1383,19 @@ def case_other_drive(R, S):
     S.eq("a path on a share is outside the checkout and is not resolved", (got, [a for a in asked if "host.example.test" in a]), (True, []))
 
 
+def case_spaced_path(R, S):
+    """A reply's path may hold a space: a reviewer's and a verifier's report in a folder named `a b` are read. Seen red before:
+      FAIL: a reviewer's and a verifier's reply from a folder with a space -> next relaunch"""
+    W = World()
+    W.review(R)
+    for unit in ("r1", "r1-verifier"):
+        W.dirs[unit] = os.path.join(helpers.mkdtemp("apex-review-"), "a b")
+    r, v = W.find(R, W.reply("r1", [finding("F%d" % i) for i in (1, 2, 3, 4)]))
+    nxt(S, "a reviewer's reply from a folder with a space", v, "verify")
+    r, v = W.verdicts(R, {"r1-F%d" % i: "fix" for i in (1, 2, 3, 4)})
+    nxt(S, "a verifier's reply from a folder with a space", v, "fix")
+
+
 def case_critical_done(R, S):
     """Critical work ends `done` with its parcel in the result, so `wave run` goes on to the close and the PR the gate holds for the owner.
     Seen red on the code before it:
@@ -1503,7 +1516,7 @@ def case_closing_seat_kept(R, S):
     S.eq("the executor's and the verifier's limits are unchanged", (run_mod.LIMIT_S["executor"], run_mod.LIMIT_S["review-verifier"]), (5400, 900))
 
 
-CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected, case_other_drive]
+CASES = [case_fixer_quick_base, case_fixer_previous, case_closing_seat_kept, case_close_brief,case_echoed_path, case_review, case_default_merge, case_security, case_small_plan, case_threshold, case_outside, case_misses, case_verdicts, case_usage, case_fixer_retry, case_recorded, case_routes, case_uncommittable, case_goal_and_ui, case_seats, case_seats_rise, case_recheck, case_refused, case_run_seats, case_verifier_always, case_record_rows, case_critical_done, case_verifier_low, case_owner_record, case_default_protected, case_other_drive, case_spaced_path]
 
 if __name__ == "__main__":
     real = runner(ROOT)
