@@ -678,8 +678,9 @@ pending and never green, and a red check that is not required does not stop a PR
 required names cannot be read, every check counts, and a read with nothing but `Review gate` to count is never green: unless something
 else decides (a failure, the owner's move), `wait` ends at the timeout (exit 124). Of a workflow's runs at the commit for one event, a
 check of an older run counts only when the newest run has a check of that name too; a required name that only an older run reported still has
-to report. A name is read once per workflow (or app) and event, from the run of it that started last, so a rerun replaces only its own older
-run, and an older run that is started again counts. The read is retried on a transient failure and goes page by page; a
+to report. The newest run is the one whose first check run started last (the higher run id when equal), so an older run started again as
+a whole is the newest. A name is read once per workflow (or app) and event, from the one of its check runs that started last, so a rerun
+replaces only its own older run. The read is retried on a transient failure and goes page by page; a
 page that cannot be read, or a push while it was read, decides nothing. `apex pr wait N [--timeout S]` polls every 30 s and, at the
 first read that decides (or at the timeout), writes the PR's status comment and prints that line with its outcome: exit 0 merged, 1 a
 failed required check or gate, a conflict or closed unmerged, 3 the owner's move (the gate says owner merges, a `review` label, or all

@@ -147,18 +147,21 @@ def _key(c):
 
 
 def _newest(nodes):
-    """The context that speaks for each key (see `_key`), in the order first seen: of the runs that have it, the one that started last, since
-    an older run can be started again and keeps its id. A key the newest run of its workflow, app and event lacks is left out: a job that
-    reports only at its run's end (`needs`, `always()`) is not yet there, so the older run's result would stand for it. Run ids only grow; a
-    status has none."""
+    """The context that speaks for each key (see `_key`), in the order first seen: of the runs that have it, the one that started last. A key
+    the newest run of its workflow, app and event lacks is left out: a job that reports only at its run's end (`needs`, `always()`) is not yet
+    there, so an older run's result would stand for it. The newest run is the one whose first check run started last (the higher id when
+    equal), since an older run can be started again and keeps its id; with only its failed jobs started again the old jobs keep their times,
+    so it stays the older one. A status has no run."""
     def run(c):
         return ((c.get("checkSuite") or {}).get("workflowRun") or {}).get("databaseId") or 0
 
-    last = {}
+    first, last = {}, {}
     for c in nodes:
-        flow = _key(c)[2:]
-        last[flow] = max(run(c), last.get(flow, 0))
-    there = {_key(c) for c in nodes if run(c) == last[_key(c)[2:]]}
+        at = (_key(c)[2:], run(c))
+        first[at] = min(_stamp(c), first.get(at, "~"))  # "~": no start time yet, after every time
+    for (flow, n), start in first.items():
+        last[flow] = max((start, n), last.get(flow, ("", 0)))
+    there = {_key(c) for c in nodes if run(c) == last[_key(c)[2:]][1]}
     seen = {}
     for c in nodes:
         key = _key(c)
