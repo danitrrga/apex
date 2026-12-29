@@ -416,6 +416,48 @@ def case_report_names(root, S):
     S.eq("report names: the copy read for a removed worktree is the one that was kept", os.path.realpath(report.recorded_file(top, "r-1", "fix", "")), os.path.realpath(kept[0]))
 
 
+def case_cut_attempt_kept(root, S):
+    """A later attempt whose start was cut before its worker was recorded is known by its worktree alone: `wave remove` keeps its report as that attempt's, beside
+    the first attempt's copy. Seen red while the worktree's record named no attempt:
+      FAIL: cut attempt: the second attempt's report is kept beside the first's: got ['first', None], want ['first', 'second']"""
+    from apex.execute import orca, report, run as run_mod, spawn
+    top = helpers.toy_repo({"README": "toy\n"})
+    wt = os.path.realpath(helpers.mkdtemp("apex-cut-attempt-"))
+    folder = os.path.join(run_mod.runs_folder(top), "r-1")
+    r = object.__new__(run_mod.Run)
+    r.st, r.counts, r.run, r.folder, r.part, r.orca_run, r.parent = {"workers": {}, "worktrees": [], "terminal": "t"}, {"T1": 1}, "r-1", folder, "/p/01-x", "o", None
+    r.top = r.main = r.repo = top
+    r.args = {"agents": {"executor": "claude"}}
+    r._check_sender = lambda: None
+    r.spec = lambda job, k: "spec.md"
+    r.save = lambda: helpers.write(folder, "state.json", json.dumps(r.st))
+
+    def create(st, save, **k):
+        rec = {"path": wt, "branch": None, "id": None, "role": k["role"], "unit": k["unit"]}
+        st["worktrees"].append(rec)
+        save()
+        return rec
+
+    def cut(*a, **k):
+        raise KeyboardInterrupt
+    real = spawn.create, orca.prepare_worker, orca.start
+    spawn.create, orca.prepare_worker, orca.start = create, lambda *a: None, cut
+    try:
+        r.launch(run_mod.Job("T1", "executor", "sonnet", "brief", "abc", None))
+    except KeyboardInterrupt:
+        pass
+    finally:
+        spawn.create, orca.prepare_worker, orca.start = real
+    helpers.write(os.path.dirname(report.kept_path(folder, "T1", 1)), "report.json", json.dumps({"who": "first"}))
+    helpers.write(os.path.join(wt, ".apex-agent", "r-1", "T1"), "report.json", json.dumps({"who": "second"}))
+    run_mod.keep_reports(top, "r-1", [wt])
+    said = []
+    for attempt in (1, 2):
+        path = report.kept_path(folder, "T1", attempt)
+        said.append(json.load(open(path, encoding="utf-8"))["who"] if os.path.exists(path) else None)
+    S.eq("cut attempt: the second attempt's report is kept beside the first's", said, ["first", "second"])
+
+
 def case_cleanup_keeps_reports(root, S):
     """`apex wave remove --run R` (the `cleanup` step) keeps the workers' reports too (DTC-190 follow-up): a run whose coordinator was killed outright released nobody, so no report.json
     was copied, and the cleanup removed worktrees whose report.json (git-ignored, so not "uncommitted work") was the only copy. Two worker worktrees of a finished
@@ -760,7 +802,7 @@ def case_resume_reads_under_lock(root, S):
     S.eq("read under the lock: the run stays ended and no worker starts", (w.state(run)["state"], units(w)), ("failed", ["T1"]))
 
 
-CASES = [case_resume_reads_under_lock, case_remove_holds_lock,case_resume_after_cut_remove,case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_dropped_report_kept, case_report_names, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
+CASES = [case_resume_reads_under_lock, case_remove_holds_lock,case_resume_after_cut_remove,case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_dropped_report_kept, case_report_names, case_cut_attempt_kept, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
 
 if __name__ == "__main__":
     try:
