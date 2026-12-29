@@ -439,7 +439,7 @@ s.eq("first write (header and row): os.write calls", first, 1)
 s.eq("later write: os.write calls", second, 1)
 # A TSV stays LF on every system: one made with its header (as a phase folder's are) and one append_row creates. Seen red on Windows 11,
 # where the text-mode write of the header and the default (text) mode of os.open wrote CRLF:
-#   apex.state.StateError: ...\apex-tsv-0u28cwzo\t.tsv has the header 'a\tb\r', not 'a\tb'   (at the earlier dict-row append of this section)
+#   apex.state.StateError: ...\apex-tsv-0u28cwzo\t.tsv has the header 'a\tb\r', not 'a\tb'
 for name, make in (("made.tsv", lambda p: state._new_tsv(p, ("a", "b"))), ("appended.tsv", lambda p: None)):
     p = os.path.join(tw, name)
     make(p)
