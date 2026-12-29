@@ -271,9 +271,10 @@ def _ignored(main, paths):
 def _publishable(main, repo, strip, files):
     """Which of `files` (relative to `repo`, whose paths lie under `strip` in the main checkout) `apex docs commit` stages, the same on
     both paths: a document git already tracks in `repo` always (an ignore rule that arrived later must not strand its edits), an untracked
-    one only when the main checkout's rules do not ignore it, quietly. In the documents worktree (`strip` set) every file it tracks is
-    added, whatever its name, deleted ones included: all of that branch is documents."""
-    tracked = set(state._git(repo, "ls-files", "-z").stdout.split("\0"))
+    one only when the main checkout's rules do not ignore it, quietly. In the documents worktree (`strip` set) every file the branch's
+    commit holds is added, whatever its name, deleted ones included: all of that branch is documents. The index is not asked there: what
+    is only staged is not the branch's, and what `git rm` took out of it still is."""
+    tracked = set(state._git(repo, *(("ls-tree", "-r", "--name-only", "-z", "HEAD") if strip else ("ls-files", "-z"))).stdout.split("\0"))
     new = [f for f in files if f not in tracked]
     ignored = _ignored(main, [state.PLAN_DIR + "/" + f if strip else f for f in new]) if new else set()
     kept = [f for f in files if f in tracked or (state.PLAN_DIR + "/" + f if strip else f) not in ignored]
@@ -363,7 +364,8 @@ def cmd_commit_docs(a):
     files = [f[len(strip):] for f in docs_files(main)]
     files = _publishable(main, repo, strip, files)
     if not on_docs:  # a tracked document deleted on disk (a removed phase) is committed too, or it stays a dirty file the rebase refuses
-        gone = state._git(repo, "ls-files", "--deleted", "-z", "--", state.PLAN_DIR).stdout.split("\0")
+        # HEAD against the disk: `ls-files --deleted` misses what `git rm` already took out of the index
+        gone = state._git(repo, "diff-index", "--name-only", "--diff-filter=D", "-z", "HEAD", "--", state.PLAN_DIR).stdout.split("\0")
         files = sorted(set(files) | {f for f in gone if f and not os.path.basename(f).startswith(".") and DOCS.match(f[len(state.PLAN_DIR) + 1:])})
     if a.paths:
         files = _under(a.paths, files, root, strip)
