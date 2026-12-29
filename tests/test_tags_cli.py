@@ -66,6 +66,14 @@ odd = os.path.join(helpers.mkdtemp("apex-phase-"), "[x]")  # brackets in the pat
 helpers.write(odd, "12.1-x/plan.md", "---\n" + json.dumps({"tasks": [{"id": "T1", "ui": True}]}) + "\n---\n")
 r = helpers.apex(repo, "tags", "check", "--base", "master", "--phase", odd)
 s.eq("tags check --phase in a folder with brackets: its part's ui task counts", first(r)[:2], (0, ["medium [area:docs, surface:ui]: a ui task"]))
+# Seen red:
+#   FAIL: tags check --phase over a part named '12.1-a b': exit 1 and one line that names it: exit 1: Traceback (most recent call last):
+bad = helpers.mkdtemp("apex-phase-")
+helpers.write(bad, "12.1-a b/plan.md", "---\n{}\n---\n")
+r = helpers.apex(repo, "tags", "check", "--base", "master", "--phase", bad)
+s.ok("tags check --phase over a part named '12.1-a b': exit 1 and one line that names it",
+     r.returncode == 1 and len(r.stderr.strip().splitlines()) == 1 and r.stderr.startswith("apex tags: the folder '12.1-a b'"),
+     "exit %d: %s" % (r.returncode, r.stderr))
 r = helpers.apex(repo, "tags", "check", "--base", "HEAD")
 s.eq("tags check with nothing changed: exit 1, never low", (r.returncode, "no changed path" in r.stderr), (1, True))
 # a malformed catalogue at the base: exit 1 naming the field, never the default
