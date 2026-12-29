@@ -121,8 +121,8 @@ s.eq("wrong head: removed through Orca by id, with its branch, never forced", [(
      [("id:wt_1", True, False)])
 s.eq("wrong head: no record is left in the state", st["worktrees"], [])
 
-# a removal Orca gives no answer to is raised as it is, so the run pauses; the record stays. Seen red:
-#   FAIL: wrong head, removal unanswered: Orca's own error, which pauses a run: WaveError: the Orca worktree <path> is at HEAD <sha>, not <sha>, and could not be removed: ...
+# a removal Orca gives no answer to pauses the run, and the error names the worktree and its wrong commit; the record stays. Seen red:
+#   FAIL: wrong head, removal unanswered: an OrcaDown naming the worktree, its HEAD and the answer: OrcaError: orca worktree rm failed (exit 1): the CLI died
 repo, d, st = world(wrong_head=True)
 real_rm = orca.worktree_rm
 
@@ -136,7 +136,8 @@ try:
     make(repo, d, st)
     s.ok("wrong head, removal unanswered: raised", False, "no WaveError")
 except WaveError as e:
-    s.ok("wrong head, removal unanswered: Orca's own error, which pauses a run", isinstance(e, orca.OrcaError) and not orca.answered_no(e), "%s: %s" % (type(e).__name__, e))
+    s.ok("wrong head, removal unanswered: an OrcaDown naming the worktree, its HEAD and the answer", isinstance(e, orca.OrcaDown) and all(
+        x in str(e) for x in (st["worktrees"][0]["path"], "is at HEAD", "the CLI died")), "%s: %s" % (type(e).__name__, e))
 finally:
     orca.worktree_rm = real_rm
 s.eq("wrong head, removal unanswered: the record stays", [w["branch"] for w in st["worktrees"]], ["apex-wt/r-1-T1"])

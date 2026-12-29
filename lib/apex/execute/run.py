@@ -618,9 +618,15 @@ class Run:
                     try:
                         orca.stop(dispatch)  # it settles `stopped`, and the seat falls back to Claude (`reviewers`)
                     except orca.OrcaError as e:
-                        if not orca.answered_no(e):
+                        unsure = orca.UNSTOPPED in str(e)  # unconfirmed: waiting is safe, no second worker starts until `poll` sees it settled
+                        if not unsure and not orca.answered_no(e):
                             raise
-                        self.note("worker %s could not be stopped at its usage limit (%s): it waits under its own limit" % (rec["unit"], " ".join(str(e).split())[:150]))
+                        noted = unsure and rec.get("unstopped")  # an unconfirmed stop is noted once; a refusal always
+                        rec["unstopped"] = unsure  # before `note` saves it
+                        if not noted:
+                            self.note("worker %s could not be stopped at its usage limit (%s): it waits under its own limit" % (rec["unit"], " ".join(str(e).split())[:150]))
+                        if unsure:
+                            continue  # the escalation stays unhandled, so the next tick asks for the stop again
                 done[m["id"]] = dispatch
                 self.save()
                 continue
@@ -651,12 +657,12 @@ class Run:
         self.relay()
 
     def relay(self):
-        """The orchestrator's reply to a forwarded question (a `status` in the run's inbox threaded on the message the run sent; no other message is an answer) is written to `told/`, given to the worker as the run's reply to its question (`orca.reply`) and kept with
+        """The orchestrator's reply to a forwarded question (a `status` in the run's inbox threaded on the message the run sent, from a sender that is no worker of this run; no other message is an answer) is written to `told/`, given to the worker as the run's reply to its question (`orca.reply`) and kept with
         the question in `st["qa"][<unit>]` for the unit's later attempts. The reply carries a stable `--retry-request` id, saved as `giving` before it is sent: a repeat
         (a transient fault, a cut run) replays the first delivery instead of a second one. A worker that has ended (released, or settled when Orca is asked just before) is not
         reopened: the answer is only kept. A reply Orca refuses (it answered no) leaves the question unanswered and is told to the orchestrator; a reply with no answer
         from Orca leaves it waiting, asked again on the next tick under the same id. A second reply to an answered question, one threaded on a message the run
-        relays nothing for and a message with no thread are each noted once and not given. The inbox is read while a question waits or a worker that asked still runs."""
+        relays nothing for, a message with no thread and a reply from a worker of the run are each noted once and not given. When Orca refuses to show the present dispatch of a worker that is not released, the error is raised before the reply is judged: it stays unread. The inbox is read while a question waits or a worker that asked still runs."""
         relay = self.st.get("relay") or {}
         waiting = {sid: r for sid, r in relay.items() if not r.get("answer") and not r.get("refused")}
         live = {w["dispatch"] for w in self.st["workers"].values() if w.get("dispatch") and not w["released"]}
@@ -668,24 +674,30 @@ class Run:
             self._check_sender()
             raise
         used = {x for r in relay.values() for x in [r.get("answer")] + list(r.get("extra") or []) if x}
+        senders = None  # the names, asked once, at the first reply to be judged
         for m in msgs:
             if m["id"] in used:
                 continue
             sid = m.get("thread_id")
-            if sid in relay and sid not in waiting:  # a second reply to a question already answered (or refused)
+            strays = self.st.setdefault("relay_strays", [])
+            if m["id"] in strays:
+                continue
+            if sid in relay and senders is None:
+                senders = self.worker_senders()
+            own = sid in relay and str(m.get("from_handle")).removeprefix("dispatch:") in senders  # an Orca that names no sender: the reply counts
+            if not own and sid in relay and sid not in waiting:  # a second reply to a question already answered (or refused)
                 relay[sid].setdefault("extra", []).append(m["id"])
                 used.add(m["id"])
                 self.note("a second answer to %s %s was not given: %s" % (relay[sid]["unit"] or "?", relay[sid]["dispatch"],
                                                                             "the run's reply was refused" if relay[sid].get("refused") else "the worker already had one"))
                 self.save()
                 continue
-            if sid not in relay:  # no thread, or one on a message the run keeps no relay for (a status): said once
-                stray = self.st.setdefault("relay_strays", [])
-                if m["id"] not in stray:
-                    stray.append(m["id"])
-                    self.note("a reply to %s matches no forwarded question the run can relay: not given" % sid if sid else
-                              "a message with no thread is no answer, an answer is a reply to the run's message: not given")
-                    self.save()
+            if own or sid not in relay:  # a worker's own reply, no thread, or one on a message the run keeps no relay for (a status): said once
+                strays.append(m["id"])
+                self.note("a reply to %s from a worker of this run is no answer: not given" % sid if own else
+                          "a reply to %s matches no forwarded question the run can relay: not given" % sid if sid else
+                          "a message with no thread is no answer, an answer is a reply to the run's message: not given")
+                self.save()
                 continue
             r = waiting.pop(sid)
             used.add(m["id"])
@@ -716,6 +728,7 @@ class Run:
                                   "Orca refused the run's reply that carries your answer to the worker of %s (%s). The worker still waits on its question until its limit; "
                                   "the answer is kept for its next attempt." % (who, why))
                     r["refused"] = why  # after the notice: with no answer to it the run pauses, and the resume comes here again
+                    r.setdefault("extra", []).append(m["id"])  # still unread in the inbox: kept, so the next tick does not take it for a second answer
                 else:
                     self.note("the orchestrator's answer given to %s" % who)
             if not r.get("refused"):
@@ -723,6 +736,24 @@ class Run:
             if r["unit"]:
                 self.st.setdefault("qa", {}).setdefault(r["unit"], []).append({"q": r["text"], "a": answer})
             self.save()
+
+    def worker_senders(self):
+        """Every name a worker of this run sends mail as: each dispatch it has had, and the terminal Orca names for it when a reply waits to be judged."""
+        names = set()
+        for rec in self.st["workers"].values():
+            for dispatch in [*rec.get("earlier", []), rec.get("dispatch")]:
+                if not dispatch:
+                    continue
+                names.add(dispatch)
+                try:
+                    terminal = orca.show(dispatch).get("terminal")
+                except orca.OrcaError as e:  # an unknown dispatch, an earlier one and a released worker count by the dispatch alone
+                    if not orca.answered_no(e) or not (rec["released"] or dispatch != rec.get("dispatch") or orca.unknown_dispatch(e)):
+                        raise
+                else:
+                    if terminal:
+                        names.add(terminal)
+        return names
 
     def worker_ended(self, dispatch):
         """Whether the worker of `dispatch` has ended: released by the run, or settled when Orca is asked now. A dispatch the run does not know, or Orca cannot say, is
@@ -948,9 +979,14 @@ class Run:
             rec.update(paused=False, state="stopped", line="failed: stopped by the run's pause and not reopened")
             self.save()
             return
-        rec.update(dispatch=new, paused=False, released=False, state=None, line=None, started=time.time(), idle_since=None, settled_since=None, asking=None, asked_idle=None, ask_since=None)
+        self.new_dispatch(rec, new)
         self.note("worker %s was stopped when the run paused: sent on" % rec["unit"])
         self.save()
+
+    def new_dispatch(self, rec, new):
+        """The worker of `rec` is on the dispatch `new`: its clocks start again, and the earlier dispatch stays one of its names (`worker_senders`)."""
+        rec.setdefault("earlier", []).append(rec["dispatch"])
+        rec.update(dispatch=new, paused=False, released=False, state=None, line=None, report=None, started=time.time(), idle_since=None, settled_since=None, asking=None, asked_idle=None, ask_since=None)
 
     def replay_repairs(self, job, rec):
         """A resumed run: the lines this worker's reports had before it was repaired (`rec["repaired_lines"]`) go through `on_line` first, which takes the journal's rejection for each
@@ -977,6 +1013,9 @@ class Run:
         """Stop (unless settled) and release a worker once, then keep its report (after the stop, so nothing it writes is missed; its worktree is still there);
         never raises: what could not be released is in the state, and the error is returned."""
         if rec["released"] or not rec["dispatch"]:
+            if rec["released"] and not rec.get("report") and rec.get("worktree"):  # released by a `wave remove` that left the run active
+                self.keep_report(rec)
+                self.save()
             return
         retry = not self.ending  # a run that is ending asks Orca once: it must not wait minutes on one that is down
         failed = None
@@ -1293,7 +1332,7 @@ class Run:
             self.unhold()
             return False
         rec.setdefault("repaired_lines", []).append(rec["line"])
-        rec.update(dispatch=new, released=False, state=None, line=None, started=time.time(), idle_since=None, settled_since=None, asking=None, asked_idle=None, ask_since=None)
+        self.new_dispatch(rec, new)
         job.reopened = True
         self.note("worker %s: its report was rejected, sent back to the same worker: %s" % (job.unit, report.one_line(why, 200)))
         self.save()

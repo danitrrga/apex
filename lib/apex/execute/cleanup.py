@@ -286,12 +286,23 @@ def retire(top, run):
     if st is None or st.get("state") != "active" or pid == os.getpid():
         return {}, []
     hold, errors, passing = {}, [], False
-    for rec in (st.get("workers") or {}).values():
-        if not isinstance(rec, dict) or rec.get("released") or not rec.get("dispatch"):
-            continue
+
+    def write():
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(st, f, indent=1)
+            f.write("\n")
+        sysutil.replace(tmp, path)
+
+    asked = [r for r in (st.get("workers") or {}).values() if isinstance(r, dict) and not r.get("released") and r.get("dispatch")]
+    for rec in asked:
+        rec["paused"] = True  # as `Run.pause`: a run that stays `active` sends this worker on when it is resumed
+    write()  # before the first question: a cut in the loop must not lose the marks
+    for rec in asked:
         try:
-            orca.release(rec["dispatch"], None, retry=False)  # one question each: the state is written after the loop, so a wait here is lost when cut
+            orca.release(rec["dispatch"], None, retry=False)  # one question each: a removal must not wait minutes on Orca
             rec["released"] = True
+            write()  # a cut later in the loop keeps it
         except orca.OrcaError as e:
             errors.append("%s: %s" % (rec["dispatch"], e))
             passing = passing or not orca.answered_no(e) and sysutil.find_program("orca") is not None
@@ -306,11 +317,7 @@ def retire(top, run):
         st["result"] = {"status": "failed", "why": why, "kept": [], "removed": [], "leftover": []}
     if errors:
         st.setdefault("release_errors", []).extend(errors)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(st, f, indent=1)
-        f.write("\n")
-    sysutil.replace(tmp, path)
+    write()
     return None if passing else hold, errors
 
 
