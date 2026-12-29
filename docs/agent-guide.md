@@ -684,7 +684,7 @@ failed required check or gate, a conflict or closed unmerged, 3 the owner's move
 green and not armed), 124 still waiting at the timeout (default 1500 s, so it ends before Claude Code's 30-minute background limit; run
 it again), 2 a usage error or no such PR, 77 without `gh` or its login.
 
-The status comment is the one comment of the PR that starts with `<!-- apex:pr-status -->`, created or edited in place and not
+The status comment is the one collaborator's comment of the PR that starts with `<!-- apex:pr-status -->`, created or edited in place and not
 written again when unchanged. It says what to do (the owner merges, auto-merge is armed, a required check is failing, or waiting),
 the severity and tags `Review gate` gives, what is still owed, the state and head, and a table of every check with whether it is
 required and its state. It refreshes each time a `wait` settles, and not on `status` or on a poll between; a read cut by a push

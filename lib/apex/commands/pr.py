@@ -28,8 +28,8 @@ prints that line with ` -> <outcome>` and exits:
 A check that is not seen yet (no check run, no gate status, a required name that has not reported, a page of contexts that could not be read,
 or a push while the pages were read twice: that read decides nothing and writes no comment) is pending, never green.
 
-The status comment is the first comment of the PR that starts with `<!-- apex:pr-status -->` (a comment that only quotes it is left alone),
-created or edited in place in the repository the read used (core.gh.upsert_comment; an unchanged one is not written again): what to do (the
+The status comment is the first collaborator's comment of the PR that starts with `<!-- apex:pr-status -->` (a comment that only quotes it is
+left alone), created or edited in place in the repository the read used (core.gh.upsert_comment; an unchanged one is not written again): what to do (the
 owner merges, auto-merge is armed, a required check is failing, waiting), the severity and tags the `Review gate` status gives, what is still
 owed, and each check with whether it is required and its state. A comment that cannot be written is a line on stderr; it never changes the exit code.
 """
