@@ -470,6 +470,24 @@ def main():
     text = "".join(what for _, what in posted(gate, [pr(files, [rec("critical", files[:1])])], toy())[0])
     s.ok("a long reason keeps who merges", len(text) == 140 and text.endswith("..." + OWNER), text)
 
+    # tags too many for 140 characters are cut, never the severity, the colon after the tags, who merges or a passed record's text:
+    # `apex tags arm`, `apex pr` and the sidebar read them
+    many = json.dumps(dict(CATALOGUE, tags=dict(CATALOGUE["tags"], **{
+        "area:part-%02d" % i: {"floor": "critical", "paths": ["core/**"]} for i in range(12)})))
+    long = ["core/a.py", "core/" + "b" * 200]
+    for name, comments, what, tail in (("a valid record", [rec("critical", HIGH)], re.escape(VALID), OWNER),
+                                       ("no record", [], "no review record", OWNER),
+                                       ("a long reason", [rec("critical", long[:1])], r"reviewer 1 \(claude-sonnet[^;]*\.\.\.", OWNER)):
+        got = posted(gate, [pr(long if name == "a long reason" else HIGH, comments)], toy(many))[0]
+        text = "".join(d for _, d in got)
+        s.ok("many tags, %s: severity, tags, what and who merges" % name,
+             len(text) <= 140 and re.fullmatch(r"critical \[area:core, [^\]]*\.\.\.\]: " + what + re.escape(tail), text) is not None, repr(got))
+    high = json.dumps(dict(CATALOGUE, tags=dict(CATALOGUE["tags"], **{
+        "area:part-%02d" % i: {"floor": "high", "paths": ["core/**"]} for i in range(12)})))
+    got = posted(gate, [pr(HIGH, [rec("high", HIGH)])], toy(high))[0]
+    s.ok("many tags, a high PR that passes", [state for state, _ in got] == ["success"] and len(got[0][1]) <= 140
+         and re.fullmatch(r"high \[area:core, [^\]]*\.\.\.\]: " + re.escape(VALID), got[0][1]) is not None, repr(got))
+
     # once the first call shows an open PR into the default branch, any failed call posts `error` on its head; before that, nothing
     s.eq("control: with no API error the PR passes", posted(gate, [pr(MEDIUM, [MED_OK]), pr(MEDIUM, number=8)], toy())[0], [MED_PASS])
     errors = on_api_errors(gate)
