@@ -54,6 +54,8 @@ def create(st, save, *, main, repo, run, name, sha, branch, role, unit, comment=
         try:
             orca.worktree_rm(rec["id"])
         except orca.OrcaError as e:
+            if not orca.answered_no(e):  # as for the making above: the record stays and the run pauses
+                raise
             raise WaveError("the Orca worktree %s is at HEAD %s, not %s, and could not be removed: %s" % (rec["path"], head, full, e))
         _drop(st, save, rec)
         raise WaveError("the Orca worktree %s was made at HEAD %s, not %s: removed" % (rec["path"], head, full))

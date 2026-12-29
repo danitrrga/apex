@@ -499,7 +499,7 @@ in `.github/tags.json` is above the task's own severity (Principle 12) has faile
 the new attempt is told to drop the change and report the defect in `outside`.
 
 A needs-owner stop is a pause (state `active`, workers kept, `--resume` carries on) when Orca gave a call no answer (a fault that passes is asked again first, for
-`APEX_ORCA_RETRY_S`, 300 s; a follow-up to a worker that gets no answer ends the run instead), when Orca gave no clear answer to a worker's start (the resume asks it whether the worker is there) or to `worktree create` (the resume names the branch that may be left and makes another), when the shared git setup changed while a batch ran, and when a read-only seat changed tracked files (or HEAD) in its worktree twice; open
+`APEX_ORCA_RETRY_S`, 300 s, and a stop Orca cannot confirm is no answer; a follow-up to a worker that gets no answer ends the run instead, and so does a worker that cannot be stopped after a change of the shared git setup), when Orca gave no clear answer to a worker's start (the resume asks it whether the worker is there) or to `worktree create` (the resume names the branch that may be left and makes another), when the shared git setup changed while a batch ran, and when a read-only seat changed tracked files (or HEAD) in its worktree twice; open
 review findings, a fixer with no commit, rounds or the mechanical limit (two fixers per failure) used up and a red base the part did not make are ends, and
 `--resume` refuses them. An interrupt is a pause too: to pause a run, interrupt its own terminal (`orca terminal send --terminal <handle>
 --interrupt`). Its workers are stopped and kept, `--resume` sends each on from where it was, and `apex wave remove --run R` drops the run
@@ -748,7 +748,7 @@ discuss cancelled before `premortem.md` exists is removed with `apex phase remov
 
 **A run was cut.** `apex wave list` shows each run and its last step; `apex wave run --resume R` polls the workers again by dispatch (a
 dispatch Orca no longer knows ends the resumed run needs-owner, naming it). `apex wave remove --run R` clears what a finished run left; on a cut run whose
-workers Orca gave no answer about, the run stays `active` and the same command asks again (with no `orca` program on the machine, it ends).
+workers Orca gave no answer about, the run stays `active`, nothing is removed and the same command asks again (with no `orca` program on the machine, it ends).
 
 **An orphaned worktree.** `apex worktree remove --path P` removes a critique seat; for an executor's, the run's `wave remove` does. A
 worktree with a stray file is left (exit 1): read it first.
