@@ -1168,39 +1168,20 @@ for label, docs_on in (("states on apex-docs", True), ("states on the default br
     s.eq("%s: the file taken out of git stays on the disk, and out of the index" % label,
          (read(os.path.join(cs, ".apex", "ign", "h-d.md")), helpers.git(repo, "ls-files", pre + "ign/h-d.md")), ("new\n", ""))
 
-# ---- an answer nobody got is not a no: origin's default branch has no ref in this clone -------------------------------------------
-# Seen red while the failed `ls-tree` read as no `.apex/` there:
-#   FAIL: unread default branch: a save pushes nothing: got (0, False, True), want (1, True, False)
-def move_on(bare, rel):
-    """Another clone puts the file `rel` on origin's default branch."""
-    m = clone(bare, B, "Bea Bee")
-    helpers.write(m, rel, "theirs\n")
-    helpers.git(m, "add", rel)
-    helpers.git(m, "commit", "-q", "-m", rel)
-    helpers.git(m, "push", "-q", "origin", "master")
-
-
+# ---- a clone of one other branch saves and sets up: the fetch writes the default branch's ref, so the question is answered ---------
+# Seen red: FAIL: one other branch: set up: got (1, '... fetch from origin failed (fatal: Not a valid object name refs/remotes/origin/master) ...'), want (0, '')
 bare_u = seed_world({"docs_branch": True, "default_branch": "master"}, docs={"project.md": "published\n"})
-cu = clone(bare_u)
-s.eq("unread default branch: set up", docs_branch(cu).returncode, 0)
-move_on(bare_u, ".apex/project.md")  # origin now keeps them on both branches
-helpers.git(cu, "config", "remote.origin.fetch", "+refs/heads/dev:refs/remotes/origin/dev")  # as a clone of another single branch is
-helpers.git(cu, "update-ref", "-d", "refs/remotes/origin/master")
+helpers.git(bare_u, "branch", "dev", "master")
+cu = os.path.join(helpers.mkdtemp("apex-clone-"), "c")
+helpers.git(os.path.dirname(cu), "clone", "-q", "--single-branch", "--branch", "dev", bare_u, cu)
+who(cu, A, "Ann Ay")
+r = docs_branch(cu)
+s.eq("one other branch: set up", (r.returncode, r.stderr), (0, ""))
 helpers.write(cu, ".apex/notes.md", "n\n")
-before = rev(bare_u, "apex-docs")
 r = save(cu)
-s.eq("unread default branch: a save pushes nothing", (r.returncode, "origin/master" in r.stderr, rev(bare_u, "apex-docs") != before), (1, True, False))
+s.eq("one other branch: a save reaches origin", (r.returncode, r.stderr, tree_files(bare_u, "apex-docs").get("notes.md")), (0, "", b"n\n"))
 
-# the same at set-up, with no apex-docs yet: the first clone would make an empty one beside the documents on the default branch
-# Seen red: FAIL: unread default branch: set-up refused: exit code: got 0, want 1
-bare_v = seed_world({"docs_branch": True, "default_branch": "master"})
-helpers.git(bare_v, "branch", "dev", "master")
-move_on(bare_v, ".apex/project.md")
-cv = os.path.join(helpers.mkdtemp("apex-clone-"), "c")
-helpers.git(os.path.dirname(cv), "clone", "-q", "--single-branch", "--branch", "dev", bare_v, cv)
-who(cv, A, "Ann Ay")
-refused("unread default branch: set-up refused", cv, bare_v, "origin/master")
-
+# ---- an answer nobody got is not a no ------------------------------------------------------------------------------------------
 # the branch's former name: origin answers twice and then not, so whether it still holds `fwx-docs` is not known
 # Seen red: FAIL: unanswered former name: exit code: got 0, want 1
 bare_w3 = seed_world({"docs_branch": True}, docs={"project.md": "published\n"})
