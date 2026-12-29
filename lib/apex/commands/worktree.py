@@ -205,7 +205,7 @@ def cmd_remove(a):
             else:
                 r = git(main, "worktree", "remove", path)
                 if r.returncode:
-                    notes.append("git still lists %s: %s" % (path, r.stderr.strip()))
+                    notes.append("git worktree remove %s: %s" % (path, r.stderr.strip()))
         except orca.OrcaError as e:
             notes.append("Orca still lists %s: %s" % (path, e))
     own = branch if branch and branch.rsplit("/", 1)[-1] == os.path.basename(path) else None  # Orca names a seat's branch after its folder
