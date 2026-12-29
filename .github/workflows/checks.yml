@@ -72,8 +72,9 @@ jobs:
           DOCS_COMPLETE: "1"
 
   # tests/test_*.py are plain scripts that print their FAILs and exit 1 on any; 77 is "NOT RUN, NOT ARMED" (a tool this runner lacks):
-  # it is named in the log and is neither a pass nor a failure. The files are dealt to 3 runners by their position in the shell's
-  # sorted glob; a shard that got no file fails, so an empty suite is red and not falsely green.
+  # it is named in the log and is neither a pass nor a failure. 3 runners, each with two files side by side. The files that close a
+  # phase or run a wave take the longest, so they come first: that deals them round the runners and starts them first. A shard that
+  # got no file fails, so an empty suite is red and not falsely green.
   tests:
     name: apex tests (${{ matrix.shard }})
     runs-on: ubuntu-latest
@@ -95,30 +96,39 @@ jobs:
       - name: run this shard's test files
         env:
           SHARD: ${{ matrix.shard }}
+        shell: python3 {0}
         run: |
-          rc=0
-          ran=0
-          i=0
-          for t in tests/test_*.py; do
-            i=$((i + 1))
-            [ $(( (i - 1) % 3 + 1 )) -eq "$SHARD" ] || continue
-            ran=$((ran + 1))
-            echo "== $t"
-            code=0
-            python3 "$t" || code=$?
-            if [ "$code" -eq 77 ]; then
-              echo "NOT RUN, NOT ARMED: $t exited 77"
-            elif [ "$code" -ne 0 ]; then
-              echo "FAILED: $t exited $code"
-              rc=1
-            fi
-          done
-          echo "shard $SHARD/3: $ran test file(s) of $i"
-          if [ "$ran" -eq 0 ]; then
-            echo "no test file ran in this shard" >&2
-            exit 1
-          fi
-          exit $rc
+          import glob, os, subprocess, sys, tempfile
+          from concurrent.futures import ThreadPoolExecutor, as_completed
+
+          files = []
+          for pattern in ("test_close_*.py", "test_wave_*.py", "test_*.py"):
+              files += [f for f in sorted(glob.glob("tests/" + pattern)) if f not in files]
+          shard = int(os.environ["SHARD"])
+          mine = files[shard - 1::3]
+
+          def run(path):
+              with tempfile.TemporaryFile() as out:  # a file, not a pipe: a child a test leaves behind holds nothing up
+                  code = subprocess.call([sys.executable, path], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+                  out.seek(0)
+                  return path, code, out.read()
+
+          rc = 0
+          with ThreadPoolExecutor(2) as pool:
+              for done in as_completed([pool.submit(run, f) for f in mine]):
+                  path, code, output = done.result()
+                  print("== " + path, flush=True)
+                  sys.stdout.buffer.write(output)
+                  if code == 77:
+                      print("NOT RUN, NOT ARMED: %s exited 77" % path)
+                  elif code:
+                      print("FAILED: %s exited %d" % (path, code))
+                      rc = 1
+                  sys.stdout.flush()
+          print("shard %d/3: %d test file(s) of %d" % (shard, len(mine), len(files)))
+          if not mine:
+              sys.exit("no test file ran in this shard")
+          sys.exit(rc)
 
   # The portability suites on Windows and macOS: its sysutil, LF state files, the apex.cmd entry and the check shell, process
   # groups and jobs, the harness-neutral CLI, the worker settings copy. A case one system cannot run prints NOT RUN, NOT ARMED

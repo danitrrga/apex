@@ -288,7 +288,7 @@ def shards(script, shell, files):
     out = []
     for n in "123":
         r = subprocess.run(cmd, cwd=top, env=helpers.clean_env(SHARD=n), capture_output=True, text=True, encoding="utf-8", errors="replace")
-        out.append((r.returncode, (r.stdout + r.stderr).replace("\r\n", "\n")))
+        out.append((r.returncode, (r.stdout + r.stderr).replace("\r\n", "\n").replace("tests\\", "tests/")))  # Windows' glob
     return out
 
 
