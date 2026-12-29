@@ -153,7 +153,7 @@ def remove(top, wt, defaults, rec=None):
 
 
 def leftover(paths):
-    """The processes whose current directory is inside one of `paths`: [{pid, cwd, worktree, cmd}]; [] without /proc."""
+    """The processes whose current directory is inside one of `paths`: [{pid, cwd, worktree, cmd}], `cmd` the program's name without its arguments; [] without /proc."""
     if not os.path.isdir(PROC):
         return []
     found = []
@@ -168,11 +168,11 @@ def leftover(paths):
         for p in paths:
             if cwd == p or cwd.startswith(p + os.sep):
                 try:
-                    with open(os.path.join(PROC, name, "cmdline"), "rb") as f:
-                        cmd = f.read().replace(b"\0", b" ").decode("utf-8", "replace").strip()
+                    with open(os.path.join(PROC, name, "comm"), encoding="utf-8", errors="replace") as f:
+                        cmd = f.read().strip()
                 except OSError:
                     cmd = ""
-                found.append({"pid": int(name), "cwd": cwd, "worktree": p, "cmd": verify.redact(cmd)[:200]})
+                found.append({"pid": int(name), "cwd": cwd, "worktree": p, "cmd": cmd})
                 break
     return found
 
