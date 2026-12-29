@@ -486,7 +486,7 @@ def _vet(run, session, args):
         files = [a for a in rest[1:] if not a.startswith("-")]
         for f in files:
             full = os.path.realpath(os.path.join(run_dir, f))
-            if f.startswith("~") or os.path.commonpath([full, run_dir]) != run_dir:
+            if f.startswith("~") or not full.startswith(run_dir + os.sep):
                 raise Usage("upload %s is refused: only a file under %s may be sent to the app" % (f, run_dir))
         if not files:
             raise Usage("upload needs a selector and a file under %s" % run_dir)
