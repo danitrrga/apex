@@ -11,7 +11,7 @@ a comment that only quotes it further in is another's, and is left alone), or cr
 one asked for). The comments are read page by page. `repo=(owner, name)` names the repository, else gh fills it from the checkout's remote.
 
 `origin(cwd)` is the `(owner, name)` of the checkout's origin on github.com (None for another host or none), and `is_github(cwd)` whether
-there is one, so a caller can SKIP GitHub for another host.
+the URL gh reads is one, so a caller that lets gh fill the repository can SKIP GitHub for another host.
 
 A missing `gh` or a missing login is `GhNotArmed` (a `GhError`): the caller says NOT RUN, NOT ARMED instead of answering with an
 empty list.
@@ -129,16 +129,16 @@ def pages(path, key=None, cwd=None):
 _SCP = re.compile(r"[^@/:]+@github\.com:", re.IGNORECASE)  # git's scp-like form, user@host:path, which has no scheme
 
 
+def _asked(cwd, *ask):
+    r = subprocess.run(["git", "-C", cwd, *ask], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return None if r.returncode else _named(r.stdout.strip())
+
+
 def origin(cwd):
     """(owner, name) of the checkout's `origin` when it is on github.com (https, http, ssh or scp form), else None: no origin, another host,
     or a URL that names no repository. The URL is the one `get-url` gives (`insteadOf` applied), else the configured one: a GitHub URL
     rewritten to a mirror still names the repository."""
-    for ask in (("remote", "get-url", "origin"), ("config", "--get", "remote.origin.url")):
-        r = subprocess.run(["git", "-C", cwd, *ask], capture_output=True, text=True, encoding="utf-8", errors="replace")
-        found = None if r.returncode else _named(r.stdout.strip())
-        if found:
-            return found
-    return None
+    return _asked(cwd, "remote", "get-url", "origin") or _asked(cwd, "config", "--get", "remote.origin.url")
 
 
 def _named(url):
@@ -160,8 +160,8 @@ def _named(url):
 
 
 def is_github(cwd):
-    """True when the checkout's `origin` is on github.com and names a repository."""
-    return origin(cwd) is not None
+    """True when `get-url origin` is on github.com and names a repository: what gh reads to fill `{owner}/{repo}`, so a rewritten URL does not count."""
+    return _asked(cwd, "remote", "get-url", "origin") is not None
 
 
 def upsert_comment(pr, marker, body, cwd=None, repo=None):
