@@ -102,10 +102,6 @@ def _is_subphase(part):
     return bool(_PHASE_NAME.match(os.path.basename(parent))) and part in [str(p) for p in state.subphases(parent)]
 
 
-def _config(top):
-    return config.load(top)
-
-
 def _setup(top, cfg, say):
     """`project.worktree_setup` in the phase worktree, before any check runs there: a worktree made by `git worktree add` has none
     of the project's installed dependencies, so the base would be red for a reason that has nothing to do with the work. The main
@@ -308,33 +304,17 @@ def _briefs(data, ctx, fix, size, quick):
     return {k: (facts, brief.render(facts)) for k, facts in found.items()}
 
 
-def _model(cfg, role, size):
-    try:
-        return config.model(cfg, role, size)
-    except config.ConfigError as e:
-        raise WaveError(str(e))
-
-
 def _apart(cfg, role, size, tasks=()):
     """The model of a reviewing `role`. A Claude reviewer whose model is the executor's own (the plan's size, or any task's own size) is moved to the Claude model
     among Opus and Sonnet that no executor uses, Opus first, so the record's reviewer is never the author's; when both are an executor's the configured one stays."""
-    name = _model(cfg, role, size)
+    name = config.model(cfg, role, size)
     if config.agent(cfg, role) != "claude" or config.agent(cfg, "executor") != "claude":
         return name
-    authors = {_model(cfg, "executor", size)} | {_model(cfg, "executor", t["size"]) for t in tasks}
+    authors = {config.model(cfg, "executor", size)} | {config.model(cfg, "executor", t["size"]) for t in tasks}
     if name not in authors:
         return name
     free = [m for m in ("opus", "sonnet") if m not in authors]
     return free[0] if free else name
-
-
-def _cap(cfg):
-    """The most executors at once, from the configuration (`limits.per_project.executor`, else `limits.default_cap`): the workflow reads
-    it from the args and asks no command. A value that is no positive whole number refuses the run before anything is written."""
-    try:
-        return config.cap(cfg, "executor")
-    except config.ConfigError as e:
-        raise WaveError(str(e))
 
 
 def _record(base, recipe, folders):
@@ -364,7 +344,7 @@ def _record(base, recipe, folders):
     return None
 
 
-def _base_is_green(top, base, recipe, folders, say, timeout, part=None, cfg=None):
+def _base_is_green(top, base, recipe, folders, say, timeout, cfg):
     """None when a check ran here and the base passes, `[]` when a green evidence row or a green CI run of the sha says it does, else the red
     results. NotRun when no check is red and one ran out of time (`timeout` seconds each: the project's `check_timeout_s`). `[]` is falsy, like
     None, but the caller writes a row only for None: a CI answer leaves no row, since no check ran here and a row says one did (`integrate` and
@@ -438,8 +418,8 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
         raise WaveError("--from %s runs no fixer: it cannot go with --fix" % start)
     top = require_top(cwd)
     main = config.main_checkout(top)
-    cfg = _config(top)
-    cap = _cap(cfg)
+    cfg = config.load(top)
+    cap = config.cap(cfg, "executor")  # a value that is no positive whole number refuses the run before anything is written
     try:
         part = plan_step.resolve(part_dir)
     except plan_step.CannotRun as e:
@@ -498,7 +478,7 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
     _setup(top, cfg, say)
     stopped = None  # (reason, shown) of a red base: the part's own goes to a fixer (`base_fix`), any other is RedBase
     try:
-        red = None if gating else _base_is_green(top, base, recipe, {part, phase}, say, cfg["project"]["check_timeout_s"], part, cfg)
+        red = None if gating else _base_is_green(top, base, recipe, {part, phase}, say, cfg["project"]["check_timeout_s"], cfg)
     except ci_gate.CiStop as e:  # the project has CI and it does not show the base green: needs-owner, never the recipe here in its place
         red, stopped = None, (str(e), e.detail, e.red)
     if red:
@@ -544,9 +524,9 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
         "part_dir": part, "phase_dir": phase, "checkout": top, "branch": branch, "base": base,
         "paths": {"context": str(owner["context"]),
                   "plan": str(paths["plan"]), "postmortem": str(owner["postmortem"]), "config": os.path.join(main, config.FILE)},
-        "models": {"executor": {t["id"]: _model(cfg, "executor", t["size"]) for t in tasks},
-                   "fixer": _model(cfg, "executor", size), "reviewer": _apart(cfg, "reviewer", size, tasks), "council": _model(cfg, "council", size),
-                   "review_verifier": _model(cfg, "review-verifier", "small"),
+        "models": {"executor": {t["id"]: config.model(cfg, "executor", t["size"]) for t in tasks},
+                   "fixer": config.model(cfg, "executor", size), "reviewer": _apart(cfg, "reviewer", size, tasks), "council": config.model(cfg, "council", size),
+                   "review_verifier": config.model(cfg, "review-verifier", "small"),
                    "security_reviewer": _apart(cfg, "security-reviewer", size, tasks)},
         "agents": {r: config.agent(cfg, r) for r in ("executor", "reviewer", "council", "review-verifier", "security-reviewer")},
         "waves": waves, "done": done,
