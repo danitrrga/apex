@@ -839,6 +839,7 @@ def case_update(R, S):
     before = sc.head()
     v = ok_json(S, "update, not behind", sc.call(R, "integrate", "--part-dir", sc.part, "--run", sc.run, "--update"))
     S.eq("update, not behind: nothing merged", (v.get("ok"), sc.head()), (True, before))
+    S.eq("update, not behind: the record says no move", v.get("moved"), None)
     helpers.write(sc.repo, "src/other.py", "o\n")
     helpers.git(sc.repo, "add", "-A")
     helpers.git(sc.repo, "commit", "-q", "-m", "master moves on")
@@ -850,6 +851,8 @@ def case_update(R, S):
     #   FAIL: update, behind with no commit of its own: fast-forwarded to master's tip, one parent: got ('<merge sha>', 2), want ('<master sha>', 1)
     parents = lambda c: len(helpers.git(c.cwd, "rev-list", "--parents", "-n", "1", "HEAD").split()) - 1
     S.eq("update, behind with no commit of its own: fast-forwarded to master's tip, one parent", (sc.head(), parents(sc)), (master, 1))
+    # `--facts` reads this mark of a later run. Seen red: FAIL: update, behind: the record says the branch moved: got None, want True
+    S.eq("update, behind: the record says the branch moved", v.get("moved"), True)
     seen = os.path.join(helpers.mkdtemp("apex-ff-"), "seen")
     note = 'python3 -c "import subprocess,sys; open(sys.argv[1], \'a\').write(subprocess.run([\'git\',\'rev-parse\',\'HEAD\'],capture_output=True,text=True).stdout)" %s' % seen.replace("\\", "/")
     sq = Scene(quick=[note])
