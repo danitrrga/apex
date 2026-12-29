@@ -676,8 +676,9 @@ its text, auto-merge on or off, and the head. A check counts when the base branc
 (the base branch's rulesets and its classic protection, and `isRequired` on each check), a required name that has not reported yet is
 pending and never green, and a red check that is not required does not stop a PR reading green. Where no check is required, or the
 required names cannot be read, every check counts, and a read with nothing but `Review gate` to count is never green: unless something
-else decides (a failure, the owner's move), `wait` ends at the timeout (exit 124). A name is read once per workflow (or app) and event,
-from its newest run, so a rerun replaces only its own older run. The read is retried on a transient failure and goes page by page; a
+else decides (a failure, the owner's move), `wait` ends at the timeout (exit 124). Of a workflow's runs at the commit for one event, only
+the newest run's check runs count; a name is read once per workflow (or app) and event, from its newest run, so a rerun replaces only its
+own older run. The read is retried on a transient failure and goes page by page; a
 page that cannot be read, or a push while it was read, decides nothing. `apex pr wait N [--timeout S]` polls every 30 s and, at the
 first read that decides (or at the timeout), writes the PR's status comment and prints that line with its outcome: exit 0 merged, 1 a
 failed required check or gate, a conflict or closed unmerged, 3 the owner's move (the gate says owner merges, a `review` label, or all

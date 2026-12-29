@@ -14,7 +14,8 @@ been posted; auto-merge on when GitHub holds a request). A check counts when the
 classic protection require (read from GitHub: the branch's `protection`, which needs read access only), and a name is met only by a context
 GitHub says is the required one (`isRequired` on a check run or status context, `Review gate` included). A required name that has not reported
 is not in the PR's list of checks: it is pending, never green. When no check is required, when the required names cannot be read, or when the
-PR is held to a name that list lacks, every check counts (and every name either gives still has to report). A name is read once per workflow (or app) and event, from its newest run.
+PR is held to a name that list lacks, every check counts (and every name either gives still has to report). Of a workflow's runs of one event only the newest one's check runs
+count (`_current`), and a name is read once per workflow (or app) and event, from its newest run.
 `wait` reads again every `APEX_PR_POLL_S` (30 s) and, on the first read that decides (or at the timeout), writes the PR's status comment (below),
 prints that line with ` -> <outcome>` and exits:
 
@@ -56,7 +57,7 @@ QUERY = """query($owner: String!, $name: String!, $number: Int!, $after: String)
         totalCount pageInfo { hasNextPage endCursor } nodes {
         __typename
         ... on CheckRun { name status conclusion startedAt completedAt isRequired(pullRequestNumber: $number)
-          checkSuite { app { slug } workflowRun { event workflow { name } } } }
+          checkSuite { app { slug } workflowRun { databaseId event workflow { databaseId name } } } }
         ... on StatusContext { context state description createdAt isRequired(pullRequestNumber: $number) }
       } } } } } }
     }
@@ -141,6 +142,20 @@ def _key(c):
     suite = c.get("checkSuite") or {}
     run = suite.get("workflowRun") or {}
     return ("CheckRun", _name(c), (run.get("workflow") or {}).get("name"), (suite.get("app") or {}).get("slug"), run.get("event"))
+
+
+def _current(nodes):
+    """`nodes` without the check runs of an older run of one workflow, app and event: a job that reports only at its run's end (`needs`,
+    `always()`) is not yet there in the newer run, so the older run's result would stand for it. Run ids only grow; a status has none."""
+    def ran(c):
+        suite = c.get("checkSuite") or {}
+        run = suite.get("workflowRun") or {}
+        return ((run.get("workflow") or {}).get("databaseId"), (suite.get("app") or {}).get("slug"), run.get("event")), run.get("databaseId") or 0
+
+    last = {}
+    for flow, n in map(ran, nodes):
+        last[flow] = max(n, last.get(flow, 0))
+    return [c for c in nodes if ran(c)[1] == last[ran(c)[0]]]
 
 
 def _newest(nodes):
@@ -233,7 +248,7 @@ def read(number):
     pr, nodes, total, cut, moved = _read_pages(where, number)
     truncated = cut or total > len(nodes)
     state = {"MERGED": "merged", "CLOSED": "closed"}.get(pr.get("state"), "draft" if pr.get("isDraft") else "open")
-    seen = _newest(nodes)
+    seen = _newest(_current(nodes))
     known = _base_required(where, pr.get("baseRefName"))  # None: cannot be read, so every check counts (fail closed)
     flagged = {_name(c) for c in seen if c.get("isRequired") is True}
     incomplete = known is not None and not flagged <= known  # the PR is held to a name the list lacks: the list is not the whole truth
