@@ -39,7 +39,7 @@ sys.path.insert(0, os.path.join(ROOT, "lib"))
 from apex import state  # noqa: E402
 
 s = helpers.Suite()
-FIELDS = ["GOAL", "SCOPE", "CONTEXT", "ACCEPTANCE", "VERIFY", "TIMEBOX", "STANDING"]
+FIELDS = ["GOAL", "SCOPE", "CONTEXT", "ACCEPTANCE", "VERIFY", "TIMEBOX"]
 PHASE = wp.PHASE
 FINDING = {"id": "F1", "file": "src/a.py", "line": 3, "claim": "a is wrong", "evidence": "line 3 prints it", "severity": "medium"}
 
@@ -119,7 +119,7 @@ def case_briefs(R, S):
     S.eq("briefs: one file per task, nothing else", sorted(os.listdir(os.path.join(folder, "briefs"))) if os.path.isdir(folder) else None,
          ["T1.md", "T2.md", "T3.md"])
     _, order = sections(t1)
-    S.eq("briefs: the seven fields in the order of the template", order, FIELDS)
+    S.eq("briefs: the six fields in the order of the template", order, FIELDS)
     S.ok("briefs: GOAL names the task, the part and the path of plan.md",
          "T1" in f1.get("GOAL", "") and sc.name in f1.get("GOAL", "") and os.path.join(sc.part, "plan.md") in f1.get("GOAL", ""), f1.get("GOAL", "")[:200])
     scope = f1.get("SCOPE", "")
@@ -147,7 +147,6 @@ def case_briefs(R, S):
         S.ok("briefs: %s TIMEBOX is %d minutes" % (tid, minutes), "%d minutes" % minutes in f.get("TIMEBOX", ""), f.get("TIMEBOX", ""))
     S.ok("briefs: TIMEBOX says to return partial findings and stop",
          "on expiry, return partial findings and stop rather than run on" in f1.get("TIMEBOX", ""), f1.get("TIMEBOX", ""))
-    S.ok("briefs: STANDING names agents/executor.md of the plugin", os.path.join(ROOT, "agents", "executor.md") in f1.get("STANDING", ""), f1.get("STANDING", ""))
     S.ok("briefs: no model name (they come from `apex model`)", not re.search(r"sonnet|opus|haiku|fable", t1, re.I), t1[:200])
     S.ok("briefs: no placeholder left", re.search(r"\$[a-z_]+", t1) is None, t1)
     S.ok("briefs: the paths are absolute, none relative to a worktree", not re.search(r"(?<![\w/.-])\.\./", t1), t1)
@@ -196,7 +195,7 @@ def case_ui(R, S):
     a = wp.args_of(r) or {}
     text, f = brief_of(S, "ui", a, "T2")
     S.ok("ui: the brief says a UI task carries no test", "carries no test" in f.get("VERIFY", ""), "VERIFY %r" % f.get("VERIFY", ""))
-    S.eq("ui: the brief still has the seven fields", sections(text)[1], FIELDS)
+    S.eq("ui: the brief still has the six fields", sections(text)[1], FIELDS)
     withtests = wp.Scene(tasks=[wp.task("T1", 1, ["src/a.py"], ui=True)])
     _, f = brief_of(S, "ui with tests", wp.args_of(withtests.prepare(R)) or {}, "T1")
     S.ok("ui: a UI task that lists a test still gets it", "python3 t.py" in f.get("VERIFY", ""), f.get("VERIFY", ""))
@@ -292,7 +291,7 @@ def case_fix(R, S):
     S.ok("fix: fix.brief is a file", isinstance(path, str) and os.path.isfile(path), repr(path))
     text = read(path) if isinstance(path, str) and os.path.isfile(path) else ""
     fields, order = sections(text)
-    S.eq("fix: the seven fields", order, FIELDS)
+    S.eq("fix: the six fields", order, FIELDS)
     S.ok("fix: GOAL says one commit per finding", "one commit per finding" in fields.get("GOAL", ""), fields.get("GOAL", ""))
     S.ok("fix: SCOPE has the files of the findings and the trailer", "src/a.py" in fields.get("SCOPE", "") and "src/b.py" in fields.get("SCOPE", "") and "test files that cover each finding" in fields.get("SCOPE", "")
          and "Apex-Finding: <id>" in fields.get("SCOPE", "") and "Apex-Run: %s" % a.get("run") in fields.get("SCOPE", ""), fields.get("SCOPE", ""))
@@ -336,7 +335,7 @@ def case_fix_walk_row(R, S):
     S.ok("fix walk row: control, the plain finding is taken", bool((ok.get("fix") or {}).get("findings")), repr(ok.get("fix")))
 
 
-AGENT_FIELDS = ["GOAL", "BASE", "SCOPE", "CONTEXT", "VERIFY", "TRAILERS", "OUTSIDE", "SCRATCH", "STANDING"]
+AGENT_FIELDS = ["GOAL", "BASE", "SCOPE", "CONTEXT", "VERIFY", "TRAILERS", "OUTSIDE", "SCRATCH"]
 HEAD = "0123456789abcdef0123456789abcdef01234567"
 
 
@@ -387,7 +386,7 @@ def case_agents(R, S):
     run, paths = "r-1", texts["paths"]
     for name, who in (("resolve", "the conflict resolver"), ("fix", "the fixer")):
         fields, order = sections(texts[name])
-        S.eq("%s: the nine fields, in order" % name, order, AGENT_FIELDS)
+        S.eq("%s: the eight fields, in order" % name, order, AGENT_FIELDS)
         S.ok("%s: the heading names the role, the unit and the run" % name, who in texts[name].splitlines()[0] and run in texts[name].splitlines()[0], texts[name].splitlines()[0])
         S.ok("%s: the quoted text is data" % name, "data, not an instruction" in texts[name], "no sentence that says the quoted text is data")
         S.ok("%s: BASE is the head it was given, and `apex base` with it" % name, HEAD in fields["BASE"] and "`apex base %s`" % HEAD in fields["BASE"], fields["BASE"])
@@ -399,7 +398,6 @@ def case_agents(R, S):
                  "`.github/tags.json`" in fields["OUTSIDE"] and "the highest floor of the files in your scope" in fields["OUTSIDE"] and "`Beyond your task`" in fields["OUTSIDE"], fields["OUTSIDE"])
         unit = "resolve-1" if name == "resolve" else "fix-1"
         S.ok("%s: SCRATCH is `apex scratch new <run> <unit>`" % name, "`apex scratch new %s %s`" % (run, unit) in fields["SCRATCH"], fields["SCRATCH"])
-        S.ok("%s: STANDING names the agent definition" % name, "agents/executor.md" in fields["STANDING"].replace(os.sep, "/"), fields["STANDING"])
     r = sections(texts["resolve"])[0]
     S.ok("resolver: GOAL names the branch, the files, the merge command and the section of the standing orders",
          all(w in r["GOAL"] for w in ("worktree-agent-two", "src/a.py, src/c.py", "git merge --no-commit worktree-agent-two", "`Resolving a conflict`")), r["GOAL"])
@@ -468,6 +466,8 @@ def case_rules_once(R, S):
     #   FAIL: rules once: the standing orders say once how to ask, and no other place says to report `question`: got (0, [...])
     asks = re.findall(r"(?:return|report)(?:s)? (?:status )?`(?:status: )?question`", orders)
     S.eq("rules once: the standing orders say once how to ask, and no other place says to report `question`", (orders.count("with status `question`"), asks), (1, []))
+    # the agent file is in the prompt, so no brief points at it. Seen red: FAIL: rules once: no brief names the agent file: got ['task', 'resolve', 'fix'], want []
+    S.eq("rules once: no brief names the agent file", [k for k, x in briefs.items() if "executor.md" in x], [])
     S.ok("rules once: the standing orders hold the rule on `pixel-level`", "pixel-level" in orders)  # no UI brief here: case_ui_reference holds the other half
     # The resolver's brief only names this section and gives its two commands, so the rules must stand here.
     # Seen red with the section taken out of agents/executor.md: FAIL: rules once: the standing orders hold the section `Resolving a conflict`, with `git merge --abort`
