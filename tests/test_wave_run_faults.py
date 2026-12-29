@@ -494,7 +494,8 @@ def case_sender_unanswered(root, S):
     try:
         for label, env, answer, want in (("recorded, no answer", "", orca.OrcaError("orca terminal show: the CLI died"), "term_1"),
                                          ("environment, no answer", "term_env", orca.OrcaError("orca terminal show: the CLI died"), "term_env"),
-                                         ("closed", "term_env", orca.OrcaError("terminal_not_found: gone"), "term_new")):
+                                         ("the words with no refusal", "term_env", orca.OrcaError("orca terminal show failed (exit 1): terminal_not_found"), "term_env"),
+                                         ("closed", "term_env", orca.OrcaRefused("terminal_not_found: gone"), "term_new")):
             def result(*args, answer=answer):
                 if args[1] == "show":
                     raise answer
