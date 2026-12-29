@@ -2,7 +2,7 @@
 """Path globs: `**` spans directories, `*` and `?` stay inside one, and a leading `**/` also matches the root.
 
 `vercel.json` names the root file only, `*.ts` a `.ts` file of the root, `**/migrations/**` a `migrations` directory at
-any depth, root included. A glob must cover the whole path. Everything else, `[`, `{` and `+` among it, is literal. With
+any depth, root included. A glob must cover the whole path (or the folder's name, see matches). Everything else, `[`, `{` and `+` among it, is literal. With
 `nocase` a glob ignores case (`**/.env` matches `.ENV`), for names a file system or a tool may spell either way.
 """
 import re
@@ -39,8 +39,10 @@ def brace_problem(glob):
 
 
 def matches(path, glob, nocase=False):
-    """True when the glob covers the whole path."""
-    return glob_to_regex(glob, nocase).match(path) is not None
+    """True when the glob covers the whole path, or the path is the folder it names (`vault` for `vault/**`: a submodule, a link, which
+    git and GitHub list by that name alone)."""
+    rx = glob_to_regex(glob, nocase)
+    return rx.match(path) is not None or rx.match(path + "/") is not None
 
 
 def matches_any(path, globs, nocase=False):
