@@ -22,8 +22,8 @@ is inside a worktree of the run (a runaway shell of an agent was the largest thi
 `/proc`); none is killed. The phase
 branch, the main checkout and a worktree of another run are never candidates.
 
-The folder `apex scratch new <run> <unit>` makes in the checkout (`<top>/.apex-agent/<run>/`, where the reviewers, which have no
-worktree of their own, write) is removed with the run's worktrees: it is git-ignored, so nothing else would ever clear it. The
+The folder `apex scratch new <run> <unit>` makes in the checkout (`<top>/.apex-agent/<run>/`, which an agent standing there, not in
+a worktree of its own, writes in) is removed with the run's worktrees: it is git-ignored, so nothing else would ever clear it. The
 folders of other runs and the ignore file stay; `scratch` in the result lists what was removed.
 
 A run whose `state.json` says `active` while its pid lives and its branch lock (`lock_path`, which `run.lock_branch` holds for the life of

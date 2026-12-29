@@ -1037,7 +1037,7 @@ def case_cleanup_ownership(R, S):
 
 
 def case_cleanup_scratch(R, S):
-    """3.4 U8 fix: the reviewers are not isolated, so their scratch folder (`apex scratch new`) is in the integration checkout:
+    """3.4 U8 fix: an agent standing in the integration checkout leaves its scratch folder (`apex scratch new`) there:
     `cleanup` removes the one of its own run, the folder of another run stays, and the checkout stays clean."""
     sc = Scene()
     other_run = "01-alpha-%s-2" % sc.base[:7]
