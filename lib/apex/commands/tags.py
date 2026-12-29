@@ -457,7 +457,7 @@ def main(argv):
     except Usage as e:
         sys.stderr.write("apex tags: %s\n%s" % (e, USAGE))
         return 2
-    except (tags.TagsError, plan.PlanError) as e:
+    except (tags.TagsError, plan.PlanError, state.StateError) as e:
         sys.stderr.write("apex tags: %s\n" % e)
         return 1
     except config.ConfigError as e:
