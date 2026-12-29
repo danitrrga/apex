@@ -46,8 +46,6 @@ existed, on state.py as of U1:
 Controls, each seen red on a copy with state.py (or a template) changed in one place; first FAIL lines shown:
   - mkdir with exist_ok=True: the second "a" would share 01-a; here the exclusive create of context.md stops it:
       FileExistsError: [Errno 17] File exists: '<toy>/.apex/milestones/v1/phases/01-a/context.md'
-  - no look at the numbers in use (the stale-listing case, another slug):
-      FAIL: new_phase: a stale listing (number 1 taken, slug differs) tries the next, never two phases with one number: got '02-a', want '03-a'
   - cancel_phase deleting the parent:
       FAIL: cancel_phase: neighbour phase 02-b missing
   - cancel_phase without the premortem.md / plan.md refusal:
