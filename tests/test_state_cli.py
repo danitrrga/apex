@@ -1224,7 +1224,7 @@ helpers.write(c1, ".apex/notes.md", "n\n")
 before = helpers.git(bare1, "rev-parse", "master")
 r = st(c1, "docs", "commit", "-m", "docs", session="s-1")
 clean("no origin/master here", r, 1)
-s.ok("no origin/master here: the line says nothing was pushed and names the ref", "nothing was pushed" in r.stderr and "origin/master" in r.stderr, r.stderr)
+s.ok("no origin/master here: the line says nothing was pushed and names the file", "nothing was pushed" in r.stderr and "app.py" in r.stderr, r.stderr)
 s.eq("no origin/master here: origin's master is as it was", (helpers.git(bare1, "rev-parse", "master"), helpers.git(bare1, "ls-tree", "--name-only", "master").split()), (before, [".claude", "README"]))
 
 # ---- a default branch that is a production branch takes no documents: docs commit refuses before it commits ---------------

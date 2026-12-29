@@ -99,14 +99,12 @@ def place(main, default):
     if rc not in (0, 2):  # 2: no such ref
         raise FetchError(line)
     has = rc == 0
-    rc, line = remote(main, "fetch", "-q", "origin", default)
+    docs = ["+refs/heads/%s:refs/remotes/origin/%s" % (BRANCH, BRANCH)] if has else []
+    rc, line = remote(main, "fetch", "-q", "origin", "+refs/heads/%s:refs/remotes/origin/%s" % (default, default), *docs)
     if rc:
         raise FetchError(line)
     if not has:
         return "default"
-    rc, line = remote(main, "fetch", "-q", "origin", "+refs/heads/%s:refs/remotes/origin/%s" % (BRANCH, BRANCH))
-    if rc:
-        raise FetchError(line)
     held = state._git(main, "ls-tree", "--name-only", "refs/remotes/origin/%s" % default, "--", state.PLAN_DIR).stdout.strip()
     return "both" if held else "apex-docs"
 
@@ -125,10 +123,9 @@ def disagreement(main, default):
     """The one line saying the setting, the clone and origin do not fit, or None. Reads origin (a fetch) only when the clone is not
     already known to be wrong; raises FetchError when origin cannot be read."""
     on = config.docs_branch(main)
-    worktree_here = worktree(main)
     if on and not set_up(main):
         return "the documents are on the apex-docs branch (project.docs_branch) but this clone is not set up: run `apex docs branch`"
-    if not on and worktree_here:
+    if not on and worktree(main):
         return ("project.docs_branch is off but .apex/ is a worktree of the documents branch: follow %s, then run this again" % SECTION)
     where = place(main, default)
     want = BRANCH if on else "default"
