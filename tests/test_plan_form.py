@@ -35,11 +35,11 @@ that check fail, the clean ones keep passing.
 import json
 import os
 import re
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
+from plan_toy import COUNT, POST, PRE, base, cli, fm_text, test  # noqa: E402
 
 ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
@@ -53,8 +53,6 @@ except ImportError as e:
 REAL = "".join("line %d of the real file\n" % i for i in range(1, 41))
 REPO = helpers.toy_repo({"lib/real.py": REAL, "docs/note.md": "one\ntwo\n",
                          ".claude/apex.json": json.dumps({"schema": 1, "project": {"protected_paths": [".github/workflows/**"]}})})
-WORK = helpers.mkdtemp("apex-form-cwd-")
-COUNT = re.compile(r"checked (\d+) plan file\(s\): (\d+) tasks, (\d+) waves, (\d+) parts; (\d+) errors, (\d+) warnings\Z")
 
 GOAL = "## Goal\nBuild it.\n\n"
 APPROACH = "## Approach\nT1 and T2 first, T3 after, for C1 and C2; carries out D1. See `lib/real.py:10-12`.\n\n"
@@ -64,34 +62,6 @@ NOCITE = BODY.replace(" See `lib/real.py:10-12`.", "")  # for a phase outside an
 PRE_BODY = "## Verdict\nok\n\n## Failure reasons\nNone.\n\n## Size\nNormal.\n"
 POST_BODY = ("## Verdict\nok\n\n## Findings\nNone.\n\n## Criteria\nC1 and C2 can fail.\n\n## Checked\nthe tests.\n\n"
              "## Needs from the owner before executing\nNone\n\n## Not found wrong\nthe rest.\n")
-PRE = {"verdict": "ok", "size_tag": "normal", "parts": 1, "round": 1}
-POST = {"verdict": "ok", "security_review": False, "round": 1}
-
-
-def test(run="python3 t.py"):
-    return {"run": run, "measures": "the thing", "red": "the old version fails with 'x'"}
-
-
-def base():
-    return {
-        "size": {"tag": "normal", "parts": 1, "agents": 2},
-        "criteria": [{"id": "C1", "text": "it works", "measure": "t.py exits 0"},
-                     {"id": "C2", "text": "it is fast", "measure": "time t.py"}],
-        "tasks": [
-            {"id": "T1", "part": 1, "type": "feature", "wave": 1, "files": ["a.py"], "depends_on": [], "tests": [test()],
-             "size": "small", "ui": False},
-            {"id": "T2", "part": 1, "type": "bug", "wave": 1, "files": ["b.py"], "depends_on": [], "tests": [test()],
-             "size": "small", "ui": False},
-            {"id": "T3", "part": 1, "type": "feature", "wave": 2, "files": ["c.py"], "depends_on": ["T1", "T2"], "tests": [test()],
-             "size": "small", "ui": False},
-        ],
-        "not_built": [{"what": "x", "why": "y"}],
-        "later": [],
-    }
-
-
-def fm_text(fm):
-    return "---\n" + json.dumps(fm, indent=1) + "\n---\n"
 
 
 _n = [0]
@@ -123,13 +93,8 @@ def task(fm, tid):
     return next(t for t in fm["tasks"] if t["id"] == tid)
 
 
-def cli(d, *args):
-    return subprocess.run([sys.executable, os.path.join(ROOT, "bin", "apex"), "plan", "lint", d] + list(args), cwd=WORK,
-                          env=helpers.clean_env(), capture_output=True, text=True)
-
-
 def case(label, d, errors=(), warnings=(), exact=None, check_cli=False):
-    """check_phase (and, when check_cli is set, the `apex plan lint` subprocess) agree. Each wanted message is one whole entry
+    """check_phase (and, when check_cli is set, the `apex plan lint` command) agree. Each wanted message is one whole entry
     of errors (or warnings); exit 1 with an error, 0 without; `exact` is (errors, warnings), what the folder must give and nothing else."""
     r = plan.check_phase(d)
     for want in errors:

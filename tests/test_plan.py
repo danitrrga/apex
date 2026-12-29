@@ -37,12 +37,12 @@ Controls, each seen red on a copy of the repo with one thing changed (424 checks
 """
 import json
 import os
-import re
 import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
+from plan_toy import COUNT, POST, PRE, WORK, base, cli, fm_text, test  # noqa: E402
 
 ROOT = helpers.ROOT
 sys.path.insert(0, os.path.join(ROOT, "lib"))
@@ -63,32 +63,6 @@ POSTB = ("## Verdict\nok\n\n## Findings\nNone.\n\n## Criteria\nC1.\n\n## Checked
 REPO = helpers.toy_repo({"README": "toy\n", ".claude/apex.json": '{"schema": 1}'})  # a phase is in a repository with its configuration
 
 
-def test(run="python3 t.py"):
-    return {"run": run, "measures": "the thing", "red": "the old version fails with 'x'"}
-
-
-def base():
-    return {
-        "size": {"tag": "normal", "parts": 1, "agents": 2},
-        "criteria": [{"id": "C1", "text": "it works", "measure": "t.py exits 0"},
-                     {"id": "C2", "text": "it is fast", "measure": "time t.py"}],
-        "tasks": [
-            {"id": "T1", "part": 1, "type": "feature", "wave": 1, "files": ["a.py"], "depends_on": [], "tests": [test()],
-             "size": "small", "ui": False},
-            {"id": "T2", "part": 1, "type": "bug", "wave": 1, "files": ["b.py"], "depends_on": [], "tests": [test()],
-             "size": "small", "ui": False},
-            {"id": "T3", "part": 1, "type": "feature", "wave": 2, "files": ["c.py"], "depends_on": ["T1", "T2"], "tests": [test()],
-             "size": "small", "ui": False},
-        ],
-        "not_built": [{"what": "x", "why": "y"}],
-        "later": [],
-    }
-
-
-def fm_text(fm):
-    return "---\n" + json.dumps(fm, indent=1) + "\n---\n"
-
-
 _made = [0]
 
 
@@ -100,15 +74,6 @@ def phase(fm=None, body=BODY, raw=None, extra=None):
     for rel, text in (extra or {}).items():
         helpers.write(d, rel, text)
     return d
-
-
-def cli(d, *args):
-    return subprocess.run([sys.executable, os.path.join(ROOT, "bin", "apex"), "plan", "lint", d] + list(args), cwd=WORK,
-                          env=helpers.clean_env(), capture_output=True, text=True)
-
-
-WORK = helpers.mkdtemp("apex-plan-cwd-")
-COUNT = re.compile(r"checked (\d+) plan file\(s\): (\d+) tasks, (\d+) waves, (\d+) parts; (\d+) errors, (\d+) warnings\Z")
 
 
 def case(label, d, errors=(), warnings=(), exact=None):
@@ -261,8 +226,6 @@ r = case("a plan with a clash still loads", mutated(lambda f: task(f, "T2").upda
 s.eq("load_plan does not look at clashes", plan.load_plan(os.path.join(mutated(lambda f: task(f, "T2").update(files=["a.py"])), "plan.md"))["tasks"][1]["files"], ["a.py"])
 
 # ---- premortem.md and postmortem.md
-PRE = {"verdict": "ok", "size_tag": "normal", "parts": 1, "round": 1}
-POST = {"verdict": "ok", "security_review": False, "round": 1}
 good = phase(extra={"premortem.md": fm_text(PRE) + PREB, "postmortem.md": fm_text(POST) + POSTB})
 case("a valid premortem and postmortem", good, exact=(0, 0))
 s.eq("load_premortem", plan.load_premortem(os.path.join(good, "premortem.md")), PRE)
@@ -354,7 +317,8 @@ s.eq("no subcommand: exit 2", subprocess.run([sys.executable, os.path.join(ROOT,
 p = cli("/nonexistent/phase")
 s.eq("a folder that does not exist: exit 2", p.returncode, 2)
 s.ok("a folder that does not exist: says so", "is not a folder" in p.stderr, p.stderr)
-s.eq("a stray flag: exit 2", cli(d, "--nope").returncode, 2)
+s.eq("a stray flag: exit 2", subprocess.run([sys.executable, os.path.join(ROOT, "bin", "apex"), "plan", "lint", d, "--nope"], capture_output=True,
+                                           text=True, env=helpers.clean_env()).returncode, 2)
 s.eq("--json: exit", cli(d, "--json").returncode, 0)
 j = json.loads(cli(d, "--json").stdout)
 s.eq("--json: the keys", sorted(j), ["clashes", "errors", "parts", "plans", "summary", "tasks", "warnings", "waves"])
