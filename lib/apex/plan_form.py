@@ -220,7 +220,7 @@ def _size(f, rel, data, sections, premortem):
     size = data.get("size") if isinstance(data.get("size"), dict) else {}
     tag, tasks = size.get("tag"), plan._tasks_of(data)
     reasons = []
-    if tag in plan.BAND and len(tasks) > plan.BAND[tag]:
+    if isinstance(tag, str) and tag in plan.BAND and len(tasks) > plan.BAND[tag]:
         reasons.append("the plan exceeds the %s band (%d tasks, %d allowed)" % (tag, len(tasks), plan.BAND[tag]))
     if premortem is not None and rel == "plan.md":
         for field, mine, theirs in (("size.tag", tag, premortem["size_tag"]), ("size.parts", size.get("parts"), premortem["parts"])):
@@ -392,6 +392,6 @@ def check(dir, seen, out):
     elif not os.path.exists(post_path) and isinstance(seen.get("plan.md"), dict) and seen["plan.md"].get("security_review") is False:
         _security(f, "plan.md", seen)  # a small plan skips the post-mortem: the planner's value gets the same rule
     elif (not os.path.exists(post_path) and isinstance(seen.get("plan.md"), dict) and "security_review" not in seen["plan.md"]
-          and (seen["plan.md"].get("size") or {}).get("tag") == "small" and (seen["plan.md"].get("size") or {}).get("parts") == 1):
+          and isinstance(size := seen["plan.md"].get("size"), dict) and size.get("tag") == "small" and size.get("parts") == 1):
         # `wave new` (execute/prepare.py) refuses this one-part plan, so lint says it first; a multi-part index plan is never read there
         f.error("plan.md", "security_review", "missing: a small plan that skips the post-mortem says whether it needs the security review (true or false)")

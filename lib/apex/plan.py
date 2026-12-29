@@ -358,11 +358,17 @@ def _overlap(a, b):
 
 
 def _clash(x, y):
-    for a in x.get("files", []):
-        for b in y.get("files", []):
+    for a in _listed(x, "files"):
+        for b in _listed(y, "files"):
             if isinstance(a, str) and isinstance(b, str) and (hit := _overlap(a, b)):
                 return hit
     return None
+
+
+def _listed(task, key):
+    """A task's list under `key`, [] when it holds none: the checks between tasks run on files that did not validate too."""
+    v = task.get(key)
+    return v if isinstance(v, list) else []
 
 
 def _tasks_of(data):
@@ -386,7 +392,7 @@ def _wave_warnings(label, data, w):
     tasks = [t for t in _tasks_of(data) if _int(t.get("wave"))]
     by_id = {t["id"]: t for t in tasks}
     for t in tasks:
-        deps = [by_id[d]["wave"] for d in t.get("depends_on", []) if isinstance(d, str) and d in by_id]
+        deps = [by_id[d]["wave"] for d in _listed(t, "depends_on") if isinstance(d, str) and d in by_id]
         for earlier in range(max(deps, default=0) + 1, t["wave"]):
             if not any(o is not t and o["wave"] == earlier and _clash(t, o) for o in tasks):
                 w.append("%s: tasks[%s].wave: could run in wave %d (its dependencies end earlier and no task there writes its files)"
@@ -398,9 +404,9 @@ def _plan_warnings(label, data, w):
     size = data.get("size") if isinstance(data.get("size"), dict) else {}
     tasks = _tasks_of(data)
     tag = size.get("tag")
-    if tag in BAND and len(tasks) > BAND[tag]:
+    if isinstance(tag, str) and tag in BAND and len(tasks) > BAND[tag]:
         w.append("%s: tasks: %d tasks, the %s band is %d" % (label, len(tasks), tag, BAND[tag]))
-    widest = max([sum(1 for t in tasks if t.get("wave") == n) for n in {t.get("wave") for t in tasks}], default=0)
+    widest = max([sum(1 for t in tasks if t.get("wave") == n) for n in {t["wave"] for t in tasks if _int(t.get("wave"))}], default=0)
     if _int(size.get("agents")) and tasks and size["agents"] != widest:
         w.append("%s: size.agents: %d, but the widest wave has %d task(s)" % (label, size["agents"], widest))
     _wave_warnings(label, data, w)
@@ -467,7 +473,7 @@ def check_phase(dir):
                     errors.append("%s: file: missing" % rel)
                     continue
                 count(rel, data)
-                parts_of = {o.get("part") for o in owners}
+                parts_of = [o.get("part") for o in owners]  # a list: a part of the wrong type need not hash
                 for t in _tasks_of(data):
                     if t.get("part") not in parts_of:
                         errors.append("%s: tasks[%s].part: %s, but the phase's task %s is part %s"
