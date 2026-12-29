@@ -5,7 +5,7 @@ reimplemented in Python); Every compound-engineering (the size bands). The rest 
 the plan format, whose frontmatter is JSON between two `---` lines (JSON is YAML 1.2, so no YAML reader is needed).
 
 What other parts import: PlanError, TAGS, TYPES, VERDICTS, BAND, read_frontmatter, load_plan, load_premortem,
-load_postmortem, section, check_phase, report_lines. A `load_*` takes the path of the file (not of the phase folder) and returns the
+load_postmortem, sections, section, check_phase, report_lines. A `load_*` takes the path of the file (not of the phase folder) and returns the
 frontmatter as a dict, or raises PlanError for the first problem. `load_plan` does not look at what needs the whole folder:
 two tasks of a wave writing the same file, a `part` above `size.parts` (not asked of a subphase's folder: its tasks carry the part
 of the phase's task that owns them), or a subphase folder, are for `check_phase`, so a plan whose tasks clash still
@@ -106,19 +106,24 @@ def _body(path):
     return out
 
 
-def section(path, heading):
-    """The text under `## <heading>` up to the next `## ` line, outside any code fence (a heading inside a fence is not
-    one), with the blank lines at either end dropped. None when the heading is not there; an empty string when it is."""
-    found, kept = False, []
-    for text, code in _body(path):
+def sections(path):
+    """(the body lines, {heading: the lines under `## <heading>` up to the next one}), each line a (text, in_code) pair: a `## ` line
+    inside a fence is no heading, and the first of two equal headings wins."""
+    body, found, kept = _body(path), {}, None
+    for text, code in body:
         if not code and text.startswith("## "):
-            if found:
-                break
-            found = text[3:].strip() == heading
-            continue
-        if found:
-            kept.append(text)
-    return "\n".join(kept).strip("\n") if found else None
+            name = text[3:].strip()
+            kept = None if name in found else found.setdefault(name, [])
+        elif kept is not None:
+            kept.append((text, code))
+    return body, found
+
+
+def section(path, heading):
+    """The text under `## <heading>`, with the blank lines at either end dropped. None when the heading is not there; an empty
+    string when it is."""
+    kept = sections(path)[1].get(heading)
+    return None if kept is None else "\n".join(t for t, _ in kept).strip("\n")
 
 
 # ---------------------------------------------------------------- validation

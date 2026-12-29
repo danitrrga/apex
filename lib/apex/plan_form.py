@@ -53,21 +53,11 @@ _NONE = re.compile(r"\W*none\W*\Z", re.I)
 
 
 def _scan(path):
-    """(body lines [(text, in_code)], {heading: [lines under it]}, [headings in order]) of a file; the first of two equal
-    headings wins; None when the file cannot be read."""
+    """`plan.sections(path)`, None when the file cannot be read."""
     try:
-        body = plan._body(path)
+        return plan.sections(path)
     except plan.PlanError:
         return None
-    sections, order, kept = {}, [], None
-    for text, code in body:
-        if not code and text.startswith("## "):
-            name = text[3:].strip()
-            order.append(name)
-            kept = sections.setdefault(name, []) if name not in sections else None
-        elif kept is not None:
-            kept.append((text, code))
-    return body, sections, order
 
 
 def _items(lines):
@@ -133,7 +123,7 @@ class _Form:
 
     def headings(self, rel, scanned):
         for h in HEADINGS[os.path.basename(rel)]:
-            if h not in scanned[2]:
+            if h not in scanned[1]:
                 self.error(rel, "## " + h, "missing")
 
 
@@ -378,7 +368,7 @@ def check(dir, seen, out, premortem, postmortem):
         scanned = _scan(os.path.join(dir, rel)) if data is not None else None
         if scanned is None:
             continue
-        body, sections, _ = scanned
+        body, sections = scanned
         _history(f, rel, body)
         _ids(f, rel, body, data)
         _cites(f, rel, body)
