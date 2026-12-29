@@ -395,8 +395,9 @@ A pull request's merge rule follows from the tags of what it changes. `.github/t
 path takes the highest floor of the tags that match it (`unmatched` when none does, `medium` by default), and a PR's severity is the
 highest of its paths, its planner tags and any `sev:` or tag label (a label only raises). A repository's own catalogue replaces the
 default one, except that the default's paths of `area:gate`, `area:hooks` and `area:secrets` stay `critical` in every repository: CI,
-the recipe and the shared settings, agent hooks and settings, keys. The project's `protected_paths` count at the gate when they stand
-in the committed recipe `.claude/apex.json`: a changed path one of them covers is `critical`. An edit to what the checks run
+the recipe and the shared settings, agent hooks and settings, keys. The `protected_paths` of the repository's own committed recipe
+`.claude/apex.json` count at the gate: a changed path one of them covers is `critical`. An entry of `project.repos` does not count
+there: put its globs under a `critical` tag of that repository's `.github/tags.json`. An edit to what the checks run
 (`trusted_edits`: the recipe or the shared settings, a workflow, any `package.json`, lock file or package manager's settings, a file a check names) or to the gate's own files is `critical`. Globs: `**` crosses `/`, `*` and `?` do not, no braces, every match
 ignores case. `apex tags check` prints the parcel, `<severity> [<tags>]: <why>`.
 
