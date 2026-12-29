@@ -1237,4 +1237,20 @@ else:
     s.eq("held-open file and working directory ended: exit code", r.returncode, 0)
     set_up_ok("released", cw, bare_w)
 
+# ---- a push gets longer than the other calls to origin: its pre-push hook reads every file of the push, then the upload ------------
+# A board of some MB was checked for longer than the one limit. Red before PUSH_TIMEOUT_S:
+#   FAIL: a push whose hook outlasts the limit of a fetch: got (1, 'git push took longer than 1 s'), want (0, '')
+from apex import docs_branch as db_timeouts  # noqa: E402
+
+bare_t = helpers.mkdtemp("apex-bare-slow-")
+helpers.git(bare_t, "init", "-q", "--bare")
+slow = helpers.toy_repo({"README": "slow\n"})
+helpers.git(slow, "remote", "add", "origin", bare_t)
+helpers.write(slow, ".git/hooks/pre-push", "#!/bin/sh\nsleep 4\n", 0o755)
+net, db_timeouts.NET_TIMEOUT_S = db_timeouts.NET_TIMEOUT_S, 1
+try:
+    s.eq("a push whose hook outlasts the limit of a fetch", db_timeouts.remote(slow, "push", "-q", "origin", "HEAD:refs/heads/slow"), (0, ""))
+finally:
+    db_timeouts.NET_TIMEOUT_S = net
+
 s.done()

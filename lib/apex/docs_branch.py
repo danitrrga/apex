@@ -19,6 +19,8 @@ from apex import config, state
 BRANCH = "apex-docs"
 LOCK_REASON = "apex documents"
 NET_TIMEOUT_S = 60
+# A push also waits for its pre-push hook, which reads every file it sends, and then uploads: a phase's design boards are some MB each.
+PUSH_TIMEOUT_S = 600
 SECTION = 'the "Moving the documents" section of docs/agent-guide.md'
 WAY_OUT = 'project.docs_branch keeps the documents on a branch of their own: see "Keeping the documents on their own branch" in docs/agent-guide.md'
 
@@ -58,13 +60,14 @@ def remote(main, *args, options=()):
     A push its pre-push hook refused raises HookRefused: known by the hook's own exit, since a push that fails over HTTP looks the same."""
     with tempfile.TemporaryDirectory(prefix="apex-push-", ignore_cleanup_errors=True) as scratch:
         env, trace = dict(os.environ, GIT_TERMINAL_PROMPT="0"), os.path.join(scratch, "trace")
+        limit = NET_TIMEOUT_S
         if args[0] == "push":
-            env["GIT_TRACE2_EVENT"] = trace
+            env["GIT_TRACE2_EVENT"], limit = trace, PUSH_TIMEOUT_S
         try:
             r = subprocess.run(["git", "-C", main, *options, *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                               env=env, timeout=NET_TIMEOUT_S)
+                               env=env, timeout=limit)
         except subprocess.TimeoutExpired:
-            return 1, "git %s took longer than %d s" % (args[0], NET_TIMEOUT_S)
+            return 1, "git %s took longer than %d s" % (args[0], limit)
         refused = r.returncode and os.path.exists(trace) and _hook_refused(trace)
     lines = [l.strip() for l in (r.stderr.strip() or r.stdout.strip()).splitlines()]
     if refused:  # git's last line only says that the push failed; a hook's stdout is as much its answer as its stderr

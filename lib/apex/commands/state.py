@@ -227,8 +227,9 @@ def cmd_audit(a):
     return 0
 
 
-# A path under .apex/, with /; never a walk's run folder (app text). A board/ folder holds a phase's design boards: drawings and pictures.
-DOCS = re.compile(r"(?!(.*/)?ui-walk/)((.*/)?[^/]*\.(md|tsv)|(.*/)?demo/.*\.html|(.*/)?board/.*\.(excalidraw|svg|png|jpg))\Z")
+# A path under .apex/, with /; never a walk's run folder (app text). A board/ folder holds a phase's design boards: drawings and
+# pictures. One inside demo/ or research/ does not: those hold an agent's screenshots of the app.
+DOCS = re.compile(r"(?!(.*/)?ui-walk/)((.*/)?[^/]*\.(md|tsv)|(.*/)?demo/.*\.html|(?!(.*/)?(demo|research)/)(.*/)?board/.*\.(excalidraw|svg|png|jpg))\Z")
 
 
 def docs_files(main):

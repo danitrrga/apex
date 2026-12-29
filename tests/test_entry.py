@@ -174,7 +174,8 @@ s.eq("docs_files returns exactly the shapes plasma un-ignores", state_command.do
 #   FAIL: a docs commit takes only the board files the folder's .gitignore leaves in: got [], want ['.apex/milestones/v1/phases/01-x/board/pinned.excalidraw']
 BOARDS = [PH + "board/mood.excalidraw", PH + "board/logo/mark.svg", PH + "board/refs/a.png", PH + "board/refs/b.jpg"]
 NOT_BOARDS = [PH + "board/.hidden.png", PH + "board/notes.py", PH + "board/render.gif", PH + "onboard/x.png", PH + "board.png",
-              PH + "ui-walk/1-1/board/shot.png", ".apex/tree.excalidraw"]
+              PH + "ui-walk/1-1/board/shot.png", ".apex/tree.excalidraw",
+              PH + "demo/board/shot.png", PH + "demo/3/board/shot.png", PH + "research/board/chart.png"]  # not a phase's board
 boards = helpers.mkdtemp("apex-boards-")
 for rel in BOARDS + NOT_BOARDS:
     helpers.write(boards, rel, "x\n")
