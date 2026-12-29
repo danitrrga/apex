@@ -369,6 +369,31 @@ def case_steer_down(root, S):
     S.eq("steer down: fenced (exit 3)", r.returncode, 3)
 
 
+def case_down_is_caught(root, S):
+    """Orca down past the bound where a run must not simply stop on it: the pause lists the worker it could not stop and goes on, and a resume that cannot ask which worker
+    a cut start made ends as a paused run does, not with a refusal of its own."""
+    from apex.execute import orca, run as run_mod
+    r = object.__new__(run_mod.Run)
+    r.st = {"workers": {"T1/1": {"unit": "T1", "dispatch": "ctx_1", "line": None, "released": False}}}
+    r.save, r.orca_run = lambda: None, "run_1"
+    real = orca.stop, orca.worker_in
+    orca.stop = orca.worker_in = raising(orca.OrcaDown("Orca did not answer: runtime_unavailable"))
+    try:
+        try:
+            live, failed = r.pause()
+        except orca.OrcaDown as e:
+            live, failed = None, [str(e)]
+        S.ok("down: the pause goes on and names the worker -> %s" % failed, live == [] and len(failed) == 1 and "ctx_1" in failed[0])
+        try:
+            r.cut_start(run_mod.Job("T1", "executor", "sonnet", "brief.md", "abc1234", None), 1, {"path": "p", "branch": "b"})
+            got = None
+        except Exception as e:
+            got = type(e).__name__
+        S.eq("down: a cut start lets Orca down through", got, "OrcaDown")
+    finally:
+        orca.stop, orca.worker_in = real
+
+
 def case_worktree_list_retried(root, S):
     """`worktree_list` is asked again while Orca restarts (review G-F9). Seen red: FAIL: worktree list: asked again: raised OrcaError runtime_unavailable"""
     from apex.execute import orca
@@ -454,7 +479,7 @@ def case_gate_command_quoted(root, S):
          ["apex", "wave", "run", "--part-dir", part, "--branch", "apex/a&b", "--from", "gate"])
 
 
-CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:

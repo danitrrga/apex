@@ -484,6 +484,17 @@ if agent_cmd:
     fake = FakeOrca(refuse={"check": "consumer_fenced"})
     code, out = agent_run(fake, {"schema": 1}, "wait", "d-1")
     s.eq("agent wait: a refused peek does not end the wait", (code, told(out)[0]["state"], len(fake.of("orchestration", "check"))), (0, "succeeded", 1))
+    # Orca down past the bound ends each verb with exit 1, whichever call met it
+    for label, call, argv in (("wait, worker-show", "worker-show", ["wait", "d-1"]), ("wait, the peek", "check", ["wait", "d-1"]),
+                              ("answer", "worker-show", ["answer", "d-1", "--body-file", "<brief>"])):
+        os.environ["APEX_ORCA_RETRY_S"] = "0"
+        try:
+            code, _ = agent_run(FakeOrca(settle=99, refuse={call: "runtime_unavailable"}), {"schema": 1}, *argv)
+        except Exception as e:
+            code = repr(e)
+        finally:
+            del os.environ["APEX_ORCA_RETRY_S"]
+        s.eq("agent %s: Orca down is exit 1" % label, code, 1)
     # with no cursor there is nothing to start again from: the error stands
     fake = FakeOrca(refuse={"worker-read": "source_changed"})
     code, out = agent_run(fake, {"schema": 1}, "wait", "d-1")
