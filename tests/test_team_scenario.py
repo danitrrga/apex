@@ -10,6 +10,7 @@ Seen red before `apex docs branch` existed, on part 2's head with this file copi
 Negative control, `_publishable` leaving out the files the documents branch tracks, so a removed phase's deletion is not saved:
   FAIL: 45 is gone from origin's tree: got ['45-gone'], want []
 """
+import glob
 import json
 import os
 import subprocess
@@ -121,16 +122,21 @@ b43 = rb.stdout.strip()
 s.eq("A's phase takes the issue's number", os.path.basename(a42), "42-auth")
 s.eq("B's phase takes the issue's number", os.path.basename(b43), "43-db")
 
+# a commit lands on origin while the first push is in flight, so that push is rejected whoever pushes first
+helpers.write(bare, "hooks/pre-receive", "#!/bin/sh\n[ -e raced ] && exit 0\n: > raced\nunset GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES\n"
+              "p=$(git rev-parse refs/heads/apex-docs)\nexport GIT_AUTHOR_NAME=r GIT_AUTHOR_EMAIL=r@example.test GIT_COMMITTER_NAME=r GIT_COMMITTER_EMAIL=r@example.test\n"
+              "git update-ref refs/heads/apex-docs \"$(git commit-tree \"$p^{tree}\" -p \"$p\" -m racer)\" \"$p\"\n", mode=0o755)
 pa = spawn(ca, "s-a", "docs", "commit", "-m", "A's phase")
 pb = spawn(cb, "s-b", "docs", "commit", "-m", "B's phase")
 ra, rb = wait(pa), wait(pb)
 exits("A: docs commit", ra)
 exits("B: docs commit", rb)
 s.eq("origin holds both phases", origin_names(bare), ["42-auth", "43-db"])
-s.ok("one of the two pushes landed on its retry, so origin's head is the head of whoever pushed last",
+s.ok("the race was run: one push at least was rejected", os.path.exists(os.path.join(bare, "raced")))
+s.ok("origin's head is the head of whoever pushed last",
      tip(bare) in (tip(ca), tip(cb)), "origin %s, A %s, B %s" % (tip(bare), tip(ca), tip(cb)))
 s.ok("neither push was forced: both documents commits are in origin's history",
-     all(helpers.git(bare, "merge-base", "--is-ancestor", c, "apex-docs") == "" for c in (tip(ca), tip(cb)) if c != tip(bare)))
+     {tip(ca), tip(cb)} <= set(helpers.git(bare, "rev-list", "apex-docs").split()))
 
 # ---- C never commits and sees both phases with their authors ------------------------------------------------------------
 s.eq("C lists 42 and 43 with their authors", listed(cc, "s-c"), [("42-auth", A), ("43-db", B)])
@@ -142,7 +148,7 @@ a42_in_b = os.path.join(cb, PHASES, "42-auth")
 r = run(cb, "s-b", "subphase", "new", a42_in_b, "sneak")
 s.ok("B: subphase new in A's phase: refused, naming A and the way to take it",
      r.returncode == 1 and "was made by " + A in r.stderr and "apex session attach --take" in r.stderr, "%d %s" % (r.returncode, r.stderr[-300:]))
-s.eq("B: no part made in A's phase", [n for n in os.listdir(a42_in_b) if n.startswith("42.")], [])
+s.eq("B: no part made in A's phase", glob.glob("42.*", root_dir=a42_in_b), [])
 
 # ---- a phase pushed and then cancelled leaves origin on the next docs commit -------------------------------------------------
 exits("A: phase new VIT-45", run(ca, "s-a", "phase", "new", "gone", "--issue", "VIT-45"))
