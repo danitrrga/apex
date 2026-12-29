@@ -36,7 +36,7 @@ def _tracking(repo, key, snap, old, new):
     if leaf == "merge":
         return True
     remotes = {k[len("remote."):-len(".url")] for k in old if k.startswith("remote.") and k.endswith(".url")}
-    return leaf == "remote" and len(new[key]) == 1 and new[key][0] in remotes
+    return len(new[key]) == 1 and new[key][0] in remotes
 
 
 def _config(common):
@@ -80,7 +80,7 @@ def snapshot(repo, phase_ref, default_refs):
     """What the guard watches in `repo`, now; `phase_ref` is the phase branch's full name, `default_refs` the full names of the default branch (the ones that exist are kept)."""
     common = out(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
     refs = {phase_ref: _sha(repo, phase_ref)}
-    refs.update({r: _sha(repo, r) for r in default_refs if _sha(repo, r)})
+    refs.update({r: sha for r in default_refs if (sha := _sha(repo, r))})
     hooks_path, hooks = _hooks(repo, common)
     return {"common": common, "config": _config(common), "hooks_path": hooks_path, "hooks": hooks, "phase": phase_ref, "refs": refs}
 
