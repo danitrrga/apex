@@ -13,10 +13,10 @@ nothing made for the repository that failed), 2 usage or no usable configuration
 
 `seat` makes a worktree for a read-only critique worker through spawn, never in the main checkout: at the default branch's head, a child of the worktree
 that holds the phase branch (a top-level row `<milestone>-<phase>-<step>` when none does yet), prepared as a worker's (role `pre-mortem` or `post-mortem`),
-and saves the guard's snapshot of the shared git setup, with the HEAD, under `<apex dir>/seats/` (keyed by the seat's real path; that folder is in the shared `.git`, outside the seat's own git dir, so not where a worker looks, but not out of reach: the guard
+and saves the guard's snapshot of the shared git setup, with the HEAD and the seat's record, under `<apex dir>/seats/` (keyed by the seat's real path; that folder is in the shared `.git`, outside the seat's own git dir, so not where a worker looks, but not out of reach: the guard
 detects a change to the shared setup, it does not prevent one by a seat it cannot confine). Prints `{path, branch, id}`. `remove` compares
 that snapshot first: a change to the shared git setup exits 3 naming it, a stray file or a moved HEAD exits 1 naming it, and either keeps the worktree; a
-clean seat is removed with its branch (exit 0). Exit 1 too for a folder that is no seat or that Orca refuses to remove.
+clean seat is removed with the branch it was made on (exit 0), as is one whose folder is already gone. Exit 1 too for a folder that is no seat or that Orca refuses to remove.
 """
 import argparse
 import hashlib
@@ -140,7 +140,9 @@ def cmd_phase(a):
 def cmd_seat(a):
     r = _phase(a.phase)
     main = r["main_checkout"]
-    names = sorted(verify.default_names(main, config.load(main, quiet=True)))
+    cfg = config.load(main, quiet=True)
+    named = cfg["project"].get("default_branch")
+    names = sorted(verify.default_names(main, cfg), key=lambda n: (n != named, n))  # the configured one first
     refs = [config.default_ref(main, n) for n in names]
     base = next((r for r in refs if git(main, "rev-parse", "--verify", "--quiet", r + "^{commit}").returncode == 0), None)
     if base is None:
@@ -160,7 +162,7 @@ def cmd_seat(a):
         keep = _baseline(main, os.path.realpath(rec["path"]))
         os.makedirs(os.path.dirname(keep), exist_ok=True)
         with open(keep, "w", encoding="utf-8", newline="\n") as f:
-            json.dump({"head": out(rec["path"], "rev-parse", "HEAD"), "snapshot": snap}, f)
+            json.dump({"head": out(rec["path"], "rev-parse", "HEAD"), "snapshot": snap, "rec": rec}, f)
     except (WaveError, OSError) as e:
         try:
             spawn.remove(rec, main)
@@ -178,19 +180,16 @@ def cmd_remove(a):
     try:
         with open(keep, encoding="utf-8") as f:
             saved = json.load(f)
-        saved["head"], saved["snapshot"]["phase"]
+        saved["head"], saved["snapshot"]["phase"], saved["rec"]["id"]
     except (OSError, ValueError, KeyError, TypeError):
         raise WaveError("%s is not a seat made by `apex worktree seat` (no baseline for it under %s)" % (a.path, os.path.dirname(keep)))
-    if not os.path.isdir(path):
-        raise WaveError("the seat %s is not a folder any more" % path)
     changes = guard.compare(main, saved["snapshot"])
     if changes:
         raise Changed("the shared git setup changed while the seat %s lived: %s; the worktree is kept" % (path, "; ".join(changes)))
-    left = guard.stray(path, saved["head"], untracked=True)
+    left = guard.stray(path, saved["head"], untracked=True) if os.path.isdir(path) else []
     if left:
         raise WaveError("the seat %s is read-only and left %s; the worktree is kept" % (path, ", ".join(left)))
-    branch = out(path, "symbolic-ref", "--short", "-q", "HEAD") or None
-    notes = spawn.remove({"path": path, "branch": branch, "id": _id_of(path)}, main)
+    notes = spawn.remove(dict(saved["rec"], path=path), main)
     os.remove(keep)
     print(json.dumps({"removed": path, "notes": notes}))
     return 0
