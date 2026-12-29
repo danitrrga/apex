@@ -5,7 +5,8 @@ included), so a branch rule that requires `All checks` gates them all; the new-c
 (they sit in the PR's own lines); both gitleaks scans read every file as text and what a merge commit adds, and fail when git fails inside
 gitleaks, and a base git does not know stops the first; every `uses:` of every workflow (*.yml and *.yaml) is pinned to a 40-hex commit (a local `./` workflow
 or a `docker://...@sha256:` image apart). No YAML library: the workflows are read as text (job ids are the keys indented two spaces
-under `jobs:`, `needs` is a flow list on one line, a commented line counts for nothing).
+under `jobs:`, `needs` is a flow list on one line, a commented line counts for nothing). checks.yml's step that runs a shard's test files
+is run itself, on a toy tests/ folder.
 
 Seen red on the tree without ci.yml (the first FAIL lines):
   FAIL: .github/workflows/ci.yml exists
@@ -21,6 +22,8 @@ Seen red on a ci.yml whose scans lost `2>&1 | tee "$RUNNER_TEMP/gitleaks.log"`, 
   FAIL: ci.yml is sound: got ['gitleaks, new commits: does not log what git says in gitleaks', ...], want []
 Seen red on the ci.yml whose `pull_request` types listed `ready_for_review`:
   FAIL: ci.yml is sound: got ['ci.yml starts a second run on a commit it has checked when a draft is marked ready'], want []
+Seen red on the step that ran a shard's files one after the other, in the glob's order:
+  FAIL: shards: the two files of shard 1 ran side by side, the red file fails shard 2 alone, a 77 fails none: got [1, 0, 0], want [0, 1, 0]
 The other added checks are negative controls on mutated text.
 """
 import glob
@@ -260,6 +263,47 @@ elif os.path.isfile(ci_path):
         s.ok("the scan does not read the base's old text again", "old text of the base" not in printed, printed)
     rc, text, args = new_commits_step(script, repo, "1" * 40)
     s.ok("a base that is no commit fails the new-commits step before docker", rc != 0 and args is None, "exit %s, docker %r: %s" % (rc, args, text))
+
+# the step of checks.yml that runs a shard's test files, run for its three shards on a toy tests/ folder. The files named after the
+# slow families are dealt first, so test_close_a and test_m fall to shard 1; each waits for the other to have started.
+PAIR = """import os, sys, time
+open(%r, "w").close()
+until = time.monotonic() + 30
+while not os.path.exists(%r):
+    if time.monotonic() > until:
+        sys.exit("the other file of this shard never ran beside this one")
+    time.sleep(0.05)
+"""
+TOY = {"test_close_a.py": PAIR % ("a", "m"), "test_close_d.py": "", "test_wave_b.py": "raise SystemExit(77)\n", "test_m.py": PAIR % ("m", "a"),
+       "test_n.py": "print('planted 1')\nprint('planted 2')\nraise SystemExit(1)\n", "test_o.py": ""}
+
+
+def shards(script, shell, files):
+    """[(exit code, output)] of the step's script for shard 1, 2 and 3, on a toy folder holding `files` under tests/."""
+    top = helpers.mkdtemp("apex-shard-")
+    for name, text in files.items():
+        helpers.write(top, "tests/" + name, text)
+    step = helpers.write(top, "step", script)
+    cmd = [sys.executable, step] if shell.startswith("python") else [sysutil.posix_shell(), "-e", step]
+    out = []
+    for n in "123":
+        r = subprocess.run(cmd, cwd=top, env=helpers.clean_env(SHARD=n), capture_output=True, text=True, encoding="utf-8", errors="replace")
+        out.append((r.returncode, (r.stdout + r.stderr).replace("\r\n", "\n")))
+    return out
+
+
+block = jobs(read(os.path.join(WF, "checks.yml")))["tests"].split("      - name: run this shard's test files\n")[1]
+script = re.sub(r"^ {10}", "", block.split("        run: |\n")[1], flags=re.M)
+shell = (re.search(r"^        shell: (.*)$", block, re.M) or [None, "bash"])[1]
+got = shards(script, shell, TOY)
+text = "".join(o for _, o in got)
+s.eq("shards: the two files of shard 1 ran side by side, the red file fails shard 2 alone, a 77 fails none", [c for c, _ in got], [0, 1, 0])
+s.eq("shards: every file ran once", sorted(re.findall(r"^== tests/(\S+)$", text, re.M)), sorted(TOY))
+s.eq("shards: the count lines add up", re.findall(r"^shard (\d)/3: (\d+) test file\(s\) of (\d+)$", text, re.M), [(n, "2", "6") for n in "123"])
+s.ok("shards: a file's output is printed whole under its name", "== tests/test_n.py\nplanted 1\nplanted 2\nFAILED: tests/test_n.py exited 1\n" in text, text)
+s.ok("shards: a 77 is named", "NOT RUN, NOT ARMED: tests/test_wave_b.py exited 77" in text, text)
+got = shards(script, shell, {"test_m.py": "", "test_o.py": ""})
+s.eq("shards: a shard that got no file fails", [c for c, _ in got], [0, 0, 1])
 
 # every `uses:` of every workflow
 files = sorted(glob.glob(os.path.join(WF, "*.yml")) + glob.glob(os.path.join(WF, "*.yaml")))
