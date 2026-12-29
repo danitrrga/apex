@@ -123,7 +123,7 @@ def merged(top, branch):
 
 def remove(top, wt, defaults, rec=None):
     """Remove an unlocked, clean, merged worktree and its branch: None when it is gone, else why it stayed. Never forces. `defaults` are the names of
-    the default branch, whose worktree always stays. `rec` is the run's record of the worktree (`records`): one with an Orca id goes through spawn (Orca's `worktree rm`, which its registry needs), any other through git."""
+    the default branch, whose worktree always stays. `rec` is the run's record of the worktree (`records`): one with an Orca id goes through Orca's `worktree rm`, which its registry needs, any other through git (both in spawn)."""
     if wt["branch"] in defaults:
         return "%s is the default branch" % wt["branch"]
     if dirty(wt["path"]):
@@ -134,22 +134,13 @@ def remove(top, wt, defaults, rec=None):
         head = out(wt["path"], "rev-parse", "HEAD")
         if not head or git(top, "merge-base", "--is-ancestor", head, "HEAD").returncode:
             return "detached HEAD %s is not on the checkout's branch" % (head or "unknown")[:8]
-    if rec and rec.get("id"):
-        try:
-            notes = spawn.remove(rec, top)
-        except orca.OrcaError as e:
-            return "Orca did not answer: %s" % e
-        except WaveError as e:
-            return "worktree not removed: %s" % e
-        return "worktree removed, %s" % "; ".join(notes) if notes else None
-    r = git(top, "worktree", "remove", wt["path"])
-    if r.returncode:
-        return "git worktree remove refused: %s" % r.stderr.strip()
-    if wt["branch"]:
-        r = git(top, "branch", "-d", wt["branch"])
-        if r.returncode:
-            return "worktree removed, branch kept: %s" % r.stderr.strip()
-    return None
+    try:
+        notes = spawn.remove(rec if rec and rec.get("id") else wt, top)
+    except orca.OrcaError as e:
+        return "Orca did not answer: %s" % e
+    except WaveError as e:
+        return "worktree not removed: %s" % e
+    return "worktree removed, %s" % "; ".join(notes) if notes else None
 
 
 def leftover(paths):
