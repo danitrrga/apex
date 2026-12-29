@@ -105,8 +105,10 @@ def place(main, default):
         raise FetchError(line)
     if not has:
         return "default"
-    held = state._git(main, "ls-tree", "--name-only", "refs/remotes/origin/%s" % default, "--", state.PLAN_DIR).stdout.strip()
-    return "both" if held else "apex-docs"
+    held = state._git(main, "ls-tree", "--name-only", "refs/remotes/origin/%s" % default, "--", state.PLAN_DIR)
+    if held.returncode:
+        raise FetchError(held.stderr.strip())
+    return "both" if held.stdout.strip() else "apex-docs"
 
 
 def may_hold_documents(main, default):
