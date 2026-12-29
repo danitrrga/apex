@@ -19,7 +19,7 @@ starts anyone, then drives the part to its end with every agent an Orca worker (
 talks to Orca) and prints one line, `run <R> <done|failed|needs-owner>: <why>`, exit 0, 1 and 3 for the three; it exits 2 when a live run already
 holds the branch (naming it and `--resume`). `wave list` prints one line per run (id, part,
 branch, state, pid, whether an active one lives, open workers of the total, last step, the command that resumes a cut one); `wave list --json` prints `{"runs": [...]}` with the planned waves, the workers
-and the last progress lines of each (the Orca sidebar reads `apex panel` instead); `wave list --open` prints one line per run an update must wait for (run.open_runs).
+and the last progress lines of each (the Orca sidebar reads `apex panel` instead); `--phase D` keeps the runs of the phase folder `D` and its parts; `wave list --open` prints one line per run an update must wait for (run.open_runs).
 
 `apex base <sha> [--worktree P]` is step 0 of every agent that writes: exit 0 when the current folder is a linked worktree
 (the one at `P`, when given) whose HEAD is `<sha>`, 42 when it is not (`wrong base: HEAD <x>, expected <sha>` or `not a linked
@@ -82,7 +82,7 @@ from apex.execute import base, cleanup, close, cost, facts, integrate, prepare a
 PREPARE_USAGE = "usage: apex wave new --part-dir D --branch W [--fix F] [--from gate]\n"
 RUN_USAGE = ("usage: apex wave run --part-dir D --branch W [--fix F] "
              "[--from gate] [--orchestrator orca_session_id:<uuid>]   |   apex wave run --resume R [--orchestrator orca_session_id:<uuid>]\n")
-LIST_USAGE = "usage: apex wave list [--json]   |   apex wave list --open\n"
+LIST_USAGE = "usage: apex wave list [--json] [--phase D]   |   apex wave list --open\n"
 CLOSE_USAGE = "usage: apex wave close --phase D [--pr N] [--orchestrator orca_session_id:<uuid>]\n"
 COST_USAGE = "usage: apex wave cost --phase D [--json]\n"
 CHECK_USAGE = "usage: apex base <sha> [--worktree P]   (sha: 7 to 40 hex digits)\n"
@@ -347,19 +347,22 @@ def do_cost(argv):
 
 
 def do_list(argv):
-    if argv not in ([], ["--json"], ["--open"]):
+    parsed = _parse(argv, ("--json", "--open"), ("--phase",))
+    if parsed is None or parsed[1] or ("--open" in parsed[0] and len(argv) > 1):
         sys.stderr.write(LIST_USAGE)
         return 2
+    got = parsed[0]
     try:
-        if argv == ["--open"]:
+        if "--open" in got:
             rows = run_mod.open_runs(os.getcwd())
         else:
             top = base.require_top(os.getcwd())
-            rows = run_mod.listing_json(top) if argv else run_mod.listing(top)
-    except (base.WaveError, config.ConfigError) as e:
+            phase = plan_step.resolve(got["--phase"]) if "--phase" in got else None
+            rows = (run_mod.listing_json if "--json" in got else run_mod.listing)(top, phase)
+    except (base.WaveError, config.ConfigError, plan_step.CannotRun) as e:
         sys.stderr.write("apex wave list: %s\n" % e)
         return 2
-    if argv == ["--json"]:
+    if "--json" in got:
         print(json.dumps({"runs": rows}))
         return 0
     for row in rows:
@@ -541,7 +544,7 @@ def do_step(step, argv):
             if hold is None:  # the run stayed active: what a resume needs stays
                 result = {"removed": [], "kept": [], "leftover": [], "scratch": []}
             else:
-                result = cleanup.cleanup(where if where and os.path.isdir(where) else ".", run, *cleanup.recorded_of(config.apex_dir(top), run), hold=hold, keep=keep)
+                result = cleanup.cleanup(where if where and os.path.isdir(where) else ".", run, hold=hold, keep=keep)
             if release_errors:
                 result["release_errors"] = release_errors
             code = 0

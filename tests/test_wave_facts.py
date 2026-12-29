@@ -8,6 +8,8 @@ A toy repo on master with a part folder in `.apex/`, an `evidence` row and a `st
 """
 import json
 import os
+import shutil
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -50,7 +52,7 @@ class Scene:
         st = json.load(open(os.path.join(folder, "state.json"), encoding="utf-8"))
         st["workers"]["%s/%d" % (unit, attempt)] = {"unit": unit, "worktree": os.path.join(self.repo, "gone"), "attempt": attempt}
         helpers.write(folder, "state.json", json.dumps(st))
-        helpers.write(os.path.join(folder, "reports", unit if attempt == 1 else "%s-%d" % (unit, attempt)), "report.json",
+        helpers.write(os.path.join(folder, "reports", unit if attempt == 1 else "%s.a%d" % (unit, attempt)), "report.json",
                       json.dumps({"status": "done", "could_not_run": could_not_run}))
 
     def evidence(self, rc=0):
@@ -283,6 +285,40 @@ sk2.report(rk2, "T1", [])
 sk2.evidence(0)
 s.ok("facts, not run: nothing listed is `none`", "\nnot run: none\n" in sk2.facts().stdout, sk2.facts().stdout)
 
+# a run of the version before named a later attempt's copy `reports/<unit>-<k>/`: the record says where it is. Seen red:
+#   FAIL: facts, not run: the copy the worker's record names is read: ... not run: T1: its report was not kept
+so = Scene()
+ro = so.run("01-alpha-2323232-1", 1)
+so.call(ro, "report", {"next": "merge"}, {"unit": "T1"})
+old = os.path.join(so.runs, ro, "reports", "T1-2")
+helpers.write(old, "report.json", json.dumps({"status": "done", "could_not_run": ["from the old name"]}))
+st = json.load(open(os.path.join(so.runs, ro, "state.json"), encoding="utf-8"))
+st["workers"]["T1/2"] = {"unit": "T1", "worktree": os.path.join(so.repo, "gone"), "attempt": 2, "report": os.path.join(old, "report.json")}
+helpers.write(os.path.join(so.runs, ro), "state.json", json.dumps(st))
+so.evidence(0)
+out = so.facts().stdout
+s.ok("facts, not run: the copy the worker's record names is read", "\nnot run: T1: from the old name\n" in out, out)
+
+# `.apex/` a link to a folder elsewhere: the run records the real path, the part is named through the link. Seen red:
+#   FAIL: facts, a linked .apex/: the part named through the link finds its run: ... apex wave: no run of ...
+if helpers.WINDOWS or helpers.can_symlink():
+    sl = Scene()
+    dot, away = os.path.join(sl.repo, ".apex"), os.path.join(os.path.realpath(helpers.toy_repo()), "docs")  # in git: the round cap is read from the folder
+    named = sl.part
+    shutil.move(dot, away)
+    if helpers.WINDOWS:
+        subprocess.run(["cmd", "/c", "mklink", "/J", dot, away], check=True, capture_output=True)
+    else:
+        os.symlink(away, dot)
+    sl.part = os.path.realpath(named)
+    rl = sl.run("01-alpha-3434343-1", 1)
+    sl.call(rl, "integrate", {"ok": True, "merged": [], "verify": {"rc": 0}}, {"final": True})
+    sl.evidence(0)
+    r = helpers.apex(sl.repo, "wave", "--part-dir", named, "--facts")
+    s.ok("facts, a linked .apex/: the part named through the link finds its run", r.returncode == 0 and "(run %s)" % rl in r.stdout, r.stdout + r.stderr)
+else:
+    helpers.not_run_case("facts in a linked .apex/", helpers.NO_LINK)
+
 # no run, no evidence: exit 2 and a reason
 se = Scene()
 r = se.facts()
@@ -299,5 +335,30 @@ s.eq("facts with no --part-dir: exit", r.returncode, 2)
 # the old form is untouched
 r = helpers.apex(sc.repo, "wave", "--run", r1, "--part-dir", sc.part, "--json")
 s.ok("`wave --run R --json` is still there", json.loads(r.stdout).get("gate") in ("pass", "fail"), r.stdout + r.stderr)
+
+# `--facts` compares the part folders as paths: it starts no program per run, however many runs there are. A part named from where one stands is found.
+# Seen red while each run's part folder was resolved with git:
+#   FAIL: facts: as many programs started beside 40 runs of another part: got ['exit 0 started 49'], want ['exit 0 started 9']
+many = Scene()
+r0 = many.run("01-alpha-1212121-1", 1)
+many.call(r0, "integrate", {"ok": True, "merged": [], "verify": {"rc": 0}}, {"final": True})
+many.evidence(0)
+probe = ("import subprocess, sys\nsys.path.insert(0, %r)\nfrom apex.commands import wave\nstarted, real = [], subprocess.Popen.__init__\n"
+         "def init(self, *a, **k):\n    started.append(1)\n    real(self, *a, **k)\nsubprocess.Popen.__init__ = init\n"
+         "code = wave.do_facts(['--part-dir', %r, '--facts'])\nprint('exit', code, 'started', len(started))\n" % (os.path.join(ROOT, "lib"), many.part))
+
+
+def started():
+    return subprocess.run([sys.executable, "-c", probe], cwd=many.repo, env=helpers.clean_env(), capture_output=True, text=True).stdout.splitlines()[-1:]
+
+
+alone = started()
+for n in range(40):
+    helpers.write(os.path.join(many.runs, "02-beta-1212121-%d" % n), "state.json", json.dumps(
+        {"run": "02-beta-1212121-%d" % n, "branch": "other", "part_dir": os.path.join(os.path.dirname(many.part), "02-beta"), "state": "done", "started": n + 2}))
+s.eq("facts: as many programs started beside 40 runs of another part", started(), alone)
+below = many.facts().stdout.splitlines()[1:]  # the first line names the part as it was given
+r = helpers.apex(many.part, "wave", "--part-dir", ".", "--facts")
+s.eq("facts: a part named from inside its folder is the same part", (r.returncode, r.stdout.splitlines()[1:]), (0, below))
 
 s.done()

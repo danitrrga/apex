@@ -395,6 +395,69 @@ def case_dropped_report_kept(root, S):
             S.eq("dropped: %s" % label, json.load(f), {"status": want})
 
 
+def case_report_names(root, S):
+    """Each attempt of each unit has its own copy in the run's folder, also where a unit's name ends like another's attempt number (`fix`, second attempt, beside `fix-2`),
+    and `wave report` reads that copy once the worktree is gone. Seen red with `-<k>` between the unit and the attempt:
+      FAIL: report names: the second attempt of `fix` keeps its own report beside `fix-2`: got ['fix-2', 'fix-2'], want ['fix', 'fix-2']"""
+    from apex.execute import report, run as run_mod
+    top = helpers.toy_repo({"README": "toy\n"})
+    folder = os.path.join(run_mod.runs_folder(top), "r-1")
+    kept = []
+    for unit, attempt in (("fix", 2), ("fix-2", 1)):
+        wt = os.path.realpath(helpers.mkdtemp("apex-names-"))
+        helpers.write(os.path.join(wt, ".apex-agent", "r-1", unit), "report.json", json.dumps({"who": unit}))
+        kept.append(run_mod.copy_report("r-1", folder, wt, unit, attempt=attempt)[0])
+    said = []
+    for path in kept:
+        with open(path, encoding="utf-8") as f:
+            said.append(json.load(f)["who"])
+    S.eq("report names: the second attempt of `fix` keeps its own report beside `fix-2`", said, ["fix", "fix-2"])
+    helpers.write(folder, "state.json", json.dumps({"workers": {"fix/2": {"unit": "fix", "attempt": 2, "worktree": os.path.join(top, "gone")}}}))
+    S.eq("report names: the copy read for a removed worktree is the one that was kept", os.path.realpath(report.recorded_file(top, "r-1", "fix", "")), os.path.realpath(kept[0]))
+
+
+def case_cut_attempt_kept(root, S):
+    """A later attempt whose start was cut before its worker was recorded is known by its worktree alone: `wave remove` keeps its report as that attempt's, beside
+    the first attempt's copy. Seen red while the worktree's record named no attempt:
+      FAIL: cut attempt: the second attempt's report is kept beside the first's: got ['first', None], want ['first', 'second']"""
+    from apex.execute import orca, report, run as run_mod, spawn
+    top = helpers.toy_repo({"README": "toy\n"})
+    wt = os.path.realpath(helpers.mkdtemp("apex-cut-attempt-"))
+    folder = os.path.join(run_mod.runs_folder(top), "r-1")
+    r = object.__new__(run_mod.Run)
+    r.st, r.counts, r.run, r.folder, r.part, r.orca_run, r.parent = {"workers": {}, "worktrees": [], "terminal": "t"}, {"T1": 1}, "r-1", folder, "/p/01-x", "o", None
+    r.top = r.main = r.repo = top
+    r.args = {"agents": {"executor": "claude"}}
+    r._check_sender = lambda: None
+    r.spec = lambda job, k: "spec.md"
+    r.save = lambda: helpers.write(folder, "state.json", json.dumps(r.st))
+
+    def create(st, save, **k):
+        rec = {"path": wt, "branch": None, "id": None, "role": k["role"], "unit": k["unit"]}
+        st["worktrees"].append(rec)
+        save()
+        return rec
+
+    def cut(*a, **k):
+        raise KeyboardInterrupt
+    real = spawn.create, orca.prepare_worker, orca.start
+    spawn.create, orca.prepare_worker, orca.start = create, lambda *a: None, cut
+    try:
+        r.launch(run_mod.Job("T1", "executor", "sonnet", "brief", "abc", None))
+    except KeyboardInterrupt:
+        pass
+    finally:
+        spawn.create, orca.prepare_worker, orca.start = real
+    helpers.write(os.path.dirname(report.kept_path(folder, "T1", 1)), "report.json", json.dumps({"who": "first"}))
+    helpers.write(os.path.join(wt, ".apex-agent", "r-1", "T1"), "report.json", json.dumps({"who": "second"}))
+    run_mod.keep_reports(top, "r-1", [wt])
+    said = []
+    for attempt in (1, 2):
+        path = report.kept_path(folder, "T1", attempt)
+        said.append(json.load(open(path, encoding="utf-8"))["who"] if os.path.exists(path) else None)
+    S.eq("cut attempt: the second attempt's report is kept beside the first's", said, ["first", "second"])
+
+
 def case_cleanup_keeps_reports(root, S):
     """`apex wave remove --run R` (the `cleanup` step) keeps the workers' reports too (DTC-190 follow-up): a run whose coordinator was killed outright released nobody, so no report.json
     was copied, and the cleanup removed worktrees whose report.json (git-ignored, so not "uncommitted work") was the only copy. Two worker worktrees of a finished
@@ -476,9 +539,7 @@ def case_release(root, S):
 
 def case_alive(root, S):
     """A pid whose signal 0 is refused (EPERM; ERROR_ACCESS_DENIED on Windows) is a live process (CodeRabbit 4696262805). Seen red on the code before the fix:
-    FAIL: alive(pid) when kill answers EPERM -> False"""
-    sys.path.insert(0, os.path.join(ROOT, "lib"))
-    from apex.execute import run as run_mod
+    FAIL: pid_alive(pid) when kill answers EPERM -> False"""
     if sysutil.WINDOWS:
         import ctypes
         real_k32 = sysutil._kernel32
@@ -489,10 +550,10 @@ def case_alive(root, S):
                 return 0
         sysutil._kernel32 = lambda: FakeK32()
         try:
-            got = run_mod.alive(4)
+            got = sysutil.pid_alive(4)
         finally:
             sysutil._kernel32 = real_k32
-        S.eq("alive(pid) when OpenProcess answers ERROR_ACCESS_DENIED -> %s" % got, got, True)
+        S.eq("pid_alive(pid) when OpenProcess answers ERROR_ACCESS_DENIED -> %s" % got, got, True)
     else:
         real = os.kill
 
@@ -500,11 +561,11 @@ def case_alive(root, S):
             raise PermissionError(1, "Operation not permitted")
         os.kill = kill
         try:
-            got = run_mod.alive(1)
+            got = sysutil.pid_alive(1)
         finally:
             os.kill = real
-        S.eq("alive(pid) when kill answers EPERM -> %s" % got, got, True)
-    S.eq("a pid that is gone is not alive", run_mod.alive(2 ** 22 + 12345), False)
+        S.eq("pid_alive(pid) when kill answers EPERM -> %s" % got, got, True)
+    S.eq("a pid that is gone is not alive", sysutil.pid_alive(2 ** 22 + 12345), False)
 
 
 def case_settings_mode(root, S):
@@ -571,23 +632,16 @@ def case_discover(root, S):
     """Orca knows a worktree only once it has discovered it: `worker-start` of one apex had just made with `git worktree add` answered
     `selector_not_found` (live, Orca 1.4.273, run 10-nested-repos-f97847b-1: `orca orchestration worker-start failed (exit 1): selector_not_found: No workspace
     matches --worktree path:.../10-nested-repos-f97847b-1-T5. Nothing was started; no effects were applied.`). Orca has no command that makes it discover a path at once
-    (`orca help worktree`, `orca help repo`: only `worktree create` and `repo add`), so apex polls `worktree show` and retries a `selector_not_found` of `worker-start`.
-    Seen red on the code before the fix (the fake knows a worktree only after 2 `worktree show` calls):
-    FAIL: discover: the run is done -> got 'run <id> failed: orca orchestration worker-start failed (exit 1): selector_not_found: No workspace matches --worktree path:...'."""
+    (`orca help worktree`, `orca help repo`: only `worktree create` and `repo add`), so apex retries a `selector_not_found` of `worker-start`.
+    Seen red with no retry (the fake knows a worktree only at its third `worker-start`):
+    FAIL: discover: a selector_not_found of worker-start is retried and the run is done -> got 'run <id> failed: orca orchestration worker-start failed (exit 1): selector_not_found: ...'."""
     fast = {"APEX_ORCA_DISCOVER_POLL_S": "0.05"}
-    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"discover_after": 2})
-    r = w.run(root=root, **fast)
-    m = line_of(r)
-    S.ok("discover: the run is done -> %s" % (r.stdout.strip().splitlines() or ["no output"])[-1][:200], bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
-    shows = [c["show"] for c in w.calls() if "show" in c and c["argv"][:2] == ["worktree", "show"]]
-    S.ok("discover: worker-start waited for Orca to know the worktree -> %d show calls" % len(shows), len(shows) >= 3 and len(set(shows)) <= len(units(w)), "shows %r" % shows)
-    S.eq("discover: the units started", units(w), ["T1"])
     w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"start_not_found": 2})
     r = w.run(root=root, **fast)
     m = line_of(r)
-    S.ok("discover: a selector_not_found of worker-start itself is retried and the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
+    S.ok("discover: a selector_not_found of worker-start is retried and the run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
     S.eq("discover: the first worker-start of a worktree was tried 3 times", w.state_json()["start_tries"].get(w.starts()[0]["worktree"]) if w.starts() else None, 3)
-    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"discover_after": 10 ** 6})
+    w = world(tasks=[task("T1", 1, ["src/a.py"])], behave={"start_not_found": 10 ** 6})
     r = w.run(root=root, APEX_ORCA_DISCOVER_POLL_S="0.05", APEX_ORCA_DISCOVER_S=str(0.4 * T))
     m = line_of(r)
     S.ok("discover: a worktree Orca never knows ends the run failed, naming it", bool(m) and m.group(2) == "failed" and "-T1" in m.group(3) and "never discovered" in m.group(3),
@@ -748,7 +802,7 @@ def case_resume_reads_under_lock(root, S):
     S.eq("read under the lock: the run stays ended and no worker starts", (w.state(run)["state"], units(w)), ("failed", ["T1"]))
 
 
-CASES = [case_resume_reads_under_lock, case_remove_holds_lock,case_resume_after_cut_remove,case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_dropped_report_kept, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
+CASES = [case_resume_reads_under_lock, case_remove_holds_lock,case_resume_after_cut_remove,case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_dropped_report_kept, case_report_names, case_cut_attempt_kept, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
 
 if __name__ == "__main__":
     try:

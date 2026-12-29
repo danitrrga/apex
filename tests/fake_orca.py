@@ -10,10 +10,8 @@ State is in $FAKE_ORCA_DIR: `behave.json` (what the test wants), `state.json` (r
 agent waiting on a prompt), `hang` (never ends), `later` (running until the test creates `go-<unit>`), `fail` (Orca says failed),
 `failed-report` (its `reason` the spec's, else "could not do it") and `question` (the executor's report says so) and `showfail` (worker-show fails). `last_activity: "20m ago"` makes every `running` `worker-show` of that unit carry that `lastActivity` text and `activity` working (or the unit's `activity`). `behave["status_fail"]` as a string refuses only the status sends whose subject holds it. `release_fail: [unit]` makes `worker-release` of
 that unit's dispatches fail with an error object whose `message` is null. `orchestration run-create`, `worker-start` and `send` with no `--from` (and none of the session variables
-in its environment) fails with Orca 1.4.273's `no_active_sender_terminal`; `terminal create|show|close` keep `state.json["terminals"]`. `discover_after: N` makes Orca discover a worktree only after N `worktree show` calls on its path (the first N answer `selector_not_found`, as Orca 1.4.273 does for a worktree made with git that it has not
-found yet), and `terminal_discover_after: N` makes the first N `terminal create` calls answer `selector_not_found`, and `close_sender_after: N` closes the sender terminal after the N-th `worker-start`, and a `worker-start` from a closed terminal, or one that is not the terminal the Run was created from,
-answers `consumer_fenced`; `start_not_found: M` makes the first M `worker-start`s on a worktree answer `selector_not_found` even when `show` knows it; with `discover_after` set, `worker-start` on a worktree that is not yet discovered answers `selector_not_found`
-too (neither set: every worktree is known at once, as before). `down_shows: N` makes the first N `worker-show` calls answer `runtime_unavailable: Orca is restarting` (Orca restarting under a run). `send --to dispatch:<id>` of a released worker reopens it as Orca does (live probe): `delivery: reopened`, a NEW dispatch id, the same worktree, and the unit's next mode answers (`units: {T1: [bad-outside, ok]}`: the second launch is the repair); `delivery: "follow_up"` answers as Orca does for a settled worker not yet released (live: `follow_up`, `followUpOf`, a new dispatch id); `send_fail: [unit]` refuses it (`dispatch_not_found`). `status_down: true` answers every status send `runtime_unavailable`; `down_check: N` does so for `orchestration check` and `terminal show` from the N-th `worker-start` on; a `worker-show` of a dispatch the fake does not know answers `dispatch_not_found`; a unit's spec `commits: K` makes its executor reply line say `commits=K`. `start_hang: [unit]` makes the first `worker-start` of each of those units hang before any dispatch
+in its environment) fails with Orca 1.4.273's `no_active_sender_terminal`; `terminal create|show|close` keep `state.json["terminals"]`. `terminal_discover_after: N` makes the first N `terminal create` calls answer `selector_not_found`, and `close_sender_after: N` closes the sender terminal after the N-th `worker-start`, and a `worker-start` from a closed terminal, or one that is not the terminal the Run was created from,
+answers `consumer_fenced`; `start_not_found: M` makes the first M `worker-start`s on a worktree answer `selector_not_found`, as Orca 1.4.273 does for a worktree made with git that it has not found yet (not set: every worktree is known at once). `down_shows: N` makes the first N `worker-show` calls answer `runtime_unavailable: Orca is restarting` (Orca restarting under a run). `send --to dispatch:<id>` of a released worker reopens it as Orca does (live probe): `delivery: reopened`, a NEW dispatch id, the same worktree, and the unit's next mode answers (`units: {T1: [bad-outside, ok]}`: the second launch is the repair); `delivery: "follow_up"` answers as Orca does for a settled worker not yet released (live: `follow_up`, `followUpOf`, a new dispatch id); `send_fail: [unit]` refuses it (`dispatch_not_found`). `status_down: true` answers every status send `runtime_unavailable`; `down_check: N` does so for `orchestration check` and `terminal show` from the N-th `worker-start` on; a `worker-show` of a dispatch the fake does not know answers `dispatch_not_found`; a unit's spec `commits: K` makes its executor reply line say `commits=K`. `start_hang: [unit]` makes the first `worker-start` of each of those units hang before any dispatch
 is made, after it writes the file `hung-<unit>` (holding the worktree's path) in $FAKE_ORCA_DIR: a run cut there has made the worktree and recorded no worker for it. `start_lost: [unit]` hangs
 the same way once the worker is started: only the answer is lost. `start_unsure: {unit: how}` starts the unit's first worker and does not say so: `timed out`, or `outcome_unknown` (exit 1, the `state`
 of the JSON's `result`, as in the source of Orca's CLI), or `died` (exit 1 and text that is no JSON), or a start that failed (`failed`): `left open` names a terminal in `residualResources` (1.4.311), `left nothing` none, `left unlisted` names one and `worker-list` has no such worker. `orchestration worker-list --run R --full` lists the run's dispatches newest first, each with its worktree as `resource.worktreeId`
@@ -379,15 +377,6 @@ def _dispatch(argv):
         del state["wts"][row["id"]]
         done_log(removed=row["id"], branch_deleted=deleted)
         say({"removed": True, "id": row["id"], "branchDeleted": deleted})
-    if argv[:2] == ["worktree", "show"]:
-        wt = (flag(argv, "--worktree") or "")[len("path:"):]
-        seen = state.setdefault("shows", {})
-        seen[wt] = seen.get(wt, 0) + 1
-        if seen[wt] <= behave.get("discover_after", 0):
-            done_log(refused="selector_not_found", show=wt)
-            say(rc=1, error={"code": "selector_not_found", "message": "No workspace matches --worktree path:%s." % wt})
-        done_log(show=wt)
-        say({"worktree": {"path": wt}})
     def down_now():  # `down_check: N`: from the N-th `worker-start` on, `orchestration check` and `terminal show` answer runtime_unavailable (Orca went down mid-run)
         return bool(behave.get("down_check")) and state["n"] >= behave["down_check"]
 
@@ -595,8 +584,7 @@ def _dispatch(argv):
         wt = wt[len("path:"):]
         tries = state.setdefault("start_tries", {})
         tries[wt] = tries.get(wt, 0) + 1
-        late = behave.get("discover_after", 0)
-        if (late and state.get("shows", {}).get(wt, 0) <= late) or tries[wt] <= behave.get("start_not_found", 0):
+        if tries[wt] <= behave.get("start_not_found", 0):
             done_log(refused="selector_not_found", start_try=wt)
             say(rc=1, error={"code": "selector_not_found", "message": "No workspace matches --worktree path:%s. Nothing was started; no effects were applied." % wt})
         marker_path = os.path.join(git(wt, "rev-parse", "--absolute-git-dir").stdout.strip(), "apex-worker.json")

@@ -775,11 +775,11 @@ def case_fixer_previous(R, S):
     text = open(v6["brief"], encoding="utf-8").read()
     S.ok("fixer previous: the newest fixer of the same kind is named, the findings fixers between are skipped", v6.get("unit") == "fix-6" and two in text, text[-500:])
     sc.stop()
-    # the unit `fix` (the `--fix` run's fixer) at its second attempt keeps its report in `reports/fix-2`: that file is not fix-2's
+    # the unit `fix` (the `--fix` run's fixer) at its second attempt keeps a report under a name that reads as fix-2's (`reports/fix-2`, as runs named it before): that file is not fix-2's
     sd = Scene(quick=["exit 3"])
     w1 = ok_json(S, "fixer previous, a first red", sd.integrate(R, sd.agent("one", [("src/a.py", "a1\n", None)])), code=1)
     folder = os.path.dirname(os.path.dirname(w1["brief"]))
-    confusing = os.path.join(folder, "reports", "fix-2", "report.json")  # what copy_report names the second attempt of the unit `fix`
+    confusing = os.path.join(folder, "reports", "fix-2", "report.json")  # the second attempt of the unit `fix`, as recorded
     helpers.write(os.path.dirname(confusing), "report.json", "{}")
     st = {"workers": {"fix/2": {"unit": "fix", "attempt": 2, "report": confusing}}}
     helpers.write(folder, "state.json", json.dumps(st))
@@ -1125,9 +1125,8 @@ def case_cleanup_live_run(R, S):
     root = getattr(R, "root", ROOT)
     code = ("import json, os, sys; sys.path.insert(0, %r); from apex.execute import cleanup\n"
             "open(%r, 'w').write(json.dumps({'run': %r, 'state': 'active', 'pid': os.getpid(), 'worktrees': [{'path': %r, 'branch': %r}]}))\n"
-            "got = cleanup.cleanup('.', %r, *cleanup.recorded_of(%r, %r))\n"
-            "print(json.dumps([x['branch'] for x in got['removed']]))\n" % (os.path.join(root, "lib"), os.path.join(folder, "state.json"), sc.run, sc.trees[wt2], wt2, sc.run,
-                                                                  os.path.join(sc.common, "apex"), sc.run))
+            "got = cleanup.cleanup('.', %r)\n"
+            "print(json.dumps([x['branch'] for x in got['removed']]))\n" % (os.path.join(root, "lib"), os.path.join(folder, "state.json"), sc.run, sc.trees[wt2], wt2, sc.run))
     r = subprocess.run([PY, "-c", code], cwd=sc.cwd, env=helpers.clean_env(**IDENT), capture_output=True, text=True)
     S.eq("driver: its own end-of-run cleanup still removes: %s" % r.stderr.strip()[-200:], (r.returncode, r.stdout.strip()), (0, json.dumps([wt2])))
     sc.stop()

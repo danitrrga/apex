@@ -9,7 +9,7 @@ This is the one module that starts a worker. What it does that a caller cannot f
   - a worker is released only once it is settled: a dispatch that ended its turn without `worker_done` stays `ready` and idle, and Orca
     refuses its `worker-release` (`dispatch_inactive`) until `worker-stop` ran (research/orca-boundary.md): the caller stops it first;
   - Orca knows a worktree it made at once; one made with git (the fallback, a legacy phase worktree) only once it has discovered it, a few seconds after `git worktree add` (`selector_not_found` until then; no Orca command makes it
-    discover a path at once), so `start` waits until `orca worktree show` finds it and retries a `selector_not_found` of `worker-start`, for DISCOVER_S;
+    discover a path at once), so `start` retries a `selector_not_found` of `worker-start`, for DISCOVER_S;
   - `run-create` and `worker-start` are sent from the terminal the run itself runs in (`own_terminal`: `ORCA_TERMINAL_HANDLE`, never closed by apex), else
     from one apex made for the run (`terminal_create`, closed when the run ends), named with `--from`,
     because with those variables gone Orca has no sender for them (`no_active_sender_terminal`; `orchestration send` takes `--from` too, apex sends none,
@@ -269,14 +269,10 @@ def terminal_create(path, title, command=None):
 
 def start(run, spec_file, model, worktree, sender, title=None, agent="claude"):
     """`worker-start` in `worktree`, once Orca knows it: Orca discovers a worktree made with git only after a while (`selector_not_found` until then),
-    so ask `worktree show` and retry a `selector_not_found` of `worker-start` for DISCOVER_S; past that, OrcaError naming the worktree (a refusal: nothing was started)."""
+    so a `selector_not_found` is retried for DISCOVER_S; past that, OrcaError naming the worktree (a refusal: nothing was started)."""
     args = ("orchestration", "worker-start", "--spec-file", spec_file, "--run", run, "--agent", agent, "--model", model,
             "--worktree", "path:" + worktree, "--from", sender) + (("--task-title", title) if title else ())
-
-    def attempt():
-        result("worktree", "show", "--worktree", "path:" + worktree)
-        return result(*args)
-    got = _discover(attempt, "orca never discovered the worktree %s" % worktree)
+    got = _discover(lambda: result(*args), "orca never discovered the worktree %s" % worktree)
     dispatch = _first(got, ("dispatchId",))
     if not dispatch:
         raise OrcaError("orca worker-start named no dispatch: %s" % json.dumps(got)[:200])

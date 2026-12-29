@@ -75,7 +75,7 @@ executors end in any order), a worker the state holds is polled, not started aga
 run and `--resume`, and a lock on the branch (`lock_branch`, held until the process ends) closes the gap before the first record is written. A settled
 worker that cannot be released after RELEASE_TRIES keeps its slot: the run ends failed and starts nobody beside it. Whatever the ending, the run removes
 every worktree it made that holds no unmerged or uncommitted work and whose worker was released (execute/cleanup.py, which never forces) and names the
-rest in `kept` with the reason; each worker's report.json was copied into the run's folder (`reports/<unit>/report.json`, `reports/<unit>-<k>/` for its k-th attempt) as it was released, so a failed or
+rest in `kept` with the reason; each worker's report.json was copied into the run's folder (`reports/<unit>/report.json`, `reports/<unit>.a<k>/` for its k-th attempt) as it was released, so a failed or
 cut run keeps its reviewers' evidence. A run that ends failed or needs-owner (not a fenced one, which resumes) also writes its reason as a `stage` row of the part's audit log
 (`record_end`; the stage stays the part's own), because state.json is not committed and another machine reads only the branch. It ends with one line, `run <R> <done|failed|needs-owner>: <why>`; the details are
 `apex wave --run R --json`.
@@ -154,33 +154,16 @@ class NoAnswer(Stop):
     """Orca did not answer a follow-up (`Run.send_on`): the run ends for the owner, or a best-effort job gives up (`Run.cut_off`)."""
 
 
-def alive(pid):
-    try:
-        return sysutil.pid_alive(int(pid))
-    except (ValueError, TypeError):
-        return False
-
-
 def runs_folder(top):
     return os.path.join(config.apex_dir(top), "runs")
 
 
-lock_path = cleanup.lock_path
+lock_path, running = cleanup.lock_path, cleanup.running
 
 
 def resumable(st):
     """Whether `--resume` accepts the run state `st`: a run that lives, was cut or was paused is `active`; one that ended is one of STATES."""
     return st.get("state") == "active"
-
-
-def running(top, st):
-    """Whether the process of the run state `st` still runs: its state is `active`, its pid answers and its branch's lock is held, since a dead
-    run's pid reused by another process holds no lock (`cleanup._refuse_live` decides the same way); a state that names no branch has only its pid.
-    An ended run is never probed."""
-    if not resumable(st) or not alive(st.get("pid")):
-        return False
-    branch = st.get("branch")
-    return not (isinstance(branch, str) and branch.strip()) or cleanup.branch_locked(top, branch)
 
 
 def lock_branch(top, branch):
@@ -198,13 +181,12 @@ def lock_branch(top, branch):
 
 
 def copy_report(run, folder, worktree, unit, overwrite=True, attempt=1):
-    """Copy the report.json of the worker in `worktree` into the run's `folder`, `reports/<unit>[-<attempt>]/report.json` (the attempt only from the second; never named from the worktree's folder, which Orca chooses): `(path, None)`
+    """Copy the report.json of the worker in `worktree` into the run's `folder` (`report.kept_path`; never named from the worktree's folder, which Orca chooses): `(path, None)`
     when copied, `(None, None)` when there is none to copy (or, with `overwrite` False, a copy is already there), `(None, why)` when it was not copied. Only a report
     the run would read is copied: its real path inside the worktree with no link or junction on the way (report.read_report_json) and JSON.
     Never raises. One rule for `Run.keep_report` (a worker released) and `apex wave cleanup` (a run that never got to release them)."""
     src = os.path.join(worktree, AGENT_DIR, run, unit, "report.json")
-    name = unit if attempt == 1 else "%s-%d" % (unit, attempt)
-    dest = os.path.join(folder, "reports", name, "report.json")
+    dest = report.kept_path(folder, unit, attempt)
     try:
         if not os.path.isfile(src) or (not overwrite and os.path.exists(dest)):
             return None, None
@@ -226,7 +208,7 @@ def keep_reports(top, run, paths):
     already in the run's folder (DTC-190: a coordinator killed outright released nobody), but for a worker whose record names none: that copy is an earlier dispatch's
     (`new_dispatch`). The list of what was not copied, with why."""
     st = load_state(top, run) or {}
-    units = {os.path.realpath(w["path"]): (w["unit"], 1, False) for w in st.get("worktrees") or [] if isinstance(w, dict) and w.get("path") and w.get("unit")}
+    units = {os.path.realpath(w["path"]): (w["unit"], w.get("attempt") or 1, False) for w in st.get("worktrees") or [] if isinstance(w, dict) and w.get("path") and w.get("unit")}
     units.update({os.path.realpath(w["worktree"]): (w["unit"], w.get("attempt") or 1, not w.get("report")) for w in (st.get("workers") or {}).values()
                   if isinstance(w, dict) and w.get("worktree") and w.get("unit")})
     errors = []
@@ -237,15 +219,9 @@ def keep_reports(top, run, paths):
     return errors
 
 
-def all_states(top):
-    folder = runs_folder(top)
-    found = []
-    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-        data = load_state(top, name)
-        if data:
-            found.append(data)
-    found.sort(key=lambda st: (st.get("started") or 0, st.get("run") or ""))  # oldest first: run ids sort wrong as text (`-10` before `-2`)
-    return found
+def all_states(top, part_dir=None):
+    """The states that can be read, oldest first; with `part_dir`, those of the runs of that phase or part."""
+    return [st for _, st in audit.run_states(runs_folder(top), part_dir) if st]
 
 
 def steps(top, run):
@@ -272,10 +248,10 @@ def holder(top, branch):
     return None
 
 
-def listing(top):
-    """One line per run: id, part, branch, state, pid, for an `active` one whether it lives, open workers of the total, last step, and for a cut one the command that resumes it."""
+def listing(top, phase=None):
+    """One line per run (of the folder `phase` and its parts, when given): id, part, branch, state, pid, for an `active` one whether it lives, open workers of the total, last step, and for a cut one the command that resumes it."""
     rows = []
-    for st in all_states(top):
+    for st in all_states(top, phase):
         workers = list((st.get("workers") or {}).values())
         opened = [w for w in workers if not w.get("released")]
         active = resumable(st)
@@ -289,23 +265,15 @@ def listing(top):
 
 def open_runs(cwd):
     """One line per run that lives or that `--resume` carries on, and per state file that cannot be read, for `apex wave list --open`: Plasma's update
-    waits for them. None outside a repository; a ConfigError when the configuration that says where the runs are is broken. The runs folder is found
-    once, not per run as `load_state` does: that asks git, and the ended runs are many."""
+    waits for them. None outside a repository; a ConfigError when the configuration that says where the runs are is broken."""
     try:
         folder = runs_folder(cwd)
     except config.NoRepository:
         return []
     rows = []
-    for run in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-        path = os.path.join(folder, run, "state.json")
-        try:
-            st = sysutil.read_json(path)
-        except (FileNotFoundError, NotADirectoryError):  # a lock file, or the folder of a run that never started
-            continue
-        except (OSError, ValueError):
-            st = None
-        if not isinstance(st, dict) or not (resumable(st) or st.get("state") in STATES):
-            rows.append("%s cannot be read, so nobody can tell whether it runs: delete %s once no process of that run is left" % (run, path))
+    for run, st in sorted(audit.run_states(folder), key=lambda x: x[0]):
+        if st is None or not (resumable(st) or st.get("state") in STATES):
+            rows.append("%s cannot be read, so nobody can tell whether it runs: delete %s once no process of that run is left" % (run, os.path.join(folder, run, "state.json")))
         elif resumable(st):
             checkout = (st.get("args") or {}).get("checkout")
             if running(cwd, st):
@@ -318,10 +286,10 @@ def open_runs(cwd):
     return rows
 
 
-def listing_json(top):
+def listing_json(top, phase=None):
     """One dict per run for `apex wave list --json` (the Orca panel and chip read it): identity, planned waves, already-done tasks, workers and the last progress lines."""
     rows = []
-    for st in all_states(top):
+    for st in all_states(top, phase):
         args = st.get("args") if isinstance(st.get("args"), dict) else {}
         pid = st.get("pid")
         pid = pid if isinstance(pid, int) and not isinstance(pid, bool) else None
@@ -340,11 +308,6 @@ def listing_json(top):
             "pid": pid, "alive": pid is not None and running(top, st), "step": st.get("step"), "started": st.get("started"), "orca_run": st.get("orca_run"),
             "waves": waves, "done": done, "workers": workers, "events": events, "result": st.get("result")})
     return rows
-
-
-def last_line(text):
-    lines = [x.strip() for x in str(text or "").strip().splitlines() if x.strip()]
-    return lines[-1] if lines else ""
 
 
 def _waiting(info):
@@ -387,7 +350,7 @@ class Job:
 
 class Run:
     def __init__(self, args, top, flags, state, folder):
-        self.args, self.top, self.flags, self.st, self.folder = args, top, flags, state, folder
+        self.args, self.top, self.st, self.folder = args, top, state, folder
         self.main = config.main_checkout(top)  # the workspace: where the worktrees go and the settings come from
         self.repo = config.repo_checkout(top)  # the repository the part works in: where every worktree is made, and what Orca is told about
         self.orchestrator = flags.get("orchestrator")
@@ -396,6 +359,7 @@ class Run:
         self.cap = args["cap"]
         self.head = args["base"]
         self.seq, self.counts = 0, {}
+        self.parent = None  # the phase worktree's row in Orca, asked once (`phase_parent`)
         self.ci_job = None  # the fixer of a red wave CI, once started (`wave_ci_tick`, `wave_ci_settle`)
         self.wave_now = 0  # the number of the wave being run: a pending verdict of this wave or a later one is a resume's leftover, not ours to act on
         self.ci_seen = 0.0  # when the wave CI was last asked (monotonic)
@@ -813,13 +777,13 @@ class Run:
         fb = self.st.get("fallback") if job.seat == "council" else None
         if fb:
             return "claude", fb["model"]
-        return self.args.get("agents", {}).get(job.seat or job.role, "claude"), job.model  # a run from before `agents`: claude
+        return self.args["agents"][job.seat or job.role], job.model
 
     def fall_back(self, error):
         """The council seat could not be started, or ended failed or stopped: Claude Opus beside the reviewer, or Sonnet when the reviewer is Opus (core.record's one pair; never Haiku)."""
         model = "sonnet" if self.args["models"]["reviewer"] == "opus" else "opus"
         why = "the council seat could not run (%s, %s): Claude %s stands in beside the reviewer, %s" % (
-            self.args.get("agents", {}).get("council", "claude"), self.args["models"].get("council"), model, " ".join(str(error).split())[:200])
+            self.args["agents"]["council"], self.args["models"].get("council"), model, " ".join(str(error).split())[:200])
         self.st["fallback"] = {"model": model, "why": why}
         self.save()
         self.note("council fallback: " + why)
@@ -885,12 +849,13 @@ class Run:
         suffix = ("" if k == 1 else "-a%d" % k) + ("-r%d" % again if again else "")
         agent, model = self.seat(job)
         spec = self.spec(job, k)
-        parent = self.phase_parent()  # before the hold: with Orca down it is asked for minutes
         self.hold = True  # until `run_jobs` has the record
         wt = spawn.create(self.st, self.save, main=self.main, repo=self.repo, run=self.run, name="%s-%s%s" % (os.path.basename(self.part).split("-")[0], job.unit, suffix),
                           sha=job.head, branch="apex-wt/%s-%s%s" % (self.run, job.unit, suffix), role=job.role, unit=job.unit,
-                          comment="%s, %s, %s" % (job.role, agent, model), parent=parent)
+                          comment="%s, %s, %s" % (job.role, agent, model), parent=self.parent)
         worktree = wt["path"]
+        wt["attempt"] = k  # a start cut before the worker's record leaves only this one to say whose report it holds (`keep_reports`)
+        self.save()
         orca.prepare_worker(self.main, worktree, job.role, self.run, job.unit)
         rec = self.record(job, k, worktree)
         title = "%s %s (%s%s)" % (os.path.basename(self.part), job.unit, job.role, ", #%d" % k if k > 1 else "")
@@ -998,9 +963,7 @@ class Run:
         job.note = ""
 
     def phase_parent(self):
-        """The phase worktree when Orca lists it, so a worker's row goes under it; None (a top-level row) for a phase worktree Orca does not manage, or with no Orca."""
-        if sysutil.find_program("orca") is None:
-            return None
+        """The phase worktree when Orca lists it, so a worker's row goes under it; None (a top-level row) for a phase worktree Orca does not manage."""
         here = os.path.realpath(self.top)
         return here if any(isinstance(r, dict) and r.get("path") and os.path.realpath(r["path"]) == here for r in orca.worktree_list()) else None
 
@@ -1030,7 +993,7 @@ class Run:
         return failed
 
     def keep_report(self, rec):
-        """Copy the worker's report.json into the run's folder, `reports/<unit>[-<attempt>]/report.json` (the attempt only from the second), and name it in `rec["report"]`:
+        """Copy the worker's report.json into the run's folder (`report.kept_path`) and name it in `rec["report"]`:
         the cleanup removes the worktree, and a failed or cut run must keep its reviewers' evidence (DTC-190). Only a report the run would read is copied: its real
         path inside the worktree with no link or junction on the way (report.read_report_json), and JSON. Never raises; a report not copied
         is in `report_errors`."""
@@ -1056,7 +1019,7 @@ class Run:
 
     def reply(self, rec):
         try:
-            return last_line(orca.last_text(rec["dispatch"]))
+            return report.last_line(orca.last_text(rec["dispatch"]) or "")
         except orca.OrcaError as e:
             if not orca.answered_no(e):
                 raise
@@ -1177,9 +1140,9 @@ class Run:
                     failed.append("%s dispatch:%s (%s)" % (b["unit"], b["dispatch"], " ".join(str(e).split())[:100]))
         return live, failed
 
-    def vet(self, job, rec, snap, batch):
+    def vet(self, job, rec, snap):
         """Whether the line of the settled worker `rec` may be judged. A change to the shared git setup since `snap` fences the run (`Fenced`) naming it and every worker
-        of the batch, whose worktrees are kept; every live worker of the run is stopped first (`pause`; one that cannot be stopped ends the run needs-owner, through `finish`), and `--resume` sends each a follow-up (`unpause`; an answer that is no starts the job again, no answer ends needs-owner). A read-only seat that changed a tracked file (or moved its HEAD) is False once, its review discarded and the job started
+        of the run, whose worktrees are kept; every live worker of the run is stopped first (`pause`; one that cannot be stopped ends the run needs-owner, through `finish`), and `--resume` sends each a follow-up (`unpause`; an answer that is no starts the job again, no answer ends needs-owner). A read-only seat that changed a tracked file (or moved its HEAD) is False once, its review discarded and the job started
         again with a note; the second time it fences the run naming every path it left. The attempts are in the state: a resume keeps them."""
         changes = guard.compare(self.repo, snap)
         if changes:
@@ -1242,7 +1205,7 @@ class Run:
     def run_jobs(self, jobs, width=None, tick=None):
         """Start and judge `jobs`, at most `cap` open at once (`width` fewer where the wave is serial); a worker is released as it settles. `tick(active)`, each
         turn of the loop, may hand back more jobs for the queue (the fixer of a red wave CI, which then runs inside the same cap): `active` is [(job, record)]."""
-        queue, active, batch = list(jobs), [], []
+        queue, active = list(jobs), []
         room = min(self.cap, width or self.cap)
         snap = self.st.get("batch_snap")  # kept in the state: a resume compares against the baseline of when the batch started, not one with a tamper planted before the cut
         if snap is None:
@@ -1253,10 +1216,9 @@ class Run:
                 job = queue.pop(0)
                 rec = self.launch(job)
                 self.unhold()
-                batch.append(rec)
                 if rec["line"] is not None:
                     self.settle(rec)
-                    if not self.vet(job, rec, snap, batch):
+                    if not self.vet(job, rec, snap):
                         queue.insert(0, job)
                         continue
                     self.finished(job, rec, rec["line"])
@@ -1285,7 +1247,7 @@ class Run:
                 moved = True
                 active.remove((job, rec))
                 self.save()
-                if not self.vet(job, rec, snap, batch):
+                if not self.vet(job, rec, snap):
                     queue.insert(0, job)
                     continue
                 self.finished(job, rec, line)
@@ -1345,7 +1307,7 @@ class Run:
 
     # ---- jobs ------------------------------------------------------------------------------------------------------------------
     def executor(self, unit, model, brief, head, best_effort=None, ids=()):
-        """A job whose reply is an executor's report (`wave report`): `.branch` is set when it is good. With `best_effort(result)` (the fixer of a red wave CI) a report
+        """A job whose reply is an executor's report (`wave report`): `.result` is set when it is good. With `best_effort(result)` (the fixer of a red wave CI) a report
         that is not a fix (a retry, a question, a stop) ends the job with no result: `best_effort` is told, no round is spent and the run goes on.
         `ids` are the findings still open while it works: a stop for the owner and the end of the rounds name them."""
         job = Job(unit, "executor", model, brief, head, None, branch=True)
@@ -1389,7 +1351,7 @@ class Run:
         """After wave `w` merged and its quick checks passed (and it is not the last): push the phase branch and keep the pending verdict in the state, under
         `wave_ci`; the next wave's executors start at once. Nothing when the switch is off or the project has no CI."""
         cfg = config.load(self.top)
-        recs = self.wave_ci_recs()
+        recs = self.st.setdefault("wave_ci", {})
         if cfg["project"].get("wave_ci") is not True or str(w["n"]) in recs:  # a resume replaying this wave has its record already: no second push
             return
         protected = verify.default_names(self.top, cfg) | set((cfg["project"].get("production") or {}).get("branches") or [])
@@ -1398,17 +1360,10 @@ class Run:
                              else {"wave": w["n"], "sha": self.head, "verdict": "none", "settled": True})  # no CI to ask: nothing to wait for
         self.save()
 
-    def wave_ci_recs(self):
-        """`st["wave_ci"]`: {wave: record}. A state written before the records were kept per wave (one record, or None) is not that shape and starts empty."""
-        recs = self.st.get("wave_ci")
-        if not isinstance(recs, dict) or not all(isinstance(v, dict) for v in recs.values()):
-            recs = self.st["wave_ci"] = {}
-        return recs
-
     def wave_ci_prev(self):
         """The record of the wave before the one being run (the one whose CI runs beside it), or None: the records are kept per wave under `wave_ci`, so a resume
         replaying an earlier wave finds that wave's own record and never the latest one."""
-        before = [r for r in self.wave_ci_recs().values() if r["wave"] < self.wave_now]
+        before = [r for r in self.st.get("wave_ci", {}).values() if r["wave"] < self.wave_now]
         return max(before, key=lambda r: r["wave"]) if before else None
 
     def next_files(self):
@@ -1597,7 +1552,7 @@ class Run:
 
             def on_line(line, job=job):
                 if job.seat == "council" and not self.read(line):  # a seat Orca ended failed or stopped without a review: once on Claude, never twice
-                    rec = self.st["workers"].get("%s/%d" % (job.unit, self.counts[job.unit])) or {}
+                    rec = job.rec
                     if rec.get("state") in ("failed", "stopped"):
                         if rec.get("agent") == "claude":
                             if self.st.get("fallback"):
@@ -1652,19 +1607,18 @@ class Run:
                 raise Stop("failed", "wave findings said %r: %s" % (nxt, r.get("why")))
 
     def review(self):
-        """The part loop; whether a fix's final merge (the gate, which pushes) ran."""
-        frm, merged = self.args["base"], False
+        """The part loop: review, fixer and the gate (which pushes) until nothing is left to fix."""
+        frm = self.args["base"]
         while True:
             fix = self.review_pass(frm)
             if fix is None:
-                return merged
+                return
             self.spend(fix["why"], fix["ids"])
             before = self.head
             self.at("fix")
             job = self.executor(fix["unit"], self.args["models"]["fixer"], fix["brief"], fix["head"], ids=fix["ids"])
             self.run_jobs([job])
             self.merge([job.result], final=True, findings=fix["ids"])
-            merged = True
             frm = before
 
     def close_review(self):
@@ -1704,6 +1658,7 @@ class Run:
             self.st["repo_added"] = True
             self.save()
         term = self.sender()
+        self.parent = self.phase_parent()
         if self.st.get("orca_run"):  # Orca lets only the terminal a Run is bound to send its workers a message or read its inbox, and a resume may be in another one than before
             try:
                 orca.run_use(self.st["orca_run"], term)
@@ -1757,7 +1712,7 @@ class Run:
         return "the gate passed on %s" % str(self.head)[:8]  # the review belongs to the close (`close_review`), once over the whole phase
 
 
-def spawn_state(args, top, branch, flags):
+def spawn_state(args, branch, flags):
     return {"run": args["run"], "branch": branch, "part_dir": args["part_dir"], "pid": os.getpid(), "state": "active", "step": "start",
             "orca_run": None, "workers": {}, "worktrees": [], "steps": [], "args": args, "flags": flags, "forwarded": {}, "announced": [], "result": None, "started": time.time()}
 
@@ -1766,7 +1721,7 @@ def drive(args, top, flags, state=None):
     """(status, why, result line): the run end to end. `state` is a resumed run's."""
     folder = os.path.join(runs_folder(top), args["run"])
     os.makedirs(folder, exist_ok=True)
-    st = state or spawn_state(args, top, args["branch"], flags)
+    st = state or spawn_state(args, args["branch"], flags)
     st["pid"], st["state"] = os.getpid(), "active"
     r = Run(args, top, flags, st, folder)
     r.save()
@@ -1819,7 +1774,7 @@ def drive(args, top, flags, state=None):
                         r.signal or "SIGINT", ", ".join(live) or "no worker", "; NOT stopped: " + ", ".join(failed) if failed else "", args["run"], args["run"])
                 r.save()
             else:
-                kept = finish(r, st, folder, status, why)
+                kept = finish(r, st, status, why)
                 st["state"] = status if status in STATES else "failed"
                 st["result"] = {"status": st["state"], "why": why, "kept": kept["kept"], "removed": kept["removed"], "leftover": kept.get("leftover", [])}
                 if st["state"] != "done":
@@ -1853,7 +1808,7 @@ def record_end(r, st, why):
         st["audit_error"] = "%s: %s" % (type(e).__name__, e)
 
 
-def finish(r, st, folder, status, why):
+def finish(r, st, status, why):
     """Release every worker still open, tell the orchestrator how the run ended, then remove the worktrees of the run: `{removed, kept, leftover}`."""
     r.ending = True
     for rec in st["workers"].values():
@@ -1876,11 +1831,10 @@ def finish(r, st, folder, status, why):
             else:
                 st.setdefault("release_errors", []).append("terminal %s: %s" % (st["terminal"], e))
     try:
-        branches, paths = cleanup.recorded_of(config.apex_dir(r.top), st["run"])
         hold = {os.path.realpath(w["worktree"]): "its worker could not be released, so it may still be using it"
                 for w in st["workers"].values() if w.get("dispatch") and not w["released"]}
         hold.update({os.path.realpath(p): why for p, why in (st.get("held") or {}).items()})
-        got = cleanup.cleanup(r.top, st["run"], branches, paths, hold)
+        got = cleanup.cleanup(r.top, st["run"], hold)
     except (WaveError, config.ConfigError, OSError) as e:
         return {"removed": [], "kept": [cleanup.unplaced(w) or {"worktree": w["path"], "branch": w.get("branch"), "why": "cleanup could not run: %s" % e} for w in st["worktrees"]], "leftover": []}
     return got
