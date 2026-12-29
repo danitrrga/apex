@@ -1049,6 +1049,36 @@ r = apex(cn, "phase", "list")
 s.eq("full ref: phase list: exit code", r.returncode, 0)
 s.eq("full ref: phase list pulled the branch", read(os.path.join(cn, ".apex", "notes.md")), "n\n")
 
+# ---- what the documents branch tracks already is saved whatever its ending, changed or deleted, named or not ----------------------
+# Seen red while only the documents' own names were taken:
+#   FAIL: tracked, named: a changed .json: exit code: got (1, 'apex docs commit: .apex/named.json matches no document of <clone>/.apex ...')
+#   FAIL: tracked: the changed .json is saved, the deleted one is gone, ...: got close-record.json and cost.json as before ({... b'1\n' ...})
+P = "milestones/v1/phases/01-a/"
+bare_k = seed_world({"docs_branch": True}, docs={"project.md": "p\n", P + "research/cost.json": "1\n", P + "close-record.json": "1\n", "named.json": "1\n"})
+ck = clone(bare_k)
+s.eq("tracked: set up", docs_branch(ck).returncode, 0)
+for rel, text in ((P + "research/cost.json", "2\n"), ("named.json", "2\n"), ("new.json", "n\n"), (".new.md", "n\n")):
+    helpers.write(ck, ".apex/" + rel, text)
+r = apex(ck, "docs", "commit", "-m", "named", ".apex/named.json")
+s.eq("tracked, named: a changed .json: exit code", (r.returncode, r.stderr), (0, ""))
+s.eq("tracked, named: only it is on origin", [tree_files(bare_k, "apex-docs").get(k) for k in ("named.json", P + "research/cost.json")], [b"2\n", b"1\n"])
+r = apex(ck, "docs", "commit", "-m", "new", ".apex/new.json")
+s.ok("tracked: a new .json named is refused", r.returncode == 1 and "matches no document" in r.stderr, r.stderr)
+os.remove(os.path.join(ck, ".apex", *(P + "close-record.json").split("/")))
+r = apex(ck, "docs", "commit", "-m", "all")
+s.eq("tracked: a save with no PATH: exit code", (r.returncode, r.stderr), (0, ""))
+s.eq("tracked: the changed .json is saved, the deleted one is gone, the new .json and the new dot file stay out", tree_files(bare_k, "apex-docs"),
+     {"project.md": b"p\n", "named.json": b"2\n", P + "research/cost.json": b"2\n"})
+os.remove(os.path.join(ck, ".apex", "named.json"))
+r = apex(ck, "docs", "commit", "-m", "gone", ".apex/named.json")
+s.eq("tracked, named: a deleted .json: exit code", (r.returncode, r.stderr), (0, ""))
+s.ok("tracked, named: a deleted .json is gone from origin", "named.json" not in tree_files(bare_k, "apex-docs"))
+# on the default branch the documents stay the only files taken
+ck = clone(seed_world({}, files={".apex/x.json": "1\n"}))
+helpers.write(ck, ".apex/x.json", "2\n")
+r = apex(ck, "docs", "commit", "-m", "docs")
+s.ok("tracked on the default branch: a changed .json stays out", "nothing to commit" in r.stdout, r.stdout + r.stderr)
+
 # ---- Windows: a file held open, then a working directory inside .apex/ ---------------------------------------------------------
 if not WINDOWS:
     helpers.not_run_case("a stale .apex/ file held open and a working directory inside .apex/", "Windows only: a held handle blocks git's unlink there")
