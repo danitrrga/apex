@@ -9,7 +9,7 @@ This is the one module that starts a worker. What it does that a caller cannot f
   - a worker is released only once it is settled: a dispatch that ended its turn without `worker_done` stays `ready` and idle, and Orca
     refuses its `worker-release` (`dispatch_inactive`) until `worker-stop` ran (research/orca-boundary.md): the caller stops it first;
   - Orca knows a worktree it made at once; one made with git (the fallback, a legacy phase worktree) only once it has discovered it, a few seconds after `git worktree add` (`selector_not_found` until then; no Orca command makes it
-    discover a path at once), so `start` waits until `orca worktree show` finds it and retries a `selector_not_found` of `worker-start`, for DISCOVER_S;
+    discover a path at once), so `start` retries a `selector_not_found` of `worker-start`, for DISCOVER_S;
   - `run-create` and `worker-start` are sent from the terminal the run itself runs in (`own_terminal`: `ORCA_TERMINAL_HANDLE`, never closed by apex), else
     from one apex made for the run (`terminal_create`, closed when the run ends), named with `--from`,
     because with those variables gone Orca has no sender for them (`no_active_sender_terminal`; `orchestration send` takes `--from` too, apex sends none,
