@@ -329,7 +329,9 @@ def case_dead_run_retired():
 
 def case_retire_asks_once():
     """With Orca down, `wave remove` of a cut run asks once per open worker, not again for minutes, and names each one it could not release. The fault passes, so the run stays
-    `active` and the same command asks again.
+    `active` and the same command asks again. Until then the removal does nothing more: the run's scratch folder and its worktrees stay, for the resume.
+    Seen red: FAIL: orca down: the scratch folder and the worktree stay: got (False, False), want (True, True)
+      FAIL: orca down: stderr says that nothing was removed -> '... so run <id> stays active: run `apex wave remove --run <id>` again to ask again'
     Seen red: FAIL: orca down: the run stays active: got 'failed', want 'active'
     Seen red: FAIL: orca down: each worker is asked once: got ['dsp_T1', 'dsp_T1', ..., 'dsp_T2'], want ['dsp_T1', 'dsp_T2']"""
     _, wt, head, part, run_id, run_dir = make_scene()
@@ -343,7 +345,12 @@ def case_retire_asks_once():
     with open(os.path.join(run_dir, "state.json"), encoding="utf-8") as f:
         st = json.load(f)
     st["workers"] = {u: {"unit": u, "worktree": os.path.join(wt, u), "dispatch": "dsp_" + u, "released": False} for u in ("T1", "T2")}
+    seat = os.path.join(helpers.mkdtemp("apex-seat-"), "R1")  # the clean detached worktree of a reviewer that had ended
+    helpers.git(wt, "worktree", "add", "-q", "--detach", seat, head)
+    st["worktrees"] = [{"path": os.path.realpath(seat), "branch": None, "id": None, "unit": "R1"}]
     helpers.write(run_dir, "state.json", json.dumps(st))
+    scratch = os.path.join(wt, ".apex-agent", run_id)
+    helpers.write(scratch, "R1/report.json", "{}")
     env = {"PATH": stub_bin + os.pathsep + os.environ.get("PATH", ""), "APEX_ORCA_RETRY_S": "2", "APEX_ORCA_RETRY_POLL_S": "0.1"}
 
     def remove():
@@ -355,6 +362,8 @@ def case_retire_asks_once():
     s.ok("orca down: each one is named", rem.returncode == 0 and "dsp_T1" in rem.stdout and "dsp_T2" in rem.stdout, "got %r" % ((rem.returncode, rem.stdout[-400:], rem.stderr[-200:]),))
     with open(os.path.join(run_dir, "state.json"), encoding="utf-8") as f:
         s.eq("orca down: the run stays active", json.load(f).get("state"), "active")
+    s.eq("orca down: the scratch folder and the worktree stay", (os.path.isdir(scratch), os.path.isdir(seat)), (True, True))
+    s.ok("orca down: stderr says that nothing was removed -> %r" % rem.stderr[-200:], "nothing was removed" in rem.stderr)
     s.ok("orca down: stderr says the same command asks again -> %r" % rem.stderr[-200:], "apex wave remove --run %s` again" % run_id in rem.stderr)
     s.eq("orca down: the second call asks again", remove()[1], ["dsp_T1", "dsp_T2"] * 2)
 
