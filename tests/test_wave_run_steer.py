@@ -193,44 +193,16 @@ def case_answer_sender(root, S):
         S.eq("sender (%s): the orchestrator's answer is the one given" % label, [x["body"] for x in run_replies(w)], ["green\n"])
 
 
-def case_sender_replaced_dispatch(root, S):
-    """A worker's names are the ones Orca gives when its reply is judged: after its dispatch is replaced, and before the run polls it again, a reply from its new terminal
-    is no answer. A tick with no reply to judge asks Orca nothing. Seen red: FAIL: replaced dispatch: the worker's reply is no answer: got ['structworker_2'], want []"""
-    from apex.execute import orca as orca_m
-    saved = {k: getattr(orca_m, k) for k in ("peek_answers", "show", "reply")}
-    try:
-        terminals = {"ctx_1": "structworker_1", "ctx_2": "structworker_2"}
-        asked, mail, given = [], [], []
-        orca_m.show = lambda d, retry=True: asked.append(d) or {"state": "running", "terminal": terminals[d]}
-        orca_m.peek_answers = lambda term, run: list(mail)
-        rec = {"unit": "T1", "dispatch": "ctx_1", "released": False}
-        entry = {"question": "q_1", "dispatch": "ctx_1", "unit": "T1", "subject": "which?", "text": "which?", "answer": None}
-        r = bare_run(helpers.mkdtemp("apex-sender-"), workers={"T1/1": rec}, relay={"s_1": entry})
-        orca_m.reply = lambda *a: given.append(mail[-1]["from_handle"])
-
-        def reply_from(mid, handle):
-            mail.append({"id": mid, "type": "status", "subject": "Re: x", "body": "blue", "thread_id": "s_1", "from_handle": handle})
-            r.relay()
-        reply_from("a_1", "structworker_1")
-        rec["dispatch"] = "ctx_2"
-        reply_from("a_2", "structworker_2")
-        S.eq("replaced dispatch: the worker's reply is no answer", given, [])
-        del asked[:]
-        r.relay()
-        S.eq("quiet tick: with no reply to judge Orca is asked nothing", asked, [])
-    finally:
-        for k, v in saved.items():
-            setattr(orca_m, k, v)
-
-
 def case_sender_reopened(root, S):
-    """Every dispatch a worker has had, and the terminal Orca names for each, is a name of that worker: a reply sent under one of them is no answer."""
+    """Every dispatch a worker has had, and the terminal Orca names for each, is a name of that worker: a reply sent under one of them is no answer. A tick with no reply
+    to judge asks Orca nothing."""
     from types import SimpleNamespace
     from apex.execute import orca as orca_m
     saved = {k: getattr(orca_m, k) for k in ("peek_answers", "show", "reply")}
     try:
         terminals = {"ctx_1": "structworker_1", "ctx_2": "structworker_2"}
-        orca_m.show = lambda d, retry=True: {"state": "running", "terminal": terminals[d]}
+        asked = []
+        orca_m.show = lambda d, retry=True: asked.append(d) or {"state": "running", "terminal": terminals[d]}
         for how in ("unpause", "repair"):
             mail, given = [], []
             orca_m.peek_answers = lambda term, run: list(mail)
@@ -248,6 +220,9 @@ def case_sender_reopened(root, S):
                 mail.append({"id": "a_%d" % k, "type": "status", "subject": "Re: x", "body": "blue", "thread_id": "s_1", "from_handle": handle})
             r.relay()
             S.eq("reopened (%s): no reply under a name of the worker is an answer" % how, (given, r.st["relay"]["s_1"]["answer"]), ([], None))
+            del asked[:]
+            r.relay()
+            S.eq("quiet tick (%s): with no reply to judge Orca is asked nothing" % how, asked, [])
     finally:
         for k, v in saved.items():
             setattr(orca_m, k, v)
@@ -946,7 +921,7 @@ def case_steer_other_terminal(root, S):
     kill_group(q)
 
 
-CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_sender, case_sender_replaced_dispatch, case_sender_reopened, case_senders_asked_once, case_sender_unnamed, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_notices_unanswered, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_sender, case_sender_reopened, case_senders_asked_once, case_sender_unnamed, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_notices_unanswered, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:

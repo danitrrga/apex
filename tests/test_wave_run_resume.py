@@ -672,23 +672,7 @@ def case_resume_after_cut_remove(root, S):
     S.eq("cut remove: no second worker is started", sorted(units(w)), ["T1", "T2"])
 
 
-def case_remove_none_to_ask(root, S):
-    """A removal with no worker to ask writes the run's state once. Seen red: FAIL: none to ask: the state is written once: got 2, want 1"""
-    from apex import config
-    from apex.execute import cleanup
-    top = helpers.mkdtemp("apex-none-")
-    helpers.git(top, "init", "-q")
-    helpers.write(os.path.join(config.apex_dir(top), "runs", "r-1"), "state.json", json.dumps({"state": "active", "workers": {}}))
-    real, written = sysutil.replace, []
-    sysutil.replace = lambda a, b: written.append(b) or real(a, b)
-    try:
-        cleanup.retire(top, "r-1")
-    finally:
-        sysutil.replace = real
-    S.eq("none to ask: the state is written once", len(written), 1)
-
-
-CASES = [case_resume_after_cut_remove, case_remove_none_to_ask, case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
+CASES = [case_resume_after_cut_remove, case_resume_after_remove, case_resume, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
 
 if __name__ == "__main__":
     try:

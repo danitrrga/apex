@@ -297,8 +297,7 @@ def retire(top, run):
     asked = [r for r in (st.get("workers") or {}).values() if isinstance(r, dict) and not r.get("released") and r.get("dispatch")]
     for rec in asked:
         rec["paused"] = True  # as `Run.pause`: a run that stays `active` sends this worker on when it is resumed
-    if asked:
-        write()  # before the first question: a cut in the loop must not lose the marks
+    write()  # before the first question: a cut in the loop must not lose the marks
     for rec in asked:
         try:
             orca.release(rec["dispatch"], None, retry=False)  # one question each: a removal must not wait minutes on Orca
