@@ -2,7 +2,7 @@
 """`apex verify` and the `gh` adapter: core.verify, core.gh, commands/verify.py, on real repos and worktrees, with a fake `gh`.
 
 Ports the CLI cases of marshal's evidence-regressions.ts:175-293 (passing, failing and dirty runs at the exact HEAD, every
-check run, a secret in the output redacted) onto `apex verify`, and adds the worktree, `--dir`, `.apex/`-only, HEAD-moved and
+check run, a secret in the output redacted) onto `apex verify`, and adds the worktree, `.apex/`-only, HEAD-moved and
 `--pr` cases. Every program a test fakes lives alone on PATH (order 10): a directory holding symlinks to python3, git and
 bash, and a fake `npm`; with `gh`, a second one that also holds the fake `gh`, which keeps its state and its calls in a JSON
 file. No network, no real `gh`.
@@ -63,8 +63,7 @@ Controls, each seen red on a copy of the repo with one thing changed (first FAIL
   - `default_names` ignores a live origin/HEAD:
       FAIL: a live origin/HEAD names its branch: got ['main', 'master'], want ['trunk']
       FAIL: `project.default_branch` is a name of the default branch: got ['dev'], want ['dev', 'trunk']
-  - `--dir` ignored, `--json` printing the line, `--pr` not validated:
-      FAIL: --dir writes the row in that folder, not in the phase: got (0, 1), want (1, 0)
+  - `--json` printing the line, `--pr` not validated:
       FAIL: --json prints JSON on stdout: evidence 118f4c27... true=0
       FAIL: a bad option --pr abc: exit 2, no row: got (1, 0), want (2, 0)
   - gh failing keeps the checks' exit code instead of 2:
@@ -315,20 +314,9 @@ wt_red = helpers.add_worktree(wt_red, "red")
 s.eq("a red check from a worktree: exit 1", run(wt_red).returncode, 1)
 s.eq("and its row is in the main checkout's phase", [x["rc"] for x in rows(phase_red)], ["1"])
 
-repo, phase = make(["true"])
-job = os.path.join(repo, ".apex", "milestones", "v1", "phases", "09-other")
-os.makedirs(job)
-r = run(repo, "--dir", job)
-s.eq("--dir: exit 0", r.returncode, 0)
-s.eq("--dir writes the row in that folder, not in the phase", (len(rows(job)), len(rows(phase))), (1, 0))
-r = run(repo, "--dir", os.path.join(repo, "nowhere"))
-s.eq("--dir with no such folder: exit 2", r.returncode, 2)
-s.ok("--dir with no such folder creates nothing", not os.path.exists(os.path.join(repo, "nowhere")))
-s.eq("and runs no check, writes no row", (len(rows(job)), len(rows(phase))), (1, 0))
-
 repo = helpers.toy_repo({"README": "toy\n", ".claude/apex.json": json.dumps({"schema": 1, "project": {"checks": ["true"]}})})
 r = run(repo)
-s.eq("no phase for the session and no --dir: the exit is the checks' (0)", r.returncode, 0)
+s.eq("no phase for the session: the exit is the checks' (0)", r.returncode, 0)
 s.ok("it says no row was written", "no evidence row was written" in r.stderr, r.stderr)
 s.ok("and it makes no `.apex`", not os.path.exists(os.path.join(repo, ".apex")))
 
@@ -337,7 +325,7 @@ s.eq("outside a git repository: exit 2", r.returncode, 2)
 s.ok("outside a git repository says so", "not inside a git repository" in r.stderr, r.stderr)
 
 repo, phase = make(["true"])
-for bad in (["--bogus"], ["--pr"], ["--pr", "abc"], ["--pr", "0"], ["--dir"], ["--pr", "--json"]):
+for bad in (["--bogus"], ["--pr"], ["--pr", "abc"], ["--pr", "0"], ["--pr", "--json"]):
     s.eq("a bad option %s: exit 2, no row" % " ".join(bad), (run(repo, *bad).returncode, len(rows(phase))), (2, 0))
 
 r = run(repo, "--json")

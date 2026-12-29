@@ -157,6 +157,13 @@ row(pp, "d4", "closing")
 rc, got = session(par)
 s.eq("a later phase row moves the stage on, the parts keep theirs",
      (got.get("stage"), [(p["part"], p["stage"]) for p in got.get("part_stages") or []]), ("closing", [(1, "reviewing"), (2, "executing")]))
+# A run of a part that ends after the phase was closed writes a later row on the part. Seen red before the fix:
+#  FAIL: a closed phase reads closed whatever a part's later row says: got 'executing', want 'closed'
+for end in ("closed", "cancelled"):
+    row(pp, "d5", end)
+    row(sub2, "d6", "executing part 2")
+    rc, got = session(par)
+    s.eq("a %s phase reads %s whatever a part's later row says" % (end, end), got.get("stage"), end)
 rc, got = session(helpers.toy_repo(FILES))
 s.eq("no phase: part_stages is null", got.get("part_stages", "MISSING"), None)
 

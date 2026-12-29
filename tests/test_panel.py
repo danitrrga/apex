@@ -127,6 +127,24 @@ bwt = helpers.add_worktree(repo, "apex/v1-02-beta")
 rc, got, r = panel(bwt)
 s.eq("the other phase's worktree: that phase, and no run", (((got or {}).get("phase") or {}).get("name"), (got or {}).get("run", "MISSING")), ("02-beta", None))
 
+# a heal keeps its run's part under .git/apex, not in a phase: its worker's worktree is answered as any other checkout. Red before:
+#   FAIL: a heal worker's worktree: exit 0, no phase, the open ones as candidates: got (2, None, []), want (0, None, ['01-alpha', '02-beta'])
+HRUN = "heal01-abc1234-1"
+helpers.write(repo, ".git/apex/runs/%s/state.json" % HRUN, json.dumps(dict(state, run=HRUN, part_dir=os.path.join(repo, ".git", "apex", "heal01", "parts", "walk"))))
+hwt = helpers.add_worktree(repo, "apex-wt/%s-T1" % HRUN)
+rc, got, r = panel(hwt)
+s.eq("a heal worker's worktree: exit 0, no phase, the open ones as candidates", (rc, (got or {}).get("phase"), sorted((got or {}).get("candidates") or [])),
+     (0, None, ["01-alpha", "02-beta"]))
+
+# a part right under a heal's folder is no phase, though a milestone is two folders above. Red before:
+#   FAIL: a worker of a part under a heal's folder: exit 0, no phase, the open ones as candidates
+URUN = "heal02-abc1234-1"
+helpers.write(repo, ".git/apex/runs/%s/state.json" % URUN, json.dumps(dict(state, run=URUN, part_dir=os.path.join(repo, ".apex", "milestones", "v1", "heal", "02-x", "walk"))))
+uwt = helpers.add_worktree(repo, "apex-wt/%s-T1" % URUN)
+rc, got, r = panel(uwt)
+s.eq("a worker of a part under a heal's folder: exit 0, no phase, the open ones as candidates", (rc, (got or {}).get("phase"), sorted((got or {}).get("candidates") or [])),
+     (0, None, ["01-alpha", "02-beta"]))
+
 # ---- the PR decisions, in process: which PRs are the phase's, and what the owner may press (review round 1, F1 F2) ----------------------
 sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
 from apex.commands import panel as panel_mod  # noqa: E402

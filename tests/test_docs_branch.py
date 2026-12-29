@@ -29,7 +29,8 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import helpers  # noqa: E402
-from apex import sysutil  # noqa: E402
+from apex import state, sysutil  # noqa: E402
+from apex.core import verify as core_verify  # noqa: E402
 
 s = helpers.Suite()
 A, B = "a@example.test", "b@example.test"
@@ -996,13 +997,19 @@ for label, folder in (("absolute", old), ("relative", ".apex/" + OPEN)):  # what
 # the one writer of audit.tsv refuses it, whoever asks. Seen red, `wave fix` past the gate of the others:
 #   FAIL: open phase: a round of `wave fix` for the old copy is refused: rounds 1/3 (exit 0, the row in the old copy)
 helpers.write(cm, ".claude/apex.json", json.dumps({"schema": 1, "project": {"default_branch_protected": True, "docs_branch": True, "checks": ["git --version"]}}))
-for label, args in (("evidence", ("verify", "--dir", old)), ("a round of `wave fix`", ("wave", "fix", "--part-dir", old, "--why", "a red check")),
+for label, args in (("a round of `wave fix`", ("wave", "fix", "--part-dir", old, "--why", "a red check")),
                     ("a round", ("rounds", old, "--use", "red")), ("a part", ("subphase", "new", old, "piece"))):
     r = apex(wm, *args, env=SESSION)
     s.ok("open phase: %s for the old copy is refused" % label, r.returncode != 0 and "is an old copy" in r.stderr + r.stdout and "Traceback" not in r.stderr, r.stdout + r.stderr)
-    if label == "evidence":
-        # before any check runs. Seen red with the writer's refusal alone: FAIL: open phase: evidence for the old copy: nothing ran first
-        s.ok("open phase: evidence for the old copy: nothing ran first", "git --version" not in r.stdout + r.stderr and "verified" not in r.stdout + r.stderr, r.stdout + r.stderr)
+# the evidence is refused before any check runs (`wave merge --final` hands its folder on). Seen red with the writer's refusal alone:
+#   FAIL: open phase: evidence for the old copy is refused before any check runs: ... ran: [.running 1 check from the project at <sha>., ...]
+ran = []
+try:
+    core_verify.verify(wm, dir=old, say=ran.append)
+    refusal = "no refusal"
+except state.StateError as e:
+    refusal = str(e)
+s.ok("open phase: evidence for the old copy is refused before any check runs", "is an old copy" in refusal and not ran, "%s; ran: %s" % (refusal, ran))
 s.eq("open phase: the old copy is as it was", (read(os.path.join(old, "audit.tsv")), sorted(os.listdir(old))), (HEADER, ["audit.tsv", "context.md"]))
 s.eq("open phase: docs commit from its worktree", apex(wm, "docs", "commit", "-m", "stage", env=SESSION).returncode, 0)
 s.ok("open phase: the stage is on origin's apex-docs", b"planning" in tree_files(bare_m, "apex-docs").get(OPEN + "/audit.tsv", b""))
