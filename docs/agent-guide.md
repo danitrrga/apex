@@ -407,7 +407,7 @@ ignores case. `apex tags check` prints the parcel, `<severity> [<tags>]: <why>`.
 | `high` | a council: two model families, blind to each other (or Opus and Sonnet when the catalogue's `fallback` says so; never Haiku) | a valid review record | armed by apex; GitHub merges |
 | `critical` | as `high`, one seat with the security lens | never: pending "owner merges" | the owner merges |
 
-`owner_merges` in the catalogue lists the severities that wait for the owner (`critical` when absent); a PR with a `review` label waits
+`owner_merges` in the catalogue is the severity from which a PR waits for the owner (`critical` when absent); a PR with a `review` label waits
 too. The workflow `.github/workflows/review-gate.yml` runs on `pull_request_target` and `issue_comment`, both checking out the default
 branch so a PR never judges itself, and `gate/review_gate.py` posts the status `Review gate` on the head commit. A status belongs to
 the commit, not the PR, so every open PR into the default branch at that head counts together: their labels and files united, the
