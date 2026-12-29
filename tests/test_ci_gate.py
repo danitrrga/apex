@@ -373,7 +373,37 @@ def case_fallback(R, S):
     S.eq("a rejected push is never forced: the remote branch is as it was", w.pushed(), other)
     S.eq("a rejected push stops: no local gate, one line", (r.returncode, w.ran(), r.stderr.count("CI gate stopped"), "push" in r.stderr), (1, 0, 1, True))
     S.eq("a rejected push opened no pull request", w.gh_state()["created"], [])
+    S.eq("a rejected push is an answer, not a loss: the run ends", (J(r) or {}).get("lost"), None)
     stop_scenes()
+    # git's own words for a host it cannot reach (nothing listens on port 9). Seen red: FAIL: a push that cannot reach the host is lost, as a read is: got (None, 0), want (True, 0)
+    w = World()
+    helpers.git(w.sc.repo, "config", "remote.origin.pushurl", "https://127.0.0.1:9/toy.git")
+    r = w.final(R)
+    S.eq("a push that cannot reach the host is lost, as a read is", ((J(r) or {}).get("lost"), w.ran()), (True, 0))
+    stop_scenes()
+
+
+def case_push_words(R, S):
+    """What a failed push is: lost (the run pauses) when the connection was not made or broke, an answer (the run ends) when the server refused it, even where the
+    connection broke after. Seen red: FAIL: push, a connection reset: lost: got False, want True (and the 503 and the time-out with no words)"""
+    from apex.core import ci_gate
+    real = ci_gate._git, ci_gate.gh.api
+    ci_gate.gh.api = lambda *a, **k: {}
+    try:
+        for label, rc, err, lost in (("a connection reset", 128, "error: RPC failed; curl 56 Recv failure: Connection was reset\nfatal: the remote end hung up unexpectedly", True),
+                                     ("a server error", 128, "fatal: unable to access 'https://example.com/x.git/': The requested URL returned error: 503", True),
+                                     ("the time-out, by its exit code", 124, "", True),
+                                     ("a refusal beside a hang-up", 1, " ! [remote rejected] phase -> phase (pre-receive hook declined)\nfatal: the remote end hung up unexpectedly", False),
+                                     ("a 403", 128, "fatal: unable to access 'https://example.com/x.git/': The requested URL returned error: 403", False)):
+            ci_gate._git = lambda *a, rc=rc, err=err, **k: subprocess.CompletedProcess([], rc, "", err)
+            try:
+                ci_gate._push(".", "o", "r", "phase")
+                got = None
+            except ci_gate.CiStop as e:
+                got = e.lost
+            S.eq("push, %s: lost" % label, got, lost)
+    finally:
+        ci_gate._git, ci_gate.gh.api = real
 
 
 def case_conflict(R, S):
@@ -580,7 +610,7 @@ def case_base_reuse(R, S):
     S.eq("a green row of other checks that is not CI's still stands in for nothing", (r.returncode, ran(runs)), (0, n + 1))
 
 
-CASES = [case_green, case_red, case_log_command, case_runs, case_quick_red, case_fallback, case_conflict, case_by_hand, case_verify_pr, case_final_after_merge, case_base_reuse]
+CASES = [case_green, case_red, case_log_command, case_runs, case_quick_red, case_push_words, case_fallback, case_conflict, case_by_hand, case_verify_pr, case_final_after_merge, case_base_reuse]
 
 
 if __name__ == "__main__":

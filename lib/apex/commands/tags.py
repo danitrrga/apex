@@ -86,7 +86,7 @@ def _cfg():
 def _here():
     """The top level of the working tree the command runs in: a linked worktree is itself, never the main checkout, since its
     files and its HEAD are the change being classified."""
-    r = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    r = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         raise Usage("not inside a git working tree: %s" % (r.stderr.strip() or "git rev-parse failed"))
     return os.path.realpath(r.stdout.strip())
@@ -113,7 +113,7 @@ def _unlisted(pr, repo, base, head, paths, count):
         return None
 
     def git(*args):
-        return subprocess.run(["git", "-C", repo] + list(args), capture_output=True, text=True)
+        return subprocess.run(["git", "-C", repo] + list(args), capture_output=True, text=True, encoding="utf-8", errors="replace")
     pull = gh.api("repos/{owner}/{repo}/pulls/%d" % pr, cwd=repo)
     at, on = pull["head"]["sha"], pull["base"]
     ours, theirs = (git("merge-base", x, head).stdout.strip() for x in (base, on["sha"]))  # empty for a base commit that was not fetched
@@ -178,7 +178,7 @@ def _parcel(opts, cfg, repo, head):
 def _diff_files(repo, base, head):
     """The files of base...head, a rename by its new name only: what a reviewer must have read."""
     r = subprocess.run(["git", "-C", repo, "diff", "--name-only", "-M", "-z", "%s...%s" % (base, head)], capture_output=True, text=True,
-                       encoding="utf-8")
+                       encoding="utf-8", errors="replace")
     if r.returncode:
         raise tags.TagsError("git diff %s...%s failed: %s" % (base, head, r.stderr.strip()))
     return r.stdout.split("\0")[:-1]
@@ -220,7 +220,7 @@ def _record(opts, rest):
         return 1
     cfg, repo = _cfg(), _here()
     asked = opts.get("--head") or "HEAD"
-    r = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", asked + "^{commit}"], capture_output=True, text=True)
+    r = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", asked + "^{commit}"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         raise Usage("--head %s is not a commit here" % asked)
     head = r.stdout.strip()

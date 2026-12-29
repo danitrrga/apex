@@ -40,6 +40,7 @@ APEX_RUN_LIMIT_S (seconds) so that a test need not wait minutes.
 Orca faults: the poll loop's calls (`show`, `last_text`, `peek_questions`, `send_status`, stop and release) are asked again by `orca.retrying` while Orca answers a transient fault
 (`runtime_unavailable`, a refused or reset connection, a CLI time-out), for APEX_ORCA_RETRY_S in all (300 s). Past it `orca.OrcaDown` ends the run as `Fenced` does: needs-owner, state
 `active`, workers kept, `--resume` re-polls the recorded workers by dispatch (`worker-show` by dispatch); a recorded dispatch that Orca no longer knows ends the resumed run needs-owner naming it; the fence is never `failed`. A run that is ending (`finish`) asks once.
+A gate that lost GitHub (`lost` in the result of `wave merge`: no answer past `core.gh`'s tries) pauses the run the same way, and the resume makes that call again.
 Starting calls (`worker-start`, `run-create`) are never repeated: a `worker-start` or a `worktree create` with no clear answer (a time-out, `outcome_unknown`) may have taken effect, so it pauses the run the same way and
 the resume asks Orca which worker a `worker-start` made; of a worktree it cannot ask, so it names the branch that may be left over and makes another (`Run.cut_start`). A start that failed and left something open is taken from Orca's list at once as a failed worker; not listed, it pauses the run too, as any call Orca gave no answer to does, but for a follow-up to a worker, which ends it (`Run.send_on`). A refusal (`orca.answered_no`) of a call the run cannot do without ends it.
 
@@ -434,8 +435,9 @@ class Run:
                 break
         if result is None:
             raise Stop("failed", "apex %s exited %d with no JSON: %s" % (" ".join(words[:2]), r.returncode, (r.stderr.strip() or r.stdout.strip())[-300:]))
-        journal.append({"words": list(words), "rc": r.returncode, "result": result})
-        self.save()
+        if not result.get("lost"):  # GitHub gave no answer: the resume makes the call again
+            journal.append({"words": list(words), "rc": r.returncode, "result": result})
+            self.save()
         return r.returncode, result
 
     def replayed(self, i, words):
@@ -1048,8 +1050,10 @@ class Run:
             raise
         state = info.get("state")
         rec["state"] = state
-        if rec.get("paused") and state not in ("stopping", "stop_unknown"):  # until Orca knows whether the pause stopped it, it is only polled
-            if state == "stopped":
+        gone = info.get("liveness") == "exited" and state not in orca.SETTLED  # a session that exited unsettled never settles
+        stopped = state == "stopped" or gone
+        if rec.get("paused") and (stopped or state not in ("stopping", "stop_unknown")):  # until Orca knows whether the pause stopped it, it is only polled
+            if stopped:
                 self.unpause(rec)
                 self.unhold()
                 if rec["line"] is not None:
@@ -1057,10 +1061,12 @@ class Run:
                 return rec["line"]
             rec["paused"] = False
         waiting = _waiting(info)
-        if state in orca.SETTLED:
+        asked = [r for r in (self.st.get("relay") or {}).values() if r["dispatch"] == rec["dispatch"]]
+        waits = rec.get("asking") and not (asked and all(r.get("answer") or r.get("refused") for r in asked))
+        if state in orca.SETTLED or gone and not waits:
             rec["asking"] = rec["asked_idle"] = rec["ask_since"] = None
             line = rec.get("start_failed") or self.reply(rec)
-            if state == "succeeded" and not self.answered(rec, line):
+            if (state == "succeeded" or gone) and not rec.get("start_failed") and not self.answered(rec, line):  # its last line may not be there yet
                 now = time.time()
                 if not rec.get("settled_since"):
                     rec["settled_since"] = now
@@ -1521,6 +1527,8 @@ class Run:
                 self.left = r["findings_check"]
             if r.get("ok") is True:
                 return r
+            if r.get("lost"):
+                raise Fenced("%s; carry on with `apex wave run --resume %s` once GitHub answers" % (r.get("why"), self.run))
             if nxt == "owner":
                 raise Stop("needs-owner", self.still_open(findings or ()) + (r.get("why") or "the merge failed and says why in no field"))
             if nxt not in ("fix", "resolve"):

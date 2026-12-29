@@ -125,7 +125,7 @@ def _security_why(data, post_path, cfg):
         post = _load(plan.load_postmortem, post_path, "postmortem.md")
         return ["%s.md security_review is true" % f for f, asked in (("postmortem", post), ("plan", data)) if asked.get("security_review")]
     if data["size"]["tag"] != "small":
-        raise WaveError("%s is missing or does not count (`premortem` runs the post-mortem; from `executing` on, `apex stage <phase> phase-review`, then `planning`, first): only a small plan may skip the post-mortem, and this one is %s" % (post_path, data["size"]["tag"]))
+        raise WaveError("%s is missing or does not count (`premortem` runs the post-mortem; from `executing` on, `execute` amends the plan: `apex stage <phase> phase-review` unless the phase is there, then `planning`): only a small plan may skip the post-mortem, and this one is %s" % (post_path, data["size"]["tag"]))
     if "security_review" not in data:
         raise WaveError("plan.md: security_review: missing: a small plan that skips the post-mortem says whether it needs the security review "
                         "(true or false), because nothing else would ask")

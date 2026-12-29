@@ -10,7 +10,8 @@ URL said) when one ended `failure`. It returns None, after one `say` line, only 
 branch or a protected one, no GitHub origin, no CI file at `sha`. With CI it never lets the local gate stand in: a pull request that conflicts
 (CI does not run on it) raises `Conflict`, which `verify` returns as `verify.CONFLICT` and `execute.integrate` answers by merging the default branch
 into the phase branch; `gh` missing or not answering, a push that was rejected or failed, a run that ended any other way (cancelled, skipped), no
-run within `NO_RUN_S`, no result within `timeout` raise `CiStop`, which `verify` returns as exit 2 (the owner decides). Fail closed, as the base
+run within `NO_RUN_S`, no result within `timeout` raise `CiStop`, which `verify` returns as exit 2 (the owner decides), except where GitHub was
+lost (`CiStop.lost`: no answer to `gh` or to the push), which it returns as `verify.LOST`, and the run pauses. Fail closed, as the base
 check does: not being able to ask is never green.
 
 The only `git push` of lib/apex is here, and it is not forced (tests/test_single_writer.py reads the code to check it): the gate runs
@@ -27,6 +28,7 @@ project with CI (`has_ci`) never falls back to the local checks: it waits for a 
 Imports the standard library, apex.config, apex.util, core.evidence and core.gh.
 """
 import os
+import re
 import subprocess
 import time
 from urllib.parse import quote
@@ -40,6 +42,10 @@ GIT_TIMEOUT_S = 30
 PUSH_TIMEOUT_S = 120
 POLL_S = 15.0
 NO_RUN_S = 300.0  # how long a pushed sha may have no run before CI is taken for not running it
+_UNREACHABLE = re.compile(r"Could not resolve (?:host|proxy)|Failed to connect to|Could not connect to server|connect to host \S+ port|Connection (?:was )?reset|Connection timed out|"
+                          r"Operation timed out|Connection closed by|hung up unexpectedly|unexpected disconnect|returned error: 5\d\d|Network is unreachable|No route to host|"
+                          r"Broken pipe", re.IGNORECASE)  # a push that did not reach the server or lost it, in the words of git, curl and ssh
+_REFUSED = re.compile(r"rejected|denied|\b403\b", re.IGNORECASE)  # the server's no, which wins: it can stand beside a hang-up
 
 
 def _git(root, *args, timeout=GIT_TIMEOUT_S):
@@ -61,8 +67,9 @@ class CiStop(Exception):
     """The project has CI (`has_ci`) and CI cannot give the answer: the caller stops and the owner decides; the checks are never run here in its
     place. `detail` is the text for whoever reads the stop (the failed jobs of a red run)."""
 
-    def __init__(self, why, detail="", red=False):
+    def __init__(self, why, detail="", red=False, lost=False):
         super().__init__(why)
+        self.lost = lost  # `lost`: GitHub gave no answer (`gh.GhError.lost`), so the same call can be made later
         self.detail, self.red = detail, red  # `red`: CI ran the commit and it failed (a verdict), not an answer that is missing or undecided
 
 
@@ -137,7 +144,7 @@ def base_green(top, base, say, cfg):
         lines = []
         ev, why = _verdict(top, *found, base, runs, lines.append)
     except gh.GhError as e:
-        undecided(_first_line(str(e), 400), hint=" (install or log in to gh)")
+        undecided(_first_line(str(e), 400), hint="" if e.lost else " (install or log in to gh)")
     if ev is None:
         undecided(why)
     if ev["rc"]:
@@ -213,7 +220,8 @@ def _push(root, owner, repo, branch):
     info = gh.api("repos/%s/%s" % (owner, repo), cwd=root)
     got = _git(root, "push", "origin", "refs/heads/%s:refs/heads/%s" % (branch, branch), timeout=PUSH_TIMEOUT_S)
     if got.returncode:
-        raise CiStop("the push of %s failed: %s" % (branch, _first_line(got.stderr or got.stdout)))
+        lost = got.returncode == 124 or bool(_UNREACHABLE.search(got.stderr or "") and not _REFUSED.search(got.stderr or ""))  # 124: `_git`'s time-out
+        raise CiStop("the push of %s failed: %s" % (branch, _first_line(got.stderr or got.stdout)), lost=lost)
     return info
 
 
@@ -253,9 +261,9 @@ def run(root, sha, cfg, say, timeout, protected):
         say("CI gate not used (%s); running the checks here" % why)
         return None
 
-    def stop(why):
+    def stop(why, lost=False):
         say("CI gate stopped (%s); the checks are not run here, the project has CI" % why)
-        raise CiStop(why)
+        raise CiStop(why, lost=lost)
 
     found, why = _ready(root, sha, protected)
     if not found:
@@ -265,9 +273,9 @@ def run(root, sha, cfg, say, timeout, protected):
     try:
         info = _push(root, owner, repo, branch)
     except gh.GhError as e:
-        return stop("%s (install or log in to gh)" % _first_line(str(e)))
+        return stop("%s%s" % (_first_line(str(e)), "" if e.lost else " (install or log in to gh)"), e.lost)
     except CiStop as e:
-        return stop(str(e))
+        return stop(str(e), e.lost)
     say("pushed %s at %s" % (branch, sha[:7]))
     try:
         number = _pull(root, owner, repo, branch, cfg, say, info)
@@ -289,7 +297,7 @@ def run(root, sha, cfg, say, timeout, protected):
                 return stop("no result from CI in %d s (project.check_timeout_s)" % timeout)
             time.sleep(poll)
     except gh.GhError as e:
-        return stop(_first_line(str(e)))
+        return stop(_first_line(str(e)), e.lost)
 
 
 def read(root, sha, say):

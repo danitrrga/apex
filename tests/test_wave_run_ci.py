@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 from test_wave_prepare import task  # noqa: E402
 from wave_run_world import ORCH, orchestra, kill_group, ROOT, T, WORLDS, WORLDS_LOCK, finish_run, journal_units, line_of, sent, start_run, wait_for, world  # noqa: E402
-from apex import state as state_mod  # noqa: E402
+from apex import state as state_mod, sysutil  # noqa: E402
 
 s = helpers.Suite()
 URL = "https://github.com/example/toy.git"
@@ -91,6 +91,8 @@ while rest:
         json.load(sys.stdin)
     else:
         path = a
+if os.path.exists(os.path.join(D, "gh-down")):
+    fail("error connecting to api.github.com\\ncheck your internet connection or https://githubstatus.com")
 route, _, query = path.partition("?")
 q = dict(kv.split("=", 1) for kv in query.split("&") if "=" in kv)
 if route == P + "/pulls" and method == "GET":
@@ -630,7 +632,43 @@ def case_fixer_refused(root, S):
     S.eq("refused: the fixer started again", [u for u in units(c.w) if u == "fix-1"], ["fix-1", "fix-1"])
 
 
-CASES = [case_off, case_on, case_red, case_lost, case_resume_pending, case_resume_fixer, case_resume_three, case_resume_two_red, case_settle_fixer, case_note_skips_asking, case_fixer_uncured, case_resume_uncured, case_fixer_gives_up, case_fixer_unreleased, case_fixer_no_answer, case_fixer_no_answer_paused, case_fixer_refused]
+def case_gh_lost(root, S):
+    """GitHub is lost while the closing run's gate waits for CI, after its push and with the pull request open: the run pauses (state `active`), and `--resume`
+    goes on to done with no worker started again (the review is not paid again), no second pull request and no second push.
+    Red before: FAIL: gh lost: the closing run pauses: got ('needs-owner', 3), want ('active', 3); the resume answered 'ended needs-owner: there is nothing to resume'"""
+    finding = {"id": "F1", "file": "src/a.py", "line": 1, "claim": "a.py drops the last row", "evidence": "line 1", "severity": "medium"}
+    c = CiWorld([task("T1", 1, ["src/a.py"])], [GREEN, {"hold": True, "conclusion": "success"}],
+                behave={"units": {"r1": {"mode": "ok", "findings": [finding]}, "r1-verifier": {"mode": "ok", "verdicts": [{"id": "r1-F1", "verdict": "fix", "severity": "medium", "reason": "real"}]}, "fix-1": {"mode": "ok", "files": {"src/a.py": "fixed\n"}, "findings": ["r1-F1"]}},
+                        "files": {"T1": {"src/a.py": "a1\n"}}})
+    w = c.w
+    r, m = finish(c.start(root))
+    S.ok("gh lost: the part run is done", bool(m) and m.group(2) == "done", "got %r %r" % (r.stdout[-300:], r.stderr[-300:]))
+    env = w.env(APEX_CI_POLL_S="0.05", APEX_CI_NO_RUN_S="20", APEX_GH_BACKOFF_S="0", APEX_RUN_LIMIT_S="120")
+    p = w._track(sysutil.spawn_group([sys.executable, os.path.join(root, "bin", "apex"), "wave", "close", "--phase", w.part], cwd=w.cwd, env=env,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True))
+    asked = len(c.calls())
+    wait_for(lambda: any("event=pull_request" in x for x in c.calls()[asked:]) or p.poll() is not None, secs=90 * T)  # the close's head is pushed and CI is being asked
+    helpers.write(c.dir, "gh-down", "")
+    r = finish_run(p, timeout=120 * T)
+    run = next(x for x in w.runs() if (w.state(x).get("args") or {}).get("from") == "close")
+    S.eq("gh lost: the closing run pauses", (w.state(run)["state"], r.returncode), ("active", 3))
+    S.ok("gh lost: it says how to carry on", "apex wave run --resume %s" % run in r.stdout, r.stdout[-600:])
+    before, pushed, runs = [x["unit"] for x in w.starts()], c.pushes(), w.runs()
+    # Seen red: FAIL: gh lost: a second close starts no run beside the paused one: got (3, 2 runs more ...)
+    again = subprocess.run([sys.executable, os.path.join(root, "bin", "apex"), "wave", "close", "--phase", w.part], cwd=w.cwd, env=env, capture_output=True, text=True, timeout=120 * T)
+    S.eq("gh lost: a second close starts no run beside the paused one", (again.returncode, w.runs(), [x["unit"] for x in w.starts()]), (2, runs, before))
+    S.ok("gh lost: the second close names the resume", "apex wave run --resume %s" % run in again.stderr, again.stderr[-600:])
+    os.remove(os.path.join(c.dir, "gh-down"))
+    c.go(1)
+    r = c.resume(root, run)
+    m = line_of(r)
+    S.ok("gh lost: the resumed run is done", bool(m) and m.group(2) == "done" and m.group(1) == run, "got %r %r" % (r.stdout[-400:], r.stderr[-300:]))
+    S.eq("gh lost: the review is not paid again: the workers started in all", [x["unit"] for x in w.starts()], before + ["r2-recheck"])
+    S.eq("gh lost: one pull request was opened", len([x for x in c.calls() if "--method POST repos/example/toy/pulls" in x]), 1)
+    S.eq("gh lost: nothing was pushed again", c.pushes(), pushed)
+
+
+CASES = [case_gh_lost, case_off, case_on, case_red, case_lost, case_resume_pending, case_resume_fixer, case_resume_three, case_resume_two_red, case_settle_fixer, case_note_skips_asking, case_fixer_uncured, case_resume_uncured, case_fixer_gives_up, case_fixer_unreleased, case_fixer_no_answer, case_fixer_no_answer_paused, case_fixer_refused]
 
 
 if __name__ == "__main__":

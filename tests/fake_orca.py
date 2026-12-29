@@ -690,7 +690,7 @@ def _dispatch(argv):
         if sh.get("state") == "succeeded" and d.get("settled_at") is None:
             d["settled_at"] = time.time()
         done_log(dispatch=flag(argv, "--dispatch"))
-        say(dict(sh, dispatchId=flag(argv, "--dispatch"), taskId=d["task"], runId=d["orca_run"], liveness="alive", terminal=d["terminal"]))
+        say(dict(sh, dispatchId=flag(argv, "--dispatch"), taskId=d["task"], runId=d["orca_run"], liveness="live", terminal=d["terminal"]))
     if argv[:2] == ["orchestration", "dispatch-show"]:
         did, d = next(((k, x) for k, x in reversed(list(state["dispatches"].items())) if x["task"] == flag(argv, "--task")), (None, None))
         done_log(dispatch=did)

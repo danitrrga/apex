@@ -11,6 +11,7 @@ Seen red before the rows existed (bin/apex had no `tags` object):
 import io
 import json
 import os
+import subprocess
 import sys
 from contextlib import redirect_stderr, redirect_stdout
 
@@ -461,5 +462,21 @@ for tag, ref, at, short in (("master", None, "HEAD", "master"), ("origin/master"
          (short, short + ":.github/tags.json"))
     r = helpers.apex(named, "tags", "list")
     s.eq("a tag named %s: tags list too" % tag, first(r)[:2], (0, ["catalogue: %s:.github/tags.json" % short]))
+
+# git's output is UTF-8 whatever the code page: a folder and a branch with a letter the locale cannot decode (Windows: cp1252 has no byte 0x81, the second of
+# this one; elsewhere the POSIX locale is ASCII). Seen red (Windows): FAIL: a path outside the code page: tags check: got 1 ... AttributeError: 'NoneType' object has no attribute 'strip'
+ASCII = {"PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0", "LC_ALL": "POSIX"}
+home = helpers.toy_repo()
+far = os.path.join(helpers.mkdtemp("apex-far-"), "\u00c1")
+helpers.git(home, "worktree", "add", "-q", "-b", "fix/\u00c1", far)
+helpers.write(far, "\u00c1.txt", "x\n")
+helpers.git(far, "add", "-A")
+helpers.git(far, "commit", "-q", "-m", "a change")
+if os.name == "nt":  # an ASCII locale elsewhere cannot name the folder at all: Python refuses the path, whatever apex does
+    r = helpers.apex(far, "tags", "check", "--base", "master", env=ASCII)
+    s.ok("a path outside the code page: tags check", r.returncode == 0, "got %d %s" % (r.returncode, r.stderr[-300:]))
+code = "import sys; sys.path.insert(0, sys.argv[1]); from apex.commands import panel; print(ascii(panel._branch(sys.argv[2])))"
+r = subprocess.run([sys.executable, "-c", code, os.path.join(helpers.ROOT, "lib"), far], env=helpers.clean_env(**ASCII), capture_output=True, text=True)
+s.eq("a branch outside the code page: the panel reads it", r.stdout.strip(), ascii("fix/\u00c1"))
 
 s.done()

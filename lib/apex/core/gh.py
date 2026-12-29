@@ -17,7 +17,7 @@ A missing `gh` or a missing login is `GhNotArmed` (a `GhError`): the caller says
 empty list.
 
 One retry rule for reads (`_retry`, which `api` applies): a read that fails on
-a transient error (a timeout, an HTTP 5xx, a connection reset, an EOF) is run again, TRIES in all, after a backoff of
+a transient error (a timeout, an HTTP 5xx, a connection reset, an EOF, a lost network) is run again, TRIES in all, after a backoff of
 `APEX_GH_BACKOFF_S` seconds (BACKOFF_S) times the number of tries so far. A read is a GET, or a POST to `graphql` whose query, past
 leading whitespace and `#` comments, does not start with `mutation`: `api` decides it from the method, the path and the body. A
 write, an HTTP 4xx and a missing `gh` or login are called once.
@@ -38,11 +38,13 @@ PER_PAGE = 100
 MAX_PAGES = 30
 TIMEOUT_S = 60
 TRIES = 3
-BACKOFF_S = 2.0
+BACKOFF_S = 10.0  # waits of 10 and 20 s: a drop of the network of 30 s is survived, and what GitHub answers is never waited on
 
 
 class GhError(Exception):
     """`gh` failed, is missing, or answered something that is not what was asked for."""
+
+    lost = False  # a transient failure (`_TRANSIENT`, a time-out) that the tries did not outlast: GitHub gave no answer
 
 
 class GhNotArmed(GhError):
@@ -53,7 +55,12 @@ NO_LOGIN_EXIT = 4  # gh's own "authentication required" exit code, with this fir
 _NO_LOGIN = "To get started with GitHub CLI"
 
 
-_TRANSIENT = re.compile(r"HTTP 5\d\d|time(?:d )?\s?out|connection reset|\bEOF\b", re.IGNORECASE)
+_TRANSIENT = re.compile(r"HTTP 5\d\d|time(?:d )?\s?out|connection reset|\bEOF\b|error connecting to|dial tcp|no such host|forcibly closed|wsasend|wsarecv", re.IGNORECASE)
+
+
+def _transient(r):
+    """Whether the failed `gh` of the CompletedProcess `r` got no answer from GitHub. An HTTP 4xx is an answer, whatever words it quotes (a branch named for a time-out)."""
+    return not re.search(r"HTTP 4\d\d", r.stderr or "") and bool(_TRANSIENT.search("%s\n%s" % (r.stderr or "", r.stdout or "")))
 
 
 def is_read(path, method="GET", body=None):
@@ -70,7 +77,7 @@ def is_read(path, method="GET", body=None):
 
 def _retry(run):
     """The result of `run()`, a function that runs `gh` once and returns its CompletedProcess or raises TimeoutExpired, run again after a
-    transient failure (a timeout, or a non-zero exit whose message `_TRANSIENT` knows) up to TRIES in all. The last try's result is
+    transient failure (a timeout, or a non-zero exit that `_transient` knows) up to TRIES in all. The last try's result is
     handed back, or its TimeoutExpired raised; any other exception (gh not found) ends it at once."""
     for tried in range(1, TRIES + 1):
         try:
@@ -79,7 +86,7 @@ def _retry(run):
             if tried == TRIES:
                 raise
         else:
-            if not r.returncode or tried == TRIES or not _TRANSIENT.search("%s\n%s" % (r.stderr or "", r.stdout or "")):
+            if not r.returncode or tried == TRIES or not _transient(r):
                 return r
         time.sleep(env_seconds("APEX_GH_BACKOFF_S", BACKOFF_S) * tried)
 
@@ -95,13 +102,17 @@ def api(path, method="GET", body=None, cwd=None):
     except FileNotFoundError:
         raise GhNotArmed("gh is not installed or not on PATH")
     except subprocess.TimeoutExpired:
-        raise GhError("gh api %s did not answer within %d s" % (path, TIMEOUT_S))
+        e = GhError("gh api %s did not answer within %d s" % (path, TIMEOUT_S))
+        e.lost = True
+        raise e
     except OSError as e:
         raise GhError("cannot run gh (%s)" % e)
     if r.returncode:
         if r.returncode == NO_LOGIN_EXIT and (r.stderr or "").startswith(_NO_LOGIN):
             raise GhNotArmed("gh has no login: %s" % r.stderr.strip().splitlines()[0])
-        raise GhError("gh api %s failed (%d): %s" % (path, r.returncode, r.stderr.strip() or r.stdout.strip() or "no output"))
+        e = GhError("gh api %s failed (%d): %s" % (path, r.returncode, r.stderr.strip() or r.stdout.strip() or "no output"))
+        e.lost = _transient(r)
+        raise e
     if not r.stdout.strip():
         return None
     try:

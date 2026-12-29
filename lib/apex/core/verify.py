@@ -12,7 +12,7 @@ read again at the end: a HEAD that moved proves neither commit, so the row says 
 
 With `ci=True` (the final merge of `wave merge`, not `apex verify` by hand) the gate is first GitHub CI on the pushed
 branch (`core.ci_gate`): its answer is the evidence, `source: ci`, and no local check runs. The local gate runs only when the project has no CI (no GitHub
-origin, no workflow file at the sha, no branch or a protected one); with CI, a CI that cannot answer is exit 2 (a line says why) and a pull request
+origin, no workflow file at the sha, no branch or a protected one); with CI, a CI that cannot answer is exit 2 (a line says why), or `LOST` when GitHub gave no answer, and a pull request
 that conflicts with its base is `CONFLICT`, which `execute.integrate` answers by merging the default branch in. `apex verify --pr N` on a project with CI only reads CI's verdict
 on HEAD (`read_ci`, `ci_gate.read`: it pushes nothing, opens nothing and waits for nothing; a head with no finished run is exit 2 and nothing is posted); plain `apex verify` keeps the local gate.
 
@@ -250,8 +250,11 @@ def _destination(root, dir):
 CONFLICT = 3  # `verify(ci=True)`'s code when the pull request conflicts with its base: nothing ran, `execute.integrate` merges the default branch in
 
 
+LOST = 4  # `verify(ci=True)`'s code when GitHub gave no answer (`CiStop.lost`): `execute.integrate` marks the result, and the run pauses
+
+
 def verify(cwd, dir=None, say=lambda line: None, ci=False, read_ci=False):
-    """Run the gate. Returns `(code, ev)`: code 0 green, 1 a red check, 2 it could not prove the commit, `CONFLICT` (with `ci`) a pull request that conflicts with its base; `ev` the evidence
+    """Run the gate. Returns `(code, ev)`: code 0 green, 1 a red check, 2 it could not prove the commit, `CONFLICT` (with `ci`) a pull request that conflicts with its base, `LOST` (with `ci`) GitHub gave no answer; `ev` the evidence
     dict (None when nothing ran). `say` receives each progress line. State and config problems raise
     state.StateError or config.ConfigError before anything runs. Each check has the project's `check_timeout_s`. `ci` takes GitHub CI as the gate when it can (module docstring); `read_ci` (`apex verify --pr N`) only reads CI's verdict on this commit
     (`ci_gate.read`: no push, no wait; no finished run is exit 2), where the project has CI, and runs the local checks where it has none."""
@@ -271,8 +274,8 @@ def verify(cwd, dir=None, say=lambda line: None, ci=False, read_ci=False):
     protected = default_names(root, cfg) | set((cfg["project"].get("production") or {}).get("branches") or [])
     try:
         ev = ci_gate.run(root, sha, cfg, say, timeout, protected) if ci else ci_gate.read(root, sha, say) if read_ci else None
-    except ci_gate.CiStop:  # the project has CI and it cannot answer: it was said, and the checks are not run here in its place
-        return 2, None
+    except ci_gate.CiStop as e:  # the project has CI and it cannot answer: it was said, and the checks are not run here in its place
+        return LOST if e.lost else 2, None
     except ci_gate.Conflict as e:
         say("CI gate: %s" % e)
         return CONFLICT, None

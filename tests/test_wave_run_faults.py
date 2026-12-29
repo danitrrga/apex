@@ -482,6 +482,95 @@ def case_idle_looked_twice(root, S):
         orca.show = real
 
 
+def case_exited(root, S):
+    """A worker whose session exited without settling is judged by its last line: at once when that is a reply line, else after the grace a succeeded one gets.
+    No idle window, no second look. An open question of it is waited for, and a paused one is sent on as a stopped one is.
+    Seen red: FAIL: exited, not settled, no reply line yet: waited for: got 'cut mid-sentence', want None; FAIL: exited while asking: not judged: got 'done ...', want None;
+    FAIL: paused, exited, stop_unknown: sent on: got (None, [], True), want (None, ['T1'], False)"""
+    from apex.execute import orca, run as run_mod
+    r = object.__new__(run_mod.Run)
+    r.st, r.save, r.limit, r.idle_s, r.settle, r.unhold = {}, lambda: None, lambda role: 10 ** 10, 10 ** 10, lambda rec, state=None: None, lambda: None
+    sent = []
+    r.unpause = lambda rec: (sent.append(rec["unit"]), rec.update(paused=False))
+    done = "done /w/.apex-agent/r-1/T1/report.json commits=1"
+    said = ["cut mid-sentence"]
+    r.reply = lambda rec: said[0]
+    real = orca.show
+
+    def rec(**more):
+        return dict({"unit": "T1", "role": "executor", "dispatch": "ctx_1", "released": False, "started": time.time(), "idle_since": None, "line": None}, **more)
+
+    def see(state, liveness):
+        orca.show = lambda d, retry=True: {"state": state, "liveness": liveness, "waitingOnHuman": "unknown"}
+
+    try:
+        see("ready", "exited")
+        w = rec()
+        S.eq("exited, not settled, no reply line yet: waited for", r.poll(w), None)
+        w["settled_since"] = (w.get("settled_since") or time.time()) - 100
+        S.eq("exited, not settled, still none after the grace: judged", r.poll(w), "cut mid-sentence")
+        said[0] = done
+        S.eq("exited, not settled, its reply line there: judged at once", r.poll(rec()), done)
+        said[0] = "cut mid-sentence"
+        see("failed", "exited")
+        S.eq("control: a failed one is judged at once", r.poll(rec()), "cut mid-sentence")
+        said[0] = done
+        see("ready", "live")
+        S.eq("control: a live one is waited on", r.poll(rec()), None)
+
+        see("ready", "exited")
+        asking = rec(asking=time.time(), ask_since=time.time())
+        S.eq("exited while asking: not judged", r.poll(asking), None)
+        r.st["relay"] = {"msg_1": {"dispatch": "ctx_1", "answer": None}}
+        S.eq("exited while asking, no answer yet: not judged", r.poll(asking), None)
+        r.st["relay"]["msg_1"]["answer"] = "msg_2"
+        S.eq("exited, its question answered: judged", r.poll(asking), done)
+        r.st = {}
+
+        for label, state, liveness, want in (("paused, exited, stop_unknown: sent on", "stop_unknown", "exited", (None, ["T1"], False)),
+                                             ("paused, exited, ready: sent on", "ready", "exited", (None, ["T1"], False)),
+                                             ("control: paused, stopping and live: only polled", "stopping", "live", (None, [], True)),
+                                             ("control: paused, it succeeded before the stop: judged", "succeeded", "exited", (done, [], False))):
+            see(state, liveness)
+            del sent[:]
+            w = rec(paused=True)
+            S.eq(label, (r.poll(w), sent, w["paused"]), want)
+    finally:
+        orca.show = real
+
+
+def case_close_refusal(root, S):
+    """A paused closing run refuses a second one of its own branch and repository only, and the refusal claims no run number.
+    Seen red: FAIL: paused on another branch: a close starts: got 'refused'; FAIL: refused: no run folder is left: got [..'-close-..-1'], want []"""
+    from apex import config
+    from apex.execute import close as close_mod
+    repo, other = helpers.toy_repo(), helpers.toy_repo({"README": "another\n"})
+    phase = os.path.join(repo, ".apex", "milestones", "v1", "phases", "01-alpha")
+    os.makedirs(phase)
+    cfg = config.load(repo, quiet=True)
+    head = helpers.git(repo, "rev-parse", "HEAD").strip()
+    runs = os.path.join(config.apex_dir(repo), "runs")
+    saved = close_mod.prepare.need_orca, close_mod.run_mod.all_states, close_mod.run_mod.drive, close_mod.run_mod.load_state
+    close_mod.prepare.need_orca = lambda: None
+    close_mod.run_mod.drive = lambda *a: ("done", "", [])
+    close_mod.run_mod.load_state = lambda top, run: {}
+    try:
+        for label, branch, checkout, want in (("paused on another branch: a close starts", "other", repo, "started"), ("paused in another repository: a close starts", "master", other, "started"),
+                                             ("paused on this branch of this repository: refused", "master", repo, "refused")):
+            st = {"run": "01-alpha-close-abc-1", "state": "active", "branch": branch, "part_dir": phase, "args": {"from": "close", "checkout": checkout}}
+            close_mod.run_mod.all_states = lambda top, part_dir=None, st=st: [st]
+            before = sorted(os.listdir(runs)) if os.path.isdir(runs) else []
+            try:
+                close_mod._fresh(repo, cfg, phase, {"size": {"tag": "normal"}, "tasks": []}, head, head, lambda line: None)
+                got = "started"
+            except close_mod.WaveError:
+                got = "refused"
+            S.eq(label, got, want)
+        S.eq("refused: no run folder is left", sorted(set(os.listdir(runs)) - set(before)), [])
+    finally:
+        close_mod.prepare.need_orca, close_mod.run_mod.all_states, close_mod.run_mod.drive, close_mod.run_mod.load_state = saved
+
+
 def case_resume_idle_clock(root, S):
     """A resumed run starts the idle clock of each worker anew: the window and the second look are those of the process that polls.
     Seen red: FAIL: resumed: the idle clock is anew: got (1.0, True), want (None, None)"""
@@ -731,7 +820,7 @@ def case_gate_command_quoted(root, S):
          ["apex", "wave", "run", "--part-dir", part, "--branch", "apex/a&b", "--from", "gate"])
 
 
-CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_idle_looked_twice, case_idle_window_past_limit, case_sent_on_line, case_resume_idle_clock, case_stop_unconfirmed, case_cut_off_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_idle_looked_twice, case_idle_window_past_limit, case_exited, case_close_refusal, case_sent_on_line, case_resume_idle_clock, case_stop_unconfirmed, case_cut_off_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:

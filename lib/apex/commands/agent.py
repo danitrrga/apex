@@ -10,7 +10,8 @@ owner's `model: <name>` for a critique); the model is checked against the agent'
 `wait <dispatch> [--timeout S]` returns once the worker settled and prints `{state, line}`, `line` being the last reply line
 of the worker: exit 0 for `succeeded`, 1 for `failed` or `stopped` or an Orca that stopped answering, 124 past `--timeout`. It also returns,
 with exit 3, while a question of the worker is open: `{state, question, answer}`, `state` being `question` or `escalation` and `answer` the
-command that answers it; then run `wait` again. It only peeks: Orca tells a worker whose question was taken to decide alone. Once the
+command that answers it; then run `wait` again. A worker whose session exited without settling (`liveness` `exited`), with no question open, ends it too: exit 1, its state and
+last line. It only peeks: Orca tells a worker whose question was taken to decide alone. Once the
 worker settled it closes the tab `start` made for it, found from what Orca says (`_close_sender`). The poll pauses APEX_AGENT_POLL_S seconds (default 5).
 
 `answer <dispatch> --body-file FILE|-` gives the text (`-`: stdin) to the worker as the reply to that same question. Exit 0 when given, 1 when no
@@ -190,6 +191,8 @@ def wait(argv):
                     return 3
             except orca.OrcaError:
                 pass  # the mailbox is out of reach (the sender's tab was closed): the worker may be fine, so wait on
+            if shown.get("liveness") == "exited":  # an exited session never settles; its open question came first
+                break
             if deadline is not None and time.monotonic() >= deadline:
                 sys.stderr.write("apex agent: the worker %s is still running after %s s\n" % (dispatch, got["--timeout"]))
                 return 124

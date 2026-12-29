@@ -502,7 +502,7 @@ in `.github/tags.json` is above the task's own severity (Principle 12) has faile
 the new attempt is told to drop the change and report the defect in `outside`.
 
 A needs-owner stop is a pause (state `active`, workers kept, `--resume` carries on) when Orca gave a call no answer (a fault that passes is asked again first, for
-`APEX_ORCA_RETRY_S`, 300 s, and a stop Orca cannot confirm is no answer, except that of a seat at its usage limit, which is asked again; a follow-up to a worker that gets no answer ends the run instead, and so does a worker that cannot be stopped after a change of the shared git setup), when Orca gave no clear answer to a worker's start (the resume asks it whether the worker is there) or to `worktree create` (the resume names the branch that may be left and makes another), when the shared git setup changed while a batch ran, and when a read-only seat changed tracked files (or HEAD) in its worktree twice; open
+`APEX_ORCA_RETRY_S`, 300 s, and a stop Orca cannot confirm is no answer, except that of a seat at its usage limit, which is asked again; a follow-up to a worker that gets no answer ends the run instead, and so does a worker that cannot be stopped after a change of the shared git setup), when Orca gave no clear answer to a worker's start (the resume asks it whether the worker is there) or to `worktree create` (the resume names the branch that may be left and makes another), when the shared git setup changed while a batch ran, when a read-only seat changed tracked files (or HEAD) in its worktree twice, and when the gate lost GitHub (no answer to `gh` or to the push); open
 review findings, a fixer with no commit, rounds or the mechanical limit (two fixers per failure) used up and a red base the part did not make are ends, and
 `--resume` refuses them. An interrupt is a pause too: to pause a run, interrupt its own terminal (`orca terminal send --terminal <handle>
 --interrupt`). Its workers are stopped and kept, `--resume` sends each on from where it was, and `apex wave remove --run R` drops the run
@@ -590,7 +590,7 @@ usage error or outside a repository.
 worker, with the agent and model `.claude/apex.json` names for it, the body of `agents/<role>.md` and the brief as its spec, and prints
 `{dispatch, run}`. Exit 0, 2 for a usage error, an unknown role or an unusable configuration, 1 when Orca refused. `apex
 agent wait <dispatch> [--timeout S]` returns once the worker settled and prints `{state, line}`: exit 0 for
-`succeeded`, 1 for `failed` or `stopped` or an Orca that stopped answering, 124 past the timeout. It then closes
+`succeeded`, 1 for `failed` or `stopped`, for a worker whose session exited without settling, or for an Orca that stopped answering, 124 past the timeout. It then closes
 the tab `start` made as the sender, known by its title. While the worker has an open question, `wait` returns with exit 3 and prints
 `{state, question, answer}`: run the command in `answer` with your answer on stdin, then `wait` again. The poll pauses
 `APEX_AGENT_POLL_S` seconds (default 5). `apex agent answer <dispatch> --body-file FILE|-` replies to the worker's oldest open

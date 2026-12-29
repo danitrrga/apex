@@ -92,7 +92,7 @@ def two_part(wr, tasks=None):
 
 
 def close(w, *extra, looked=("src/a.py", "src/b.py"), **env):
-    return helpers.apex(w.cwd, "wave", "close", "--phase", w.part, *extra, env=w.env(FAKE_LOOKED=json.dumps(looked if isinstance(looked, dict) else list(looked)), **env))
+    return helpers.apex(w.cwd, "wave", "close", "--phase", w.part, *extra, env=w.env(APEX_GH_BACKOFF_S="0", FAKE_LOOKED=json.dumps(looked if isinstance(looked, dict) else list(looked)), **env))
 
 
 def per_part_record(w, files):
