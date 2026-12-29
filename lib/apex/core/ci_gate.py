@@ -27,6 +27,7 @@ project with CI (`has_ci`) never falls back to the local checks: it waits for a 
 Imports the standard library, apex.config, apex.util, core.evidence and core.gh.
 """
 import os
+import re
 import subprocess
 import time
 from urllib.parse import quote
@@ -40,6 +41,7 @@ GIT_TIMEOUT_S = 30
 PUSH_TIMEOUT_S = 120
 POLL_S = 15.0
 NO_RUN_S = 300.0  # how long a pushed sha may have no run before CI is taken for not running it
+_UNREACHABLE = re.compile(r"Could not resolve (?:host|proxy)|Failed to connect to|connect to host \S+ port|did not finish in")  # a push that reached nobody, in git's and ssh's words (and `_git`'s own)
 
 
 def _git(root, *args, timeout=GIT_TIMEOUT_S):
@@ -214,7 +216,7 @@ def _push(root, owner, repo, branch):
     info = gh.api("repos/%s/%s" % (owner, repo), cwd=root)
     got = _git(root, "push", "origin", "refs/heads/%s:refs/heads/%s" % (branch, branch), timeout=PUSH_TIMEOUT_S)
     if got.returncode:
-        raise CiStop("the push of %s failed: %s" % (branch, _first_line(got.stderr or got.stdout)))
+        raise CiStop("the push of %s failed: %s" % (branch, _first_line(got.stderr or got.stdout)), lost=bool(_UNREACHABLE.search(got.stderr or "")))
     return info
 
 
@@ -268,7 +270,7 @@ def run(root, sha, cfg, say, timeout, protected):
     except gh.GhError as e:
         return stop("%s%s" % (_first_line(str(e)), "" if e.lost else " (install or log in to gh)"), e.lost)
     except CiStop as e:
-        return stop(str(e))
+        return stop(str(e), e.lost)
     say("pushed %s at %s" % (branch, sha[:7]))
     try:
         number = _pull(root, owner, repo, branch, cfg, say, info)
