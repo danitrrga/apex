@@ -323,7 +323,7 @@ CASES.update({
     "protected paths, no recipe": ([pr(MEDIUM)], [MED_NONE], {"recipe": None}),
     "a recipe whose protected paths are null": ([pr(MEDIUM)], [MED_NONE], {"recipe": '{"project": {"protected_paths": null}}'}),
 })
-for bad in (False, 0, "", {}, "src/**", [5], ["src/**", None]):
+for bad in (False, 0, "", {}, "src/**", [5], ["src/**", None], [""], ["src/**", "  "]):
     CASES["a recipe whose protected paths are %r" % (bad,)] = (
         [pr(MEDIUM)], [("error", CANNOT + "project.protected_paths is %r, not a list of globs" % (bad,))],
         {"recipe": json.dumps({"project": {"protected_paths": bad}})})
