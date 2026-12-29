@@ -11,7 +11,7 @@ git resolves (`HEAD` would always match).
 `.gitignore` included. Nothing is written under `.git`: Claude Code asks permission for it as a sensitive path under
 `acceptEdits`, and refuses an isolated agent's write outside its worktree. The ignore file is written once and never rewritten.
 
-`load_state(top, run)` is the one read of a run's state.json.
+`load_state(top, run)` is the read of a run's state.json for the steps of a wave (cleanup, cost and the lists keep their own).
 
 Imports only the standard library, apex.config and apex.sysutil.
 """
