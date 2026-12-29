@@ -5,11 +5,11 @@ converge --run R. ui-walk.md (execute/references) is the user of each.
 `start` runs `project.app_run.up` in --repo (default: the current repository), or, with `orca` on PATH, in a worktree of its own, `<part>-ui-walk-r<K>`
 (made through execute/spawn.py: a child row of --repo when Orca lists it, at its HEAD; recorded as `worktree` in run.json), waits for the app, opens one probe session with the demo
 login `up` left in `<run>/login.json`, sees the `ready` text, closes it and writes `<D>/ui-walk/<part>-<round>/run.json`. Exit 0 armed; 77 a
-NOT RUN (printed `NOT RUN, NOT ARMED: ...`, never 0); 2 a usage error or an url that is not local or already answers; 1 any other failure,
-with the app brought down. `stop` closes every session with a daemon file in the run's socket folder, ends a daemon pid that outlives `close`
+NOT RUN (printed `NOT RUN, NOT ARMED: ...`, never 0); 2 a usage error, an url that is not local, cannot be sent or already answers, or a
+session an earlier walk left; 1 any other failure. A start that fails or is interrupted brings the app down. `stop` closes every session with a daemon file in the run's socket folder, ends a daemon pid that outlives `close`
 (only one older than its pid file), removes the socket folder (kept while a session
-is left), profiles/ and login.json, runs `down`, writes down.json; exit 1 when a session
-is left or the app still answers. After `down`, `stop` removes the walk's worktree (Orca `worktree rm` and `git branch -d`), and keeps it, saying why in
+is left), profiles/ and login.json, runs `down` (not when the walk's worktree is gone), writes down.json; exit 1 when a session
+is left or the app still answers. `--dir` takes the runs with no down.json and those whose down.json says one of the two. After `down`, `stop` removes the walk's worktree (Orca `worktree rm` and `git branch -d`), and keeps it, saying why in
 down.json's `worktree`, when it holds changes or the app still answers. `converge` turns the CONFIRMED and PLAUSIBLE rows of every verified-*.json into fix.json (the findings
 `apex wave run --fix` takes, a row with `duplicate_of` left out when the row it names is itself one of them and not a duplicate) and the CONTRADICTED rows, whole, into contradicted.json; UNVERIFIED rows are dropped; exit 1, nothing written, for
 a kept row with no file, an unknown verdict or a repeated id. `browser` is the walkers' one way to the driver: it pins session (`<run>-SESSION`),
@@ -74,6 +74,8 @@ def _answers(url):
         urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, timeout=2).close()  # the status only: a page may never end
     except urllib.error.HTTPError:
         return True
+    except http.client.InvalidURL as e:  # nothing was asked
+        raise Usage("app_run.url %s cannot be sent: %s" % (url, e))
     except (OSError, ValueError):  # first: a connection closed with no answer is an OSError and an HTTPException
         return False
     except http.client.HTTPException:
@@ -294,6 +296,11 @@ def _drop_worktree(rec, repo):
     return "; ".join(["removed"] + notes)
 
 
+def _daemons(sock):
+    """The sessions with a pid file in the run's socket folder."""
+    return sorted(f[:-4] for f in os.listdir(sock) if f.endswith(".pid")) if _mine(sock) else []
+
+
 def _stop_run(run_dir):
     """Everything `stop` does for one run; the down.json it wrote."""
     run = _read(os.path.join(run_dir, "run.json"))
@@ -301,7 +308,7 @@ def _stop_run(run_dir):
         raise Usage("no run.json in %s" % run_dir)
     run["run_dir"] = run_dir
     sock, closed, left = _socket_dir(run_dir), [], []
-    names = sorted(f[:-4] for f in os.listdir(sock) if f.endswith(".pid")) if _mine(sock) else []
+    names = _daemons(sock)
     for name in names:
         _ab(run, name, ["close"])
     for name in names:
@@ -335,9 +342,9 @@ def _stop_run(run_dir):
     except (NotRun, Usage, config.ConfigError):
         app, limit = None, 30
     wt = run.get("worktree")
-    if app:
-        cwd = (wt or {}).get("path")  # an earlier stop may have removed it
-        p = _sh(app["down"], cwd if cwd and os.path.isdir(cwd) else run["repo"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    cwd = (wt or {}).get("path") or run["repo"]
+    if app and os.path.isdir(cwd):  # a walk's worktree is removed only once its app is down
+        p = _sh(app["down"], cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             p.wait(timeout=60)
         except subprocess.TimeoutExpired:
@@ -366,7 +373,10 @@ def _start(argv):
     if _answers(url):
         raise Usage("something already answers at %s: stop it before a walk starts one" % url)
     run_dir = os.path.realpath(os.path.join(o["--dir"], "ui-walk", "%s-%s" % (o["--part"], o["--round"])))
-    os.makedirs(run_dir, mode=0o700, exist_ok=True)
+    if os.path.exists(os.path.join(run_dir, "run.json")) and _daemons(_socket_dir(run_dir)):  # their pid files are all a stop has
+        raise Usage("a session of an earlier walk is left: apex walk stop --run %s first" % run_dir)
+    os.makedirs(run_dir, exist_ok=True)
+    os.chmod(run_dir, 0o700)
     _prepare(run_dir)
     sock = _socket_dir(run_dir)
     _rm(sock)
@@ -375,23 +385,17 @@ def _start(argv):
     run = {"armed": False, "run_dir": run_dir, "repo": repo, "url": url, "binary": binary, "version": version, "socket_dir": sock,
            "capacity": config.cap(cfg, "reviewer")}
     _write(os.path.join(run_dir, "run.json"), run)  # before `up`, so `stop --dir` finds a start that was cut off
-    cwd = repo
-    if sysutil.find_program("orca") is not None:
-        try:
-            cwd = _make_worktree(run, run_dir, repo, o["--part"], o["--round"])
-        except Failed:
-            _stop_run(run_dir)
-            raise
     env = dict(os.environ, APEX_WALK_STATE=os.path.join(run_dir, "login.json"))
     up = None
     try:
+        cwd = _make_worktree(run, run_dir, repo, o["--part"], o["--round"]) if sysutil.find_program("orca") is not None else repo
         with open(os.path.join(run_dir, "up.log"), "wb") as log:
             up = sysutil.spawn_group([sysutil.posix_shell(), "-c", app["up"]], cwd=cwd, env=sysutil.shell_env(env), stdin=subprocess.DEVNULL,
                                      stdout=log, stderr=subprocess.STDOUT)
         if not _wait(lambda: _answers(url) or (up.poll() not in (None, 0)), limit) or not _answers(url):
             raise Failed("%s did not answer within %g s (up exited %s; its output is in %s)" % (url, limit, up.poll(), os.path.join(run_dir, "up.log")))
         _probe(run, app, limit)
-    except (NotRun, Failed, Usage, OSError):
+    except BaseException:  # an interrupt too
         if up is not None and up.poll() is None:  # still working, it could serve after `down`; one that left the app behind is `down`'s
             sysutil.kill_group(up)
             up.wait()
@@ -403,6 +407,12 @@ def _start(argv):
     return 0
 
 
+def _open(run_dir):
+    """No down.json that can be read, or one that says a session or the app was left."""
+    down = _read(os.path.join(run_dir, "down.json"))
+    return not isinstance(down, dict) or bool(down.get("sessions_left") or down.get("app_answers"))
+
+
 def _stop(argv):
     o = _opts(argv, ("--run", "--dir"))
     if ("--run" in o) == ("--dir" in o):
@@ -412,7 +422,7 @@ def _stop(argv):
     else:
         base = os.path.join(o["--dir"], "ui-walk")
         runs = [os.path.realpath(os.path.join(base, n)) for n in sorted(os.listdir(base)) if os.path.isdir(base)] if os.path.isdir(base) else []
-        runs = [r for r in runs if os.path.exists(os.path.join(r, "run.json")) and not os.path.exists(os.path.join(r, "down.json"))]
+        runs = [r for r in runs if os.path.exists(os.path.join(r, "run.json")) and _open(r)]
     bad = 0
     for run_dir in runs:
         down = _stop_run(run_dir)
