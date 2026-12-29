@@ -94,8 +94,8 @@ def validate(data, where):
         if not isinstance(paths, list) or not all(isinstance(g, str) and g for g in paths):
             bad(field + ".paths", "not a list of globs")
         for g in paths:
-            if "{" in g:
-                bad(field + ".paths", "%r: no braces (apex's globs read `{` literally); write one glob per alternative" % g)
+            if globs.brace_problem(g):
+                bad(field + ".paths", globs.brace_problem(g))
     return data
 
 

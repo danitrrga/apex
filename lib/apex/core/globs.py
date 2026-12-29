@@ -33,6 +33,11 @@ def glob_to_regex(glob, nocase=False):
     return re.compile("".join(source) + r"\Z", re.DOTALL | (re.IGNORECASE if nocase else 0))
 
 
+def brace_problem(glob):
+    """Why a configured glob is refused, or None: `{` is literal here, so a glob with braces would not name what it looks like."""
+    return "%r: no braces (apex's globs read `{` literally); write one glob per alternative" % glob if "{" in glob else None
+
+
 def matches(path, glob, nocase=False):
     """True when the glob covers the whole path."""
     return glob_to_regex(glob, nocase).match(path) is not None
