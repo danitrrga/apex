@@ -826,8 +826,7 @@ def cancel_phase(phase_dir):
     for f in ("premortem.md", "plan.md"):
         if (phase / f).exists():
             raise StateError("%s holds %s: the discuss already closed, so the phase is kept, not cancelled" % (phase, f))
-    base = os.path.dirname(str(phase).replace(os.sep, "/").split("/" + PLAN_DIR + "/")[0] + "/" + PLAN_DIR)
-    stored = os.path.relpath(str(phase), base or os.sep).replace(os.sep, "/")
+    stored = _PHASE_PATH.search(str(phase).replace(os.sep, "/")).group(0).lstrip("/")  # as `write_session` wrote it
     sessions = sessions_dir(str(phase))
     shutil.rmtree(str(phase))
     try:
@@ -835,7 +834,7 @@ def cancel_phase(phase_dir):
     except OSError:
         return
     for n in names:
-        if not n.endswith(".json") or n.endswith(".budget.json"):  # a `.budget.json` is an old session's leftover, not a binding
+        if not n.endswith(".json"):
             continue
         try:
             with open(os.path.join(sessions, n), encoding="utf-8") as f:
