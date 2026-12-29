@@ -328,6 +328,10 @@ for bad in (False, 0, "", {}, "src/**", [5], ["src/**", None]):
         [pr(MEDIUM)], [("error", CANNOT + "project.protected_paths is %r, not a list of globs" % (bad,))],
         {"recipe": json.dumps({"project": {"protected_paths": bad}})})
 
+CASES["a recipe whose protected path has a brace"] = ([pr(MEDIUM)], [("error", CANNOT + "project.protected_paths: 'src/{a,b}': no braces "
+                                                      "(apex's globs read `{` literally); write one glob per alternative")],
+                                                      guarded("src/{a,b}"))
+
 # The protections of the merge, each broken on purpose: (the text of the gate, what replaces it, the row that must then fail).
 BREAKS = [
     ("owner = reaches or OWNER_LABEL in", "owner = OWNER_LABEL in", "critical, a valid record"),
