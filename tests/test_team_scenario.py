@@ -136,6 +136,14 @@ s.ok("neither push was forced: both documents commits are in origin's history",
 s.eq("C lists 42 and 43 with their authors", listed(cc, "s-c"), [("42-auth", A), ("43-db", B)])
 s.eq("C is at origin's head", tip(cc), tip(bare))
 
+# ---- a teammate makes no part in another's phase, with the documents on their own branch ---------------------------------------
+listed(cb, "s-b")  # B pulls A's phase
+a42_in_b = os.path.join(cb, PHASES, "42-auth")
+r = run(cb, "s-b", "subphase", "new", a42_in_b, "sneak")
+s.ok("B: subphase new in A's phase: refused, naming A and the way to take it",
+     r.returncode == 1 and "was made by " + A in r.stderr and "apex session attach --take" in r.stderr, "%d %s" % (r.returncode, r.stderr[-300:]))
+s.eq("B: no part made in A's phase", [n for n in os.listdir(a42_in_b) if n.startswith("42.")], [])
+
 # ---- a phase pushed and then cancelled leaves origin on the next docs commit -------------------------------------------------
 exits("A: phase new VIT-45", run(ca, "s-a", "phase", "new", "gone", "--issue", "VIT-45"))
 exits("A: docs commit of 45", run(ca, "s-a", "docs", "commit", "-m", "A opens 45"))
