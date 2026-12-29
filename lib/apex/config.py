@@ -157,9 +157,11 @@ def _read(path):
 
 
 def _strings(entry, key, where, path):
-    v = entry.get(key, [])
+    """`entry[key]`, a list of non-empty strings; no key, or an `entry` that is no table, is the empty list."""
+    v = entry.get(key, []) if isinstance(entry, dict) else []
     if not isinstance(v, list) or not all(isinstance(c, str) and c.strip() for c in v):
         raise _bad(path, "%s.%s is %r, not a list of non-empty strings" % (where, key, v))
+    return v
 
 
 def _declared(ws, project, path):
@@ -297,20 +299,6 @@ def _check_models(cfg, path):
                 raise _bad(path, "models.council.%s is %r: a Haiku model is never a seat of the council (use %s on antigravity, or opus)" % (size, name, COUNCIL_MODEL))
 
 
-def _setup_list(project, path):
-    """project.worktree_setup of a `project` value as the file has it: the shell commands `apex wave setup` runs in a new worktree.
-    Absent (or a project that is no table: nothing in it names a setup) is the empty list. A string would be run one letter at a
-    time, and a command that is empty names nothing to run."""
-    setup = project.get("worktree_setup", []) if isinstance(project, dict) else []
-    if not isinstance(setup, list) or not all(isinstance(c, str) and c.strip() for c in setup):
-        raise _bad(path, "project.worktree_setup is %r, not a list of non-empty shell commands" % (setup,))
-    return list(setup)
-
-
-def _check_setup(cfg, path):
-    _setup_list(cfg.get("project"), path)
-
-
 def setup_commands(cwd=None):
     """`project.worktree_setup` of the main checkout's file (of the repository's entry in the workspace's file, from a nested repository), and nothing else of it: a worktree's setup does not depend on the rest
     of the configuration, so a problem in an unrelated value (a model table, the schema) must not stop it, and a project that never
@@ -322,7 +310,7 @@ def setup_commands(cwd=None):
     if entry is not None:  # a declared repository runs its own setup, never the workspace's
         return list(entry.get("worktree_setup", []))
     data = _read(path)
-    return [] if data is None else _setup_list(data.get("project"), path)
+    return [] if data is None else _strings(data.get("project"), "worktree_setup", "project", path)
 
 
 def _check_timeout(cfg, path):
@@ -339,47 +327,34 @@ def _check_timeout(cfg, path):
 
 def _check_lists(cfg, path):
     """The LIST_KEYS of the project: a list of strings, or null for none; a check may also be a dict with a `command`."""
-    for key in LIST_KEYS:
+    for key in [k for k in LIST_KEYS if k != "worktree_setup"]:  # `load` asked `_strings` of that one
         v, check = cfg["project"].get(key), key.startswith("checks")
         if v is not None and not (isinstance(v, list) and all(isinstance(c.get("command") if check and isinstance(c, dict) else c, str) for c in v)):
             raise _bad(path, "project.%s is %r, not a list of %s" % (key, v, "globs" if key == "protected_paths" else "commands"))
 
 
-def _check_team(cfg, path):
-    """project.team: whether several people work in the project, so a new phase must name its issue. A boolean or nothing."""
-    v = cfg["project"].get("team")
+def _flag(v, key, path):
+    """The value `v` of `project.<key>`, which is true or false or a ConfigError."""
     if not isinstance(v, bool):
-        raise _bad(path, "project.team is %r, not true or false" % (v,))
+        raise _bad(path, "project.%s is %r, not true or false" % (key, v))
+    return v
 
 
-def _check_wave_ci(cfg, path):
-    """project.wave_ci: whether CI also runs after every wave (execute/run.py), not only at the final gate. A boolean or nothing; off by default because
-    a run of CI costs minutes, which are money on a private repository."""
-    v = cfg["project"].get("wave_ci")
-    if not isinstance(v, bool):
-        raise _bad(path, "project.wave_ci is %r, not true or false" % (v,))
-
-
-def _check_docs_branch(cfg, path):
-    """project.docs_branch: whether the documents are kept on origin's `apex-docs`, in a team project or not. A boolean or nothing."""
-    v = cfg["project"].get("docs_branch")
-    if not isinstance(v, bool):
-        raise _bad(path, "project.docs_branch is %r, not true or false" % (v,))
-
-
-def docs_branch(cwd=None):
-    """`project.docs_branch` of the workspace's file and nothing else of it, so a bad value elsewhere never stops `apex docs commit`. A
-    missing or unreadable file is False; a value that is no boolean is a ConfigError."""
+def _own_flag(cwd, key):
+    """The flag `project.<key>` of the workspace's file and nothing else of it, so a bad value elsewhere stops no command that asks. A
+    missing or unreadable file is False, as is a file without the key."""
     path = os.path.join(_home(cwd)[0], FILE)
     try:
         data = _read(path)
     except UnreadableFile:
         return False
     project = (data or {}).get("project")
-    v = project.get("docs_branch", False) if isinstance(project, dict) else False
-    if not isinstance(v, bool):
-        raise _bad(path, "project.docs_branch is %r, not true or false" % (v,))
-    return v
+    return _flag(project.get(key, False) if isinstance(project, dict) else False, key, path)
+
+
+def docs_branch(cwd=None):
+    """`project.docs_branch`: whether the documents are kept on origin's `apex-docs`, in a team project or not."""
+    return _own_flag(cwd, "docs_branch")
 
 
 def docs_shared(cwd=None):
@@ -389,18 +364,8 @@ def docs_shared(cwd=None):
 
 
 def team(cwd=None):
-    """`project.team` of the workspace's file and nothing else of it, so a bad value elsewhere never stops `apex phase new`. A missing
-    or unreadable file is False, as before the key existed; a `team` that is no boolean is a ConfigError."""
-    path = os.path.join(_home(cwd)[0], FILE)
-    try:
-        data = _read(path)
-    except UnreadableFile:
-        return False
-    project = (data or {}).get("project")
-    v = project.get("team", False) if isinstance(project, dict) else False
-    if not isinstance(v, bool):
-        raise _bad(path, "project.team is %r, not true or false" % (v,))
-    return v
+    """`project.team`: whether several people work in the project, so a new phase must name its issue."""
+    return _own_flag(cwd, "team")
 
 
 def load(cwd=None, quiet=False):
@@ -423,16 +388,15 @@ def load(cwd=None, quiet=False):
         source = path
     _validate(cfg, source)
     _check_models(cfg, source)
-    _check_setup(cfg, source)
+    _strings(cfg["project"], "worktree_setup", "project", source)
     _declared(main, cfg["project"], source)
     if entry is not None:  # in a nested repository its own entry replaces these, and a key the entry leaves out is the default
         for key in REPO_KEYS:
             cfg["project"][key] = copy.deepcopy(entry.get(key, DEFAULTS["project"][key]))
     _check_timeout(cfg, source)
     _check_lists(cfg, source)
-    _check_team(cfg, source)
-    _check_wave_ci(cfg, source)
-    _check_docs_branch(cfg, source)
+    for key in ("team", "wave_ci", "docs_branch"):  # wave_ci: CI after every wave too, off by default as a run costs minutes
+        _flag(cfg["project"].get(key), key, source)
     if cfg["project"].get("repos") is None:  # an explicit `"repos": null` means none, as a missing key does
         cfg["project"]["repos"] = {}
     cfg["_source"] = source
