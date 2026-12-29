@@ -270,13 +270,17 @@ def _ignored(main, paths):
 
 
 def _publishable(main, repo, strip, files):
-    """Which of `files` (relative to `repo`, whose paths lie under `strip` in the main checkout) `apex docs commit` stages, the same on
-    both paths: a document git already tracks in `repo` always (an ignore rule that arrived later must not strand its edits), an untracked
-    one only when the main checkout's rules do not ignore it, quietly."""
-    tracked = set(state._git(repo, "ls-files", "-z").stdout.split("\0"))
-    new = [f for f in files if f not in tracked]
-    ignored = _ignored(main, [state.PLAN_DIR + "/" + f if strip else f for f in new]) if new else set()
-    return [f for f in files if f in tracked or (state.PLAN_DIR + "/" + f if strip else f) not in ignored]
+    """What `apex docs commit` saves of `files` (relative to `repo`, whose paths lie under `strip` in the main checkout) and, in the documents
+    worktree (`strip` set), of every file the branch's commit holds, whatever its name. The rule, the same on both paths: a save takes each
+    of them as the disk has it, a missing one as deleted, except that a file on the disk that HEAD and the index do not both hold stays as
+    it is when the main checkout's rules ignore it. HEAD says what is the branch's: what is only staged is not."""
+    tracked = set(state._git(repo, "ls-tree", "-r", "--name-only", "-z", "HEAD").stdout.split("\0")) - {""}
+    indexed = set(state._git(repo, "ls-files", "-z").stdout.split("\0"))
+    name = lambda f: state.PLAN_DIR + "/" + f if strip else f  # noqa: E731
+    files = set(files) | (tracked if strip else set())
+    ask = [name(f) for f in files if (f not in tracked or f not in indexed) and os.path.lexists(os.path.join(repo, f))]
+    ignored = _ignored(main, ask) if ask else set()
+    return sorted(f for f in files if name(f) not in ignored)
 
 
 def _under(paths, files, root, strip):
@@ -331,20 +335,22 @@ def _commit(repo, files, message, options=()):
 
 def cmd_commit_docs(a):
     """The documents of `.apex/` (its .md and .tsv files and demo/ pages, no file whose name starts with a dot) committed with git alone,
-    so it runs from any shell: a log, a capture or any other file stays out, a tracked one included. With PATHs, only what lies under them
+    so it runs from any shell: a log, a capture or any other file stays out, unless the documents branch tracks it already. With PATHs, only what lies under them
     (several sessions share the checkout). In the main checkout; in a clone set
     up on `apex-docs` (project.docs_branch) in `.apex/` itself, a worktree of that branch, from a main checkout on any branch."""
     main = config.main_checkout()
     shared = config.docs_shared(main)
     default = _default_branch(main) if shared else None
+    asked = False  # origin has answered, so the first push does not ask again
     if shared:
         try:
             line = docs_branch.disagreement(main, default)
+            asked = True
         except docs_branch.FetchError:
             line = None  # committed as today: _publish reports the fetch
         if line:
             raise state.StateError(line)  # before any commit: a refused publish leaves nothing behind
-    on_docs = config.docs_branch(main) and docs_branch.set_up(main)
+    on_docs = config.docs_branch(main)  # set up too, or `disagreement` has said so above
     root = os.path.join(main, state.PLAN_DIR)
     if not on_docs and state._git(main, "check-ignore", "-q", state.PLAN_DIR + "/project.md").returncode == 0:
         raise state.StateError("%s/ is ignored in %s (its history lives on the data side): commit it the way the project's "
@@ -359,9 +365,10 @@ def cmd_commit_docs(a):
     repo, strip = (root, state.PLAN_DIR + "/") if on_docs else (main, "")  # the checkout git runs in, and the prefix of its paths
     files = [f[len(strip):] for f in docs_files(main)]
     files = _publishable(main, repo, strip, files)
-    # a tracked document deleted on disk (a removed phase) is committed too, or it stays a dirty file the rebase refuses
-    gone = state._git(repo, "ls-files", "--deleted", "-z", "--", *([] if on_docs else [state.PLAN_DIR])).stdout.split("\0")
-    files = sorted(set(files) | {f for f in gone if f and not os.path.basename(f).startswith(".") and DOCS.match(f[len(state.PLAN_DIR) + 1:] if not on_docs else f)})
+    if not on_docs:  # a tracked document deleted on disk (a removed phase) is committed too, or it stays a dirty file the rebase refuses
+        # HEAD against the disk: `ls-files --deleted` misses what `git rm` already took out of the index; a D that is on the disk is `--cached`
+        gone = state._git(repo, "diff-index", "--name-only", "--diff-filter=D", "-z", "HEAD", "--", state.PLAN_DIR).stdout.split("\0")
+        files = sorted(set(files) | {f for f in gone if f and not os.path.lexists(os.path.join(repo, f)) and not os.path.basename(f).startswith(".") and DOCS.match(f[len(state.PLAN_DIR) + 1:])})
     if a.paths:
         files = _under(a.paths, files, root, strip)
     if files and _commit(repo, files, a.message, docs_branch.main_hooks(main, repo)):
@@ -369,7 +376,7 @@ def cmd_commit_docs(a):
     else:
         print("nothing to commit in %s" % root)
     if shared:
-        _publish(main, default)
+        _publish(main, default, asked)
     return 0
 
 
@@ -411,7 +418,7 @@ def _pull_default(makes=False):
 
 def _pull(main, default):
     """The fetch and the fast-forward of `_pull_default`; what stops them is a StateError holding the line."""
-    on_docs = config.docs_branch(main) and docs_branch.set_up(main)
+    on_docs = config.docs_branch(main)
     try:
         line = docs_branch.disagreement(main, default)
     except docs_branch.FetchError as e:
@@ -436,14 +443,15 @@ def _pull(main, default):
     sys.stderr.write("%s: pulled %s commit(s) from origin/%s\n" % (PROG, n, branch))
 
 
-def _publish(main, default):
+def _publish(main, default, asked):
     """Shared documents: they reach origin, by a push that never forces, after a rebase only when origin is ahead or a merge is to be
     flattened. On the default branch (part 2): documents
     only, a commit outside `.apex/` is not for this push, so it stops the command with the path. In a clone set up on `apex-docs`: from
     `.apex/`, whatever branch the main checkout is on, with a lease on the tip it rebased on so an `apex-docs` origin no longer has is
-    never recreated. Where origin keeps the documents is read again on each try, after its fetch."""
+    never recreated. Where origin keeps the documents is read again on each try, after its fetch; on the first only when the caller has not
+    `asked` and been answered."""
     def read(cwd, *args):
-        """What git printed. One that fails (no `origin/<branch>` here: a clone of another single branch) stops the push: no output would read as nothing to refuse."""
+        """What git printed. One that fails stops the push: no output would read as nothing to refuse."""
         r = state._git(cwd, *args)
         if r.returncode:
             raise state.StateError("git %s failed, so nothing was pushed: %s" % (args[0], (r.stderr.strip().splitlines() or ["exit %d" % r.returncode])[0]))
@@ -453,12 +461,13 @@ def _publish(main, default):
     own = state.PLAN_DIR + "/"
     repo, branch = (os.path.join(main, state.PLAN_DIR), docs_branch.BRANCH) if on_docs else (main, default)
     for attempt in range(PUSH_TRIES):
-        try:
-            line = docs_branch.disagreement(main, default)
-        except docs_branch.FetchError as e:
-            raise state.StateError("fetch from origin failed, so nothing was pushed: %s" % e)
-        if line:
-            raise state.StateError("%s (nothing was pushed)" % line)
+        if attempt or not asked:
+            try:
+                line = docs_branch.disagreement(main, default)
+            except docs_branch.FetchError as e:
+                raise state.StateError("fetch from origin failed, so nothing was pushed: %s" % e)
+            if line:
+                raise state.StateError("%s (nothing was pushed)" % line)
         up = "refs/remotes/origin/" + branch
         if not on_docs:
             # every commit about to be pushed, not their net tree: a file one commit adds and the next removes would be published
@@ -547,7 +556,7 @@ def parser():
     sp.add_argument("dir")
     sp.add_argument("--kind", choices=state.AUDIT_KINDS)
     sp.add_argument("--last", type=int, default=0, metavar="N", help="only the last N rows (0: all)")
-    sp = add("commit-docs", cmd_commit_docs, "commit the .md and .tsv files and the demo/ pages of .apex/ in the main checkout")
+    sp = add("commit-docs", cmd_commit_docs, "commit the .md and .tsv files and the demo/ pages of .apex/ in the main checkout, and every file the documents branch tracks")
     sp.add_argument("-m", dest="message", required=True, metavar="MESSAGE")
     sp.add_argument("paths", nargs="*", metavar="PATH", help="only the documents, deleted ones included, under these files or folders of .apex/")
     return p

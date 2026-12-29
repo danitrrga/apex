@@ -1027,6 +1027,186 @@ s.eq("open phase: the old copy is as it was", (read(os.path.join(old, "audit.tsv
 s.eq("open phase: docs commit from its worktree", apex(wm, "docs", "commit", "-m", "stage", env=SESSION).returncode, 0)
 s.ok("open phase: the stage is on origin's apex-docs", b"planning" in tree_files(bare_m, "apex-docs").get(OPEN + "/audit.tsv", b""))
 
+# ---- each question goes to origin once: the calls of a command that reach it ------------------------------------------------------
+# Seen red with the answer read again before the first push, one fetch per branch and the former name asked for every time:
+#   FAIL: calls: docs branch: got ['ls-remote', 'fetch', 'fetch', 'ls-remote'], want ['ls-remote', 'fetch']
+#   FAIL: calls: a save on apex-docs: got ['ls-remote', 'fetch', 'fetch', 'ls-remote', 'fetch', 'fetch', 'push'], want ['ls-remote', 'fetch', 'push']
+#   FAIL: calls: a list: got ['ls-remote', 'fetch', 'fetch'], want ['ls-remote', 'fetch']
+#   FAIL: calls: a save on the default branch: got ['ls-remote', 'fetch', 'ls-remote', 'fetch', 'push'], want ['ls-remote', 'fetch', 'push']
+def calls(label, repo, *args):
+    trace = os.path.join(helpers.mkdtemp("apex-trace-"), "trace")
+    r = apex(repo, *args, env={"GIT_TRACE2": trace, "GIT_TRACE2_BRIEF": "1"})
+    s.eq("%s: exit code" % label, (r.returncode, r.stderr), (0, ""))
+    return re.findall(r"^start \S*git(?:\.exe)? .*? (ls-remote|fetch|push) ", read(trace), re.M)
+
+
+SAVE = ["ls-remote", "fetch", "push"]
+bare_n = seed_world({"docs_branch": True}, docs={"project.md": "published\n"})
+cn = clone(bare_n)
+s.eq("calls: docs branch", calls("calls: docs branch", cn, "docs", "branch"), ["ls-remote", "fetch"])
+helpers.write(cn, ".apex/notes.md", "n\n")
+s.eq("calls: a save on apex-docs", calls("calls: a save on apex-docs", cn, "docs", "commit", "-m", "n"), SAVE)
+s.eq("calls: a list", calls("calls: a list", cn, "phase", "list"), ["ls-remote", "fetch"])
+helpers.git(cn, "remote", "set-url", "origin", os.path.join(helpers.mkdtemp("apex-none-"), "no-such-repo"))
+helpers.write(cn, ".apex/notes.md", "offline\n")
+r = apex(cn, "docs", "commit", "-m", "offline")
+s.eq("calls: origin out of reach: exit code", r.returncode, 1)
+s.ok("calls: origin out of reach: the save says nothing was pushed", "fetch from origin failed, so nothing was pushed" in r.stderr, r.stderr)
+cn = clone(seed_world({"team": True}))
+helpers.write(cn, ".apex/notes.md", "n\n")
+s.eq("calls: a save on the default branch", calls("calls: a save on the default branch", cn, "docs", "commit", "-m", "n"), SAVE)
+
+# ---- the default branch is fetched by its full ref: a list takes what origin's branch holds ----------------------------------------
+# Seen red: FAIL: full ref: phase list pulled the branch: got '', want 'n\n'
+cn = clone(seed_world({"team": True}))
+mover = clone(helpers.git(cn, "remote", "get-url", "origin").strip(), B, "Bea Bee")
+helpers.git(mover, "tag", "master")
+helpers.write(mover, ".apex/notes.md", "n\n")
+helpers.git(mover, "add", ".apex/notes.md")
+helpers.git(mover, "commit", "-q", "-m", "notes")
+helpers.git(mover, "push", "-q", "origin", "refs/heads/master", "refs/tags/master")
+r = apex(cn, "phase", "list")
+s.eq("full ref: phase list: exit code", r.returncode, 0)
+s.eq("full ref: phase list pulled the branch", read(os.path.join(cn, ".apex", "notes.md")), "n\n")
+
+# ---- what the documents branch tracks already is saved whatever its ending, changed or deleted, named or not ----------------------
+# Seen red while only the documents' own names were taken:
+#   FAIL: tracked, named: a changed .json: exit code: got (1, 'apex docs commit: .apex/named.json matches no document of <clone>/.apex ...')
+#   FAIL: tracked: the changed .json is saved, the deleted one is gone, ...: got close-record.json and cost.json as before ({... b'1\n' ...})
+P = "milestones/v1/phases/01-a/"
+bare_k = seed_world({"docs_branch": True}, docs={"project.md": "p\n", P + "research/cost.json": "1\n", P + "close-record.json": "1\n", "named.json": "1\n"})
+ck = clone(bare_k)
+s.eq("tracked: set up", docs_branch(ck).returncode, 0)
+for rel, text in ((P + "research/cost.json", "2\n"), ("named.json", "2\n"), ("new.json", "n\n"), (".new.md", "n\n")):
+    helpers.write(ck, ".apex/" + rel, text)
+r = apex(ck, "docs", "commit", "-m", "named", ".apex/named.json")
+s.eq("tracked, named: a changed .json: exit code", (r.returncode, r.stderr), (0, ""))
+s.eq("tracked, named: only it is on origin", [tree_files(bare_k, "apex-docs").get(k) for k in ("named.json", P + "research/cost.json")], [b"2\n", b"1\n"])
+r = apex(ck, "docs", "commit", "-m", "new", ".apex/new.json")
+s.ok("tracked: a new .json named is refused", r.returncode == 1 and "matches no document" in r.stderr, r.stderr)
+os.remove(os.path.join(ck, ".apex", *(P + "close-record.json").split("/")))
+r = apex(ck, "docs", "commit", "-m", "all")
+s.eq("tracked: a save with no PATH: exit code", (r.returncode, r.stderr), (0, ""))
+s.eq("tracked: the changed .json is saved, the deleted one is gone, the new .json and the new dot file stay out", tree_files(bare_k, "apex-docs"),
+     {"project.md": b"p\n", "named.json": b"2\n", P + "research/cost.json": b"2\n"})
+os.remove(os.path.join(ck, ".apex", "named.json"))
+r = apex(ck, "docs", "commit", "-m", "gone", ".apex/named.json")
+s.eq("tracked, named: a deleted .json: exit code", (r.returncode, r.stderr), (0, ""))
+s.ok("tracked, named: a deleted .json is gone from origin", "named.json" not in tree_files(bare_k, "apex-docs"))
+# on the default branch the documents stay the only files taken
+ck = clone(seed_world({}, files={".apex/x.json": "1\n"}))
+helpers.write(ck, ".apex/x.json", "2\n")
+r = apex(ck, "docs", "commit", "-m", "docs")
+s.ok("tracked on the default branch: a changed .json stays out", "nothing to commit" in r.stdout, r.stdout + r.stderr)
+
+# ---- "tracked" is what the branch's own commit holds, whatever somebody staged or removed in the index ---------------------------
+# Seen red while the index was read: FAIL: index: ... got {... '.new': b'n\\n', 'new.json': b'n\\n', 'named.json': b'1\\n', 'old.json': b'1\\n', 'plain.json': b'1\\n'}
+bare_i = seed_world({"docs_branch": True}, docs={"project.md": "p\n", "named.json": "1\n", "plain.json": "1\n", "old.json": "1\n"})
+ci = clone(bare_i)
+s.eq("index: set up", docs_branch(ci).returncode, 0)
+wi = os.path.join(ci, ".apex")
+for rel in ("new.json", ".new"):
+    helpers.write(ci, ".apex/" + rel, "n\n")
+helpers.git(wi, "add", "-f", "new.json", ".new")
+helpers.git(wi, "rm", "-q", "named.json", "plain.json")
+r = apex(ci, "docs", "commit", "-m", "named", ".apex/named.json")
+s.eq("index, named: a `git rm`ed .json: exit code", (r.returncode, r.stderr), (0, ""))
+s.ok("index, named: a `git rm`ed .json is gone from origin", "named.json" not in tree_files(bare_i, "apex-docs"), r.stdout)
+helpers.git(wi, "mv", "old.json", "moved.json")
+r = apex(ci, "docs", "commit", "-m", "all")
+s.eq("index: a save with no PATH: exit code", (r.returncode, r.stderr), (0, ""))
+s.eq("index: the removed and the moved .json are gone, the staged new files stay out", tree_files(bare_i, "apex-docs"), {"project.md": b"p\n"})
+s.eq("index: what was staged stays staged", sorted(helpers.git(wi, "diff", "--cached", "--name-only").split()), [".new", "moved.json", "new.json"])
+# the same for a document on the default branch
+# Seen red: FAIL: index, default: ... got ['.apex/a.md', '.apex/b.md', '.apex/c.md'], want ['.apex/c.md']
+ci = clone(seed_world({}, files={".apex/a.md": "a\n", ".apex/b.md": "b\n"}))
+helpers.git(ci, "rm", "-q", ".apex/a.md")
+r = apex(ci, "docs", "commit", "-m", "gone", ".apex/a.md")
+s.eq("index, default, named: a `git rm`ed .md: exit code", (r.returncode, r.stderr), (0, ""))
+helpers.git(ci, "mv", ".apex/b.md", ".apex/c.md")
+r = apex(ci, "docs", "commit", "-m", "moved")
+s.eq("index, default: a save after `git mv`: exit code", (r.returncode, r.stderr), (0, ""))
+s.eq("index, default: the removed and the moved .md are gone", sorted(k for k in tree_files(ci, "HEAD") if k.startswith(".apex/")), [".apex/c.md"])
+# a branch with no commit yet
+ci = helpers.mkdtemp("apex-unborn-")
+helpers.git(ci, "init", "-q", "-b", "master")
+who(ci, A, "Ann Ay")
+helpers.write(ci, ".apex/notes.md", "n\n")
+r = apex(ci, "docs", "commit", "-m", "first")
+s.eq("index: no commit yet: the document is saved", (r.returncode, r.stderr, list(tree_files(ci, "HEAD"))), (0, "", [".apex/notes.md"]))
+
+# ---- a new ignored document that somebody force-staged stays out on the default branch too ----------------------------------------
+# Seen red while the index said what was tracked there: FAIL: force-staged: the ignored document stays out: got (0, ['.apex/private/x.md', '.apex/project.md']), want (0, ['.apex/project.md'])
+cf = clone(seed_world({}, files={".gitignore": "/.apex/private/\n"}))
+for rel in ("project.md", "private/x.md"):
+    helpers.write(cf, ".apex/" + rel, "n\n")
+helpers.git(cf, "add", "-f", ".apex/private/x.md")
+r = save(cf)
+s.eq("force-staged: the ignored document stays out", (r.returncode, sorted(k for k in tree_files(cf, "HEAD") if k.startswith(".apex/"))), (0, [".apex/project.md"]))
+s.eq("force-staged: and stays staged", helpers.git(cf, "diff", "--cached", "--name-only").split(), [".apex/private/x.md"])
+
+# ---- every state a document can be in, on both branches: in HEAD, in the index, on the disk, matched by the ignore rules ---------
+# A file is named by what holds it: h HEAD, i the index, d the disk, each `-` when it does not; under ign/ the rules match it.
+# ign/kept.md was taken out with `git rm --cached` and not edited.
+# Seen red, on both branches: FAIL: states on apex-docs: what the branch holds: got {'ign/h-d.md': b'new\n', ...}, want {..., 'ign/h-d.md': b'old\n', ...}
+STATES = [(g, h + i + d) for g in ("ign", "ok") for h in ("h", "-") for i in ("i", "-") for d in ("d", "-")] + [("ign", "kept")]
+held = {"%s/%s.md" % (g, c): "old\n" for g, c in STATES if c[0] != "-"}
+for label, docs_on in (("states on apex-docs", True), ("states on the default branch", False)):
+    bare_s = seed_world({"docs_branch": True}, docs=held) if docs_on else seed_world({}, files={".apex/" + p: t for p, t in held.items()})
+    cs = clone(bare_s)
+    if docs_on:
+        s.eq("%s: set up" % label, docs_branch(cs).returncode, 0)
+    repo, pre = (os.path.join(cs, ".apex"), "") if docs_on else (cs, ".apex/")
+    helpers.write(cs, ".gitignore", "/.apex/ign/\n")
+    for g, c in STATES:
+        path = "%s/%s.md" % (g, c)
+        disk = os.path.join(cs, ".apex", g, c + ".md")
+        if c == "kept":
+            helpers.git(repo, "rm", "-q", "--cached", pre + path)
+            continue
+        if c[:2] == "h-":
+            helpers.git(repo, "rm", "-q", "--cached", pre + path)
+        if c[2] == "d" or c[:2] == "-i":
+            helpers.write(cs, ".apex/" + path, "new\n")
+        if c[:2] == "-i":
+            helpers.git(repo, "add", "-f", pre + path)
+        if c[2] == "-" and os.path.exists(disk):
+            os.remove(disk)
+    r = save(cs)
+    s.eq("%s: the save" % label, (r.returncode, r.stderr), (0, ""))
+    saved = tree_files(bare_s, "apex-docs") if docs_on else tree_files(cs, "HEAD")
+    want = {"%s/%s.md" % (g, c): b"new\n" for g, c in STATES if c[2] == "d" and (g == "ok" or c[:2] == "hi")}
+    want.update({"ign/h-d.md": b"old\n", "ign/kept.md": b"old\n"})
+    s.eq("%s: what the branch holds" % label, {k[len(pre):]: v for k, v in saved.items() if k.startswith(pre)}, want)
+    s.eq("%s: the file taken out of git stays on the disk, and out of the index" % label,
+         (read(os.path.join(cs, ".apex", "ign", "h-d.md")), helpers.git(repo, "ls-files", pre + "ign/h-d.md")), ("new\n", ""))
+
+# ---- a clone of one other branch saves and sets up: the fetch writes the default branch's ref, so the question is answered ---------
+# Seen red: FAIL: one other branch: set up: got (1, '... fetch from origin failed (fatal: Not a valid object name refs/remotes/origin/master) ...'), want (0, '')
+bare_u = seed_world({"docs_branch": True, "default_branch": "master"}, docs={"project.md": "published\n"})
+helpers.git(bare_u, "branch", "dev", "master")
+cu = os.path.join(helpers.mkdtemp("apex-clone-"), "c")
+helpers.git(os.path.dirname(cu), "clone", "-q", "--single-branch", "--branch", "dev", bare_u, cu)
+who(cu, A, "Ann Ay")
+r = docs_branch(cu)
+s.eq("one other branch: set up", (r.returncode, r.stderr), (0, ""))
+helpers.write(cu, ".apex/notes.md", "n\n")
+r = save(cu)
+s.eq("one other branch: a save reaches origin", (r.returncode, r.stderr, tree_files(bare_u, "apex-docs").get("notes.md")), (0, "", b"n\n"))
+
+# ---- an answer nobody got is not a no ------------------------------------------------------------------------------------------
+# the branch's former name: origin answers twice and then not, so whether it still holds `fwx-docs` is not known
+# Seen red: FAIL: unanswered former name: exit code: got 0, want 1
+bare_w3 = seed_world({"docs_branch": True}, docs={"project.md": "published\n"})
+helpers.git(bare_w3, "branch", "-m", "apex-docs", "fwx-docs")
+cw3 = clone(bare_w3)
+asked_log = os.path.join(helpers.mkdtemp("apex-asked-"), "log")
+helpers.write(os.path.dirname(asked_log), "upload-pack", "#!/bin/sh\necho >> '%s'\n[ $(wc -l < '%s') -eq 3 ] && exit 1\nexec git-upload-pack \"$@\"\n"
+              % ((fwd(asked_log),) * 2), mode=0o755)
+helpers.git(cw3, "config", "remote.origin.uploadpack", "'%s'" % fwd(os.path.join(os.path.dirname(asked_log), "upload-pack")))
+refused("unanswered former name", cw3, bare_w3, "fetch from origin failed")
+s.eq("unanswered former name: the command stopped at the unanswered question", read(asked_log).count("\n"), 3)
+
 # ---- Windows: a file held open, then a working directory inside .apex/ ---------------------------------------------------------
 if not WINDOWS:
     helpers.not_run_case("a stale .apex/ file held open and a working directory inside .apex/", "Windows only: a held handle blocks git's unlink there")
