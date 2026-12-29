@@ -516,7 +516,7 @@ def case_review_evidence(R, S):
 
     W = wr.World()
     sub = os.path.join(W.S.part, "01.1-first")
-    helpers.write(sub, "plan.md", wp.front({"size": {"tag": "normal", "parts": 1, "agents": 1}, "criteria": [{"id": "C1", "text": "t", "measure": "m"}],
+    helpers.write(sub, "plan.md", wp.front({"size": {"tag": "normal", "parts": 1, "agents": 1}, "criteria": [{"id": i, "text": "t", "measure": "m"} for i in ("C1", "C2")],
                                             "tasks": [wp.task("T1", 1, ["src/a.py"])], "not_built": [], "later": []}))
     row(sub, W.to)
     gate = gate_of(W)
