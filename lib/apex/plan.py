@@ -5,7 +5,7 @@ reimplemented in Python); Every compound-engineering (the size bands). The rest 
 the plan format, whose frontmatter is JSON between two `---` lines (JSON is YAML 1.2, so no YAML reader is needed).
 
 What other parts import: PlanError, TAGS, TYPES, VERDICTS, BAND, read_frontmatter, load_plan, load_premortem,
-load_postmortem, section, check_phase. A `load_*` takes the path of the file (not of the phase folder) and returns the
+load_postmortem, section, check_phase, report_lines. A `load_*` takes the path of the file (not of the phase folder) and returns the
 frontmatter as a dict, or raises PlanError for the first problem. `load_plan` does not look at what needs the whole folder:
 two tasks of a wave writing the same file, a `part` above `size.parts` (not asked of a subphase's folder: its tasks carry the part
 of the phase's task that owns them), or a subphase folder, are for `check_phase`, so a plan whose tasks clash still
@@ -491,3 +491,10 @@ def check_phase(dir):
     from apex import plan_form  # here, not at the top: plan_form imports this module
     plan_form.check(dir, seen, out, premortem, postmortem)
     return out
+
+
+def report_lines(r):
+    """What `apex plan lint` prints of a `check_phase` result, the count line last."""
+    return ["error: " + e for e in r["errors"]] + ["warning: " + w for w in r["warnings"]] + [
+        "checked %d plan file(s): %d tasks, %d waves, %d parts; %d errors, %d warnings"
+        % (r["plans"], r["tasks"], r["waves"], r["parts"], len(r["errors"]), len(r["warnings"]))]

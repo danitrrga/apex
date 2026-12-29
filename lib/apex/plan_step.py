@@ -206,19 +206,12 @@ def _step_files(d, step, paths):
     return out
 
 
-def _check_output(d):
-    r = plan.check_phase(d)
-    count = "checked %d plan file(s): %d tasks, %d waves, %d parts; %d errors, %d warnings" % (
-        r["plans"], r["tasks"], r["waves"], r["parts"], len(r["errors"]), len(r["warnings"]))
-    return r, ["error: " + e for e in r["errors"]] + ["warning: " + w for w in r["warnings"]] + [count]
-
-
 def _variants(f, step):
     """The lines that depend on what the earlier rounds left."""
     d, paths, out = f["dir"], f["paths"], []
     if step == "plan" and _exists(paths["postmortem"]):
         if _exists(paths["plan"]):
-            out.append("The plan being replaced: " + _check_output(d)[1][-1].replace("checked ", "", 1) + ".")
+            out.append("The plan being replaced: " + plan.report_lines(plan.check_phase(d))[-1].replace("checked ", "", 1) + ".")
     elif step == "plan" and f["premortem"] and f["premortem"]["verdict"] == "objections":
         out.append(PREMORTEM_OBJECTIONS)
     if step == "plan" and _exists(paths["plan"]):
@@ -240,7 +233,7 @@ def brief(dir, step):
            "", "## Read"] + _common(d, paths) + _step_files(d, step, paths)
     extra = _variants(f, step)
     if step == "postmortem":
-        r, lines = _check_output(d)
+        lines = plan.report_lines(plan.check_phase(d))
         extra.append("`apex plan lint` already ran; do not repeat what it checked:\n" + "\n".join("    " + l for l in lines))
     if extra:
         out += ["", "## This round"] + extra
