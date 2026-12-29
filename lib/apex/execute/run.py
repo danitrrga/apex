@@ -727,24 +727,17 @@ class Run:
                 self.st.setdefault("qa", {}).setdefault(r["unit"], []).append({"q": r["text"], "a": answer})
             self.save()
 
-    def learn_sender(self, rec, info):
-        """Keep in `rec["senders"]` the names the worker of `rec` sends mail as, from its `worker-show` answer `info`: its terminal and its dispatch, the earlier ones kept."""
-        new = [x for x in (rec["dispatch"], info.get("terminal")) if x and x not in rec.get("senders", ())]
-        if new:
-            rec.setdefault("senders", []).extend(new)
-            self.save()
-
     def worker_senders(self):
-        """Every name a worker of this run sends mail as. Orca is asked only for a worker the run has not polled yet."""
+        """Every name a worker of this run sends mail as now, asked of Orca when a reply waits to be judged and not kept: its dispatch and its terminal."""
         names = set()
         for rec in self.st["workers"].values():
-            if rec.get("dispatch") and not rec.get("senders"):
+            if rec.get("dispatch"):
+                names.add(rec["dispatch"])
                 try:
-                    self.learn_sender(rec, orca.show(rec["dispatch"]))
+                    names.add(orca.show(rec["dispatch"]).get("terminal"))
                 except orca.OrcaError as e:
                     if not orca.answered_no(e):
                         raise
-            names.update(rec.get("senders") or [rec.get("dispatch")])
         return names
 
     def worker_ended(self, dispatch):
@@ -1067,7 +1060,6 @@ class Run:
             if orca.unknown_dispatch(e):
                 raise Stop("needs-owner", "Orca does not know the dispatch %s of %s (%s): the owner looks at its worktree %s" % (rec["dispatch"], rec["unit"], " ".join(str(e).split())[:150], rec["worktree"]))
             raise
-        self.learn_sender(rec, info)
         state = info.get("state")
         rec["state"] = state
         if rec.get("paused") and state not in ("stopping", "stop_unknown"):  # until Orca knows whether the pause stopped it, it is only polled
