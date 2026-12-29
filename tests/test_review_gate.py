@@ -301,6 +301,31 @@ for bad in (False, 0, "", [], "make test"):
     CASES["a recipe whose project is %r" % (bad,)] = (
         [pr(["Makefile"])], [("error", CANNOT + "project is %r, not a table" % (bad,))], {"recipe": json.dumps({"project": bad})})
 
+# The project's own `protected_paths` of the committed recipe: a changed path one of them covers is critical and the owner's.
+def guarded(*globs):
+    return {"recipe": json.dumps({"project": {"checks": RECIPE["project"]["checks"], "protected_paths": list(globs)}})}
+
+
+def protected(tags="area:protected"):
+    return [("pending", "critical [%s]: no review record" % tags + OWNER)]
+
+
+CASES.update({
+    "a protected path": ([pr(MEDIUM)], protected(), guarded("src/a.py")),
+    "a protected path in another case": ([pr(MEDIUM)], protected(), guarded("SRC/A.*")),
+    "a rename out of a protected path": ([pr([{"filename": "src/new.py", "previous_filename": "vault/a.py"}])], protected(), guarded("vault/**")),
+    "a rename into a protected path": ([pr([{"filename": "vault/a.py", "previous_filename": "src/old.py"}])], protected(), guarded("vault/**")),
+    "a protected path, a valid record": ([pr(MEDIUM, [rec("critical", MEDIUM)])], [("pending", "critical [area:protected]: " + VALID + OWNER)],
+                                         guarded("src/**")),
+    "protected paths that cover no changed file": ([pr(MEDIUM)], [MED_NONE], guarded("vault/**")),
+    "protected paths, no recipe": ([pr(MEDIUM)], [MED_NONE], {"recipe": None}),
+    "a recipe whose protected paths are null": ([pr(MEDIUM)], [MED_NONE], {"recipe": '{"project": {"protected_paths": null}}'}),
+})
+for bad in (False, 0, "", {}, "src/**", [5], ["src/**", None]):
+    CASES["a recipe whose protected paths are %r" % (bad,)] = (
+        [pr(MEDIUM)], [("error", CANNOT + "project.protected_paths is %r, not a list of globs" % (bad,))],
+        {"recipe": json.dumps({"project": {"protected_paths": bad}})})
+
 # The protections of the merge, each broken on purpose: (the text of the gate, what replaces it, the row that must then fail).
 BREAKS = [
     ("owner = reaches or OWNER_LABEL in", "owner = OWNER_LABEL in", "critical, a valid record"),
@@ -328,6 +353,7 @@ BREAKS = [
     ('post("error", ', 'post("success", ', "a malformed catalogue"),
     ("why = next(", "why = None and next(", "dependabot, opened by a person"),
     ("for m in metas if", "for m in metas[:1] if", "dependabot, a twin a person opened"),
+    ("protected=protected, ", "", "a protected path"),
 ]
 
 
