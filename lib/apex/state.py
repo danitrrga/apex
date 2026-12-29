@@ -17,6 +17,7 @@ config.ConfigError, whose message names the fix.
 
 Imports only the standard library, config and sysutil.
 """
+import contextlib
 import json
 import os
 import re
@@ -675,13 +676,25 @@ def _numbers(parent, subphases):
     return [int(re.match(r"\d+(\.\d+)*", n).group(0).split(".")[-1 if subphases else 0]) for n in found]
 
 
-def _claim(parent, make_name, subphases=False):
-    """`os.mkdir` the folder `make_name(n)`, n the highest number in use plus one, under a lock that makes the listing and the mkdir
-    one step. The mkdir creates or fails, it never shares: a name taken since the listing is answered by a fresh listing."""
-    os.makedirs(str(parent), exist_ok=True)
-    held = config.apex_dir(str(parent))
-    os.makedirs(held, exist_ok=True)
-    with sysutil.lock(os.path.join(held, "number.lock")):
+@contextlib.contextmanager
+def _number_lock(cwd):
+    """Makes a look at the folder numbers in use and the mkdir of the next one step; StateError when the lock cannot be had."""
+    held = config.apex_dir(cwd)  # of the folder the command runs in: `.apex/` may be a link to a folder outside git
+    path = os.path.join(held, "number.lock")
+    with contextlib.ExitStack() as taken:
+        try:
+            os.makedirs(held, exist_ok=True)
+            taken.enter_context(sysutil.lock(path))
+        except OSError as e:
+            raise StateError("cannot take the lock %s (%s)" % (path, e.strerror or e))
+        yield
+
+
+def _claim(cwd, parent, make_name, subphases=False):
+    """`os.mkdir` the folder `make_name(n)`, n the highest number in use plus one, under `_number_lock`. The mkdir
+    creates or fails, it never shares: a name taken since the listing is answered by a fresh listing."""
+    with _number_lock(cwd):
+        os.makedirs(str(parent), exist_ok=True)
         for _ in range(1000):
             d = Path(parent) / make_name(max(_numbers(parent, subphases), default=0) + 1)
             try:
@@ -770,17 +783,18 @@ def new_phase(slug, subproject=None, milestone=None, cwd=None, session=None, iss
     text = _read_template("phase/context.md")  # before any folder
     parent = _place(scope_root(plan_root(cwd), subproject), milestone) / "phases"
     if issue is None:
-        d = _claim(parent, lambda n: "%02d-%s" % (n, slug))
+        d = _claim(cwd, parent, lambda n: "%02d-%s" % (n, slug))
     else:
         n = int(_ISSUE.match(issue).group(1))
-        os.makedirs(str(parent), exist_ok=True)
         d = parent / ("%02d-%s" % (n, slug))
-        if n in _numbers(parent, False):
-            raise StateError("%s already has a phase numbered %d: %s is taken" % (parent, n, issue))
-        try:
-            os.mkdir(str(d))  # creates or fails: a rival that took the number since the look makes this fail
-        except FileExistsError:
-            raise StateError("%s already has a phase numbered %d: %s is taken" % (parent, n, issue))
+        with _number_lock(cwd):
+            os.makedirs(str(parent), exist_ok=True)
+            if n in _numbers(parent, False):
+                raise StateError("%s already has a phase numbered %d: %s is taken" % (parent, n, issue))
+            try:
+                os.mkdir(str(d))  # creates or fails: a name taken by what `_numbers` does not count
+            except FileExistsError:
+                raise StateError("%s already has a phase numbered %d: %s is taken" % (parent, n, issue))
     _write_new(d / "context.md", text.replace("<phase folder name>", d.name))
     _new_tsv(d / "audit.tsv", AUDIT_COLUMNS)
     if me:
@@ -802,7 +816,7 @@ def new_heal(slug, subproject=None, milestone=None, cwd=None, session=None):
         subproject = bound["subproject"]
     texts = {n: _read_template(n) for n in ("heal/plan.md", "heal/status.md")}  # both, before any folder
     parent = _place(scope_root(plan_root(cwd), subproject), milestone) / "heal"
-    d = _claim(parent, lambda n: "%02d-%s" % (n, slug))
+    d = _claim(cwd, parent, lambda n: "%02d-%s" % (n, slug))
     _write_new(d / "plan.md", texts["heal/plan.md"].replace("<heal folder name>", d.name))
     _write_new(d / "status.md", texts["heal/status.md"].replace("<heal folder name>", d.name))
     return d
@@ -818,7 +832,7 @@ def new_subphase(phase_dir, slug):
     if not re.match(r"\d+-", phase.name):
         raise StateError("%s is a converted NN.M phase: it takes no subphases" % phase)
     text = _read_template("phase/plan.md")
-    d = _claim(phase, lambda m: "%s.%d-%s" % (nn.group(0), m, slug), True)
+    d = _claim(str(phase), phase, lambda m: "%s.%d-%s" % (nn.group(0), m, slug), True)
     _write_new(d / "plan.md", text)
     _new_tsv(d / "audit.tsv", AUDIT_COLUMNS)
     return d
