@@ -1,9 +1,9 @@
 # Status: 04-simpler-code
 
 ## Now
-- 104 (whose reply is the answer to a worker, and three small ends of a run) is in review; its last repairs are being built.
-- 103 (CI runs once per commit, two test files side by side: 4 min 16 s instead of 7 min 24 s) is reviewed and waits for 104, which repairs two loose tests. Its files are critical, so the owner merges it.
-- 106 (the commands around the gate) and 108 (the state layer and the settings) are reviewed; their repairs are being built.
+- 103 (CI runs once per commit, two test files side by side: 4 min 16 s instead of 7 min 24 s) and 106 (the commands around the gate) wait for their last re-check. The files of 103 are critical, so the owner merges it.
+- 108 (the state layer and the settings): the last repairs are being built. 109 (three states in the sidebar, by the owner's word) is in review.
+- Being built: judging what a wave leaves, simpler.
 - Areas 1 to 6 are read and sorted. What is left of their repairs is joined into about ten pull requests, by the files they touch.
 - Next, in this order: the rest of areas 1 to 6, areas 7 and 8, then the three improvements (see `plan.md`).
 
@@ -27,6 +27,7 @@
 - 101, merged 2026-12-29: `apex docs commit` saves every file git tracks already, also a removed one, and asks origin 3 times instead of 7.
 - 102, merged 2026-12-29: what a wave leaves is judged by what is true: the briefs of a close, the facts of a part, the cost, the replies.
 - 107, merged 2026-12-29: the sidebar shows all parts of a closed phase as done, by the owner's word.
+- 104, merged 2026-12-29: a run ends a question, a worker and a worktree cleanly, also when a removal is cut; two loose tests repaired.
 
 ## Blocked
 Nothing.
