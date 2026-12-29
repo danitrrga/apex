@@ -92,7 +92,7 @@ def _phase_of_branch(branch, root, runs):
             name = st.get("run")
             if isinstance(name, str) and m.group(1).startswith(name + "-") and isinstance(st.get("part_dir"), str):
                 phase = _phase_of_part(st["part_dir"])
-                if state._MILESTONE.match(os.path.basename(os.path.dirname(os.path.dirname(phase)))):  # a heal's part is in no phase
+                if state._PHASE_PATH.search(phase.replace(os.sep, "/")):  # a heal's part is in no phase
                     return phase, _subproject_of(phase)
     return None, None
 

@@ -8,7 +8,8 @@ login `up` left in `<run>/login.json`, sees the `ready` text, closes it and writ
 NOT RUN (printed `NOT RUN, NOT ARMED: ...`, never 0); 2 a usage error, an url that is not local, cannot be sent or already answers, or a
 session an earlier walk left; 1 any other failure. A start that fails or is interrupted brings the app down. `stop` closes every session with a daemon file in the run's socket folder, ends a daemon pid that outlives `close`
 (only one older than its pid file), removes the socket folder (kept while a session
-is left), profiles/ and login.json, runs `down` (not when the walk's worktree is gone), writes down.json; exit 1 when a session
+is left), profiles/ and login.json, runs `down` (in the walk's worktree when it has one; not without that folder, and not again after a
+down.json that says the app does not answer), writes down.json; exit 1 when a session
 is left or the app still answers. `--dir` takes the runs with no down.json and those whose down.json says one of the two. After `down`, `stop` removes the walk's worktree (Orca `worktree rm` and `git branch -d`), and keeps it, saying why in
 down.json's `worktree`, when it holds changes or the app still answers. `converge` turns the CONFIRMED and PLAUSIBLE rows of every verified-*.json into fix.json (the findings
 `apex wave run --fix` takes, a row with `duplicate_of` left out when the row it names is itself one of them and not a duplicate) and the CONTRADICTED rows, whole, into contradicted.json; UNVERIFIED rows are dropped; exit 1, nothing written, for
@@ -332,7 +333,11 @@ def _stop_run(run_dir):
             except OSError:
                 pass
             _wait(lambda: not sysutil.pid_alive(pid), 5)
-        (left if mine and sysutil.pid_alive(pid) else closed).append(name)
+        if mine and sysutil.pid_alive(pid):
+            left.append(name)
+        else:
+            closed.append(name)
+            _rm(os.path.join(sock, name + ".pid"))  # the folder may stay for another session
     if not left:  # its pid files are how a second `stop` finds what is left
         _rm(sock)
     _rm(os.path.join(run_dir, "profiles"))
@@ -342,14 +347,16 @@ def _stop_run(run_dir):
     except (NotRun, Usage, config.ConfigError):
         app, limit = None, 30
     wt = run.get("worktree")
-    cwd = (wt or {}).get("path") or run["repo"]
-    if app and os.path.isdir(cwd):  # a walk's worktree is removed only once its app is down
+    cwd = wt.get("path") if wt else run["repo"]
+    prev = _read(os.path.join(run_dir, "down.json"))
+    was_down = isinstance(prev, dict) and prev.get("app_answers") is False  # what answers at the url now is not this walk's
+    if app and not was_down and cwd and os.path.isdir(cwd):
         p = _sh(app["down"], cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             p.wait(timeout=60)
         except subprocess.TimeoutExpired:
             p.kill()
-    answering = _answers(run["url"]) and not _wait(lambda: not _answers(run["url"]), min(limit, 30))
+    answering = not was_down and _answers(run["url"]) and not _wait(lambda: not _answers(run["url"]), min(limit, 30))
     down = {"sessions_closed": closed, "sessions_left": left, "app_answers": answering}
     if wt:
         down["worktree"] = "kept: the app still answers, so it still runs from there" if answering else _drop_worktree(wt, run["repo"])
