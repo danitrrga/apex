@@ -350,7 +350,7 @@ def _task_tags(f, seen):
         try:
             entry = cfg["project"]["repos"].get(f.repo(rel))
             branch = entry.get("default_branch") if entry else cfg["project"].get("default_branch")
-            catalogue, _ = tags.load(root, branch or "HEAD")
+            catalogue, _ = tags.load(root, config.default_ref(root, branch) if branch else "HEAD")
         except tags.TagsError as e:
             f.warn(rel, "tasks[%s].tags" % named[0].get("id"), "NOT RUN, NOT ARMED: %s" % e)
             continue

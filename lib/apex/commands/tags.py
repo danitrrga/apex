@@ -128,18 +128,10 @@ def _unlisted(pr, repo, base, head, paths, count):
 
 
 def _base(opts, cfg):
-    base = opts.get("--base") or _default(cfg) or _origin("HEAD")
+    base = opts.get("--base") or _default(cfg) or config.origin_ref(".", "HEAD")  # a clone has origin/HEAD, with no apex config too
     if not base:
         raise Usage("no --base given, no project.default_branch configured and no origin/HEAD: say which ref holds the catalogue")
     return base
-
-
-def _origin(name):
-    """The full ref of `origin/<name>` when this repository has it, else None: git reads a short name as a tag first. `origin/HEAD` (a clone has one) is the
-    default branch of a repository with no apex config."""
-    ref = "refs/remotes/origin/" + name
-    r = subprocess.run(["git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"], capture_output=True, text=True)
-    return None if r.returncode else ref
 
 
 def _short(ref):
@@ -154,9 +146,9 @@ def _load(repo, ref):
 
 
 def _default(cfg):
-    """The project's `default_branch` as origin has it, else the local one (it may be behind, or hold commits no pull request compares with); None when none is configured."""
+    """config.default_ref of the project's `default_branch`; None when none is configured."""
     name = cfg["project"].get("default_branch")
-    return name and (_origin(name) or "refs/heads/" + name)
+    return name and config.default_ref(".", name)
 
 
 def _phase_inputs(dir_):

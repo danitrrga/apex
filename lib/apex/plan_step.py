@@ -356,7 +356,7 @@ def _parcel_line(d, parts):
             top = subprocess.run(["git", "-C", d, "rev-parse", "--show-toplevel"], capture_output=True, text=True, encoding="utf-8")
             if top.returncode:
                 raise parcel_tags.TagsError("%s is in no git working tree" % d)
-            catalogue = parcel_tags.load(top.stdout.strip(), base)[0]
+            catalogue = parcel_tags.load(top.stdout.strip(), config.default_ref(d, base))[0]
         else:
             catalogue = parcel_tags.default()[0]
         planned = list(dict.fromkeys(x for t in tasks for x in t.get("tags") or [] if isinstance(x, str)))
