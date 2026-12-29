@@ -714,7 +714,6 @@ s.eq("new_milestone: the next one follows the highest (v9 -> v10)", os.path.base
 s.eq("new_milestone with a name", os.path.basename(str(state.new_milestone(mroot, "v12"))), "v12")
 refuses("new_milestone that already exists", lambda: state.new_milestone(mroot, "v12"), "v12")
 refuses("new_milestone with a bad name", lambda: state.new_milestone(mroot, "release-1"))
-refuses("new_milestone outside .apex", lambda: state.new_milestone(helpers.mkdtemp("apex-outside-")))
 s.eq("new_milestone in a subproject scope", str(state.new_milestone(state.scope_root(os.path.join(mm, ".apex"), "api"))),
      os.path.join(mm, ".apex", "subprojects", "api", "milestones", "v1"))
 

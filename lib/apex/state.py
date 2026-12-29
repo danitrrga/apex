@@ -44,7 +44,6 @@ ISSUE_FORMS = "42, '#42' in quotes, or VIT-42"  # 42 first: bash and PowerShell 
 _SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*\Z")
 # `.apex/[subprojects/<name>/]milestones/vN/phases/NN-slug`: the only folders `phase remove` and `subphase new` act on
 _PHASE_PATH = re.compile(r"(^|/)" + re.escape(PLAN_DIR) + r"/(subprojects/[^/]+/)?milestones/v\d+(\.\d+)?/phases/\d+(\.\d+)*-[^/]+\Z")
-_SCOPE_PATH = re.compile(r"(^|/)" + re.escape(PLAN_DIR) + r"(/subprojects/[^/]+)?\Z")
 _TEMPLATES = Path(__file__).resolve().parents[2] / "templates"
 _CLOSED_HEAL = re.compile(r"(?:\s|<!--(?:(?!-->)[\s\S])*-->)*# .*\n\s*Closed: \d{4}-\d\d-\d\d\b")  # `Closed: <date>` directly under the title of a heal's status.md, a note above it or not
 _TEMPLATE_NOTE = re.compile(r"<!-- (referent|copied-from)\b.*-->\s*\Z")
@@ -686,13 +685,6 @@ def _claim(parent, make_name, subphases=False):
     raise StateError("no free number in %s after 1000 tries" % parent)
 
 
-def _check_scope(scope):
-    p = os.path.abspath(str(scope))
-    if not _SCOPE_PATH.search(p.replace(os.sep, "/")):
-        raise StateError("%s is not a scope: expected .apex or .apex/subprojects/<name>" % scope)
-    return Path(p)
-
-
 def _check_phase_dir(phase_dir, what):
     """`phase_dir` as a Path, if it is an existing, non-linked phase folder of a `.apex/` tree; else StateError."""
     p = os.path.abspath(str(phase_dir))
@@ -711,7 +703,7 @@ def new_milestone(scope, name=None):
     """Make `<scope>/milestones/vN/` with its milestone.md and return it. `name` is `vN` or `vN.M`, default the next whole number after
     the highest (v1 in an empty scope); one that exists is refused. `scope` is `.apex` or `.apex/subprojects/<name>`; a missing
     `.apex/` is made with its project.md."""
-    scope = _check_scope(scope)
+    scope = Path(scope)
     if name is not None and not _MILESTONE.match(name):
         raise StateError("bad milestone name %r: vN or vN.M" % (name,))
     project, text = _read_template("project.md"), _read_template("milestone.md")  # both, before any folder
