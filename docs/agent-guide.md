@@ -114,7 +114,8 @@ Keys left out keep the defaults in `DEFAULTS` of `config.py`, so a file may hold
 role and one size. `schema` must be 1. A bad file is an error that names the fix; with no file the defaults apply and one line on
 stderr says so. The roles and sizes are the `ROLES` and `SIZES` of `config.py`. `agents` names the agent a role's Orca worker runs
 (`claude`, `antigravity` or `codex`; a role with no entry is `claude`), and each model is a name that agent takes: for Claude Code
-an alias (`sonnet`, `opus`, `haiku`, `fable`), never a full model id; for agy a model id of `agy models`; for Codex an OpenAI id. A
+an alias (`sonnet`, `opus`, `haiku`, `fable`), never a full model id; for agy a model id of `agy models`; for Codex an OpenAI id. The model of the
+executor, the reviewer, the council and the security reviewer is also one the review record can read (`MODELS` of `core/record.py`). A
 role switched to another agent needs its `models` entry too. The planner defaults to `opus`: a plan with no Opus sets
 `models.planner` to another alias.
 
