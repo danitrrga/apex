@@ -229,6 +229,10 @@ def case_small_plan(R, S):
         S.eq("small plan, no postmortem, %s: the agents of the pass" % label, [x.get("role") for x in v.get("reviewers") or []],
              ["reviewer"] + (["security-reviewer"] if want else []))
         S.ok("small plan, no postmortem, %s: `security` says why" % label, want in v.get("security", "") if want else v.get("security") == "not asked for", v.get("security"))
+    W = World(size="small", plan_extra={"security_review": True})
+    wp.state.append_audit(W.S.phase, "stage", detail="discuss", cwd=W.S.repo)
+    r, v = W.review(R)
+    S.eq("an earlier round's post-mortem: the agents of the pass", [x.get("role") for x in v.get("reviewers") or []], ["reviewer", "security-reviewer"])
     W = World(postmortem=False, size="normal", plan_extra={"security_review": False})
     r, v = W.review(R)
     S.eq("a normal plan with no postmortem is still refused, naming the file", (r.returncode, "postmortem.md" in r.stderr, r.stdout), (2, True, ""))

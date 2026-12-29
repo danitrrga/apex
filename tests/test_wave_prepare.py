@@ -447,6 +447,19 @@ def case_small_plan(R, S):
         sec = ok_args(S, "small, security_review false, default protected path %s" % name, d.prepare(R)).get("security") or {}
         S.eq("small: a default protected path forces the review (%s)" % name, sec.get("needed"), True)
         S.ok("small: why names the default protected path (%s)" % name, name in sec.get("why", ""), repr(sec))
+    # A post-mortem counts in its own round alone: after a return to the discuss the file of the round before stays, and plan.md answers.
+    back = Scene(size="small", plan_extra={"security_review": True})
+    for stage in ("postmortem", "discuss"):
+        state.append_audit(back.phase, "stage", detail=stage, cwd=back.repo)
+    sec = ok_args(S, "an earlier round's post-mortem", back.prepare(R)).get("security") or {}
+    S.eq("an earlier round's post-mortem: plan.md decides", (sec.get("needed"), sec.get("why")), (True, "plan.md security_review is true"))
+    state.append_audit(back.phase, "stage", detail="postmortem", cwd=back.repo)
+    sec = ok_args(S, "this round's post-mortem", back.prepare(R)).get("security") or {}
+    S.eq("this round's post-mortem decides", sec.get("needed"), False)
+    old = Scene()
+    state.append_audit(old.phase, "stage", detail="discuss", cwd=old.repo)
+    r = old.prepare(R)
+    S.eq("a normal plan with an earlier round's post-mortem only is refused", (r.returncode, "postmortem.md" in r.stderr, r.stdout), (2, True, ""))
     keyless = Scene(postmortem=False, size="small")
     refused(S, "small, no postmortem, no security_review", keyless, keyless.prepare(R), "security_review")
     for size in ("normal", "big"):
