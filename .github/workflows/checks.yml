@@ -98,7 +98,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
         shell: python3 {0}
         run: |
-          import glob, os, subprocess, sys, tempfile
+          import glob, os, subprocess, sys, tempfile, threading
           from concurrent.futures import ThreadPoolExecutor, as_completed
 
           files = []
@@ -107,7 +107,11 @@ jobs:
           shard = int(os.environ["SHARD"])
           mine = files[shard - 1::3]
 
+          log = threading.Lock()  # a file that starts must not be named inside another's output
+
           def run(path):
+              with log:
+                  print("start " + path, flush=True)  # a hung file is named, though its output is lost with the job
               with tempfile.TemporaryFile() as out:  # a file, not a pipe: a child a test leaves behind holds nothing up
                   code = subprocess.call([sys.executable, path], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
                   out.seek(0)
@@ -117,14 +121,15 @@ jobs:
           with ThreadPoolExecutor(2) as pool:
               for done in as_completed([pool.submit(run, f) for f in mine]):
                   path, code, output = done.result()
-                  print("== " + path, flush=True)
-                  sys.stdout.buffer.write(output)
-                  if code == 77:
-                      print("NOT RUN, NOT ARMED: %s exited 77" % path)
-                  elif code:
-                      print("FAILED: %s exited %d" % (path, code))
-                      rc = 1
-                  sys.stdout.flush()
+                  with log:
+                      print("== " + path, flush=True)
+                      sys.stdout.buffer.write(output)
+                      if code == 77:
+                          print("NOT RUN, NOT ARMED: %s exited 77" % path)
+                      elif code:
+                          print("FAILED: %s exited %d" % (path, code))
+                          rc = 1
+                      sys.stdout.flush()
           print("shard %d/3: %d test file(s) of %d" % (shard, len(mine), len(files)))
           if not mine:
               sys.exit("no test file ran in this shard")

@@ -299,6 +299,8 @@ got = shards(script, shell, TOY)
 text = "".join(o for _, o in got)
 s.eq("shards: the two files of shard 1 ran side by side, the red file fails shard 2 alone, a 77 fails none", [c for c, _ in got], [0, 1, 0])
 s.eq("shards: every file ran once", sorted(re.findall(r"^== tests/(\S+)$", text, re.M)), sorted(TOY))
+s.eq("shards: a file is named when it starts, before its block, so that a hung one is in the log",
+     [f for f in sorted(TOY) if not -1 < text.find("start tests/%s\n" % f) < text.find("== tests/%s\n" % f)], [])
 s.eq("shards: the count lines add up", re.findall(r"^shard (\d)/3: (\d+) test file\(s\) of (\d+)$", text, re.M), [(n, "2", "6") for n in "123"])
 s.ok("shards: a file's output is printed whole under its name", "== tests/test_n.py\nplanted 1\nplanted 2\nFAILED: tests/test_n.py exited 1\n" in text, text)
 s.ok("shards: a 77 is named", "NOT RUN, NOT ARMED: tests/test_wave_b.py exited 77" in text, text)
