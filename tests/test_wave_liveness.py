@@ -585,6 +585,28 @@ def case_open_runs_nested():
          "got %r" % ((r.returncode, r.stdout, r.stderr[-200:]),))
 
 
+def case_list_phase():
+    """`wave list --phase D` shows the runs of the phase folder D and of its parts, whichever checkout each run named, as text and as JSON.
+    Seen red with no such option:
+      FAIL: --phase: the runs of the phase and its parts: got (2, []), want (0, ['01-alpha-aaaaaaa-1', '01-alpha-aaaaaaa-2', '01-alpha-aaaaaaa-3'])"""
+    repo = helpers.toy_repo()
+    phases = os.path.join(repo, ".apex", "milestones", "v1", "phases")
+    for folder in ("01-alpha", "02-beta"):
+        os.makedirs(os.path.join(phases, folder))
+    for n, part in enumerate((os.path.join(phases, "01-alpha"), os.path.join(phases, "01-alpha", "01.1-a"), "/gone/.apex/milestones/v1/phases/01-alpha",
+                              os.path.join(phases, "02-beta")), 1):
+        write_state(repo, "01-alpha-aaaaaaa-%d" % n, state="done", part_dir=part, started=n)
+    want = ["01-alpha-aaaaaaa-%d" % n for n in (1, 2, 3)]
+    phase = os.path.join(".apex", "milestones", "v1", "phases", "01-alpha")
+    r = helpers.apex(repo, "wave", "list", "--phase", phase)
+    s.eq("--phase: the runs of the phase and its parts", (r.returncode, [x.split()[0] for x in r.stdout.splitlines()]), (0, want))
+    r = helpers.apex(repo, "wave", "list", "--json", "--phase", phase)
+    s.eq("--phase: the same as JSON", [x["run"] for x in json.loads(r.stdout or "{}").get("runs", [])], want)
+    for label, args in (("a folder that is not there", ["--phase", phase + "x"]), ("beside --open", ["--open", "--phase", phase]), ("no value", ["--phase"])):
+        r = helpers.apex(repo, "wave", "list", *args)
+        s.eq("--phase: %s is refused" % label, (r.returncode, r.stdout), (2, ""))
+
+
 def case_open_runs_git_calls():
     """`wave list --open` starts as many programs for one open run beside 40 ended ones as for the open one alone: ended runs are the many."""
     repo = helpers.toy_repo()
@@ -617,4 +639,5 @@ case_open_runs()
 case_open_runs_nowhere()
 case_open_runs_nested()
 case_open_runs_git_calls()
+case_list_phase()
 s.done()
