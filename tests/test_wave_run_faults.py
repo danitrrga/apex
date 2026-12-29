@@ -482,6 +482,23 @@ def case_idle_looked_twice(root, S):
         orca.show = real
 
 
+def case_exited(root, S):
+    """A worker whose session exited without settling is judged by its last line at once: no idle window, no second look, whatever Orca says of a person it waits on.
+    Seen red: FAIL: exited, not settled: judged at once: got None, want 'cut mid-sentence'"""
+    from apex.execute import orca, run as run_mod
+    r = object.__new__(run_mod.Run)
+    r.st, r.save, r.limit, r.idle_s, r.settle = {}, lambda: None, lambda role: 10 ** 10, 10 ** 10, lambda rec, state=None: None
+    r.reply = lambda rec: "cut mid-sentence"
+    real = orca.show
+    try:
+        for label, liveness, want in (("exited, not settled: judged at once", "exited", "cut mid-sentence"), ("control: a live one is waited on", "live", None)):
+            orca.show = lambda d, retry=True, liveness=liveness: {"state": "ready", "liveness": liveness, "waitingOnHuman": "unknown"}
+            rec = {"unit": "T1", "role": "executor", "dispatch": "ctx_1", "released": False, "started": time.time(), "idle_since": None, "line": None}
+            S.eq(label, r.poll(rec), want)
+    finally:
+        orca.show = real
+
+
 def case_resume_idle_clock(root, S):
     """A resumed run starts the idle clock of each worker anew: the window and the second look are those of the process that polls.
     Seen red: FAIL: resumed: the idle clock is anew: got (1.0, True), want (None, None)"""
@@ -731,7 +748,7 @@ def case_gate_command_quoted(root, S):
          ["apex", "wave", "run", "--part-dir", part, "--branch", "apex/a&b", "--from", "gate"])
 
 
-CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_idle_looked_twice, case_idle_window_past_limit, case_sent_on_line, case_resume_idle_clock, case_stop_unconfirmed, case_cut_off_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
+CASES = [case_gate_command_quoted, case_start_left_open, case_retrying, case_down_retried, case_down_fenced, case_repair, case_outside_kept, case_repair_follow_up_delivery, case_repair_send_fails, case_repair_no_answer, case_progress_closed, case_end_closed, case_close_closed, case_repair_rejected_again, case_resume_repair, case_repair_refused_not_marked, case_ending_asks_once, case_steer_down, case_down_is_caught, case_no_answer_pauses, case_limit_unanswered, case_idle_looked_twice, case_idle_window_past_limit, case_exited, case_sent_on_line, case_resume_idle_clock, case_stop_unconfirmed, case_cut_off_unanswered, case_terminal_unanswered, case_sender_unanswered, case_worktree_list_retried, case_kept_gap, case_resume_unknown_dispatch]
 
 if __name__ == "__main__":
     try:
