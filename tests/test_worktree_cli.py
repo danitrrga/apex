@@ -411,6 +411,7 @@ for label, with_orca in (("orca", True), ("no orca", False)):
         if not with_orca:
             env["PATH"] = helpers.git_tools(helpers.mkdtemp("apex-wt-cli-git-"))
         other = helpers.git(ws, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "other").strip()
+        helpers.git(ws, "remote", "add", "origin", "https://example.test/x.git")  # with it, git can set an upstream from origin's ref
         helpers.git(ws, "update-ref", "refs/remotes/origin/master", other)
         helpers.git(ws, "tag", "master", other if local else "HEAD")
         want = helpers.git(ws, "rev-parse", "refs/heads/master").strip() if local else other
@@ -420,7 +421,8 @@ for label, with_orca in (("orca", True), ("no orca", False)):
         r = helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env)
         s.eq("%s (%s): the phase worktree starts at %s" % (what, label, "the local one" if local else "origin's"),
              [helpers.git(x["path"], "rev-parse", "HEAD").strip() for x in lines(r.stdout)][1:], [want])
-        s.eq("%s (%s): the phase branch tracks nothing" % (what, label), helpers.git(ws, "config", "--default", "", "--get", "branch.apex/v1-01-cross.merge").strip(), "")
+        if local or not with_orca:  # from origin's ref it is Orca that makes the branch, and the fake's choice says nothing about Orca's
+            s.eq("%s (%s): the phase branch tracks nothing" % (what, label), helpers.git(ws, "config", "--default", "", "--get", "branch.apex/v1-01-cross.merge").strip(), "")
         sp = seat_of(ws, phase, "premortem", env)
         s.eq("%s (%s): the seat starts there too" % (what, label), helpers.git(sp, "rev-parse", "HEAD").strip() if sp else None, want)
 
