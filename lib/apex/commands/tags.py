@@ -38,7 +38,6 @@ Without `--base`, the ref is `origin/<default_branch>` of the project, else the 
 Exit 0 done (a valid record), 1 the catalogue, the parcel or the record is wrong, 2 a bad option, git cannot say,
 or gh failed.
 """
-import glob
 import json
 import os
 import re
@@ -46,7 +45,7 @@ import subprocess
 import sys
 import urllib.parse
 
-from apex import config, plan, sysutil
+from apex import config, plan, state, sysutil
 from apex.core import arm, gh, reach, record, tags, trusted
 
 USAGE = ("usage: apex tags list [--base REF] [--json]\n"
@@ -150,7 +149,7 @@ def _default(cfg):
 def _phase_inputs(dir_):
     """(planner tags, any ui task) of a phase folder's plan.md and its subphases'."""
     found, ui = [], False
-    for path in [os.path.join(dir_, "plan.md")] + sorted(glob.glob(os.path.join(dir_, "*", "plan.md"))):
+    for path in [os.path.join(d, "plan.md") for d in [dir_] + state.subphases(dir_)]:
         if not os.path.isfile(path):
             continue
         try:
