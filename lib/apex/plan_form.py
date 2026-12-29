@@ -4,9 +4,9 @@ referent: pstack plugins/pstack/skills/poteto-mode/scripts/check-plan.mjs @36885
 lines, the code-fence logic) and the plan-form prototype (history, undefined ids, `file:line` cites, a budget). pstack's prose
 style rules (dashes, quotes, colons), lanes, perf boxes and appendices are not adopted: they belong to its program format.
 
-`plan.check_phase` calls `check(dir, seen, out, premortem, postmortem)` once, after the structure checks: `seen` is {file relative to `dir`: frontmatter
+`plan.check_phase` calls `check(dir, seen, out, premortem, postmortem, post)` once, after the structure checks: `seen` is {file relative to `dir`: frontmatter
 or None} of every plan file it read (`plan.md` and the `plan.md` of each subphase), `premortem` and `postmortem` the frontmatter of those files (None
-when missing or invalid), `out` its result, to which this adds
+when missing or invalid), `post` the post-mortem's file (the phase's when `dir` is one part), `out` its result, to which this adds
 errors and warnings as `<file>: <field>: <reason>`. A plan file whose frontmatter did not load is left alone here: its
 structure error is the one to fix first. Everything is an error but the first budget step.
 
@@ -356,7 +356,7 @@ def _task_tags(f, seen):
                     f.error(rel, "tasks[%s].tags" % t.get("id"), "%s is not in the catalogue" % name)
 
 
-def check(dir, seen, out, premortem, postmortem):
+def check(dir, seen, out, premortem, postmortem, post):
     """Add the form errors and warnings of the phase folder `dir` to `out`; see the module text."""
     f = _Form(dir, out)
     _repo_names(f, seen)
@@ -377,10 +377,9 @@ def check(dir, seen, out, premortem, postmortem):
         f.headings(name, scanned)
         if data is not None:
             semantic(f, name, data, scanned[1])
-    post_path = os.path.join(dir, "postmortem.md")
     if postmortem is not None and postmortem["security_review"] is False:
-        _security(f, "postmortem.md", seen)
-    elif not os.path.exists(post_path) and isinstance(seen.get("plan.md"), dict):
+        _security(f, post, seen)
+    elif not os.path.exists(os.path.join(dir, post)) and isinstance(seen.get("plan.md"), dict):
         if seen["plan.md"].get("security_review") is False:
             _security(f, "plan.md", seen)  # a small plan skips the post-mortem: the planner's value gets the same rule
         _unasked(f, seen)

@@ -423,6 +423,8 @@ def check_phase(dir):
     out = {"errors": [], "warnings": [], "plans": 0, "tasks": 0, "waves": 0, "parts": 0, "clashes": []}
     errors, warnings = out["errors"], out["warnings"]
     seen = {}  # label -> frontmatter, every plan file read
+    part = _SUBPHASE_DIR.match(os.path.abspath(dir))  # one part of a phase, checked alone
+    post = "../postmortem.md" if part else "postmortem.md"  # the phase's, as `wave new` reads it
 
     def read(rel, problems):
         path = os.path.join(dir, rel)
@@ -455,7 +457,7 @@ def check_phase(dir):
         size = plan.get("size") if isinstance(plan, dict) and isinstance(plan.get("size"), dict) else {}
         parts = size.get("parts") if _int(size.get("parts")) else 0
         out["parts"] = parts
-        for t in _tasks_of(plan) if not _SUBPHASE_DIR.match(os.path.abspath(dir)) else ():
+        for t in _tasks_of(plan) if not part else ():
             if _int(t.get("part")) and parts and t["part"] > parts:
                 errors.append("plan.md: tasks[%s].part: %d is above size.parts %d" % (t["id"], t["part"], parts))
         if parts > 1:
@@ -483,14 +485,14 @@ def check_phase(dir):
                         errors.append("%s: tasks[%s].part: %s, but the phase's task %s is part %s"
                                       % (rel, t["id"], t.get("part"), owners[0]["id"], owners[0].get("part")))
     premortem = valid("premortem.md", _premortem_problems)
-    postmortem = valid("postmortem.md", _postmortem_problems)
+    postmortem = valid(post, _postmortem_problems)
     for c in out["clashes"]:
         errors.append("%s: waves[%d].files: %s and %s both write %s" % (c["plan"], c["wave"], c["tasks"][0], c["tasks"][1], c["file"]))
     for rel, data in seen.items():
         if data is not None:
             _plan_warnings(rel, data, warnings)
     from apex import plan_form  # here, not at the top: plan_form imports this module
-    plan_form.check(dir, seen, out, premortem, postmortem)
+    plan_form.check(dir, seen, out, premortem, postmortem, post)
     return out
 
 
