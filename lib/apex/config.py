@@ -13,7 +13,7 @@ has no file of its own, and the nearest enclosing folder that has one declares i
 `apex_dir`, where apex keeps what it writes; `repo_checkout` is the repository the folder is in; `load` reads the repository's
 own `checks`, `checks_quick`, `worktree_setup`, `protected_paths` and `default_branch` from its entry.
 
-Imports only the standard library.
+Imports apex.core.globs and the standard library.
 """
 import copy
 import json
@@ -21,6 +21,8 @@ import os
 import re
 import subprocess
 import sys
+
+from apex.core import globs
 
 SCHEMA = 1
 FILE = os.path.join(".claude", "apex.json")
@@ -173,6 +175,12 @@ def _strings(entry, key, where, path):
     return v
 
 
+def _no_braces(protected, where, path):
+    """A ConfigError for the first glob of `<where>.protected_paths` that has a brace."""
+    for why in filter(None, map(globs.brace_problem, protected or [])):
+        raise _bad(path, "%s.protected_paths: %s" % (where, why))
+
+
 def _declared(ws, project, path):
     """`[(real path, entry)]` of `project.repos` of the workspace folder `ws`, each entry checked: a table with a `path` that is a
     folder inside the workspace (relative, no climbing out, not the workspace itself), lists of strings and a `default_branch`
@@ -197,6 +205,7 @@ def _declared(ws, project, path):
             raise _bad(path, "%s.path is %r, and %s is not a folder" % (where, rel, real))
         for key in LIST_KEYS:
             _strings(entry, key, where, path)
+        _no_braces(entry.get("protected_paths"), where, path)
         branch = entry.get("default_branch")
         if branch is not None and (not isinstance(branch, str) or not branch.strip()):
             raise _bad(path, "%s.default_branch is %r, not null or a branch name" % (where, branch))
@@ -337,11 +346,13 @@ def _check_timeout(cfg, path):
 
 
 def _check_lists(cfg, path):
-    """The LIST_KEYS of the project: a list of strings, or null for none; a check may also be a dict with a `command`."""
+    """The LIST_KEYS of the project: a list of strings, or null for none; a check may also be a dict with a `command`, and only a check
+    may be blank."""
     for key in LIST_KEYS:
         v, check = cfg["project"].get(key), key.startswith("checks")
-        if v is not None and not (isinstance(v, list) and all(isinstance(c.get("command") if check and isinstance(c, dict) else c, str) for c in v)):
+        if v is not None and not (isinstance(v, list) and all(isinstance(c.get("command") if check and isinstance(c, dict) else c, str) and (check or c.strip()) for c in v)):
             raise _bad(path, "project.%s is %r, not a list of %s" % (key, v, "globs" if key == "protected_paths" else "commands"))
+    _no_braces(cfg["project"].get("protected_paths"), "project", path)
 
 
 def _flag(v, key, path):

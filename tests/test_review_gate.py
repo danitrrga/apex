@@ -196,6 +196,8 @@ CASES.update({
     "high, a record for an older head": ([pr(HIGH, [rec("high", HIGH, head=OLD)])], [("pending", "high [area:core]: " + STALE)], {}),
     "high, two reviewers of one family": ([pr(HIGH, [rec("high", HIGH, [SONNET, OPUS])])], [("pending", "high [area:core]: " + ONE_FAMILY)], {}),
     "high, an unread file": ([pr(HIGH, [rec("high", HIGH[:1])])], [("pending", "high [area:core]: " + UNREAD % "core/b.py")], {}),
+    # a file GitHub shows no patch for (binary, or cut as too large) is owed like any other
+    "a file with no patch, unread": ([pr([MEDIUM[0], {"filename": MEDIUM[1]}], [rec("medium", MEDIUM[:1])])], [MED_UNREAD], {}),
     "a valid record by a contributor": ([pr(MEDIUM, [rec("medium", MEDIUM, assoc="CONTRIBUTOR")])], [MED_NONE], {}),
     "a failing record after a valid one": ([pr(MEDIUM, [MED_OK, rec("medium", MEDIUM[:1], at=2)])], [MED_UNREAD], {}),
     "a comment with line separators other than the newline": (
@@ -301,6 +303,35 @@ for bad in (False, 0, "", [], "make test"):
     CASES["a recipe whose project is %r" % (bad,)] = (
         [pr(["Makefile"])], [("error", CANNOT + "project is %r, not a table" % (bad,))], {"recipe": json.dumps({"project": bad})})
 
+# The project's own `protected_paths` of the committed recipe: a changed path one of them covers is critical and the owner's.
+def guarded(*globs):
+    return {"recipe": json.dumps({"project": {"checks": RECIPE["project"]["checks"], "protected_paths": list(globs)}})}
+
+
+def protected(tags="area:protected"):
+    return [("pending", "critical [%s]: no review record" % tags + OWNER)]
+
+
+CASES.update({
+    "a protected path": ([pr(MEDIUM)], protected(), guarded("src/a.py")),
+    "a protected path in another case": ([pr(MEDIUM)], protected(), guarded("SRC/A.*")),
+    "a rename out of a protected path": ([pr([{"filename": "src/new.py", "previous_filename": "vault/a.py"}])], protected(), guarded("vault/**")),
+    "a rename into a protected path": ([pr([{"filename": "vault/a.py", "previous_filename": "src/old.py"}])], protected(), guarded("vault/**")),
+    "a protected path, a valid record": ([pr(MEDIUM, [rec("critical", MEDIUM)])], [("pending", "critical [area:protected]: " + VALID + OWNER)],
+                                         guarded("src/**")),
+    "protected paths that cover no changed file": ([pr(MEDIUM)], [MED_NONE], guarded("vault/**")),
+    "protected paths, no recipe": ([pr(MEDIUM)], [MED_NONE], {"recipe": None}),
+    "a recipe whose protected paths are null": ([pr(MEDIUM)], [MED_NONE], {"recipe": '{"project": {"protected_paths": null}}'}),
+})
+for bad in (False, 0, "", {}, "src/**", [5], ["src/**", None], [""], ["src/**", "  "]):
+    CASES["a recipe whose protected paths are %r" % (bad,)] = (
+        [pr(MEDIUM)], [("error", CANNOT + "project.protected_paths is %r, not a list of globs" % (bad,))],
+        {"recipe": json.dumps({"project": {"protected_paths": bad}})})
+
+CASES["a recipe whose protected path has a brace"] = ([pr(MEDIUM)], [("error", CANNOT + "project.protected_paths: 'src/{a,b}': no braces "
+                                                      "(apex's globs read `{` literally); write one glob per alternative")],
+                                                      guarded("src/{a,b}"))
+
 # The protections of the merge, each broken on purpose: (the text of the gate, what replaces it, the row that must then fail).
 BREAKS = [
     ("owner = reaches or OWNER_LABEL in", "owner = OWNER_LABEL in", "critical, a valid record"),
@@ -309,13 +340,13 @@ BREAKS = [
     ("[x.lower() for x in labels]", "labels", "a reviewed PR labelled Review"),
     ("tags.rank(tags.owner_merges(catalogue))", 'tags.rank("critical")', "owner_merges medium, a valid record"),
     (' + [f["previous_filename"] for f in listed if f.get("previous_filename")]', "", "a rename out of hooks/"),
-    ("checks = recipe(catalogue_root, tags)", "checks = []", "an edit of what the recipe's checks run"),
+    ("checks, protected = recipe(catalogue_root, tags)", "checks, protected = [], []", "an edit of what the recipe's checks run"),
     ('.get("checks")', '.get("checks") or []', "a recipe whose checks are False"),
     ("if project is not None and not isinstance(project, dict):", "if False:", "a recipe whose project is []"),
     ("trusted=trusted.trusted_edits(paths, checks)", "trusted=()", "an edit of a package.json, whatever the checks are"),
     ('group = [m for m in open_prs if m["head"]["sha"] == head and str(m["number"]) != str(pr)]', "group = []",
      "a reviewed PR, its twin labelled review"),
-    ("return decide(parcel, labels, head, files, ", "return decide(parcel, labels, head, prs[0][1], ",
+    ("return decide(parcel, labels, head, files, ", 'return decide(parcel, labels, head, [f["filename"] for f in prs[0][1]], ',
      "a reviewed PR, its twin changes a file no reviewer read"),
     ("for meta, files, _ in prs:", "for meta, files, _ in prs[:1]:", "a low PR, its twin's file listing cut short"),
     ('base=%s&per_page=100" % (repo, default)', 'base=master&per_page=100" % repo',
@@ -328,6 +359,7 @@ BREAKS = [
     ('post("error", ', 'post("success", ', "a malformed catalogue"),
     ("why = next(", "why = None and next(", "dependabot, opened by a person"),
     ("for m in metas if", "for m in metas[:1] if", "dependabot, a twin a person opened"),
+    ("protected=protected, ", "", "a protected path"),
 ]
 
 
@@ -444,6 +476,24 @@ def main():
     text = "".join(what for _, what in posted(gate, [pr(files, [rec("critical", files[:1])])], toy())[0])
     s.ok("a long reason keeps who merges", len(text) == 140 and text.endswith("..." + OWNER), text)
 
+    # tags too many for 140 characters are cut, never the severity, the colon after the tags, who merges or a passed record's text:
+    # `apex tags arm`, `apex pr` and the sidebar read them
+    many = json.dumps(dict(CATALOGUE, tags=dict(CATALOGUE["tags"], **{
+        "area:part-%02d" % i: {"floor": "critical", "paths": ["core/**"]} for i in range(12)})))
+    long = ["core/a.py", "core/" + "b" * 200]
+    for name, comments, what, tail in (("a valid record", [rec("critical", HIGH)], re.escape(VALID), OWNER),
+                                       ("no record", [], "no review record", OWNER),
+                                       ("a long reason", [rec("critical", long[:1])], r"reviewer 1 \(claude-sonnet[^;]*\.\.\.", OWNER)):
+        got = posted(gate, [pr(long if name == "a long reason" else HIGH, comments)], toy(many))[0]
+        text = "".join(d for _, d in got)
+        s.ok("many tags, %s: severity, tags, what and who merges" % name,
+             len(text) <= 140 and re.fullmatch(r"critical \[area:core, [^\]]*\.\.\.\]: " + what + re.escape(tail), text) is not None, repr(got))
+    high = json.dumps(dict(CATALOGUE, tags=dict(CATALOGUE["tags"], **{
+        "area:part-%02d" % i: {"floor": "high", "paths": ["core/**"]} for i in range(12)})))
+    got = posted(gate, [pr(HIGH, [rec("high", HIGH)])], toy(high))[0]
+    s.ok("many tags, a high PR that passes", [state for state, _ in got] == ["success"] and len(got[0][1]) <= 140
+         and re.fullmatch(r"high \[area:core, [^\]]*\.\.\.\]: " + re.escape(VALID), got[0][1]) is not None, repr(got))
+
     # once the first call shows an open PR into the default branch, any failed call posts `error` on its head; before that, nothing
     s.eq("control: with no API error the PR passes", posted(gate, [pr(MEDIUM, [MED_OK]), pr(MEDIUM, number=8)], toy())[0], [MED_PASS])
     errors = on_api_errors(gate)
@@ -501,6 +551,11 @@ def main():
                        ("lib/apex/routes.py", "medium"), ("lib/apex/commands/__init__.py", "medium"),
                        ("orca/.gitattributes", "medium")):
         s.eq("%s decides no merge: its severity in apex's catalogue" % path, tags.classify([path], own)["severity"], want)
+    # what every executor starts with is a prompt; what an installed plugin declares and allows is the owner's
+    for path, want in (("data/executor-brief.md", "medium"), ("permissions.json", "critical"), (".claude-plugin/plugin.json", "critical"),
+                       (".claude-plugin/marketplace.json", "critical"), (".antigravity-plugin/plugin.json", "critical"),
+                       ("orca/orca-plugin.json", "critical")):
+        s.eq("%s: its severity in apex's catalogue" % path, tags.classify([path], own)["severity"], want)
     s.done()
 
 

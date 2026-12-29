@@ -94,8 +94,8 @@ def validate(data, where):
         if not isinstance(paths, list) or not all(isinstance(g, str) and g for g in paths):
             bad(field + ".paths", "not a list of globs")
         for g in paths:
-            if "{" in g:
-                bad(field + ".paths", "%r: no braces (apex's globs read `{` literally); write one glob per alternative" % g)
+            if globs.brace_problem(g):
+                bad(field + ".paths", globs.brace_problem(g))
     return data
 
 
@@ -156,10 +156,10 @@ def floor(catalogue, tag):
     return max(known, key=rank) if known else None
 
 
-def path_tags(path, catalogue):
-    """The tags whose globs match `path`, the catalogue's and apex's own (_kept)."""
-    out = [name for name, t in catalogue["tags"].items() if globs.matches_any(path, t["paths"], nocase=True)]
-    return out + [name for name, paths in _kept().items() if name not in out and globs.matches_any(path, paths, nocase=True)]
+def path_tags(path, catalogue, folder=True):
+    """The tags whose globs match `path`, the catalogue's and apex's own (_kept); `folder` as in globs.matches."""
+    out = [name for name, t in catalogue["tags"].items() if globs.matches_any(path, t["paths"], True, folder)]
+    return out + [name for name, paths in _kept().items() if name not in out and globs.matches_any(path, paths, True, folder)]
 
 
 def classify(paths, catalogue, tags=(), labels=(), protected=(), trusted=(), ui=False):
@@ -180,10 +180,10 @@ def classify(paths, catalogue, tags=(), labels=(), protected=(), trusted=(), ui=
         if globs.matches_any(p, protected, nocase=True):
             hit.append("area:protected")
             found.add("area:protected")
-        if not hit:
-            raise_to(catalogue["unmatched"], "%s matches no tag" % p)
         for t in hit:
             raise_to(floor(catalogue, t), "%s is %s" % (p, t))
+        if not path_tags(p, catalogue, folder=False):  # a tag that covers only a folder's own name never lowers it
+            raise_to(catalogue["unmatched"], "%s matches no tag" % p)
     for t in tags:
         f = floor(catalogue, t)
         if f is None:

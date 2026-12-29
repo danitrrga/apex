@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """core.record: the rules a review record must meet to stand for the review a parcel owes, the one set the gate imports.
 
-A record is a PR comment by a collaborator holding MARKER and one ```json block: version 1, head (the SHA reviewed), severity,
+A record is a PR comment by a collaborator that starts with MARKER and holds one ```json block: version 1, head (the SHA reviewed), severity,
 author {model, session}, reviewers [{model, session, lens, looked_at}], findings [...], and `fallback` when Opus plus Sonnet
 stand for a two-family council. Each rule below has its negative control: a valid record with one property broken, named by
 its problem. Moved from 20f9bdf:.github/scripts/review_gate.py with severity in place of R0-R3 and these fixes: the fallback
@@ -39,9 +39,8 @@ except ImportError as e:
     s.done()
 
 HEAD = "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0"
-FILES = [{"filename": "lib/a.py", "patch": "@@ -1 +1 @@"}, {"filename": "README.md", "patch": "@@ -1 +1 @@"},
-         {"filename": "logo.png"}, {"filename": "big.lock", "patch": None}]
-READ = ["lib/a.py", "README.md", "logo.png", "big.lock"]
+FILES = ["lib/a.py", "README.md", "logo.png", "big.lock"]
+READ = list(FILES)
 
 
 def rec(severity="medium", reviewers=None, **kw):
@@ -70,7 +69,7 @@ def fails(label, r, severity, word):
     s.ok(label + " fails", any(word in p for p in got), "got %r, want a problem naming %r" % (got, word))
 
 
-passes("medium: one other-model reviewer who read every patched file", rec(), "medium")
+passes("medium: one other-model reviewer who read every changed file", rec(), "medium")
 fails("medium: stale head", rec(head="f" * 40), "medium", "stale")
 fails("medium: the record says low", rec(severity="low"), "medium", "the record says low")
 fails("medium: the reviewer's session is the author's", rec(reviewers=[seat("claude-sonnet-5-5", "s-author")]), "medium", "session")
@@ -79,14 +78,8 @@ fails("medium: the author named by alias, the reviewer by id of the same model",
       rec(author={"model": "opus", "session": "s-author"}, reviewers=[seat("claude-opus-5-5", "s-1")]), "medium", "author's own model")
 fails("medium: a model of no known family", rec(reviewers=[seat("mystery-1", "s-1")]), "medium", "family")
 fails("medium: no reviewer", rec(reviewers=[]), "medium", "no reviewer")
-fails("medium: a patched file not read", rec(reviewers=[seat("claude-sonnet-5-5", "s-1", looked=["README.md"])]), "medium",
+fails("medium: a changed file not read", rec(reviewers=[seat("claude-sonnet-5-5", "s-1", looked=["README.md"])]), "medium",
       "did not read lib/a.py")
-# A file with no patch (binary, or GitHub's large-diff cut) is owed: a high PR once passed with looked_at=[] over such files.
-# Red on the rule that skipped it: FAIL: medium: a binary file (no patch) not read fails: got [], want a problem naming 'did not read logo.png'
-fails("medium: a binary file (no patch) not read", rec(reviewers=[seat("claude-sonnet-5-5", "s-1", looked=["lib/a.py", "README.md", "big.lock"])]),
-      "medium", "did not read logo.png")
-fails("medium: a file whose patch is None not read", rec(reviewers=[seat("claude-sonnet-5-5", "s-1", looked=["lib/a.py", "README.md", "logo.png"])]),
-      "medium", "did not read big.lock")
 fails("medium: version 2", rec(version=2), "medium", "version")
 # model_id: one parser, one table. A new model of a known maker needs no change; a new maker is one row of record.MODELS.
 # Red on 8764441 (stem and family by prefix), among 25 such lines:
@@ -114,7 +107,9 @@ MODEL_ROWS = [
     #   FAIL: model_id('gpt-daybreak-red-latest'): got None, want ('openai', 'openai', 'daybreak')
     ("gpt-6.2-sol", ("openai", "openai", "sol")), ("gpt-6.2-astra", ("openai", "openai", "astra")),
     ("gpt-daybreak-red-latest", ("openai", "openai", "daybreak")),
-    ("gpt-5-high", ("openai", "openai", "gpt-5")), ("gpt-4o", ("openai", "openai", "gpt-4o")), ("o10", ("openai", "openai", "o10")),
+    ("gpt-5-high", ("openai", "openai", "gpt-5")),
+    # efforts, not models. Red before: FAIL: model_id('gpt-5-minimal'): got ('openai', 'openai', 'minimal'), want ('openai', 'openai', 'gpt-5')
+    ("gpt-5-minimal", ("openai", "openai", "gpt-5")), ("gpt-5.1-none", ("openai", "openai", "gpt-5.1")), ("gpt-4o", ("openai", "openai", "gpt-4o")), ("o10", ("openai", "openai", "o10")),
     ("mystery-1", None), ("", None), (None, None), (3, None),
 ]
 for given, want in MODEL_ROWS:
@@ -167,6 +162,12 @@ def comment(r, who="MEMBER", raw=None):
 good, bad = rec(), rec(reviewers=[seat("claude-sonnet-5-5", "s-1", looked=[])])
 s.eq("render then parse gives the record back", [x[1] for x in record.parse_records([comment(good)])], [good])
 s.eq("a non-collaborator's record is no record", record.parse_records([comment(good, who="NONE")]), [])
+# a record starts with its marker: a comment that mentions or quotes one is none, and hides none
+for label, before in (("a mention", "see "), ("a quote", "> ")):
+    quoted = comment(None, raw=before + record.render(good))
+    s.eq("%s of the marker is no record" % label, record.parse_records([quoted]), [])
+s.eq("a mention of the marker does not hide the record before it",
+     record.judge([comment(good), comment(None, raw="about `%s`" % record.MARKER)], "medium", HEAD, FILES), (good, None))
 got = record.parse_records([comment(None, raw=record.MARKER + "\nno block")])
 s.ok("a record with no json block is reported", bool(got and got[0][2] and "json" in got[0][2]), repr(got))
 r, why = record.judge([comment(good), comment(bad)], "medium", HEAD, FILES)
@@ -289,7 +290,7 @@ fails("a dismissal whose why is true", rec(findings=[finding(severity="should", 
 # wrong reason, the first one first):
 #   FAIL high: seats at H1 plus a recheck that read new.py passes: got ['reviewer 1 (claude-opus-5-5) did not read new.py', ...], want []
 H1 = "1" * 40
-NEW = FILES + [{"filename": "new.py", "patch": "@@ -0,0 +1 @@"}]
+NEW = FILES + ["new.py"]
 SAUTHOR = {"model": "claude-sonnet-5-5", "session": "s-author"}
 
 
