@@ -706,6 +706,9 @@ def case_limit_stop(root, S):
     # a stop Orca refuses is said and the run goes on. Seen red while it ended the run failed: FAIL: limit: a refused stop is noted, the run goes on: got (0, [], 'orca worker-stop failed (exit 1): internal: no')
     _, notes, done, raised = limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaRefused("orca worker-stop failed (exit 1): internal: no"))
     S.eq("limit: a refused stop is noted, the run goes on", (len([n for n in notes if "internal: no" in n and "r1-review" in n]), done, raised and str(raised)), (1, ["msg_1"], None))
+    # an unconfirmed stop is noted too: the seat falls back once Orca says `stopped`. Seen red: FAIL: limit: an unconfirmed stop is noted, the run goes on: got (0, [], 'orca worker-stop failed (exit 1): stop_unknown: Stop of ctx_1 is unconfirmed.'), ...
+    _, notes, done, raised = limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaRefused("orca worker-stop failed (exit 1): stop_unknown: Stop of ctx_1 is unconfirmed."))
+    S.eq("limit: an unconfirmed stop is noted, the run goes on", (len([n for n in notes if "stop_unknown" in n and "r1-review" in n]), done, raised and str(raised)), (1, ["msg_1"], None))
     S.ok("limit: Orca down is let through, the run pauses", isinstance(limit_stop("antigravity", "r1-review", "reviewer", orca_mod.OrcaDown("no answer"))[3], orca_mod.OrcaDown))
 
 
