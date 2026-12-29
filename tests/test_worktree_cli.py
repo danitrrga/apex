@@ -403,17 +403,22 @@ s.eq("remove of a path that does not exist: exit code", r.returncode, 1)
 s.ok("remove of a path that does not exist: stderr names it and says it is no seat", missing in r.stderr and "not a seat" in r.stderr, r.stderr)
 s.eq("remove of a path that does not exist: Orca was not asked to remove", len(calls(d, "worktree", "rm")), 0)
 
-# ---- git and Orca are handed the default branch by its full ref: a tag of its name is not it, and origin's is taken over the local one --------
+# ---- git and Orca are handed the default branch by its full ref: the local one, which may hold commits not pushed yet, else origin's --------
+# Seen red: FAIL: origin ahead of the local default branch (orca): the phase worktree starts at the local one: got ['<origin>'], want ['<local>']
 for label, with_orca in (("orca", True), ("no orca", False)):
-    for what, ref in (("beside a tag of the default branch's name", "refs/tags/master"), ("origin ahead of the local default branch", "refs/remotes/origin/master")):
+    for what, local in (("origin ahead of the local default branch", True), ("no local default branch", False)):
         ws, a, phase, d, env = world()
         if not with_orca:
             env["PATH"] = helpers.git_tools(helpers.mkdtemp("apex-wt-cli-git-"))
         other = helpers.git(ws, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "other").strip()
-        helpers.git(ws, "update-ref", ref, other)
-        want = other if "origin" in ref else helpers.git(ws, "rev-parse", "refs/heads/master").strip()
+        helpers.git(ws, "update-ref", "refs/remotes/origin/master", other)
+        helpers.git(ws, "tag", "master", other if local else "HEAD")
+        want = helpers.git(ws, "rev-parse", "refs/heads/master").strip() if local else other
+        if not local:
+            helpers.git(ws, "checkout", "-q", "-b", "side")
+            helpers.git(ws, "branch", "-q", "-D", "master")
         r = helpers.apex(ws, "worktree", "phase", "--phase", phase, env=env)
-        s.eq("%s (%s): the phase worktree starts at %s" % (what, label, "origin's" if "origin" in ref else "the branch"),
+        s.eq("%s (%s): the phase worktree starts at %s" % (what, label, "the local one" if local else "origin's"),
              [helpers.git(x["path"], "rev-parse", "HEAD").strip() for x in lines(r.stdout)][1:], [want])
         s.eq("%s (%s): the phase branch tracks nothing" % (what, label), helpers.git(ws, "config", "--default", "", "--get", "branch.apex/v1-01-cross.merge").strip(), "")
         sp = seat_of(ws, phase, "premortem", env)
