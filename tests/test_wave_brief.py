@@ -224,7 +224,7 @@ def case_ui_reference(R, S):
     S.ok("ui reference: ACCEPTANCE does not repeat the pixel-level rule", "pixel-level" not in a, "ACCEPTANCE %r" % a)
     S.ok("ui reference: a page asks for no unconditional question", "names no settled page and no waived screen: stop" not in a, "ACCEPTANCE %r" % a)
     a, _ = acceptance("ui with no page", "<Paths to the settled pages.>")
-    S.ok("ui with no page: ACCEPTANCE says to return status question", "names no settled page and no waived screen: stop" in a, "ACCEPTANCE %r" % a)
+    S.ok("ui with no page: ACCEPTANCE says to ask", "names no settled page and no waived screen: stop and ask" in a, "ACCEPTANCE %r" % a)
     # An unfilled placeholder is not a page: a multi-line one that holds a path-like token is skipped whole.
     a, _ = acceptance("ui with a placeholder", "<Paths to the settled pages, as `demo/settled/home.html`,\nor a line `none: <screen>: <his words>`.>")
     S.ok("ui with a placeholder: it is not read as a page (question, and its path is not given)", "names no settled page and no waived screen: stop" in a
@@ -237,7 +237,7 @@ def case_ui_reference(R, S):
     S.ok("ui with a waiver: ACCEPTANCE quotes it", "the logo needs no prototype" in a, "ACCEPTANCE %r" % a)
     S.ok("ui with a waiver: ACCEPTANCE does not stop unconditionally", "names no settled page and no waived screen: stop" not in a, "ACCEPTANCE %r" % a)
     S.ok("ui with a waiver: another screen with no page nor waiver of its own still returns status question",
-         "neither a settled page above nor named by a `none: <screen>: <his words>` line, stop and report `status: question`" in a, "ACCEPTANCE %r" % a)
+         "neither a settled page above nor named by a `none: <screen>: <his words>` line, stop and ask, naming the screen" in a, "ACCEPTANCE %r" % a)
     a, _ = acceptance("ui with a page and a waiver", "- demo/settled/home.html\nnone: logo: no prototype needed")
     S.ok("ui with a page and a waiver: the conditional question stays", "neither a settled page above" in a, "ACCEPTANCE %r" % a)
     # Only a relative path is made absolute: a URL passes unchanged.
@@ -464,6 +464,10 @@ def case_rules_once(R, S):
     named = {n: read(os.path.join(ROOT, "agents", n)) for n in sorted(os.listdir(os.path.join(ROOT, "agents"))) if n.endswith(".md")}
     S.ok("rules once: an agent text names `apex scratch new`", any("apex scratch new" in x for x in named.values()))
     S.eq("rules once: every agent text gives `apex scratch new` both arguments", [n for n, x in named.items() if re.search(r"apex scratch new(?! <run> <unit>)", x)], [])
+    # how to ask stands once: a run with an orchestrator ends needs-owner on a `question` report. Seen red:
+    #   FAIL: rules once: the standing orders say once how to ask, and no other place says to report `question`: got (0, [...])
+    asks = re.findall(r"(?:return|report)(?:s)? (?:status )?`(?:status: )?question`", orders)
+    S.eq("rules once: the standing orders say once how to ask, and no other place says to report `question`", (orders.count("with status `question`"), asks), (1, []))
     S.ok("rules once: the standing orders hold the rule on `pixel-level`", "pixel-level" in orders)  # no UI brief here: case_ui_reference holds the other half
     # The resolver's brief only names this section and gives its two commands, so the rules must stand here.
     # Seen red with the section taken out of agents/executor.md: FAIL: rules once: the standing orders hold the section `Resolving a conflict`, with `git merge --abort`
