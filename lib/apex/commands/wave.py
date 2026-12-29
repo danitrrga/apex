@@ -62,7 +62,7 @@ something that must stop it before it starts, exit 2 with a reason on stderr):
       counted from the run's own files, so each call is recorded; 2 a usage error, an unreadable plan or configuration
   wave review --part-dir D --run R --from A --to B [--security]
       exit 0 with `next` launch: the briefs of the pass's reviewer, and of the security reviewer when `--security`, the post-mortem or a
-      protected path of the run's last final merge asks for it (execute/review.py); 2 a ref that is no commit, an unreadable plan, a usage error
+      critical parcel (a protected path makes it one) asks for it (execute/review.py); 2 a ref that is no commit, an unreadable plan, a usage error
   wave findings --run R (--report "<last line of a reviewer's reply>"... | --verdicts "<last line of the verifier's reply>")
       exit 0 with `next` relaunch|stop|verify|fix|owner|done (execute/review.py says what each means): the findings numbered by the pass, the
       verifier only above three items, the verdicts routed; the part is the one the run's `wave review` named; 2 a call with no pass to read

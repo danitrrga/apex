@@ -712,6 +712,15 @@ def _kept(top, steps, head="HEAD", run=None):
     return {"findings": found, "criteria": list(criteria.values()), "outside": outside, "tried": tried, "gaps": gaps, "protected": protected}
 
 
+def row_line(row):
+    """The evidence line of an `evidence` row of an audit."""
+    sha = row.get("sha", "")
+    try:
+        return verify.evidence_line(sha, json.loads(row.get("detail", ""))["commands"])
+    except (ValueError, KeyError, TypeError):
+        return "evidence %s rc=%s" % (sha, row.get("rc", "").strip())
+
+
 def summary(cwd, part_dir, run=None, steps=(), branch=None, gone=None, ended=""):
     """(exit code, result): {gate, head, evidence_line, rounds, why} and what `_kept` reads from the run's calls. `pass` when the last evidence row of the part is green and is
     the head of `branch` (the run's own, so every checkout of the repo gives the same answer; the cwd's HEAD when the run records none; a recorded branch or checkout (`gone`) that is gone leaves no head and the gate fails), and the run `run` (whose calls are `steps`) passed its own gate (`_own_gate`); `fail` when it is red or another
@@ -731,11 +740,7 @@ def summary(cwd, part_dir, run=None, steps=(), branch=None, gone=None, ended="")
     rc, sha = last.get("rc", "").strip(), last.get("sha", "")
     why = "checkout %s not found" % gone if gone else "branch %s not found" % branch if branch and not head else (_own_gate(run, steps, ended) if run else None)
     gate = "pass" if rc == "0" and sha == head and not why else "fail"
-    try:
-        commands = json.loads(last.get("detail", ""))["commands"]
-        line = verify.evidence_line(sha, commands)
-    except (ValueError, KeyError, TypeError):
-        line = "evidence %s rc=%s" % (sha, rc)
+    line = row_line(last)
     return (0 if gate == "pass" else 1), dict({"gate": gate, "head": head, "evidence_line": line, "rounds": used, "why": why or ""}, **kept)
 
 

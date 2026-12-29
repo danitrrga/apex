@@ -4,7 +4,7 @@ lib/apex/routes.py.
 
 A review pass is read by two commands instead of reviewPass() of workflows/execute.js:
   wave review --part-dir D --run R --from A --to B [--security]   writes the reviewer's brief (and the security reviewer's when
-      `--security`, the post-mortem's `security_review` or a protected path of the last final merge asks for it) and numbers the pass
+      `--security`, the post-mortem's `security_review` or a critical parcel asks for it) and numbers the pass
       (r1, r2 ...); `next` is `launch`.
   wave findings --run R --report LINE...   reads each reviewer's report from the last line of its reply (readReview, validFinding and
       the criteria rule of execute.js), numbers the findings per pass (`r1-F1`), turns a reviewer's `outside` items into findings, and
@@ -198,8 +198,8 @@ def case_default_merge(R, S):
 
 
 def case_security(R, S):
-    """The security reviewer is launched when asked (`--security`), when the plan's post-mortem asks for it, or when the last final merge
-    named a protected path (execute.js: `A.security.needed || st.protected.length > 0`)."""
+    """The security reviewer is launched when asked (`--security`), when the plan's post-mortem asks for it, or when a protected file in the
+    diff makes the parcel critical."""
     def roles(W, *extra):
         r, v = W.review(R, *extra)
         return [(x.get("role"), x.get("unit")) for x in v.get("reviewers") or []], v
