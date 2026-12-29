@@ -311,7 +311,10 @@ for label, fm, extra, want in (
         ("size that is a string", lambda f: f.update(size="big"), None, "plan.md: size: must be an object"),
         ("size.tag that is a list", lambda f: f["size"].update(tag=["normal"]), None, "plan.md: size.tag: must be one of small, normal, big"),
         ("a part that is a list, with subphases", lambda f: (f.clear(), f.update(top()), task(f, "T1").update(part=[1])), subs(),
-         "plan.md: tasks[T1].part: must be an integer of at least 1")):
+         "plan.md: tasks[T1].part: must be an integer of at least 1"),
+        ("a subphase folder with a name apex takes for no folder", lambda f: (f.clear(), f.update(top()), task(f, "T1").update(subphase="01.1-a b")),
+         dict(subs(), **{"01.1-a b/plan.md": subs()["01.1-a/plan.md"]}),
+         'plan.md: tasks[T1].subphase: must be a folder name like "03.1-slug"')):
     try:
         case(label, mutated(fm, extra=extra), [want])
     except Exception as e:  # the fault is the traceback itself: report every case, not the first one
