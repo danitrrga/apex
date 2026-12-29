@@ -264,6 +264,11 @@ def case_part_security(R, S):
         r, v = W.review(R)
         S.eq("%s: exit" % label, (r.returncode, r.stderr.strip()[-200:]), (0, ""))
         S.eq(label, [x.get("role") for x in v.get("reviewers") or []], ["reviewer"] + (["security-reviewer"] if sec else []))
+    W = World(size="normal")  # the phase has its post-mortem
+    helpers.write(os.path.join(W.S.part, "01.1-a"), "plan.md", wp.front({"size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": wp.CRIT,
+                  "tasks": [wp.task("S1", 1, ["src/a.py"])], "not_built": [], "later": [], "security_review": True}))
+    r, v = W.review(R)
+    S.eq("the part's plan and the post-mortem: the seats", [x.get("role") for x in v.get("reviewers") or []], ["reviewer", "security-reviewer"])
     part_plan = wp.front({"size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": wp.CRIT, "tasks": [wp.task("S1", 1, ["src/b.py"])],
                           "not_built": [], "later": [], "security_review": False})
     W = World(postmortem=False, size="small", plan_extra={"security_review": False}, tasks=[wp.task("T1", 1, ["src/auth/x.py"])])
