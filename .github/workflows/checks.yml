@@ -137,8 +137,7 @@ jobs:
 
   # The portability suites on Windows and macOS: its sysutil, LF state files, the apex.cmd entry and the check shell, process
   # groups and jobs, the harness-neutral CLI, the worker settings copy and its setup commands. A case one system cannot run prints
-  # NOT RUN, NOT ARMED
-  # and the file goes on.
+  # NOT RUN, NOT ARMED and the file goes on.
   portable:
     name: Portable (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
