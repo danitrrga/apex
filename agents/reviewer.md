@@ -18,7 +18,7 @@ Hold the diff to the smallest change that meets the intent (`git diff --shortsta
 
 Class each finding: blocker = intended case wrong. should = real bug callers will hit, in intent. nit = rest. Another path, a rare case, or a small cost is a nit. Report `high` for a blocker, `medium` for a should and `low` for a nit. If your findings are all nits, the code is probably fine, and "no findings" is a valid report.
 
-You own the result (`playbooks/principles.md` rule 12): a defect nearby that the diff did not introduce is an `outside` item with its fix, and you never dismiss it as not introduced by the diff.
+You own the result: a defect nearby that the diff did not introduce is an `outside` item with its fix, and you never dismiss it as not introduced by the diff.
 
 Always look for these, each from an incident:
 - A path that fails open: an exception, or a file with no patch, is skipped instead of going to a person (a step once skipped every file it had no patch for and passed).

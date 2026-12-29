@@ -3,7 +3,7 @@
 <!-- referent: pstack plugins/pstack/skills/principle-encode-lessons-in-structure/SKILL.md @36885ea -->
 <!-- referent: EveryInc/compound-engineering-plugin skills/ce-plan/references/structure.md @3449230 (rule 5, the sentence on risk) -->
 
-These principles sit above the writing guide for agent text. They say where a fix goes and which rules hold for the whole system. Each rule carries the incident or source behind it and what enforces it.
+These principles say where a fix goes and which rules hold for the whole system. Each rule carries the incident or source behind it and what enforces it.
 
 ## Where a fix goes
 
@@ -22,11 +22,11 @@ The order is the owner's. A fix at `check`, `prose` or `skill` names each strong
    Source: pstack, "If the rule was already there and nothing enforces it, that's a repeat". Guideline: the review of each new text checks it.
 2. **A check is seen to fail before it is trusted.** Looking at zero things is a failure. A check that could not run prints `NOT RUN, NOT ARMED` and is neither pass nor fail. A skipped, neutral or cancelled result from an outside check is not green.
    Incident: CodeRabbit reports success when it skips a review, and a CI job that times out ends as cancelled, not failed. Guideline: each new check's commit message records the failing run.
-3. **Each thing is said in one place and the rest point to it.** pstack's plan playbook points to the rebase playbook instead of copying its steps; see writing guide principle 2. Guideline.
-4. **Who checks is not who made it, and may find nothing.** In marshal's demo the agent reported itself confident right after its own visual check had failed; see writing guide principle 12. Guideline.
-5. **A risk is a claim to judge, not something to build.** Every: "Risk has no natural limit: any design has one more way to fail." A critic's objection is checked against the code before the plan changes; see writing guide principle 5. Guideline.
+3. **Each thing is said in one place and the rest point to it.** pstack's plan playbook points to the rebase playbook instead of copying its steps. Guideline.
+4. **Who checks is not who made it, and may find nothing.** In marshal's demo the agent reported itself confident right after its own visual check had failed. Guideline.
+5. **A risk is a claim to judge, not something to build.** Every: "Risk has no natural limit: any design has one more way to fail." A critic's objection is checked against the code before the plan changes. Guideline.
 6. **What the system can fix alone, it fixes, inside the phase or heal it runs.** The owner receives only what needs judgment. A problem outside that scope is filed as an issue (or a line in its report when there is no tracker), and the orchestrator starts no heal, fix or worker for it without the owner's yes (`playbooks/orchestrating.md` rule 5). Guideline.
-7. **What always loads costs the most: delete before adding.** A study of repository context files (arXiv 2602.11988) found they tend to lower task success and raise cost by over 20%; see writing guide principle 24. The five-step improvement pass (question, delete, simplify, accelerate, automate) runs in that order. Guideline.
+7. **What always loads costs the most: delete before adding.** A study of repository context files (arXiv 2602.11988) found they tend to lower task success and raise cost by over 20%. The five-step improvement pass (question, delete, simplify, accelerate, automate) runs in that order. Guideline.
 8. **Success is silent; only failure speaks.** A passing check prints nothing an agent must read.
    Source: HumanLayer, "Skill issue: harness engineering for coding agents": "success is silent, and only failures produce verbose output." Guideline.
 9. **State lives on disk and each file has one writer.** A concurrent writer must not split a row. Enforced for `audit.tsv` by `state.append_audit`, which appends each row in a single write; otherwise a guideline.
