@@ -365,13 +365,13 @@ def _record(base, recipe, folders):
 
 
 def _base_is_green(top, base, recipe, folders, say, timeout, part=None, cfg=None):
-    """None when the base passes (a check ran here, or a green evidence row says so), `[]` when a green CI run of the sha says so, else the red
+    """None when a check ran here and the base passes, `[]` when a green evidence row or a green CI run of the sha says it does, else the red
     results. NotRun when no check is red and one ran out of time (`timeout` seconds each: the project's `check_timeout_s`). `[]` is falsy, like
     None, but the caller writes a row only for None: a CI answer leaves no row, since no check ran here and a row says one did (`integrate` and
     the part report read it as verify evidence); the next `wave new` on the same base asks GitHub again."""
     if _record(base, recipe, folders):
         say("base checks: reused the passing record of %s" % base[:7])
-        return None
+        return []
     if ci_gate.base_green(top, base, say, cfg):
         return []
     with verify.gate_lock(top):  # one recipe at a time per project, as `apex verify` does: two at once fail each other on load; `prepare` refuses an empty recipe
@@ -398,11 +398,9 @@ def _unmoved(top, base):
                         % (base[:8], now[:8]))
 
 
-def _remember(part, base, recipe, folders, cfg):
-    """The evidence row of a base that ran green (shaped as `apex verify` writes it), unless a record already stands in for the run.
-    `clean` is True because `_unmoved` has just measured it, as `apex verify` does."""
-    if _record(base, recipe, folders):
-        return
+def _remember(part, base, recipe, cfg):
+    """The evidence row of a base that ran green (shaped as `apex verify` writes it). `clean` is True because `_unmoved` has just measured
+    it, as `apex verify` does."""
     source = ("profile" if evidence.project_commands(cfg["project"]["checks"]) else "package")
     ev = {"sha": base, "clean": True, "source": source, "commands": [{"cmd": c, "rc": 0} for c in recipe], "rc": 0}
     state.append_audit(part, "evidence", detail=json.dumps(ev), rc=0, sha=base)
@@ -523,7 +521,7 @@ def _prepare(cwd, part_dir, branch, fix=None, start=None, say=lambda line: None,
     if not gating:
         _unmoved(top, base)  # also after a CI answer: the wait for a run can be long
     if not gating and red is None and not stopped:
-        _remember(part, base, recipe, {part, phase}, cfg)
+        _remember(part, base, recipe, cfg)
     _write(made, folder)
     if base_fix:
         try:
