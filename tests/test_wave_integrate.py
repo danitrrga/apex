@@ -905,6 +905,13 @@ def case_update(R, S):
     v = J(r) or {}
     S.eq("update, conflict: exit 1, a resolver is next, nothing merged", (r.returncode, v.get("next"), (v.get("conflict") or {}).get("branch"), sd.head()), (1, "resolve", "origin/master", head))
     S.ok("update, conflict: the resolver merges the full ref", "git merge --no-commit refs/remotes/origin/master" in runs_file(sd, v.get("brief")), runs_file(sd, v.get("brief"))[:300])
+    # a local branch spelled like the remote one is not what conflicted: FAIL: update, conflict: the default branch gives the resolver no task trailer
+    helpers.git(sd.repo, "branch", "origin/master", sd.agent("local", [("src/b.py", "b2\n", None)]))
+    # named, since that branch makes the short name of origin/HEAD a longer one
+    helpers.write(sd.repo, ".claude/apex.json", json.dumps({"schema": 1, "project": {"checks": ["true"], "default_branch": "master"}}))
+    again = J(sd.call(R, "integrate", "--part-dir", sd.part, "--run", sd.run, "--update")) or {}
+    text = runs_file(sd, again.get("brief"))
+    S.ok("update, conflict: the default branch gives the resolver no task trailer", "Apex-Run: %s" % sd.run in text and "Apex-Task:" not in text, text.partition("Trailers of every commit:")[2][:120])
     sd.stop()
 
 
