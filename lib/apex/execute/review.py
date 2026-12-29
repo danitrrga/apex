@@ -341,11 +341,10 @@ def _uncommittable(top, it, outside_of):
     raw = re.sub(r":\d+\Z", "", o["where"]) if o else it["file"]
     if ".apex" in it["file"].replace("\\", "/").split("/"):
         return True
-    root = os.path.realpath(top)
-    real = os.path.realpath(os.path.join(root, os.path.expanduser(raw.strip())))
-    if os.path.commonpath([root, real]) != root:
+    rel = prepare.inside(top, raw)
+    if rel is None:
         return True
-    r = git(top, "check-ignore", "-z", "--stdin", input=os.path.relpath(real, root) + "\0")  # exit 0: ignored; a tracked file is never reported
+    r = git(top, "check-ignore", "-z", "--stdin", input=rel + "\0")  # exit 0: ignored; a tracked file is never reported
     return r.returncode == 0
 
 
