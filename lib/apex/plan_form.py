@@ -373,7 +373,7 @@ def check(dir, seen, out, premortem, postmortem, post):
         _ids(f, rel, body, data)
         _cites(f, rel, body)
         _size(f, rel, data, sections, premortem)
-    for name, data, semantic in (("premortem.md", premortem, _premortem), ("postmortem.md", postmortem, _postmortem)):
+    for name, data, semantic in (("premortem.md", premortem, _premortem), (post, postmortem, _postmortem)):
         scanned = _scan(os.path.join(dir, name))  # None when the file is not there
         if scanned is None:
             continue
