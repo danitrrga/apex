@@ -3,7 +3,7 @@
 Every part's review was judged over its own diff, so the records of the parts alone cannot show that a reviewer read every file of the phase
 (core.record: `reviewer 1 (...) did not read <a file of the other part>`). The close computes the parcel of the whole phase (core.tags over the default branch's
 merge-base to HEAD, with the tasks' tags and `ui` of the phase plan and its subparts), and asks for the seats that parcel owes (review.seats):
-  - low: no record is owed, only the labels and the `Parcel:` line;
+  - low, when neither the plan nor the post-mortem asks for the security review: no record is owed, only the labels and the `Parcel:` line;
   - a closing review of this phase that already ended `done` at the head (finished by `apex wave run --resume`, or a close whose post failed): it stands, with no
     second pass (`reuse`): the record is built from the run's own files (the seats' last workers, what each read, the findings with their verdicts) and checked as the
     gate checks it;
@@ -265,12 +265,12 @@ def _close(cwd, phase_dir, pr, say, emit, orchestrator=None):
         raise WaveError(str(e))
     head = out(top, "rev-parse", "HEAD")
     base = _merge_base(top, cfg, head)
-    data = integrate.whole_plan(str(phase))[0]
+    data, subplans = integrate.whole_plan(str(phase))
     parcel = review.parcel(top, data, cfg, base, head)
     emit("Parcel: " + tags.line(parcel))
     files = _files(top, base, head)
     rec, how = None, None
-    if parcel["severity"] == "low":
+    if parcel["severity"] == "low" and not review.security_asked(str(phase), data, subplans, cfg):
         emit("record: not owed (a low parcel needs no review)")
     else:
         shut = _reuse(top, phase, base, head, parcel, files)
