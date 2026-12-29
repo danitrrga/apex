@@ -33,6 +33,7 @@ Red before (on 0064d1e, `running` probed every row whose pid answered):
   FAIL: ended run, live pid, lock held: wave list says neither alive nor dead: stdout='01-alpha-da914fd-1 part=01-alpha branch=phase done pid=1388193 dead workers=0/0 step=wave 1'
   FAIL: ended run, live pid: wave list and holder never probe the branch lock: got '2', want '0'
 """
+import errno
 import json
 import os
 import subprocess
@@ -384,6 +385,58 @@ def case_retire_unanswered():
             s.eq("retire, %s: the run's state" % label, json.load(f).get("state"), want)
 
 
+def case_lock_probes():
+    """A reader that only asks holds a lock for an instant: neither another reader nor a starting run takes that for a live run. And the probe opens the file for
+    writing, which an exclusive lock needs on a network folder. `held_for_an_instant` stands for the other reader: it lets go at the first pause."""
+    from apex import sysutil
+    from apex.execute import run
+    repo = helpers.toy_repo()
+    path = os.path.join(helpers.mkdtemp("apex-lock-"), "l")
+    open(path, "wb").close()
+
+    def held_for_an_instant(lock_file, ask):
+        with open(lock_file, "a+b") as other:
+            sysutil.try_lock(other)
+            holding, real = [True], sysutil.time.sleep
+
+            def let_go(seconds):
+                if holding:
+                    holding.pop()
+                    sysutil.unlock(other)
+                real(seconds)
+            sysutil.time.sleep = let_go
+            try:
+                return ask()
+            except Exception as e:
+                return type(e).__name__
+            finally:
+                sysutil.time.sleep = real
+                if holding:
+                    sysutil.unlock(other)
+
+    s.eq("probe: another reader's instant is not held", held_for_an_instant(path, lambda: sysutil.held(path)), False)
+    branch_lock = run.lock_path(repo, "phase")
+    os.makedirs(os.path.dirname(branch_lock), exist_ok=True)
+    got = held_for_an_instant(branch_lock, lambda: run.lock_branch(repo, "phase"))
+    s.ok("probe: a reader's instant does not refuse a starting run -> %r" % got, hasattr(got, "close"))
+    if hasattr(got, "close"):
+        s.eq("probe: a holder that stays is held (control)", sysutil.held(branch_lock), True)
+        got.close()
+
+    real_take = sysutil._take
+
+    def as_on_a_network_folder(f):
+        if not f.writable():
+            raise OSError(errno.EBADF, "Bad file descriptor")
+        real_take(f)
+    sysutil._take = as_on_a_network_folder
+    try:
+        s.eq("probe: a free lock on a network folder is free", sysutil.held(path), False)
+    finally:
+        sysutil._take = real_take
+    s.eq("probe: a file that is not there is no lock", sysutil.held(path + ".none"), None)
+
+
 def case_record_with_no_path():
     """A worktree record with no path (a start cut inside `worktree create`) is one `kept` line naming its branch, from `wave remove` and from a run's end that could not clean up.
     Seen red: FAIL: no path: wave remove keeps one line naming the branch -> []
@@ -544,6 +597,7 @@ case_stale_active_reused_pid()
 case_dead_run_retired()
 case_retire_asks_once()
 case_retire_unanswered()
+case_lock_probes()
 case_listed_command_lines()
 case_record_with_no_path()
 case_unreadable_state()
