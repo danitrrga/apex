@@ -124,6 +124,14 @@ s.ok("DEFAULTS has no linear table", "linear" not in config.DEFAULTS, "present: 
 s.ok("DEFAULTS.project has no linear_project key", "linear_project" not in config.DEFAULTS["project"],
      "present: %r" % config.DEFAULTS["project"].get("linear_project"))
 
+# --- default_branch: a local branch spelled `origin/<default>` leaves the name of the default branch as it is.
+# Seen red while the short ref name was read: FAIL: default_branch beside a local branch `origin/develop`: got 'origin/develop', want 'develop'
+dup = helpers.toy_repo()
+helpers.git(dup, "update-ref", "refs/remotes/origin/develop", "HEAD")
+helpers.git(dup, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop")
+helpers.git(dup, "branch", "origin/develop")
+s.eq("default_branch beside a local branch `origin/develop`", config.default_branch(dup), "develop")
+
 # --- no file: defaults, one line per process
 bare = helpers.toy_repo()
 bare_wt = helpers.add_worktree(bare, "side")
