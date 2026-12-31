@@ -37,7 +37,7 @@ function toys(dir: string, main: string, { does = {} as Record<string, 'asks'>, 
   const toyHost = orcaHost({ run: orca.run, now: orca.now, sleep: orca.sleep, home: '/toy/home', env: {} });
   const host = withWorktrees(toyHost, main, join(dir, 'trees'));
   const hub = new ToyGitHub();
-  hub.pulls = [{ number: 5, url: 'u', state: 'OPEN', isDraft: true, headRefName: 'x', headRefOid: 'x', baseRefName: 'main' }];
+  hub.pulls = [{ number: 5, url: 'u', state: 'OPEN', isDraft: true, headRefName: 'x', headRefOid: 'x', baseRefName: 'main', isCrossRepository: false }];
   let steps: ToySteps | undefined;
   const world = { orca, host, hub, idle, steps: () => steps! };
 

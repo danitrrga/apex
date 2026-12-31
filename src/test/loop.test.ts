@@ -55,7 +55,7 @@ async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does } = {})
   const session = await host.open(undefined, 'a thread');
   const steps = new ToySteps(repo, apex, partDirs[0]!, plan);
   const hub = new ToyGitHub();
-  hub.pulls = [{ number: 5, url: 'u', state: 'OPEN', isDraft: true, headRefName: 'apex/phase', headRefOid: 'x', baseRefName: 'main' }];
+  hub.pulls = [{ number: 5, url: 'u', state: 'OPEN', isDraft: true, headRefName: 'apex/phase', headRefOid: 'x', baseRefName: 'main', isCrossRepository: false }];
 
   /** each live agent of the toy does its work and ends its turn */
   const act = async () => {

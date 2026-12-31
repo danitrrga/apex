@@ -97,7 +97,7 @@ function toys(options: Options = {}) {
     if (group === 'pr' && verb === 'list') {
       const head = args[3]!;
       if (!hub.pulls.some((pull) => pull.headRefName === head)) {
-        hub.pulls.push({ number: hub.pulls.length + 1, url: 'u', state: 'OPEN', isDraft: true, headRefName: head, headRefOid: 'abc', baseRefName: 'main' });
+        hub.pulls.push({ number: hub.pulls.length + 1, url: 'u', state: 'OPEN', isDraft: true, headRefName: head, headRefOid: 'abc', baseRefName: 'main', isCrossRepository: false });
       }
       return hub.run(args);
     }

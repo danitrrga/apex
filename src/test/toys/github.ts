@@ -3,7 +3,7 @@
 import type { PullRequest } from '../../github/github.ts';
 import type { Output } from '../../system/programs.ts';
 
-const FIELDS = 'number,url,state,isDraft,headRefName,headRefOid,baseRefName';
+const FIELDS = 'number,url,state,isDraft,headRefName,headRefOid,baseRefName,isCrossRepository';
 
 export class ToyGitHub {
   /** newest first, as `gh pr list` gives them */

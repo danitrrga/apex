@@ -24,7 +24,7 @@ test('the toy answers each recorded call as GitHub did', async () => {
   assert.ok(recorded.length, 'no recorded call was read');
   const hub = toy();
   for (const { branch, state, answer } of recorded) {
-    const args = ['pr', 'list', '--head', branch, '--state', state, '--json', 'number,url,state,isDraft,headRefName,headRefOid,baseRefName'];
+    const args = ['pr', 'list', '--head', branch, '--state', state, '--json', 'number,url,state,isDraft,headRefName,headRefOid,baseRefName,isCrossRepository'];
     assert.deepEqual(JSON.parse((await hub.run(args)).stdout), answer);
   }
 });
@@ -40,6 +40,17 @@ test('the pull request of a branch is its open one', async () => {
   for (const branch of ['apex/merged', 'no-such-branch']) {
     assert.equal(await github('.', hub.run).openPullRequest(branch), undefined, `pull request of ${branch}`);
   }
+});
+
+test('a pull request from a fork is never the branch’s own', async () => {
+  const hub = toy();
+  const open = hub.pulls.find((pull) => pull.headRefName === 'apex/open')!;
+  // a fork's branch of the same name, opened later: GitHub lists it first
+  hub.pulls.unshift({ ...open, number: 8, isCrossRepository: true });
+  const found = await github('.', hub.run).openPullRequest('apex/open');
+  assert.equal(found?.number, open.number, `pull request of the branch = number ${found?.number}, want ${open.number}`);
+  const forked = await github('.', hub.run).openPullRequest('apex/forked');
+  assert.equal(forked, undefined, `pull request of apex/forked = number ${forked?.number}, want none`);
 });
 
 test('a gh that fails is not an answer of no pull request', async () => {
