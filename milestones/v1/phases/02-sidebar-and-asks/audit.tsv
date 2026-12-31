@@ -23,3 +23,6 @@ date	kind	sha	detail	rc
 2026-12-31T15:19:28Z	stage	119d96e3c118fafbcf9b06c2e544ae49b65c810f	planning The check of the plan of 02.4 has four warnings and no blocker; and a Gemini seat found seven points in the plan of 02.2. Both plans take them in	
 2026-12-31T15:30:01Z	stage	5b5a76177ae891686590cac6ee521b867ff0d197	postmortem Both amended plans pass the lint. 02.4: the post-mortem of round 3 is taken in. 02.2: a Gemini seat read it against the merged code and all run files, its seven points are taken in, and the lead read the result; no further post-mortem	
 2026-12-31T15:30:02Z	stage	5b5a76177ae891686590cac6ee521b867ff0d197	executing part 1 goes on with 02.2, branch apex/v1-02-sidebar-and-asks	
+2026-12-31T15:30:54Z	stage	cba1a4810fc4794cfde4e7aaeb5a785cf8dc21ac	phase-review the plan of 02.2 owes its post-mortem before the run; nothing was built	
+2026-12-31T15:30:55Z	stage	cba1a4810fc4794cfde4e7aaeb5a785cf8dc21ac	planning the plans of 02.2 and 02.4 as amended; no change	
+2026-12-31T15:30:55Z	stage	cba1a4810fc4794cfde4e7aaeb5a785cf8dc21ac	postmortem the plan of 02.2 is checked before its run	
