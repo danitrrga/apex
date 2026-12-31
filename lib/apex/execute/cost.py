@@ -10,7 +10,7 @@ PRICE is $ per million tokens (input, output, cache read) of the API list price;
 read from `data/prices.json`, which says when the figures were read and which other readers share. A transcript without the 5m/1h split counts all its writes as 5-minute ones.
 
 `workers_cost(runs_dir, part_dir, projects)` reads the runs of a phase (a run whose part is the folder or sits inside it) and attributes each worker the run
-state holds to a role: its tokens from the transcripts in the folder of its own worktree, each worktree counted once, so a relaunched or fallen-back seat is
+state holds to a role: its tokens from the transcripts in the folder of its own worktree, inside the time of the run (`window`), each worktree counted once per run, so a relaunched or fallen-back seat is
 billed from its own folder and never twice. A Claude worker whose folder or transcript is missing makes its whole role `NOT RUN, NOT ARMED (looked for N, found M)`,
 never $0; a worker of another agent is never priced: one whose model is Google's is a Gemini seat, the others are counted as `others`. Roles come from the unit: `fix*` and `resolve*` fixer, `*-verifier` verifier, `rN-council` council
 and `rN-review` council fallback (a Claude seat of the second review seat), `rN-recheck` recheck, `rN-sec` security, `rN` reviewer, `T*` executor.
@@ -132,12 +132,26 @@ def _wall(runs_dir, name, st):
     return round(max(ends) - st["started"], 1) if ends and isinstance(st.get("started"), (int, float)) else None
 
 
-def _folder_tokens(projects, worktree):
-    """Tokens per model of every transcript in the worktree's folder, or None when the folder holds none."""
+def window(runs_dir, name, st):
+    """`(since, until)` of the time the run had its worktrees: from its start (an agent's own start moves on while it waits for an answer) to the last write of its
+    state file, with no end while its state says `active`, lived or cut. `(None, None)` for a state with no start."""
+    since = st.get("started")
+    if not isinstance(since, (int, float)):
+        return None, None
+    return since, None if st.get("state") == "active" else os.path.getmtime(os.path.join(runs_dir, name, "state.json"))
+
+
+def _folder_tokens(projects, worktree, since=None, until=None):
+    """Tokens per model of every transcript in the worktree's folder, or None when the folder holds none. With `since`, only the calls between it and `until`
+    (Orca gives a removed worktree's path to later work), and None when no call is there."""
     files = glob.glob(os.path.join(projects, folder_key(worktree), "**", "*.jsonl"), recursive=True)
     out, read = {}, 0
     for f in files:
-        got = read_transcript(f)
+        if since is None:
+            got = read_transcript(f)
+        else:
+            calls = _calls(f, since, False, until)
+            got = _sum(calls) if calls else None
         if got is None:
             continue
         read += 1
@@ -150,10 +164,11 @@ def workers_cost(runs_dir, part_dir, projects=None):
     passes: {rN: seats}}`; `usd` is None where a role has no price at all or could not be read."""
     projects = projects or projects_dir()
     out = {"runs": [], "roles": {}, "gemini": {"seats": 0, "failed": []}, "others": 0, "fallbacks": [], "passes": {}}
-    seen = set()  # a worktree is billed once
+    seen = set()  # a worktree is billed once per run
     seats = {}
     for name, st in state.run_states(runs_dir, part_dir):
         out["runs"].append({"run": name, "wall": _wall(runs_dir, name, st)})
+        since, until = window(runs_dir, name, st)
         fb = st.get("fallback")
         if isinstance(fb, dict):
             out["fallbacks"].append({"run": name, "why": _one_line(fb.get("why"))})
@@ -175,12 +190,12 @@ def workers_cost(runs_dir, part_dir, projects=None):
                 m = re.match(r"r(\d+)", unit)
                 if m:
                     seats.setdefault("r" + m.group(1), set()).add((name, unit))
-            if w["agent"] != "claude" or role is None or not w.get("worktree") or w["worktree"] in seen:
+            if w["agent"] != "claude" or role is None or not w.get("worktree") or (name, w["worktree"]) in seen:
                 continue
-            seen.add(w["worktree"])
+            seen.add((name, w["worktree"]))
             r = out["roles"].setdefault(role, {"looked": 0, "found": 0, "tokens": {}, "usd": None, "unpriced": []})
             r["looked"] += 1
-            tokens = _folder_tokens(projects, w["worktree"])
+            tokens = _folder_tokens(projects, w["worktree"], since, until)
             if tokens is None:
                 continue
             r["found"] += 1

@@ -136,6 +136,9 @@ Every top-level key of `DEFAULTS`, with what it changes:
   are not counted; the older keys `on`, `ram_min_free_gb` and `ram_per_agent_mb` are ignored.
 - `rounds` (default `3`): the cap of rounds a phase may use; `apex rounds <dir>` counts against it.
 - `paths` (default `{}`): where a project's own tools are; `paths.verdict` is the verdict tool `apex discuss` reports to the demo agent.
+- `shows` (no default): absolute paths of the main checkouts of other projects, whose phases and heals the Orca sidebar shows in this
+  folder, after those of its own project; for a worktree the file of the main checkout counts. A path counts only when Orca lists it as
+  a local git project, and the file of a shown project is not followed further. Only the sidebar reads it (section 6).
 
 The `project` table:
 
@@ -517,7 +520,9 @@ they are plain git worktrees under `<main checkout>/.claude/worktrees/`. A revie
 that writes starts with `apex base <sha>` and `apex scratch new <run> <unit>` and keeps its report and `TMPDIR` in that folder.
 
 **Orca plugin.** `orca/` is an Orca plugin (Orca 1.4.291 or later): a status bar chip and the "apex" sidebar panel for the workspace in
-view, both fed by the reader in `orca/src/reader/` (section 7, under `apex panel`). The sidebar shows the whole phase at once: who is
+view, both fed by the reader in `orca/src/reader/` (section 7, under `apex panel`). In a folder whose `.claude/apex.json` names other
+projects under `shows` (section 3), both show those projects too, also when the folder has no documents of its own.
+The sidebar shows the whole phase at once: who is
 asked for (the orchestrator's line), the agents done and the price, the subphases, a map of the waves with the agents of the open one,
 the goals, checks, findings and pull requests before the merge, and what happened. Its name opens the list of the milestones, their
 phases and the history of the heals. It has no buttons that change anything: a click opens an agent's tab or workspace, its report once
@@ -642,6 +647,33 @@ done or failed).
 `apex factory build <folder>` makes a thread from a plan made by hand: a folder with a `plan.md`, which is copied, so the folder may go
 afterwards. It starts the daemon when it is off and prints the thread's id. Exit 0, 1 when the daemon cannot start, 2 for a usage error,
 a folder without `plan.md` or a folder outside a repository.
+
+### apex card
+
+`apex card KIND FOLDER [--words-file PATH|-] [--limit] [--pr N]` writes one card of the chat as a page and prints the one line that
+shows it, `::orca-visual{file="..." title="..."}`, which the lead puts in its reply. It is typed in the worktree where the part is built,
+as `apex wave run` is: runs and pull requests are looked for from there. The kinds: `waves` (some waves done), `built`, `look` (a part
+ready to look at), `ask` (an open question), `fail`, `stop`, `plan`, `merge` (the owner's to merge), `merged`, `finished` (a phase) and
+`heal`. `merge` and `merged` take `--pr N`; `--limit` says on `stop` that a usage limit cut the run.
+
+Where the numbers come from:
+
+- Waves and tasks: the plan. Agents and their states: the `state.json` of the part's runs, those of a close left out. A task that was
+  tried again is one agent, and its repairs (`fix*`, `resolve*`) are agents of their own.
+- Time: the time in which at least one agent worked, so two side by side count once. A paused agent counts from its last start. A time
+  since a question, a failure or a stop counts from that moment.
+- Price: the API list price of the Claude agents' transcripts, over all their tries, within the time of their run. A finished phase
+  counts the lead's own work too, so it is more than the sum of its parts.
+- Checks and pull requests: GitHub.
+
+A value nobody knows is left out, and no text of a question goes on a card. The sentence of an agent is `did` of its report, when it has
+one. A finished wave with several tasks takes its name and sentence from the lead: the command says on stderr which waves need them and
+what their tasks did, and `--words-file` takes `{"1": {"name": "...", "did": "..."}}`.
+
+A card is shown once, and again when there is something new: the page stands in the folder of the chat (`ORCA_CHAT_SCRATCH_DIR`)
+under a name that ends in a hash of what the card is about. Exit 0 with the line on stdout; exit 0 with nothing there and one line on
+stderr when it was shown before, there is nothing to say yet, there is no chat of Orca or its folder cannot be written; exit 1 when the
+card would not be true or its facts cannot be read; exit 2 for a usage error, words that are not in their form or a folder that is not there.
 
 ### apex agent
 
@@ -798,7 +830,7 @@ out the automatic merge. For a plan folder in no repository the close prints no 
 `[<phase>] close <done|failed|needs-owner>`. `wave cost --phase D [--json]` prints what a phase cost per role for both budgets (the
 orchestrator's chat and subagents, the workers, the Gemini seats counted and never priced, the council fallbacks) in at most 8
 `cost:` lines, which `wave close` also ends with, saved in the phase's `research/cost.json`; exit 2 with no run of the phase, 77 when no
-Claude token could be read. `wave list` shows one line per run (`--json`: also the planned waves, the workers and the last events; `--phase D`: only the runs of the phase folder `D` and of its parts).
+Claude token could be read. An agent's price counts only the time of its run, since a worktree's folder can be used again. `wave list` shows one line per run (`--json`: also the planned waves, the workers and the last events; `--phase D`: only the runs of the phase folder `D` and of its parts).
 `wave list --open` is what Plasma's update asks before it changes anything (`busy` in `plasma-plugin.json`): one line per run it must wait
 for, or per state file nobody can read, and nothing when there is none; exit 2 is no answer. A cut or paused run counts as open until it is resumed to its end or removed.
 It does not see a run in its first checks, which has no state file yet, nor the last seconds of `wave close`, which labels, posts and arms after its review run has ended.

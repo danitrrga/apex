@@ -40,6 +40,10 @@ Geist and Geist Mono, https://github.com/vercel/geist-font, Copyright 2024 The G
 React and React DOM (MIT) and lucide-react (ISC).
   orca/panel/panel.js bundles them; their notices are orca/panel/panel.js.LEGAL.txt.
 
+Geist, https://github.com/vercel/geist-font (OFL-1.1, the SIL Open Font License 1.1, https://openfontlicense.org), Copyright 2026 The Geist
+Project Authors.
+  The font inside templates/card.html, as data, so that a card asks nothing of the network.
+
 trigger.dev, https://github.com/triggerdotdev/trigger.dev (Apache-2.0), Copyright 2023 Trigger.dev.
   Read for .github/workflows/ci.yml: .github/workflows/pr_checks.yml (the shape) and workflow-checks.yml (workflow security), in words of
   its own. No text is copied. (Kaneo's zizmor.yml, below, is the referent of .github/zizmor.yml only.)

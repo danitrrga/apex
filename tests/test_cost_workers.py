@@ -31,8 +31,8 @@ phase = os.path.join(tmp, "phases", "20-toy")
 other = os.path.join(tmp, "phases", "21-other")
 
 
-def line(mid, model, inp, out=0):
-    return json.dumps({"type": "assistant", "message": {"id": mid, "model": model, "role": "assistant", "usage": {
+def line(mid, model, inp, out=0, at="1970-01-02T00:00:00Z"):  # inside every toy run: after its start, before its state file's last write
+    return json.dumps({"type": "assistant", "timestamp": at, "message": {"id": mid, "model": model, "role": "assistant", "usage": {
         "input_tokens": inp, "output_tokens": out, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}}})
 
 
@@ -200,6 +200,45 @@ def verdict(rn, name, items, routes):
 def merged(rn, name, ids, ok=True):
     step(rn, name, {"step": "integrate", "exit": 0 if ok else 1, "args": {"findings": ids, "final": True}, "result": {"ok": ok}})
 
+
+# Orca gives the path of a removed worktree to later work, so one folder holds the transcripts of two runs: each run counts the calls of its own time,
+# from its start to the last write of its state file; a run that says `active` has no end; a folder with no call in the window is not found
+# red: FAIL: the same folder in two runs: got $6.00 and $6.00, want $4.00 and $2.00
+def reused(name, started, ended, wt, st="done"):
+    part = os.path.join(tmp, "phases", name)
+    run(name + "-aaa-1", part, started, [("T1/1", {"unit": "T1", "worktree": wt, "agent": "claude", "model": "opus"})])
+    path = os.path.join(runs, name + "-aaa-1", "state.json")
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(dict(data, state=st), f)
+    os.utime(path, (ended, ended))
+    return part
+
+
+def said(part):
+    r = cost.workers_cost(runs, part, proj)["roles"]["executor"]
+    return "$%.2f" % r["usd"] if r["usd"] is not None else cost.role_text(r)
+
+
+def calls(wt, *each):
+    d = os.path.join(proj, cost.folder_key(wt))
+    os.makedirs(d, exist_ok=True)
+    for i, (at, inp) in enumerate(each):
+        with open(os.path.join(d, "s%d.jsonl" % i), "w", encoding="utf-8") as f:
+            f.write(line("m%d" % i, "claude-opus-5-5", inp, at="1970-01-01T00:%02d:%02dZ" % divmod(at, 60)) + "\n")
+
+
+shared = os.path.join(os.sep, "wt", "shared")
+calls(shared, (150, 1 * M), (350, M // 2))
+first, second = reused("50-first", 100.0, 200.0, shared), reused("51-second", 300.0, 400.0, shared)
+got = [said(first), said(second)]
+s.ok("the same folder in two runs", got == ["$4.00", "$2.00"], "got %s and %s, want $4.00 and $2.00" % tuple(got))
+third = reused("52-third", 500.0, 600.0, shared)
+s.eq("a folder with no call in the run's time is not found", said(third), "NOT RUN, NOT ARMED (looked for 1, found 0)")
+later = os.path.join(os.sep, "wt", "later")
+calls(later, (150, 1 * M), (900, 1 * M))
+s.eq("a run that says active has no end", said(reused("53-active", 100.0, 200.0, later, "active")), "$8.00")
 
 # findings: a part run (A1 consider, A2 and A3 to fix, A4 dismissed; A2 re-listed by a later step, counted once; only A2's fix landed) and a close run
 # (C1 and C3 to fix and fixed, C2 consider)
