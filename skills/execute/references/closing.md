@@ -46,6 +46,8 @@ No `origin`: the same without the push.
 
 **e. Wait** (GitHub, after exit 0). On the close's `merge: armed:` line, start `apex pr wait <number>` in the background, with no `gh` poll loop of your own. On a line with `until the gate has run again`, run `apex tags arm --pr <number>` once after step 5 and go by its line as here. On any other but `merged:`, tell the owner the line: the move is his.
 
+The cards (Cards of `executing.md`): when `apex pr wait` ends with 3, or the arming says that the move is the owner's, `apex card merge <folder> --pr <number>`; for some seconds after the review record is posted it ends with 1, so ask for it again at the next turn that comes anyway. When `apex pr wait` ends with 0 and the pull request was of one part of a phase that goes on, `apex card merged <part> --pr <number>`.
+
 | `apex pr wait` exit | Do |
 |---|---|
 | 124 | start it again |
@@ -61,4 +63,4 @@ Steps 2 to 5 go on meanwhile, merged or not.
 - `apex walk stop --dir <phase folder>`, and once per subphase folder. Exit 1 (a session or app left): tell the owner the line.
 - `apex wave remove --run <R>` for each run `apex wave list --phase <phase folder>` shows (the phase folder's and its subphases'); other runs are not yours. It refuses (exit 2) a run still alive: leave it.
 - Each phase worktree stays: say so in one line with its path. `plasma prune` removes it once its pull request is merged, not you.
-5. **Next.** With no open phase left in the milestone (`apex phase list --json`), say in one line what could come next.
+5. **Next.** With no open phase left in the milestone (`apex phase list --json`), say in one line what could come next. Once the phase is closed and its last pull request merged, or there is none, show `apex card finished <phase folder>`.

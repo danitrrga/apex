@@ -34,6 +34,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
+sys.path.insert(0, os.path.join(helpers.ROOT, "lib"))
+from apex import cards  # noqa: E402
 
 MAX = 200
 
@@ -291,6 +293,32 @@ s.ok("negative control: a discuss that does not name the skill is caught", not n
 s.ok("discuss: names setup-documents, a skill that exists",
      names_setup(skill("discuss")) and os.path.isfile(os.path.join(helpers.ROOT, "skills", "setup-documents", "SKILL.md")),
      "no `setup-documents` in skills/discuss/SKILL.md, or no skills/setup-documents/SKILL.md")
+
+# the cards of the chat: a text asks only for a card the command has, and every card of the command is asked for by some text,
+# so none is never seen. Seen red before the texts asked for any:
+#   FAIL: no skill asks for apex card heal
+#   (and ask, built, fail, finished, look, merge, merged, plan, stop, waves)
+def card_problems(skills_dir, kinds):
+    problems, asked = [], set()
+    for folder, _, files in sorted(os.walk(skills_dir)):
+        for name in sorted(files):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                for kind in re.findall(r"apex card ([a-z][\w-]*)", f.read()):
+                    asked.add(kind)
+                    if kind not in kinds:
+                        problems.append("%s asks for apex card %s, the command has no such card" % (name, kind))
+    return problems + ["no skill asks for apex card %s" % k for k in sorted(set(kinds) - asked)]
+
+
+cardtoy = os.path.join(tmp, "cards")
+os.makedirs(os.path.join(cardtoy, "execute", "references"))
+with open(os.path.join(cardtoy, "execute", "references", "executing.md"), "w", encoding="utf-8") as f:
+    f.write("run `apex card done <part>`, then `apex card waves <part>`\n")
+s.eq("negative control: a card the command lacks and a card no text asks for are caught", card_problems(cardtoy, ("waves", "heal")),
+     ["executing.md asks for apex card done, the command has no such card", "no skill asks for apex card heal"])
+card_probs = card_problems(os.path.join(helpers.ROOT, "skills"), cards.KINDS)
+s.ok("cards of the command read", len(cards.KINDS) > 0, "0 cards in apex.cards.KINDS")
+s.ok("skills and cards name the same cards", not card_probs, "; ".join(card_probs))
 
 # the real skills
 probs, n = check(os.path.join(helpers.ROOT, "skills"))

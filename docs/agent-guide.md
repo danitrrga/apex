@@ -616,6 +616,33 @@ node orca/src/reader/main.ts --home <main checkout>... [--also <repository>]... 
 It prints the picture as JSON after the programs have answered; `--time` prints the time of that first reading and of a second one that
 does not wait, the picture's size and the age of each answer. Exit 2 without `--home`.
 
+### apex card
+
+`apex card KIND FOLDER [--words-file PATH|-] [--limit] [--pr N]` writes one card of the chat as a page and prints the one line that
+shows it, `::orca-visual{file="..." title="..."}`, which the lead puts in its reply. It is typed in the worktree where the part is built,
+as `apex wave run` is: runs and pull requests are looked for from there. The kinds: `waves` (some waves done), `built`, `look` (a part
+ready to look at), `ask` (an open question), `fail`, `stop`, `plan`, `merge` (the owner's to merge), `merged`, `finished` (a phase) and
+`heal`. `merge` and `merged` take `--pr N`; `--limit` says on `stop` that a usage limit cut the run.
+
+Where the numbers come from:
+
+- Waves and tasks: the plan. Agents and their states: the `state.json` of the part's runs, those of a close left out. A task that was
+  tried again is one agent, and its repairs (`fix*`, `resolve*`) are agents of their own.
+- Time: the time in which at least one agent worked, so two side by side count once. A paused agent counts from its last start. A time
+  since a question, a failure or a stop counts from that moment.
+- Price: the API list price of the Claude agents' transcripts, over all their tries, within the time of their run. A finished phase
+  counts the lead's own work too, so it is more than the sum of its parts.
+- Checks and pull requests: GitHub.
+
+A value nobody knows is left out, and no text of a question goes on a card. The sentence of an agent is `did` of its report, when it has
+one. A finished wave with several tasks takes its name and sentence from the lead: the command says on stderr which waves need them and
+what their tasks did, and `--words-file` takes `{"1": {"name": "...", "did": "..."}}`.
+
+A card is shown once, and again when there is something new: the page stands in the folder of the chat (`ORCA_CHAT_SCRATCH_DIR`)
+under a name that ends in a hash of what the card is about. Exit 0 with the line on stdout; exit 0 with nothing there and one line on
+stderr when it was shown before, there is nothing to say yet, there is no chat of Orca or its folder cannot be written; exit 1 when the
+card would not be true or its facts cannot be read; exit 2 for a usage error, words that are not in their form or a folder that is not there.
+
 ### apex agent
 
 `apex agent start <role> --brief FILE [--size S] [--agent A --model M] [--worktree P] [--title T]` starts the role's agent as an Orca
@@ -747,7 +774,7 @@ then labels, post and arm; with `--orchestrator` it moves into an `apex close <p
 `[<phase>] close <done|failed|needs-owner>`. `wave cost --phase D [--json]` prints what a phase cost per role for both budgets (the
 orchestrator's chat and subagents, the workers, the Gemini seats counted and never priced, the council fallbacks) in at most 8
 `cost:` lines, which `wave close` also ends with, saved in the phase's `research/cost.json`; exit 2 with no run of the phase, 77 when no
-Claude token could be read. `wave list` shows one line per run (`--json`: also the planned waves, the workers and the last events; `--phase D`: only the runs of the phase folder `D` and of its parts).
+Claude token could be read. An agent's price counts only the time of its run, since a worktree's folder can be used again. `wave list` shows one line per run (`--json`: also the planned waves, the workers and the last events; `--phase D`: only the runs of the phase folder `D` and of its parts).
 `wave list --open` is what Plasma's update asks before it changes anything (`busy` in `plasma-plugin.json`): one line per run it must wait
 for, or per state file nobody can read, and nothing when there is none; exit 2 is no answer. A cut or paused run counts as open until it is resumed to its end or removed.
 It does not see a run in its first checks, which has no state file yet, nor the last seconds of `wave close`, which labels, posts and arms after its review run has ended.
