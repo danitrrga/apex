@@ -1,4 +1,5 @@
 // `apex daemon start|run|stop|status`.
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { daemonPid, serve } from '../daemon/daemon.ts';
@@ -36,7 +37,9 @@ export async function startDaemon({ out = console.log, host = orcaHost() }: Opti
   if (await daemonPid(home)) return undefined;
   const lacks = await missing(host);
   if (lacks.length) return lacks.join('\n');
-  await startApart(process.execPath, [join(import.meta.dirname, '../main.ts'), 'daemon', 'run']);
+  // not in the caller's folder, which Windows could not remove while the daemon is in it
+  const where = { cwd: homedir(), env: { ...process.env, APEX_DAEMON_HOME: home } };
+  await startApart(process.execPath, [join(import.meta.dirname, '../main.ts'), 'daemon', 'run'], where);
   for (let tries = 0; tries < 100; tries++) {
     const pid = await daemonPid(home).catch(() => undefined);
     if (pid) {

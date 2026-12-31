@@ -61,7 +61,7 @@ export async function serve(home: string, { start, sleep = pause, signal }: Serv
     await writeWhole(join(home, 'daemon.json'), JSON.stringify({ pid: process.pid }));
     const started = new Map<string, number>();
     // the driver of the thread's own version
-    const real: Start = (folder, thread) => startApart(process.execPath, [join(thread.apex, 'src', 'daemon', 'driver.ts'), home, folder]);
+    const real: Start = (folder, thread) => startApart(process.execPath, [join(thread.apex, 'src', 'daemon', 'driver.ts'), home, folder], { cwd: home });
     while (!signal?.aborted) {
       await round(home, started, start ?? real).catch(say);
       await sleep(ROUND_MS);

@@ -16,8 +16,9 @@ import { startWithFiles } from '../system/processes.ts';
 import { findPython, run } from '../system/programs.ts';
 import { planFolder, readEvents, readThread, writeThread, type Event } from './store.ts';
 
-/** after a driver failed, before the next one */
+/** after a driver failed, before the next one: twice as long after each failure that follows, up to the most */
 const RETRY_MS = 60_000;
+const RETRY_MAX_MS = 60 * 60_000;
 
 export type Status = 'queued' | 'running' | 'waiting' | 'stopped' | 'done' | 'needs-owner' | 'failed';
 
@@ -36,8 +37,8 @@ export interface Led {
   runs: { build?: string; review?: string };
   /** `after`: the events there were when it was asked */
   question?: { run: string; worker: string; who: { unit: string; role: string }; question: string; since: string; after: number };
-  /** why the last driver ended with the thread not done with */
-  fault?: { why: string; at: number };
+  /** why the last driver ended with the thread not done with, and how many in a row did */
+  fault?: { why: string; at: number; times: number };
 }
 
 export interface DriverTools extends Pick<Tools, 'host' | 'admit' | 'now' | 'sleep' | 'claudeHome'> {
@@ -58,7 +59,8 @@ function answerTo(thread: Led, events: Event[]): string | undefined {
 
 /** Whether a driver has something to do for the thread. */
 export function movable(thread: Led, events: Event[], now = Date.now()): boolean {
-  if (thread.fault && now - thread.fault.at < RETRY_MS) return false;
+  const { fault } = thread;
+  if (fault && now - fault.at < Math.min(RETRY_MS * 2 ** (fault.times - 1), RETRY_MAX_MS)) return false;
   switch (thread.status) {
     case 'queued':
     case 'running':
@@ -178,12 +180,13 @@ export async function drive(home: string, folder: string, tools: () => Promise<D
   try {
     const thread = (await readThread(folder)) as Led | undefined;
     if (!thread || !movable(thread, await readEvents(folder))) return 'idle';
+    const times = (thread.fault?.times ?? 0) + 1;
     delete thread.fault;
     const save = () => writeThread(folder, { ...thread });
     try {
       await lead(home, folder, thread, await tools(), save);
     } catch (error) {
-      thread.fault = { why: (error as Error).message, at: Date.now() };
+      thread.fault = { why: (error as Error).message, at: Date.now(), times };
     }
     await save();
     return thread.status;
