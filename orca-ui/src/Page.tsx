@@ -84,7 +84,8 @@ export function Page({ host, initial, at }: { host: Host; initial?: Initial; at?
 
   const open = opened[item.id] ?? { ...CLOSED, ...initial?.open }
   const stale = sidebar.since !== null
-  const openAgent = (agent?: string) => void host.openAgent(item.id, agent).then((answer) => answer.ok || setSaid(answer.message))
+  const openAgent = (agent?: string) => void host.openAgent(item.id, agent)
+    .then((answer) => answer.ok || setSaid(answer.message), () => setSaid('Orca did not open it'))
   const block: Block = {
     sidebar, item, now, open, host, openAgent,
     set: (change) => setOpened((all) => ({ ...all, [item.id]: { ...(all[item.id] ?? open), ...change } })),

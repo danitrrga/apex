@@ -43,7 +43,8 @@ export function orcaHost(frame: Frame): Host {
     },
     load: (id) => ask('sidebar.item', { id }),
     refresh: () => ask('sidebar.refresh'),
-    openAgent: (item, agent) => open({ item, agent }),
+    // Orca takes JSON alone and refuses a field that is undefined
+    openAgent: (item, agent) => open(agent === undefined ? { item } : { item, agent }),
     openReport: (item, agent) => open({ item, agent, report: true }),
     openLink,
     theme(take) {
