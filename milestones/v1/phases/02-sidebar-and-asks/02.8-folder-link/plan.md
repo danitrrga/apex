@@ -1,0 +1,83 @@
+---
+{
+  "size": {
+    "tag": "small",
+    "parts": 1,
+    "agents": 1
+  },
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "In a folder that names two projects the sidebar shows the approved page with the phases and heals of both; in a folder that names none it is as before.",
+      "measure": "`orca plugin test orca` exits 0 with the case below. In the real Orca the lead looks at a bot's folder and at the main checkouts of both projects, at 340 px, beside the approved page: nothing new is on the screen."
+    },
+    {
+      "id": "C2",
+      "text": "A file cannot lead the sidebar to a place the owner has not opened in Orca.",
+      "measure": "The same test: a path that is no project of Orca is passed over, and no program is started there."
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "part": 3,
+      "type": "feature",
+      "wave": 1,
+      "files": [
+        "orca/src/worker.ts",
+        "orca/src/worker.test.ts",
+        "orca/src/reader/inside.ts",
+        "docs/agent-guide.md",
+        "orca-ui/preview/"
+      ],
+      "depends_on": [],
+      "tests": [
+        {
+          "run": "orca plugin test orca",
+          "measures": "which projects the reading is asked for, from a folder without documents that names two",
+          "red": "on today's code: `the picture in a folder that names shop and till: none, want projects shop, till`; with the list of Orca not asked: `projects read = shop, till, elsewhere, want shop, till`"
+        }
+      ],
+      "size": "small",
+      "ui": false,
+      "review": "blocking"
+    }
+  ],
+  "security_review": true,
+  "not_built": [
+    {
+      "what": "A view of all projects, or a switch between them",
+      "why": "The owner wants the sidebar of the project and nothing else (`context.md`)."
+    },
+    {
+      "what": "The commands of Apex in such a folder",
+      "why": "`apex` needs a git repository. Only the sidebar reads the key."
+    },
+    {
+      "what": "A key for the worktrees of a project",
+      "why": "The reader finds the main checkout of a worktree and reads the key there."
+    }
+  ],
+  "later": []
+}
+---
+
+## Goal
+The owner sees the Apex sidebar of a project also from a folder that is not that project, such as the folder of a bot, and Plasma with Apex counts as one project.
+
+## Approach
+Read `## Rules for every task` in `../plan.md` first. This part carries out the decision "The sidebar is the same wherever the owner is" in `context.md`. Plasma writes the key by itself in 02.9; this part reads it, so without Plasma one line written by hand is enough.
+
+**The key.** `.claude/apex.json` of a folder may hold `"shows": ["<absolute path of a main checkout>", ...]` at the top. The reader already takes several projects (`homes`); today the worker gives it one.
+
+### T1
+- One small function in `reader/inside.ts` beside `homesOf`, which reads the same file: the folders that `shows` names. A file that is missing, half written or of another shape names none, as there.
+- In `readOnce` of `worker.ts`, the homes are the folder's own project first, then those that `shows` of the same folder names, in that order, each once. For a worktree that folder is the main checkout. The file of a shown project is not asked again: a link is not followed twice.
+- **A named folder counts only when it is a local project in the list Orca gives** (`project.list`, compared as `same` does). That one rule keeps out an address of another computer and a place the owner never opened, since a repository of somebody else can carry this file. It is asked before anything touches the path.
+- No project left: the page says what it says today.
+- What stands on top is as it is: the item of the branch in view, else the only one at work, else what the page takes.
+- One case in `worker.test.ts`, seen red both ways named above. No new test file.
+- `docs/agent-guide.md`: the key in section 3 with the other keys of the file, and one sentence at the sidebar.
+- Look at the list with two projects that both have a `v2`: the cards must be told apart by their names. If one has no name, the rule of 02.3 on the name of a project covers rows only; report it with a picture and change nothing.
+
+Done when `orca plugin test orca`, `npm run types`, `npm run check` and `npm test` pass.

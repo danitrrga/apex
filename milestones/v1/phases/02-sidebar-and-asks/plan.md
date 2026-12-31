@@ -52,10 +52,24 @@
       "size": "small", "ui": true, "review": "blocking"
     },
     {
-      "id": "T7", "part": 3, "subphase": "02.7-mail-titles", "type": "feature", "wave": 5,
+      "id": "T7", "part": 3, "subphase": "02.7-mail-titles", "type": "feature", "wave": 6,
       "files": ["lib/apex/execute/run.py", "lib/apex/execute/close.py", "skills/execute/references/", "docs/agent-guide.md", "tests/"],
       "depends_on": ["T4"],
       "tests": [{"run": "python3 tests/test_wave_run_steer.py", "measures": "the title of a question as a person reads it, and that a reply still reaches the worker that asked", "red": "on today's code: `title of the question = [p T1 dispatch:ctx_1] which colour?, want p asks: which colour?`"}],
+      "size": "small", "ui": false, "review": "blocking"
+    },
+    {
+      "id": "T8", "part": 3, "subphase": "02.8-folder-link", "type": "feature", "wave": 5,
+      "files": ["orca/src/worker.ts", "orca/src/worker.test.ts", "orca/src/reader/inside.ts", "docs/agent-guide.md"],
+      "depends_on": ["T3"],
+      "tests": [{"run": "orca plugin test orca", "measures": "which projects the reading is asked for, from a folder that names two", "red": "on today's code: `the picture in a folder that names shop and till: none, want projects shop, till`"}],
+      "size": "small", "ui": false, "review": "blocking"
+    },
+    {
+      "id": "T9", "part": 5, "subphase": "02.9-folder-link-plasma", "type": "feature", "wave": 5,
+      "files": ["../../plasma/plugins.py", "../../plasma/adapters/claude.py", "../../tests/", "../../docs/agent-guide.md"],
+      "depends_on": [],
+      "tests": [{"run": "python3 tests/test_plugins.py", "measures": "what each project of a group has in its settings file", "red": "on today's code: `shows of shop = None, want [shop, till]`"}],
       "size": "small", "ui": false, "review": "blocking"
     }
   ],
@@ -94,6 +108,7 @@
 | 02.4 The cards | The eleven cards in the chat, with what each wave did | Look. It merges by itself |
 | 02.5 The decision page (can come at any time) | The next page that asks you something, in the new look | Look. It merges by itself |
 | 02.6 The consent window (can come at any time) | The new order, on your Linux PC | Merge one pull request. Then `plasma update` on the Linux PC, whenever you sit there |
+| 02.8 and 02.9 A folder says which project it belongs to (new, your wish of 31 December) | The same sidebar in the folder of your bot, with the phases of Plasma and Apex together | Merge two pull requests at most, one of them a line in your settings repository |
 | 02.7 The titles of the mails, last | Readable rows above the cards | It merges by itself. Then the second and last time that Apex goes live: the same one line |
 
 So: two merges of real work, two merges of one line, a yes in Orca, a look at four things, and the Linux PC when it suits you.
@@ -114,6 +129,7 @@ After the last step you use it. The phase is closed when you have seen a real ph
 | 02.4 | 5, one large | 2 to 6% | half to 1 |
 | 02.5 | 1 large | 1 to 3% | half to 1 |
 | 02.6 | 2 | 1 to 2% | half |
+| 02.8, 02.9 | 2 | 1 to 2% | half |
 | 02.7 | 1 | up to 1% | half |
 | Together | 24 | 11 to 32% | 4 to 8, without the time a step waits for you |
 
@@ -123,7 +139,7 @@ How sure: that it is between these numbers, fairly; where between, not at all. N
 The owner sees at one glance where each phase stands, what works, what waits for them and what it costs, and where they are asked something it looks and reads the same everywhere. Today the sidebar shows one run at a time, says nothing from the main checkout, goes blank when a reading fails, and the chat shows raw lines.
 
 ## Approach
-Five pieces for the owner to review, in seven folders. Two of the pieces have a small pull request of their own beside them: the Python changes, which go in first, and the titles of the mails, which go in last.
+Five pieces for the owner to review, in nine folders. Two of the pieces have a small pull request of their own beside them: the Python changes, which go in first, and the titles of the mails, which go in last.
 
 | Folder | Piece | Decisions of `context.md` |
 |---|---|---|
@@ -133,9 +149,12 @@ Five pieces for the owner to review, in seven folders. Two of the pieces have a 
 | 02.4 | the cards | "In the chat, finished waves show as one card", "The cards in the chat get more to read and stay low" |
 | 02.5 | the decision page | its options as tabs, the bar at the bottom |
 | 02.6 | the consent window | a calmer order, on Linux |
+| 02.8, 02.9 | the sidebar | "The sidebar is the same wherever the owner is, also in the folder of a bot" |
 | 02.7 | the cards | "Orca's own message rows [...] get a title a person can read" |
 
 In commands and stage rows, "part 3" is the folder 02.3.
+
+**Added on 31 December: 02.8 and 02.9,** the link of a folder to its project, one small task in Apex and one in Plasma, because a run works in one repository. They need nothing from each other and come after 02.4 and before 02.7.
 
 **Order.** 02.1, 02.2, 02.3, 02.4 and 02.7 are in Apex, one after the other on one branch. 02.5 and 02.6 are in two other repositories and start beside 02.1, one at a time. While 02.2 waits for the owner's merge, the lead already builds 02.3 on top of it; only the pull request of 02.3 waits. 02.4 is built beside 02.3 since 2026-12-31, on a branch of its own from the head of 02.2, because the owner asked for the cards; the texts that both change are joined by whoever merges second.
 
@@ -161,6 +180,8 @@ In commands and stage rows, "part 3" is the folder 02.3.
 | 02.4 | the same | the same with 02.4 | high: GitHub, after two reviewers. It repairs the price in `cost.py` |
 | 02.5 | by hand, one agent, in a worktree of the design plugin | one reviewer, the record posted with `apex tags record`, a copy in the folder | medium: GitHub |
 | 02.6 | `apex wave run` started in a worktree of **Plasma**, with the full path of this folder | `apex wave close --phase <02.6>` from there | **critical: the owner** |
+| 02.8 | `apex wave run` in Apex's worktree | `apex wave close` of its folder | by its tags |
+| 02.9 | `apex wave run` in a worktree of Plasma on `apex/v1-02-folder-link` | `apex wave close --phase <its folder> --pr <N>` there | by its tags |
 | 02.7 | `apex wave run` in Apex's worktree | the same with 02.7 | high: GitHub |
 
 A close is always given one folder, never the phase. So no record ever covers two repositories (danitrrga/apex issue 134), and each reviewer is asked only for the criteria of that folder. The five criteria of this file are never asked of a reviewer: the lead checks them with the owner. After each merge the branch starts again from the new default branch. The severity is what the catalogue says today for the listed files; the close prints the real one.
