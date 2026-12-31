@@ -129,8 +129,8 @@ function Clock({ part, item, now, width }: { part: Part; item: Item; now: Time; 
 }
 
 const STAGES: Record<string, string> = {
-  discuss: 'The discussion started', premortem: 'The pre-mortem started', postmortem: 'The plan is ready', executing: 'The building started',
-  reviewing: 'The review started', 'phase-review': 'Ready to look at',
+  discuss: 'Discussion started', premortem: 'Pre-mortem started', postmortem: 'The plan is ready', executing: 'Building started',
+  reviewing: 'Review started', 'phase-review': 'Ready to look at',
 }
 
 function says(event: Event, item: Item): string {
@@ -139,6 +139,7 @@ function says(event: Event, item: Item): string {
   if (event.code === 'checks') return `${part}${event.ok ? 'Checks passed' : 'Checks failed'}`
   if (event.code === 'stage') {
     if (event.stage === 'closed' || event.stage === 'cancelled') return `${part || `The ${item.kind} `}is ${event.stage}`
+    if (event.stage === 'phase-review' && part) return `${part}is ready to look at`
     return `${part}${STAGES[event.stage!] ?? event.stage}`
   }
   if (event.code === 'failed' || event.code === 'asked') {

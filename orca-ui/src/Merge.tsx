@@ -1,5 +1,6 @@
 // What stands before the merge: the goals, the checks, findings and commits where they are known, and the pull requests.
 import { Check, CircleCheck, GitPullRequest } from 'lucide-react'
+import type { ReactNode } from 'react'
 import type { Goal, Item, Part, Pr } from '../../orca/src/reader/shape.ts'
 import type { Block } from './Page.tsx'
 import { Icon } from './parts.tsx'
@@ -25,7 +26,7 @@ function Ticks({ kinds }: { kinds: [count: number, kind: string][] }) {
   return <span className="gt1">{drawn.map((kind, i) => <u key={i} className={kind} />)}</span>
 }
 
-function Line({ label, kinds, children }: { label: string; kinds: [number, string][]; children: React.ReactNode }) {
+function Line({ label, kinds, children }: { label: string; kinds: [number, string][]; children: ReactNode }) {
   return <div className="gl1"><span>{label}</span><Ticks kinds={kinds} /><b>{children}</b></div>
 }
 
@@ -71,7 +72,7 @@ export function Merge({ item, open, set, host }: Block) {
   if (item.cost.usd === null && !prs.length && !checks && !findings && !commits) return null
   if (!goals.length && !rows.length && !checks && !findings && !commits) return null
   const closed = item.stage === 'closed'
-  const merged = closed && prs.every((p) => p.state === 'merged')
+  const merged = closed && prs.length > 0 && prs.every((p) => p.state === 'merged')
   return (
     <section className="g11">
       <h3>
