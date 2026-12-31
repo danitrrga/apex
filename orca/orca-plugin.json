@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "apex-session",
   "name": "Apex",
-  "version": "0.2.0",
-  "description": "The Apex phase of the workspace in view: its live wave (each worker, its model, state, last tool call and cost), its plan and roadmap, its pull requests with the review gate, and what happened.",
+  "version": "0.3.0",
+  "description": "What Apex is doing in this project: the phase at work with its waves and agents, its pull requests, what happened, and the other phases.",
   "engines": {
     "orca": ">=1.4.291"
   },

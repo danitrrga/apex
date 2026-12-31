@@ -599,6 +599,22 @@ total; `--prs` adds this repository's open pull requests (none from a fork) on t
 do (`can_arm`, `can_merge`, `merge_needs_admin`). With no GitHub origin or no `gh`, `prs` is null and `prs_error` says why. Exit 0, 2 for a
 usage error or outside a repository.
 
+#### The reader in TypeScript
+
+`orca/src/reader/` reads everything there is, where `apex panel` gives the newest run: the documents of each project, the runs in every
+repository they were built in, the transcripts of Claude Code, and what `orca`, `apex wave list`, `gh` and `git` answer. It writes
+nothing and no reading waits for a program; one that fails or is late is named in the picture's `silent`. No text of a chat, a question
+or a transcript is in the picture. The picture's shape has a number, `schema` (`shape.ts`, now 1), which goes up when a field goes away
+or changes its meaning. Which chat leads a phase comes from the note of `apex stage` or the newest run. The sidebar does not use the
+reader yet. To look at it or to time it:
+
+```
+node orca/src/reader/main.ts --home <main checkout>... [--also <repository>]... [--at <folder>] [--item <id>]... [--time]
+```
+
+It prints the picture as JSON after the programs have answered; `--time` prints the time of that first reading and of a second one that
+does not wait, the picture's size and the age of each answer. Exit 2 without `--home`.
+
 ### apex agent
 
 `apex agent start <role> --brief FILE [--size S] [--agent A --model M] [--worktree P] [--title T]` starts the role's agent as an Orca
@@ -630,7 +646,10 @@ remove <dir>` deletes a phase whose discuss was cancelled and nothing else (it r
 documents only, no stage. In a project with no `.apex/` or no milestone it makes them first, `project.md` and v1, as `apex phase new` does;
 a `--milestone` that does not exist is refused. A heal fixes problems (fixes, deletions, refactors, tests, docs and the small features
 that fix the problem); anything that would grow the system leaves as a phase or a milestone. `Closed: <date>` (YYYY-MM-DD) directly under the title of
-`status.md` closes it; `apex phase list` shows which are open (`heals` in its `--json`).
+`status.md` closes it; `apex phase list` shows which are open (`heals` in its `--json`). Under it comes one line of what was done, and
+directly under that `Pull requests: 554, 555, example/other#71`: every merged pull request of the heal (a number alone is of the
+project's own repository), left out when there is none. The Orca sidebar's reader takes a heal's pull requests from this line and from
+the names of branches.
 
 ### apex subphase
 

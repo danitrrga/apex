@@ -1,14 +1,19 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "ESNext",
+    "target": "ES2023",
+    "module": "Preserve",
     "moduleResolution": "Bundler",
-    "jsx": "react-jsx",
-    "jsxImportSource": "react",
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "noUncheckedSideEffectImports": false,
+    "resolveJsonModule": true,
     "strict": true,
-    "lib": ["ES2023", "DOM"],
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "typeRoots": ["./node_modules/@types"],
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "preview", "../orca/src/model.ts"]
+  "include": ["../orca/src/reader"]
 }
