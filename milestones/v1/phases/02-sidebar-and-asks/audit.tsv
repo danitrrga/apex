@@ -29,3 +29,7 @@ date	kind	sha	detail	rc
 2026-12-31T15:34:46Z	stage	eef6fdfd471c023154740f76b0aa95a93add84c4	executing part 1 goes on with 02.2, branch apex/v1-02-sidebar-and-asks; the two warnings of round 5 are in the plan	
 2026-12-31T16:42:16Z	stage	f726f8f01f25f13d545fbbe6d65a68a003a05b6a	phase-review part 2 starts, branch apex/v1-02-new-page on top of 02.2, whose pull request 144 waits for the merge of the owner	
 2026-12-31T16:42:16Z	stage	f726f8f01f25f13d545fbbe6d65a68a003a05b6a	executing part 2 branch apex/v1-02-new-page	
+2026-12-31T19:24:56Z	stage	2da6ce5eaec969f75654dc7539a1f8d20c043a20	phase-review the plan takes in two small parts, 02.8 and 02.9, for the owner's wish of 31 December; 02.3 is built, 02.4 is being built	
+2026-12-31T19:24:57Z	stage	2da6ce5eaec969f75654dc7539a1f8d20c043a20	planning 02.8 and 02.9 are planned: the link of a folder to its project	
+2026-12-31T19:24:58Z	stage	2da6ce5eaec969f75654dc7539a1f8d20c043a20	postmortem a Gemini seat read both new plans against the code; two blockers and four more points, all taken in; the lead read the result	
+2026-12-31T19:25:09Z	stage	2da6ce5eaec969f75654dc7539a1f8d20c043a20	executing part 2 branch apex/v1-02-new-page, in its closing review; part 3 branch apex/v1-02-chat-cards	
