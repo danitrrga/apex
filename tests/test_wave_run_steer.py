@@ -421,7 +421,7 @@ def case_notices_unanswered(root, S):
         r = run_of()
         S.eq("notices: an escalation of Orca's is not handled", (got(r.steer), r.st.get("forwarded")), ("OrcaError", {}))
 
-        orca_m.send_status = lambda term, to, subject, *a, **k: lost() if subject.endswith("relayed") else None  # forwarded with no id; the notice of that is lost
+        orca_m.send_status = lambda term, to, subject, *a, **k: lost() if subject.endswith("cannot be passed on") else None  # forwarded with no id; the notice of that is lost
         orca_m.peek_questions = lambda *a: [{"id": "q_1", "type": "question", "subject": "Question", "body": "", "payload": {"dispatchId": "ctx_1"}}]
         r = run_of()
         S.eq("notices: a question whose answer cannot be relayed is not yet forwarded", (got(r.steer), r.st.get("forwarded")), ("OrcaError", {}))
