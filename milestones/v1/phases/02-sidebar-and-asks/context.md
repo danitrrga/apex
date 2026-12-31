@@ -72,7 +72,7 @@ ui
 ## Approved UI
 Approved by the owner with "yes to all" (see the decisions). Each page has its states and widths as buttons, and its numbers are samples.
 - `demo/settled/sidebar.html`: the sidebar, the list of phases and the history of the heals; 23 states at 340, 280 and 520 px, two of them in light. Three small things were added by the orchestrator after the owner's yes, in the same look, because the plan's review found them missing; the stop shows them: a row that opens an old heal with its pieces, a pull request that is the owner's to merge with its small mark, and the line that says what the price counts.
-- `demo/settled/chat-cards.html`: the five cards in the chat.
+- `demo/settled/chat-cards.html`: the eleven cards in the chat, decided on 2026-12-31 after a trial in the real chat; 16 states at 840, 1016 and 420 px, two of them in light, one of them clickable. Two states show limits (nine waves with 16 agents in one, long texts), added by the orchestrator in the same look: more than four agents of a wave show as three and a number, more than six waves fold their first ones into one.
 - `demo/settled/decision-page.html`: the decision page of the design plugin.
 - `demo/settled/consent-window.html`: the consent window, a terminal on Linux.
 - `demo/settled/bar.html`: the bar over the message box. Approved, and not built in this phase.
