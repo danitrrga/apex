@@ -1,7 +1,7 @@
 // The phases, heals and planned waves of each home, read from its documents where the main checkout has them. No program is
 // started: `apex phase list` may fetch from the remote first.
 import { readdirSync } from 'node:fs'
-import { agentId, checkout, fromFolder, kept } from './inside.ts'
+import { agentId, checkout, fromFolder, kept, named, NUMBERED } from './inside.ts'
 import type { Doc, DocPart, Documents, Home, Memory } from './inside.ts'
 import type { Agent, Event, Goal, Time } from './shape.ts'
 
@@ -12,7 +12,6 @@ type Executor = { harness: string; models: Record<string, string> }
 type Note = NonNullable<Doc['note']>
 
 const MILESTONE = /^v\d+(\.\d+)?$/
-const NUMBERED = /^\d+(\.\d+)*-/ // a phase, or a piece of a heal
 const SUBPHASE = /^\d+\.\d+-/
 // as `heal_open` of state.py reads it: directly under the title, a note above it or not
 const CLOSED = /^(?:\s|<!--(?:(?!-->)[\s\S])*-->)*# .*\n\s*Closed: (\d{4}-\d\d-\d\d)\b.*/
@@ -32,13 +31,6 @@ function folders(parent: string, pattern: RegExp): string[] {
 
 /** What stands after the colon of the title; null without one. */
 const title = (text: string) => ({ title: lines(text).match(/^# [^:\n]*:[ \t]*(.*?)[ \t]*$/m)?.[1] || null })
-
-/** The name of a phase, a heal or a part: its title's, or else the folder's slug in words. */
-function named(folder: string, given: string | null): string {
-  if (given && given !== folder) return given
-  const words = folder.replace(NUMBERED, '').replaceAll('-', ' ')
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
 
 function status(text: string) {
   const closed = lines(text).match(CLOSED)

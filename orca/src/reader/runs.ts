@@ -1,7 +1,7 @@
 // Which run belongs where, and the parts of one item as its runs and its plans say them.
 import { readdirSync, statSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
-import { agentId, checkout, fromBranch, fromFolder, kept } from './inside.ts'
+import { agentId, checkout, fromBranch, fromFolder, kept, named } from './inside.ts'
 import type { Built, Doc, DocPart, Home, Memory, Place, Run, Where, Whose, Work } from './inside.ts'
 import type { Agent, Event, Lead, Part, Step, Time } from './shape.ts'
 
@@ -23,7 +23,7 @@ type State = {
 type StepFile = {
   step?: string; args?: { findings?: string[] }
   result?: {
-    ok?: boolean; locked?: unknown; findings_check?: { ok?: boolean; open?: string[] }
+    ok?: boolean; locked?: unknown[]; findings_check?: { ok?: boolean; open?: string[] }
     criteria?: { id: string; met: string }[]; items?: { id: string }[]; routes?: Record<string, string>
   }
 }
@@ -100,7 +100,7 @@ export function findRuns(homes: Home[], roots: string[], docs: Doc[], alive: Ali
       const live = state.state === 'active' ? (alive.get(id) ?? null) : false
       runs.push({
         id, repo, branch, ...where, live, started,
-        bad: state.state === 'failed' || state.state === 'needs-owner',
+        bad: state.state === 'failed' || state.state === 'needs-owner' || (state.state === 'active' && live === false),
         orca: state.flags?.orchestrator?.replace(/^orca_session_id:/, '') ?? null,
         last: modified(`${folder}/${id}/state.json`) ?? started,
         doing: state.state === 'active' && live !== false ? doing(state, where.part) : null,
@@ -156,7 +156,7 @@ function result(line: string | null | undefined): Agent['result'] {
 }
 
 /** The agents of one part: the plan's, then what its runs planned and started, each once. `runs` are oldest first. */
-function unitsOf(key: string, plan: DocPart | undefined, runs: Ran[]): Unit[] {
+function unitsOf(key: string, plan: DocPart | undefined, runs: Ran[], over: boolean): Unit[] {
   const units = new Map<string, Unit>()
   const build = (unit: string, wave: number) => {
     const id = agentId(key, unit)
@@ -196,7 +196,7 @@ function unitsOf(key: string, plan: DocPart | undefined, runs: Ran[]): Unit[] {
   for (const u of units.values()) {
     const last = u.tries.at(-1)
     if (!last) {
-      if (u.kind === 'build' && done.includes(u.unit)) u.agent.state = 'done'
+      if (u.kind === 'build' && (over || done.includes(u.unit))) u.agent.state = 'done'
       continue
     }
     const { worker } = last
@@ -282,7 +282,7 @@ function counted(memory: Memory, runs: Ran[]): Built['findings'] {
       if (result.ok === true) {
         for (const id of [...ids, ...carried]) merged.add(id)
         carried = []
-      } else if (result.findings_check?.ok !== false && !result.locked) carried.push(...ids)
+      } else if (result.findings_check?.ok !== false && !result.locked?.length) carried.push(...ids)
     }
     found += routes.size
     fixed += [...routes].filter(([id, route]) => route === 'fix' && merged.has(id)).length
@@ -326,7 +326,8 @@ export function readItem(doc: Doc, runs: Run[], now: Time, memory: Memory): Buil
     const early = [null, 'discuss', 'premortem', 'planning', 'postmortem'].includes(plan?.stage ?? null)
     // in a closed item a numbered part that never got to its building was not built
     if (closed && num !== null && !here.length && early) continue
-    const steps = stepsOf(unitsOf(num ?? doc.num, plan, here))
+    const state: Part['state'] = closed || plan?.stage === 'closed' ? 'done' : !here.length && early ? 'todo' : 'active'
+    const steps = stepsOf(unitsOf(num ?? doc.num, plan, here, state === 'done'))
     events.push(...eventsOf(num, steps))
     for (const { agent, kind, tries } of steps.flatMap((s) => s.units)) {
       for (const { run, worker } of tries) {
@@ -342,12 +343,12 @@ export function readItem(doc: Doc, runs: Run[], now: Time, memory: Memory): Buil
         report: reportOf(last)?.path ?? null,
       }
     }
-    // the slug of its folder, when it has no folder among the documents
-    const slug = num === null ? null : (slashed(here[0]?.state.part_dir ?? '').split('/').at(-1)?.replace(/^[\d.]+-/, '') ?? null)
+    // a numbered part with no folder among the documents is named after the folder its runs worked in
+    const folder = num === null || plan ? null : basename(slashed(here[0].state.part_dir))
     parts.push({
       num,
-      name: plan ? plan.name : slug,
-      state: closed || plan?.stage === 'closed' ? 'done' : !here.length && early ? 'todo' : 'active',
+      name: plan ? plan.name : folder && named(folder, null),
+      state,
       steps: steps.map((s) => ({ kind: s.kind, n: s.n, agents: s.units.map((u) => u.agent) })),
     })
   }

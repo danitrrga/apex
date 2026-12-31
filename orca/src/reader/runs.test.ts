@@ -2,6 +2,10 @@
 // Seen red with a second try counted again: `agents of 07.1 = 8, want 7`.
 // Seen red with a worker of a dead run taken as asking: `T2 = asking, want failed`.
 // Seen red with only the newest findings file read: `goal C1 = not known, want met`.
+// Seen red with a cut run taken as fine: `a cut run is bad; one that lives or is not known of is not`, [false, false, false].
+// Seen red with `locked: []` taken as locked: actual { found: 4, fixed: 1 }, expected { found: 4, fixed: 2 }.
+// Seen red with a part without a folder named by its bare slug: actual 'fix-that', expected 'Fix that'.
+// Seen red with an agent of a done part left open: `planned, never had a worker`, actual 'todo', expected 'done'.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -133,8 +137,12 @@ run('07-checkout-close-abc-1', {
   workers: [reviewer('r1')],
   files: {
     '1-review.json': { step: 'review', result: {} },
-    '2-findings.json': findings({ C1: 'yes', C2: 'no', C3: 'unproven' }, ['F1', 'F2'], { F1: 'fix', F2: 'consider' }),
+    '2-findings.json': findings({ C1: 'yes', C2: 'no', C3: 'unproven' }, ['F1', 'F2', 'F3', 'F4'], { F1: 'fix', F2: 'consider', F3: 'fix', F4: 'fix' }),
     '3-integrate.json': { step: 'integrate', args: { findings: ['F1'] }, result: { ok: true } },
+    // two merges that failed, one held by a live agent and one by nobody, and a later one that brought no finding of its own
+    '4-integrate.json': { step: 'integrate', args: { findings: ['F4'] }, result: { ok: false, locked: [{ branch: 'x' }] } },
+    '5-integrate.json': { step: 'integrate', args: { findings: ['F3'] }, result: { ok: false, locked: [] } },
+    '6-integrate.json': { step: 'integrate', args: { findings: [] }, result: { ok: true } },
     '10-findings.json': findings({ C2: 'yes' }),
   },
 })
@@ -220,7 +228,7 @@ test('the goals are what the closing passes said last of each, and the findings 
     const words = (met: boolean | undefined) => (met === undefined ? 'not known' : met ? 'met' : 'not met')
     assert.equal(built.met[id], want, `goal ${id} = ${words(built.met[id])}, want ${words(want)}`)
   }
-  assert.deepEqual(built.findings, { found: 2, fixed: 1 })
+  assert.deepEqual(built.findings, { found: 4, fixed: 2 })
   assert.equal(read(old).findings, null)
   assert.deepEqual(read(old).met, {})
 })
@@ -257,6 +265,7 @@ test('whose a run is, by its folder, its old folder or its branch, and whether i
   })
   const by = Object.fromEntries(found.runs.map((r) => [r.id, r]))
   assert.deepEqual([by.a.live, by.a.bad, by.b.live, by.c.live, by.d.live], [false, true, true, false, null])
+  assert.deepEqual([by.b.bad, by.c.bad, by.d.bad], [false, true, false], 'a cut run is bad; one that lives or is not known of is not')
   assert.deepEqual([by.b.orca, by.b.started, by.b.last, by.b.repo], ['chat-1', 2000, 2500, lib])
   assert.deepEqual(by.b.doing, { step: 'review', n: null, of: null, part: '07.1' })
   assert.deepEqual(by.d.doing, { step: 'wave', n: 2, of: 2, part: '07.4' })
@@ -280,7 +289,8 @@ test('whose a branch is', () => {
 
 test('a closed item shows what was built, and a part without a folder has its slug', () => {
   assert.deepEqual(read(old).parts.map((p) => [p.num, p.state]), [['03.1', 'done']])
-  assert.deepEqual(read(cleanup).parts.map((p) => [p.num, p.name, p.state]), [['05', 'name of 05', 'done'], ['15', 'fix-that', 'done']])
+  assert.deepEqual(agents(read(old).parts, '03.1').map((x) => [x.state, x.started, x.ended, x.result]), [['done', null, null, null]], 'planned, never had a worker')
+  assert.deepEqual(read(cleanup).parts.map((p) => [p.num, p.name, p.state]), [['05', 'name of 05', 'done'], ['15', 'Fix that', 'done']])
 })
 
 test('a phase without subphases has one part, named by the number of the phase in its ids', () => {
