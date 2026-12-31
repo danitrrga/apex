@@ -132,7 +132,8 @@ function broken(files: Source[], table: typeof TABLE): string[] {
         return;
       }
       if (token.kind !== 'text') return;
-      const argument = /^[([,]$/.test(before?.value ?? '');
+      // `?` and `:`: a condition chooses it
+      const argument = /^[([,?:]$/.test(before?.value ?? '');
       if (FORCE_ANYWHERE.test(token.value) || FORCE_LINE.test(token.value) || (argument && FORCE_ARGUMENT.test(token.value))) {
         say(token.line, 'uses force');
       }
@@ -174,6 +175,9 @@ const CASES: [path: string, text: string, line?: number, rows?: typeof TABLE][] 
   ['build/x.ts', `git(top, 'clean', '${'-'}fd')`, 1],
   ['test/x.ts', `git(top, 'fetch', '${'+'}refs/heads/a:refs/heads/a')`, 1],
   ['build/x.ts', "git(top, 'push', 'origin')", 1],
+  // a condition chooses the word. Seen red: found nothing, want src/build/x.ts:1
+  ['build/x.ts', "git(top, last ? 'push' : 'fetch')", 1],
+  ['build/x.ts', "git(top, first ? 'fetch' : 'push')", 1],
   ['build/x.ts', "const args = [\n  'merge',\n];", 2],
   ['build/x.ts', "git(top, 'rebase', 'main')", 1],
   ['build/x.ts', "git(top, 'reset', '--hard')", 1],
