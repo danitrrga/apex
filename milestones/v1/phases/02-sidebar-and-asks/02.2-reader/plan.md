@@ -238,7 +238,7 @@ and these functions, each a few lines:
 | `gh api graphql` with `OPEN`, in each repository of the items (0.9 to 1.1 s) | 30 s | 20 s | open pull requests, their checks, whose move it is |
 | `gh pr list --state all --limit 1000 --json number,title,url,headRefName,state,mergedAt,isCrossRepository`, in the same (2.8 s for Plasma) | 10 min, and when an open one is gone | 30 s | merged ones, the repairs of the heals |
 | `gh api graphql` with `named`, once for all that `missing` names | 10 min, never again for one that was found | 20 s | a heal's pull requests elsewhere |
-| `git rev-list --count --no-merges --ignore-missing <branches of the item's runs> --not refs/remotes/origin/HEAD`, for the items of the picture | 15 s | 5 s | `commits`; 0 is `null` |
+| `git rev-list --count --no-merges --ignore-missing <branches of the item's runs> --not refs/remotes/origin/HEAD`, for the items of the picture | 15 s | 5 s | `commits`; 0 is `null`, and so is a repository without `refs/remotes/origin/HEAD` |
 
 The repositories of the items are the homes, and each root with a run of one of their items. One whose git config names no `github.com` is not asked.
 
@@ -384,6 +384,8 @@ The gate writes "owner merges" on every critical pull request from its first min
 - What is joined here: `usd` and `beats` of each agent; its `started`, the first of its beats, else that of the run; `met` into the goals; the events of the documents and the runs with a `merged` for each pull request, the newest 40; `started` of the item, `first` or its first run; `pieces` of a row, the number of parts that its runs name; `places`.
 - `main.ts --home <main checkout>... [--also <repository>]... [--at <folder>] [--item plasma:v2/heal/07]... [--time]` prints the picture as JSON. It waits for the programs. With `--time` it prints the time of a first reading that waits and of a second that does not, the size of the picture and the age of each answer. It is for the lead and for tests by hand, not a command of Apex. It finds the programs on the `PATH` by their full path, and Apex as `bin/apex` of its own checkout.
 - The guide gets a short text, `#### The reader in TypeScript`, at the end of `### apex panel`, which stays: what it reads, the number of the shape, `main.ts`. A heading that begins with `### apex` would be taken for a command. For the note in `leads/` it points to `apex stage`.
+
+- A wrong value that comes from a file of T2 to T5 goes into the report, with the item and the rule. It is not repaired and not worked around here.
 
 Done when the test passes, with `python3 tests/test_agent_guide.py`, and the four real items of the first criterion print a picture without an error.
 
