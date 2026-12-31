@@ -1,0 +1,219 @@
+// referent: apex lib/apex/execute/run.py (Run.step, replayed, call): the judging commands, one at a time, rewritten. Differs:
+// a step is written down before it is done, and what a cut left of it is asked of the run's files.
+import { mkdir, readdir, rm } from 'node:fs/promises';
+import { uptime } from 'node:os';
+import { join } from 'node:path';
+import { readText } from '../system/files.ts';
+import { isAlive } from '../system/processes.ts';
+import { run } from '../system/programs.ts';
+
+/** Starts `apex <words>` apart from the driver, what it prints in the two files; `startWithFiles` in the daemon. */
+export type Command = (words: string[], files: { stdout: string; stderr: string }) => Promise<{ pid: number; ended: Promise<number | null> }>;
+
+export type Json = Record<string, any>;
+
+export interface Answer {
+  code: number;
+  result: Json;
+}
+
+export interface Entry {
+  words: string[];
+  /** the number of the last step file before it */
+  after: number;
+  /** the briefs that were there before it */
+  had: string[];
+  at: number;
+  pid?: number;
+  /** the rounds used before a `wave fix` */
+  rounds?: number;
+  code?: number;
+  result?: Json;
+}
+
+/** more than the limits that the commands have themselves */
+const LIMIT_MS = 2 * 60 * 60 * 1000;
+const POLL_MS = 1000;
+const FILES: Record<string, string> = { merge: 'integrate', fix: 'fix-round' };
+
+export interface Judging {
+  command: Command;
+  /** the run's folder */
+  folder: string;
+  checkout: string;
+  /** `steps` of state.json */
+  journal: Entry[];
+  save: () => Promise<void>;
+  /** asked while a step runs */
+  meanwhile: () => Promise<void>;
+  now: () => number;
+  sleep: (ms: number) => Promise<unknown>;
+}
+
+async function names(folder: string): Promise<string[]> {
+  return readdir(folder).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
+}
+
+/** The last line of the output that is one JSON object. */
+function lastObject(text: string): Json | undefined {
+  for (const line of text.trim().split('\n').reverse()) {
+    try {
+      const found: unknown = JSON.parse(line);
+      if (found && typeof found === 'object' && !Array.isArray(found)) return found as Json;
+    } catch {
+      // not the line of the result
+    }
+  }
+  return undefined;
+}
+
+/** One command from its start to its end, outside the journal: what it printed and its exit code. */
+export async function once(command: Command, words: string[], folder: string): Promise<{ code: number | null; stdout: string; stderr: string; result?: Json }> {
+  await mkdir(folder, { recursive: true });
+  const files = { stdout: join(folder, 'once.out'), stderr: join(folder, 'once.err') };
+  const code = await (await command(words, files)).ended;
+  const stdout = await readText(files.stdout);
+  return { code, stdout, stderr: await readText(files.stderr), result: lastObject(stdout) };
+}
+
+/** Whether the step file holds the result of a call of `words`: the values of its options are the ones of the file's arguments. */
+function sameCall(args: Json, words: string[]): boolean {
+  return words.every((word, i) => {
+    if (!word.startsWith('--') || word === '--part-dir' || word === '--run') return true;
+    const end = words.findIndex((next, n) => n > i && next.startsWith('--'));
+    const values = words.slice(i + 1, end < 0 ? undefined : end);
+    const have = args[word.slice(2)];
+    return values.length ? String(have) === values.join(',') : have === true;
+  });
+}
+
+export function judging({ command, folder, checkout, journal, save, meanwhile, now, sleep }: Judging) {
+  const taken = new Set<Entry>();
+  let cursor = 0;
+
+  const numbered = async () =>
+    (await names(folder)).map((name) => ({ name, n: Number(/^(\d+)-/.exec(name)?.[1] ?? 0) })).filter((file) => file.n).sort((a, b) => b.n - a.n);
+  const briefs = () => names(join(folder, 'briefs'));
+
+  /** A wave's reports are made in the order its workers end, and are asked again in the order of the plan: never past a merge. */
+  function find(words: string[]): Entry | undefined {
+    while (cursor < journal.length && taken.has(journal[cursor]!)) cursor++;
+    for (const entry of journal.slice(cursor)) {
+      if (!taken.has(entry) && JSON.stringify(entry.words) === JSON.stringify(words)) return entry;
+      if (entry.words[1] === 'merge') return undefined;
+    }
+    return undefined;
+  }
+
+  async function rounds(part: string): Promise<number> {
+    const got = await once(command, ['rounds', part], join(folder, 'out'));
+    // with no audit file the command fails: nothing was used
+    return Number(/(\d+)\/\d+/.exec(got.stdout)?.[1] ?? 0);
+  }
+
+  const counted = (words: string[]) => words[1] === 'fix' && !words.includes('--mechanical');
+  const partOf = (words: string[]) => words[words.indexOf('--part-dir') + 1]!;
+
+  async function written(entry: Entry): Promise<Answer | undefined> {
+    const verb = entry.words[1]!;
+    const step = FILES[verb] ?? verb;
+    for (const { name, n } of await numbered()) {
+      if (n <= entry.after) break;
+      if (!name.endsWith(`-${step}.json`)) continue;
+      try {
+        const found = JSON.parse(await readText(join(folder, name)));
+        if (!found.result.lost && sameCall(found.args, entry.words)) return { code: found.exit, result: found.result };
+      } catch {
+        // half written: no result
+      }
+    }
+    return undefined;
+  }
+
+  /** What a cut leaves of a step that has no result, so that it can be asked again. */
+  async function putRight(entry: Entry): Promise<Answer | undefined> {
+    const merging = await run('git', ['-C', checkout, 'rev-parse', '-q', '--verify', 'MERGE_HEAD']);
+    if (merging.code === 0) {
+      const ended = await run('git', ['-C', checkout, 'merge', '--abort']);
+      if (ended.code !== 0) throw new Error(`the merge that was cut cannot be ended: ${ended.stderr.trim()}`);
+    }
+    for (const name of await briefs()) {
+      if (!entry.had.includes(name)) await rm(join(folder, 'briefs', name), { force: true });
+    }
+    // `wave fix` spends its round before it writes its file
+    if (entry.rounds !== undefined && (await rounds(partOf(entry.words))) === entry.rounds + 1) {
+      return { code: 0, result: { ok: true, why: entry.words[entry.words.indexOf('--why') + 1] } };
+    }
+    return undefined;
+  }
+
+  async function wait(entry: Entry, running: () => Promise<boolean>): Promise<void> {
+    while (await running()) {
+      if (now() - entry.at > LIMIT_MS) throw new Error(`apex ${entry.words.join(' ')} did not end within two hours`);
+      await meanwhile();
+    }
+  }
+
+  async function ask(entry: Entry): Promise<Answer> {
+    await mkdir(join(folder, 'out'), { recursive: true });
+    const at = journal.indexOf(entry);
+    const files = { stdout: join(folder, 'out', `${at}.out`), stderr: join(folder, 'out', `${at}.err`) };
+    const { pid, ended } = await command(entry.words, files);
+    entry.pid = pid;
+    await save();
+    let code: number | null | undefined;
+    const over = ended.then((got) => void (code = got));
+    await wait(entry, async () => {
+      await Promise.race([over, sleep(0)]);
+      if (code !== undefined) return false;
+      await Promise.race([over, sleep(POLL_MS)]);
+      return code === undefined;
+    });
+    const stdout = await readText(files.stdout);
+    // `wave close` prints lines and no JSON
+    const result = entry.words[1] === 'close' ? { text: stdout } : lastObject(stdout);
+    if (code === null || !result) {
+      const said = ((await readText(files.stderr)).trim() || stdout.trim()).slice(-300);
+      throw new Refused(`apex ${entry.words.slice(0, 2).join(' ')} exited ${code} with no result: ${said}`);
+    }
+    return { code: code!, result };
+  }
+
+  return {
+    /** Whether the journal has the result of this call, without taking it. */
+    known: (words: string[]) => find(words)?.result !== undefined,
+
+    async step(words: string[]): Promise<Answer> {
+      let entry = find(words);
+      if (entry?.result) {
+        taken.add(entry);
+        return { code: entry.code!, result: entry.result };
+      }
+      let answer: Answer | undefined;
+      if (entry) {
+        const { pid } = entry;
+        // a number from before the last start of the computer is another process
+        if (pid && entry.at > now() - uptime() * 1000) await wait(entry, async () => isAlive(pid) && (await sleep(POLL_MS), true));
+        answer = (await written(entry)) ?? (await putRight(entry));
+      } else {
+        const last = (await numbered())[0]?.n ?? 0;
+        entry = { words, after: last, had: await briefs(), at: now(), ...(counted(words) ? { rounds: await rounds(partOf(words)) } : {}) };
+        journal.push(entry);
+        await save();
+      }
+      answer ??= await ask(entry);
+      taken.add(entry);
+      // GitHub gave no answer: the same call is made again
+      if (answer.result.lost) journal.splice(journal.indexOf(entry), 1);
+      else Object.assign(entry, { code: answer.code, result: answer.result });
+      await save();
+      return answer;
+    },
+  };
+}
+
+/** A command that answered with no result: nothing the loop can go on with. */
+export class Refused extends Error {}
