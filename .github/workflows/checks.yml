@@ -71,6 +71,31 @@ jobs:
         env:
           DOCS_COMPLETE: "1"
 
+  # The sidebar in orca-ui/ and the reader in orca/src/reader/: types, the committed bundle against its source, and the tests, which
+  # print how many ran and fail on none. It runs in every pull request.
+  sidebar:
+    name: Sidebar
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: orca-ui
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run types
+      - run: npm run check
+      - run: npm test
+
   # tests/test_*.py are plain scripts that print their FAILs and exit 1 on any; 77 is "NOT RUN, NOT ARMED" (a tool this runner lacks):
   # it is named in the log and is neither a pass nor a failure. 3 runners, each with two files side by side. The files that close a
   # phase or run a wave take the longest, so they come first: that deals them round the runners and starts them first. A shard that
