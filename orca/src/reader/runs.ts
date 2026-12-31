@@ -100,7 +100,7 @@ export function findRuns(homes: Home[], roots: string[], docs: Doc[], alive: Ali
       const live = state.state === 'active' ? (alive.get(id) ?? null) : false
       runs.push({
         id, repo, branch, ...where, live, started,
-        bad: state.state === 'failed' || state.state === 'needs-owner',
+        bad: state.state === 'failed' || state.state === 'needs-owner' || (state.state === 'active' && live === false),
         orca: state.flags?.orchestrator?.replace(/^orca_session_id:/, '') ?? null,
         last: modified(`${folder}/${id}/state.json`) ?? started,
         doing: state.state === 'active' && live !== false ? doing(state, where.part) : null,

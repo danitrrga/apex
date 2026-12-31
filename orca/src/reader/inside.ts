@@ -52,7 +52,7 @@ export type DocPart = Pick<Part, 'num' | 'name'> & {
 export type Run = {
   id: string; repo: string; branch: string; item: string; part: string | null
   live: boolean | null // null: its file says active, and nobody has said yet whether it lives
-  bad: boolean // its file says failed or needs-owner
+  bad: boolean // its file says failed or needs-owner, or active while it is dead
   orca: string | null // the chat that leads it
   started: Time; last: Time // last: when its state.json was written last
   doing: Lead['doing']

@@ -2,6 +2,7 @@
 // Seen red with a second try counted again: `agents of 07.1 = 8, want 7`.
 // Seen red with a worker of a dead run taken as asking: `T2 = asking, want failed`.
 // Seen red with only the newest findings file read: `goal C1 = not known, want met`.
+// Seen red with a cut run taken as fine: `a cut run is bad; one that lives or is not known of is not`, [false, false, false].
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -257,6 +258,7 @@ test('whose a run is, by its folder, its old folder or its branch, and whether i
   })
   const by = Object.fromEntries(found.runs.map((r) => [r.id, r]))
   assert.deepEqual([by.a.live, by.a.bad, by.b.live, by.c.live, by.d.live], [false, true, true, false, null])
+  assert.deepEqual([by.b.bad, by.c.bad, by.d.bad], [false, true, false], 'a cut run is bad; one that lives or is not known of is not')
   assert.deepEqual([by.b.orca, by.b.started, by.b.last, by.b.repo], ['chat-1', 2000, 2500, lib])
   assert.deepEqual(by.b.doing, { step: 'review', n: null, of: null, part: '07.1' })
   assert.deepEqual(by.d.doing, { step: 'wave', n: 2, of: 2, part: '07.4' })
