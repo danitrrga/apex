@@ -12,8 +12,10 @@ import json
 import os
 import pathlib
 import shutil
+import signal
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
@@ -51,6 +53,17 @@ with open(os.path.join(TREE, "lib", "apex", "routes.py"), "a", encoding="utf-8")
 
 TABLE = "new Map<string, Command>(["
 TOY = """['toy echo', async (args) => {
+    const ready = process.env['TOY_SAVE'];
+    if (ready) {
+      // a command with a state to save: it ends a second after it is interrupted, and by itself
+      const { writeFileSync } = await import('node:fs');
+      return new Promise<number>((resolve) => {
+        const never = setTimeout(() => resolve(9), 30000);
+        const save = () => setTimeout(() => { clearTimeout(never); process.stdout.write('saved\\n'); resolve(5); }, 1000);
+        process.once('SIGINT', save).once('SIGTERM', save);
+        writeFileSync(ready, '');
+      });
+    }
     const read: Buffer[] = [];
     for await (const chunk of process.stdin) read.push(chunk as Buffer);
     process.stdout.write(JSON.stringify({ args, input: Buffer.concat(read).toString('base64') }) + '\\n');
@@ -95,6 +108,47 @@ for want in (1, 3, 42, 77):
 
 rc, out, err = apex("toy", "gone")
 s.eq("a word main.ts does not have: exit and the line Python writes", (rc, out, err), (2, "", "apex: unknown command: toy\n"))
+
+# ---- an interrupt: the command ends by itself and its exit code is the door's --------------------------------------
+# Seen red: Ctrl-C: the command saved its state and gave its own exit code: got (4294967295, 'saved\n'), want (5, 'saved\n')
+# A console event reaches every process of a console, so on Windows the interrupt is sent from a console of its own.
+CTRL_C = """import ctypes, os, subprocess, sys, time
+kernel = ctypes.windll.kernel32
+kernel.SetConsoleCtrlHandler(None, False)  # what the child inherits: Ctrl-C is heard
+child = subprocess.Popen(sys.argv[2:], stdin=subprocess.DEVNULL, stdout=sys.stdout, stderr=sys.stderr)
+while not os.path.exists(sys.argv[1]) and child.poll() is None:
+    time.sleep(0.01)
+kernel.SetConsoleCtrlHandler(None, True)  # this process alone goes on
+kernel.GenerateConsoleCtrlEvent(0, 0)
+sys.exit(child.wait(60))
+"""
+
+
+def interrupted(send):
+    """(exit code, standard output) of `apex toy echo` as a command that saves its state, sent `send` once it listens."""
+    ready = os.path.join(helpers.mkdtemp("apex-door-ready-"), "ready")
+    e = helpers.clean_env(HOME=HOME, USERPROFILE=HOME, TOY_SAVE=ready)
+    e.pop("NODE_OPTIONS", None)
+    argv = [sys.executable, os.path.join(TREE, "bin", "apex"), "toy", "echo"]
+    if os.name == "nt":
+        helper = helpers.write(HOME, "ctrl_c.py", CTRL_C)
+        r = subprocess.run([sys.executable, helper, ready] + argv, cwd=REPO, env=e, capture_output=True, timeout=90,
+                           creationflags=subprocess.CREATE_NO_WINDOW)
+        return r.returncode, r.stdout.decode("utf-8", "replace")
+    child = subprocess.Popen(argv, cwd=REPO, env=e, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+    while not os.path.exists(ready) and child.poll() is None:
+        time.sleep(0.01)
+    send(child)
+    out = child.communicate(timeout=60)[0]  # to the end of the pipe: a Node left behind still writes to it
+    return child.returncode, out.decode("utf-8", "replace")
+
+
+s.eq("Ctrl-C: the command saved its state and gave its own exit code",
+     interrupted(lambda child: os.killpg(child.pid, signal.SIGINT)), (5, "saved\n"))
+if os.name != "nt":  # Windows has no signal that another process can hear
+    s.eq("SIGTERM to the process apex was started as: the command hears it",
+         interrupted(lambda child: child.send_signal(signal.SIGTERM)), (5, "saved\n"))
 
 # ---- without a Node that is new enough -------------------------------------------------------------------------------
 

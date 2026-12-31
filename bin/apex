@@ -68,7 +68,7 @@ def text_streams():
 
 
 def in_node(argv):
-    """A command in TypeScript: src/door.mjs started by Node's full path with apex's own arguments, input and output. Its exit code."""
+    """A command in TypeScript: src/door.mjs run by Node's full path with apex's own arguments, input and output. Its exit code."""
     import json
     import subprocess
 
@@ -80,8 +80,17 @@ def in_node(argv):
             floor = json.load(f)["engines"]["node"].lstrip(">=")
         sys.stderr.write("apex: this command needs Node %s or newer, and no node is on PATH: https://nodejs.org/\n" % floor)
         return 1
-    code = subprocess.call([node, os.path.join(src, "door.mjs")] + argv)
-    return code if code >= 0 else 128 - code  # ended by a signal: the code a shell gives
+    command = [node, os.path.join(src, "door.mjs")] + argv
+    if os.name != "nt":
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os.execv(node, command)  # Node is this process: a signal reaches it, and its exit code is the caller's
+    child = subprocess.Popen(command)
+    while True:
+        try:
+            return child.wait()
+        except KeyboardInterrupt:
+            pass  # Node has the interrupt too and ends by itself; `subprocess.call` would kill it and lose its exit code
 
 
 def main(argv):
