@@ -286,11 +286,11 @@ function tests(): void {
     assert.equal(await led, 'stopped');
     assert.ok(w.orca.workers.every((worker) => worker.state !== 'ready'), 'an agent still works');
     assert.equal(await w.lead('t1'), 'idle');
+    assert.equal(await shown(folder, await w.thread('t1')), 'stopped');
     await w.asked('t1');
-    await takeRequests(w.home);
-    w.world.idle = false;
-    assert.equal(await w.lead('t1'), 'done', JSON.stringify(await w.thread('t1')));
-    assert.equal(await shown(folder, await w.thread('t1')), 'done');
+    const starts: string[] = [];
+    await round(w.home, new Map(), async (at) => (starts.push(at), process.pid));
+    assert.deepEqual(starts, [folder]);
   });
 
   test('a driver that fails says why, and each time waits longer for the next', async () => {
