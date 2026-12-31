@@ -1,3 +1,8 @@
+// Seen red with a run looked for only beside its documents: `agents of 07.1 = 0, want 3`.
+// Seen red with ids that leave out the project: `rows called v2/phase/07 = 1, want 2`.
+// Seen red with a program that failed taken as an empty answer: `a run whose life is not known = dead, want not known`.
+// Seen red with a reading that waits for a program: `the first picture = none, want one`.
+// Seen red with the row of `orca agent list` passed on whole: `the picture holds "last words of the chat"`.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -28,14 +33,13 @@ write(`${blog}/.git/refs/remotes/origin/HEAD`, 'ref: refs/remotes/origin/master\
 
 const audit = (...stages: [number, string][]) =>
   ['date\tkind\tdetail\trc', ...stages.map(([at, stage]) => `${iso(at)}\tstage\t${stage}\t`), ''].join('\n')
-const plan = (criteria: string[], tasks: string[]) =>
-  `---\n${JSON.stringify({ criteria: criteria.map((id) => ({ id, text: `goal ${id}` })), tasks: tasks.map((id, i) => ({ id, wave: i < 2 ? 1 : 2 })) })}\n---\n`
+const plan = (criteria: string[]) => `---\n${JSON.stringify({ criteria: criteria.map((id) => ({ id, text: `goal ${id}` })), tasks: [] })}\n---\n`
 
 const PHASE = `${shop}/.apex/milestones/v2/phases/07-checkout`
 write(`${PHASE}/context.md`, '# Phase: Checkout\n')
-write(`${PHASE}/plan.md`, plan(['C1'], []))
+write(`${PHASE}/plan.md`, plan(['C1']))
 write(`${PHASE}/audit.tsv`, audit([600, 'executing']))
-write(`${PHASE}/07.1-cart/plan.md`, plan([], ['T1', 'T2', 'T3']))
+// no plan of its own: its agents are those of the run alone
 write(`${PHASE}/07.1-cart/audit.tsv`, audit([700, 'executing']))
 const DONE = `${shop}/.apex/milestones/v2/phases/08-search`
 write(`${DONE}/audit.tsv`, audit([100, 'closed']))
@@ -129,10 +133,10 @@ const settle = () => new Promise((done) => setImmediate(done))
 
 test('one whole picture of two projects', async () => {
   const r = await read(input({ wait: true }))
-  const got = agents(r).length
-  assert.equal(got, 3, `agents of 07.1 = ${got}, want 3`)
   const called = new Set(r.picture.milestones.flatMap((m) => m.rows).filter((row) => row.id.endsWith('v2/phase/07')).map((row) => row.id)).size
   assert.equal(called, 2, `rows called v2/phase/07 = ${called}, want 2`)
+  const got = agents(r).length
+  assert.equal(got, 3, `agents of 07.1 = ${got}, want 3`)
 
   assert.deepEqual(r.picture.projects, [{ id: 'shop', name: 'shop' }, { id: 'blog', name: 'blog' }])
   assert.deepEqual(r.picture.active.toSorted(), [BLOG, SHOP, 'shop:v2/phase/08'])
