@@ -373,6 +373,20 @@ apex panel --cost
 | `--cost` | Include estimated list-price cost per agent; slower to run. |
 | `--prs` | Include open pull requests for the phase; requires `gh` and runs slower. |
 
+### `apex card`
+
+Write a card for the Orca chat (some waves done, a part built, an open question, and so on) and print the line that shows it; your session calls this and puts the line in its reply. Prints nothing and exits `0` outside Orca, or when the card was shown before or there is nothing to say yet. Exits `1` when the card would not be true, and `2` on a wrong word or option.
+
+```sh
+apex card built .apex/milestones/v1/phases/01-checkout-page
+```
+
+| Flag | What it does |
+|---|---|
+| `--words-file` | File with a name and a sentence for each finished wave that needs them, such as `{"1": {"name": "...", "did": "..."}}`, or `-` for standard input. |
+| `--limit` | For `stop`: say that a usage limit cut the run. |
+| `--pr` | Pull request number, for `merge` and `merged`. |
+
 ### `apex agent start`
 
 Launch a role such as `researcher` as an Orca worker (in Claude Code, roles whose agent is Claude start directly without this command). Prints `{dispatch, run}`, passing the dispatch ID to `apex agent wait`.

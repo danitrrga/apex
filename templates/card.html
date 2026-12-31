@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Apex card</title>
+<style>:root { color-scheme: light dark } body { margin: 0; font: 13px/1.4 sans-serif; color: var(--foreground, CanvasText) } pre { margin: 0; white-space: pre-wrap }</style>
+<pre id="card"></pre>
+<!-- `apex card` puts the facts of the card here as JSON -->
+<script type="application/json" id="facts">__FACTS__</script>
+<script>
+document.getElementById("card").textContent = JSON.stringify(JSON.parse(document.getElementById("facts").textContent), null, 2)
+</script>
