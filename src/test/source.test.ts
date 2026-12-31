@@ -245,16 +245,30 @@ const CASES: [path: string, text: string, line?: number, rows?: typeof TABLE][] 
   ['build/x.ts', "// git push\n/* git(top, 'merge') */"],
   ['build/x.ts', "if (outcome === 'merge') list.push(1);"],
   ['build/x.ts', "git(top, 'merge-base', 'a', 'b'); run('git merge-tree a b');"],
+  // a word of an apex command or of `git remote` is not git's own, and neither is the end of a cut merge
+  ['build/x.ts', "apex(['wave', 'merge', '--final']);"],
+  ['build/x.ts', "git(top, 'remote', 'show', 'push');"],
+  ['build/x.ts', "git(top, 'merge', '--abort'); run('git merge --abort');"],
+  ['build/x.ts', "git(top, 'merge', 'b', '--abort');", 1],
+  ['build/x.ts', "git(top, 'rebase', '--abort');", 1],
+  ['build/x.ts', "apex(['wave', 'x']); git(top, 'merge', 'b');", 1],
+  ['build/x.ts', "git(top, 'rev-parse', '--git-common-dir');", 1],
   ['build/x.ts', "import type { ChildProcess } from 'node:child_process';"],
   ['build/x.ts', "import { join } from 'node:path';\nimport y from './y.ts';\nconst z = Array.from('ab');"],
 ];
 
 test('each rule names the file and the line', () => {
   for (const [path, text, line, rows = []] of CASES) {
-    const got = broken([{ path, text }], rows).map((message) => message.split(': ')[0]);
+    const found = broken([{ path, text }], rows);
+    const got = found.map((message) => message.split(': ')[0]);
     const want = line === undefined ? [] : [`src/${path}:${line}`];
-    assert.deepEqual([...new Set(got)], want, `found ${got.join(', ') || 'nothing'}, want ${want[0] ?? 'nothing'}, in: ${text}`);
+    assert.deepEqual([...new Set(got)], want, `found ${found.join(', ') || 'nothing'}, want ${want[0] ?? 'nothing'}, in: ${text}`);
   }
+});
+
+test('gh merges a pull request, whatever word stands before', () => {
+  const found = broken([{ path: 'build/x.ts', text: "gh(['pr', 'merge', '1']);" }], []);
+  assert.deepEqual(found, ['src/build/x.ts:1: merges without a row in the table'], `gh pr merge = found ${found.join(', ') || 'nothing'}, want src/build/x.ts:1`);
 });
 
 test('a row whose place is gone, or no longer does it, is red', () => {

@@ -2,13 +2,13 @@
 //
 // Control, with every error of signal 0 read as dead: row 43: false !== true
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { isAlive, isZombie, startApart } from '../../system/processes.ts';
+import { isAlive, isZombie, startApart, startWithFiles } from '../../system/processes.ts';
 import { findPython, run } from '../../system/programs.ts';
 
 async function until(what: string, is: () => boolean): Promise<void> {
@@ -51,8 +51,51 @@ writeFileSync(${JSON.stringify(pidFile)}, String(await startApart(process.execPa
   await until('dead', () => !isAlive(pid));
 });
 
-test('a program that cannot be started is an error', async () => {
+test('a program that cannot be started is an error', async (t) => {
   await assert.rejects(startApart('apex-no-such-program', []), /not found/);
+  const dir = toy(t);
+  await assert.rejects(startWithFiles('apex-no-such-program', [], { stdout: join(dir, 'o'), stderr: join(dir, 'e') }), /not found/);
+});
+
+test('a step started with files gives its number, then its exit code and what it wrote', async (t) => {
+  const dir = toy(t);
+  const files = { stdout: join(dir, 'out'), stderr: join(dir, 'err') };
+  const code = "console.log(process.cwd()); process.stderr.write('wrong'); process.exitCode = 3";
+  const step = await startWithFiles(process.execPath, ['-e', code], files, { cwd: dir });
+  assert.ok(step.pid > 0);
+  assert.equal(await step.ended, 3);
+  assert.equal(readFileSync(files.stdout, 'utf8').trim(), realpathSync(dir));
+  assert.equal(readFileSync(files.stderr, 'utf8'), 'wrong');
+});
+
+test('a step lives on when the program that started it is killed, with its output in files', async (t) => {
+  const dir = toy(t);
+  const [out, err, go, pidFile] = ['out', 'err', 'go', 'pid'].map((name) => join(dir, name));
+  // the step writes its last line only when told to, which is after its parent is gone
+  const step = `const fs = require('fs'); console.log('first line');
+setInterval(() => { if (fs.existsSync(${JSON.stringify(go)})) { console.log('last line'); process.exit(0); } }, 10);
+setTimeout(() => process.exit(1), 60000);`;
+  const parent = join(dir, 'parent.mjs');
+  writeFileSync(
+    parent,
+    `import { writeFileSync, renameSync } from 'node:fs';
+import { startWithFiles } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, '../../system/processes.ts')).href)};
+const step = await startWithFiles(process.execPath, ['-e', ${JSON.stringify(step)}], ${JSON.stringify({ stdout: out, stderr: err })});
+writeFileSync(${JSON.stringify(pidFile + '.new')}, String(step.pid));
+renameSync(${JSON.stringify(pidFile + '.new')}, ${JSON.stringify(pidFile)});
+`,
+  );
+  const parentPid = await startApart(process.execPath, [parent]);
+  t.after(() => isAlive(parentPid) && process.kill(parentPid, 'SIGKILL'));
+  await until('the step is started', () => existsSync(pidFile!));
+  const stepPid = Number(readFileSync(pidFile!, 'utf8'));
+  t.after(() => isAlive(stepPid) && process.kill(stepPid, 'SIGKILL'));
+  process.kill(parentPid, 'SIGKILL');
+  await until('the parent is gone', () => !isAlive(parentPid));
+  writeFileSync(go!, '');
+  await until('the step ended', () => !isAlive(stepPid));
+  const written = existsSync(out!) ? readFileSync(out!, 'utf8') : '';
+  assert.ok(written.includes('last line'), `output after its parent was killed = ${written.trim() || 'nothing'}, want its last line`);
 });
 
 // The end of a process between the signal and the reading of /proc, with a toy /proc so that every system runs it.
