@@ -1,0 +1,55 @@
+/* The merge and what happened: the values of the settled page. */
+.g11, .h11 { position: relative; padding: 12px 14px; border-radius: 18px; background: var(--card); box-shadow: inset 0 1px 0 var(--hi); }
+.light .g11, .light .h11 { box-shadow: 0 0 0 1px var(--border); }
+.g11 h3, .h11 h3 { display: flex; margin: 0 0 8px; font-size: 12px; line-height: 18px; font-weight: 400; color: var(--mfg); }
+.g11 h3 .ok { display: flex; gap: 5px; align-items: center; margin-left: auto; }
+.g11 h3 .i { width: 12px; height: 12px; color: var(--ok); }
+
+.gl1 { display: grid; grid-template-columns: 62px 1fr auto; gap: 0 10px; align-items: center; padding: 4px 0; font-size: 12.5px; }
+.gl1 > span:first-child { color: var(--mfg); }
+.gl1 b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.gl1 b i { font-style: normal; font-weight: 400; font-size: 12px; color: var(--dim); }
+.gt1 { display: flex; gap: 3px; min-width: 0; overflow: hidden; }
+.gt1 u { flex: none; width: 4.5px; height: 13px; border-radius: 9px; background: var(--muted); }
+.gt1 u.done { background: color-mix(in oklab, var(--fg) 62%, var(--card)); }
+.gt1 u.left { background: color-mix(in oklab, var(--fg) 26%, var(--card)); }
+.gt1 u.cm { background: var(--dim); }
+.gt1 u.fl { background: var(--bad); }
+
+.go13 > .gl1 { width: 100%; }
+.go13 .gl1 b { display: flex; align-items: center; }
+.go13 .gl1 b i { white-space: pre; }
+.go13 .gl1 .i { margin-left: 6px; color: var(--dim); transition: transform .16s ease-out; }
+.go13.on .gl1 .i { transform: rotate(180deg); }
+.go13 ol { list-style: none; margin: 4px 0 8px; padding: 0; }
+.go13 li button { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 9px; width: calc(100% + 12px); margin: 0 -6px; padding: 6px;
+  border-radius: 9px; font-size: 13px; line-height: 18px; color: var(--mfg); text-wrap: pretty; }
+.go13 li button:disabled { cursor: default; }
+.go13 li button:not(:disabled):hover { background: var(--card2); }
+.go13 [aria-expanded=true] > span:last-child, .go13 li.done button { color: var(--fg); }
+.ck { display: grid; place-items: center; width: 14px; height: 14px; margin-top: 2px; border-radius: 50%; box-shadow: inset 0 0 0 1.3px var(--off); }
+.done .ck { background: color-mix(in oklab, var(--fg) 62%, var(--card)); box-shadow: none; color: var(--card); }
+.ck .i { width: 9px; height: 9px; stroke-width: 3.2; }
+.ck.un { width: 4px; height: 4px; margin: 7px 5px; box-shadow: none; background: var(--dim); }
+
+.pr2 { position: relative; display: grid; grid-template-columns: 14px auto minmax(0, 1fr) auto; gap: 0 8px; align-items: center;
+  width: calc(100% + 16px); margin: 8px -8px -4px; padding: 8px 10px; border-radius: 10px; background: var(--well); font-size: 12.5px; }
+.pr2 + .pr2 { margin-top: 4px; }
+.pr2:hover { background: var(--card2); }
+.pr2 .i { width: 13px; height: 13px; color: var(--dim); }
+.pr2 span { color: var(--mfg); }
+.pr2 b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr2 em { font-style: normal; font-size: 12px; color: var(--mfg); }
+.pr2.yr em { color: var(--fg); }
+.pr2.yr::after { content: ''; position: absolute; top: -2px; right: -2px; width: 7px; height: 7px; border-radius: 50%; background: var(--wait); box-shadow: 0 0 0 2px var(--card); }
+
+.tm { padding: 4px 0 8px; }
+.tm svg { display: block; overflow: visible; }
+.tm div { display: flex; justify-content: space-between; margin-top: 5px; font-size: 11.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.h11 ol { list-style: none; margin: 4px 0 0; padding: 0 0 0 14px; font-size: 12.5px; color: var(--mfg); }
+.h11 li { position: relative; display: flex; gap: 10px; padding: 3px 0; }
+.h11 li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h11 li span:last-child { margin-left: auto; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.h11 li::before { content: ''; position: absolute; left: -13px; top: 9.5px; width: 6px; height: 6px; border-radius: 50%; background: var(--off); }
+.h11 li:first-child { color: var(--fg); }
+.h11 li:first-child::before { background: var(--fg); }
