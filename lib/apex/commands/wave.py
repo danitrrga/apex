@@ -20,7 +20,7 @@ starts anyone, then drives the part to its end with every agent an Orca worker (
 talks to Orca) and prints one line, `run <R> <done|failed|needs-owner>: <why>`, exit 0, 1 and 3 for the three; it exits 2 when a live run already
 holds the branch (naming it and `--resume`). `wave list` prints one line per run (id, part,
 branch, state, pid, whether an active one lives, open workers of the total, last step, the command that resumes a cut one); `wave list --json` prints `{"runs": [...]}` with the planned waves, the workers
-and the last progress lines of each (the Orca sidebar reads `apex panel` instead); `--phase D` keeps the runs of the phase folder `D` and its parts; `wave list --open` prints one line per run an update must wait for (run.open_runs).
+and the last progress lines of each (the Orca sidebar's reader takes from it which runs live); `--phase D` keeps the runs of the phase folder `D` and its parts; `wave list --open` prints one line per run an update must wait for (run.open_runs).
 
 `apex base <sha> [--worktree P]` is step 0 of every agent that writes: exit 0 when the current folder is a linked worktree
 (the one at `P`, when given) whose HEAD is `<sha>`, 42 when it is not (`wrong base: HEAD <x>, expected <sha>` or `not a linked

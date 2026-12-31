@@ -1,23 +1,25 @@
-// How the worker starts `apex` and `gh`. apex is this plugin's own checkout's `bin/apex` run by Python, since `apex` on a Windows PATH is
-// `apex.cmd`, which Node's execFile cannot start without a shell; a plugin loaded from elsewhere falls back to `apex` on PATH (POSIX).
+// How the worker starts `apex`, `gh`, `git` and Orca's CLI. apex is this plugin's own checkout's `bin/apex` run by Python, since `apex` on
+// a Windows PATH is `apex.cmd`, which Node's execFile cannot start without a shell; a plugin loaded from elsewhere falls back to `apex` on
+// PATH (POSIX).
 import { execFile, spawnSync } from 'node:child_process'
 import { existsSync, lstatSync } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join, parse } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { Program } from './reader/inside.ts'
 
 export type Result = { code: number; stdout: string; stderr: string }
-export type Runner = (cwd: string, tool: 'apex' | 'gh', args: string[], timeoutMs: number) => Promise<Result>
+export type Runner = (cwd: string, tool: Program, args: string[], timeoutMs: number) => Promise<Result>
 
 const WIN = process.platform === 'win32'
 
 /** The folders of PATH that are absolute: an empty or a relative one means the workspace a tool runs in. */
-function pathDirs(): string[] {
+export function pathDirs(): string[] {
   return (process.env.PATH ?? '').split(delimiter).map((d) => (WIN ? d.trim().replaceAll('"', '') : d))
     .filter((d) => isAbsolute(d) && (!WIN || parse(d).root.length > 1)) // `\tools` has no drive: it is on the workspace's
 }
 
 /** The full path of a program, as `sysutil.find_program` finds it: never a bare name, which Windows looks up in the workspace first. */
-function findProgram(name: string): string | null {
+export function findProgram(name: string): string | null {
   for (const d of pathDirs()) {
     const p = join(d, WIN ? `${name}.exe` : name)
     try {
@@ -56,7 +58,7 @@ function pluginDir(): string | null {
 
 function exec(file: string, args: string[], cwd: string, timeoutMs: number): Promise<Result> {
   return new Promise((resolve) => {
-    execFile(file, args, { cwd, timeout: timeoutMs, windowsHide: true, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8',
+    execFile(file, args, { cwd, timeout: timeoutMs, windowsHide: true, maxBuffer: 32 * 1024 * 1024, encoding: 'utf8',
       // What the tool starts by a bare name (`git`) is not looked up in the workspace either, as in bin/apex.cmd.
       env: { ...process.env, PATH: pathDirs().join(delimiter), NoDefaultCurrentDirectoryInExePath: '1', PYTHONIOENCODING: 'utf-8' } }, (err, stdout, stderr) => {
       const code = err ? (typeof (err as { code?: unknown }).code === 'number' ? (err as { code: number }).code : -1) : 0
@@ -77,25 +79,33 @@ function runs(cmd: string[]): boolean {
 
 let apexCmd: string[] | null = null
 
-/** The runner the worker uses outside tests. */
+/** The runner the worker uses outside tests. Orca's CLI sits in the resources of the Orca this worker runs in, beside its executable
+ *  (the worker's PATH has none). */
 export const runTool: Runner = (cwd, tool, args, timeoutMs) => {
-  if (tool === 'apex') apexCmd ??= apexCommand(pluginDir(), process.platform, existsSync, findProgram, runs)
-  const gh = tool === 'gh' ? findProgram('gh') : null
-  const cmd = tool === 'apex' ? apexCmd : gh ? [gh] : null
-  if (!cmd) return Promise.resolve({ code: -1, stdout: '', stderr: tool === 'gh' ? 'gh is not on PATH' : 'no Python 3 and no apex on PATH' })
+  const none = (stderr: string) => Promise.resolve({ code: -1, stdout: '', stderr })
+  let cmd: string[] | null
+  if (tool === 'apex') {
+    cmd = apexCmd ??= apexCommand(pluginDir(), process.platform, existsSync, findProgram, runs)
+    if (!cmd) return none('no Python 3 and no apex on PATH')
+  } else if (tool === 'orca') {
+    const bin = join(dirname(process.execPath), 'resources', 'bin')
+    const cli = orcaCli(bin, existsSync)
+    if (!cli) return none(`no Orca CLI in ${bin}`)
+    cmd = [cli]
+  } else {
+    const path = findProgram(tool)
+    if (!path) return none(`${tool} is not on PATH`)
+    cmd = [path]
+  }
   return exec(cmd[0], [...cmd.slice(1), ...args], cwd, timeoutMs)
 }
 
 /** Orca's launcher in the folder `bin`: `orca.exe` on Windows, `orca-ide` on Linux, `orca` on a Mac. */
-export function orcaCli(bin: string, exists: (p: string) => boolean): string | undefined {
+function orcaCli(bin: string, exists: (p: string) => boolean): string | undefined {
   return ['orca.exe', 'orca-ide', 'orca'].map((x) => join(bin, x)).find(exists)
 }
 
-/** Orca's own CLI shows the panel in the right sidebar without taking focus. It sits in the resources of the Orca this worker runs in,
- *  beside its executable (the worker's PATH has none). */
+/** Shows the panel in the right sidebar without taking focus. */
 export function openPanel(): Promise<Result> {
-  const bin = join(dirname(process.execPath), 'resources', 'bin')
-  const cli = orcaCli(bin, existsSync)
-  if (!cli) return Promise.resolve({ code: -1, stdout: '', stderr: `no Orca CLI in ${bin}` })
-  return exec(cli, ['plugin', 'open', 'local.apex-session', '--panel', 'session'], dirname(process.execPath), 10000)
+  return runTool(dirname(process.execPath), 'orca', ['plugin', 'open', 'local.apex-session', '--panel', 'session'], 10000)
 }

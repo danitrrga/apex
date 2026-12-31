@@ -16,6 +16,8 @@ type Answer = NonNullable<ReturnType<Memory['answers']['get']>>
 type Parse = (out: string, ok: boolean) => unknown
 type Request = { source: Source; every: number; ms: number; program: Program; args: string[]; folder: string; parse: Parse; key?: string }
 
+const RETRY = 30
+
 const fold = (path: string) => (process.platform === 'win32' ? path.toLowerCase() : path)
 const json = (text: string): any => {
   try {
@@ -60,7 +62,8 @@ function questions(input: Input) {
     if (!answer) memory.answers.set(key, (answer = { asked: -Infinity, open: false, at: null, failed: false, value: undefined }))
     const record = answer
     asked.push({ request, answer: record })
-    if (!record.open && now - record.asked >= every) {
+    // a laptop that wakes has no network for a moment: what failed then is not left out for a whole interval
+    if (!record.open && now - record.asked >= (record.failed ? Math.min(every, RETRY) : every)) {
       record.open = true
       record.asked = now
       sent.push(Promise.resolve().then(() => ask(program, args, folder, ms)).catch(() => ({ ok: false, out: '' })).then(({ ok, out }) => {
@@ -101,6 +104,17 @@ function onGithub(memory: Memory, repo: string): boolean {
   return kept(memory, `${checkout(repo)?.git}/config`, (text) => text.includes('github.com')) ?? false
 }
 
+/** What the page shows when nothing is at work, so that it always has its head and its list; null: there is no row at all. */
+function lastAtWork(docs: Doc[], runs: Run[]): string | null {
+  const latest = (list: Doc[], at: (d: Doc) => Time) => list.reduce<Doc | undefined>((best, d) => (best && at(best) > at(d) ? best : d), undefined)
+  const closed = docs.filter((d) => d.closed !== null)
+  const open = docs.filter((d) => d.state === 'todo' || d.state === 'active')
+  const run = runs.reduce<Run | undefined>((best, r) => (best && best.last > r.last ? best : r), undefined)
+  const done = latest(closed, (d) => d.closed!)
+  if (run && !(done && done.closed! > run.last)) return run.item
+  return (done ?? latest(open, (d) => d.first ?? 0) ?? docs.at(-1))?.id ?? null
+}
+
 function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
   const { now, memory } = input
   const homes = homesOf(input.homes)
@@ -136,7 +150,8 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
     return { repo, all, open: question({ source: 'github', every: 30, ms: 20_000, program: 'gh', args, folder: repo, parse }) }
   })
 
-  const found = memory.answers.get('named')?.value as Record<string, RowPr | null> | undefined
+  const namedBefore = [...memory.answers.keys()].find((k) => k.startsWith('named\n'))
+  const found = memory.answers.get(namedBefore ?? '')?.value as Record<string, RowPr | null> | undefined
   const given = (value: (answer: Answer, every: number) => unknown) => pulls({
     docs, whose, repos, named: new Map(Object.entries(found ?? {})),
     all: new Map(github.flatMap((g) => (value(g.all, 600) ? [[g.repo, value(g.all, 600)]] : []))),
@@ -148,8 +163,15 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
   // A heal's pull requests in other repositories, asked in one request once every list of all has come back.
   const keys = [...new Set([...last.missing, ...Object.keys(found ?? {}).filter((k) => !found![k])])]
   if (keys.length && github.every((g) => g.all.at !== null || g.all.failed)) {
+    // the key holds the list, so one with a new name is asked for at once; a list that only lost an answered one is not new
+    const key = last.missing.length || !namedBefore ? ['named', ...keys].join('\n') : namedBefore
+    const before = memory.answers.get(namedBefore ?? '')
+    if (before && key !== namedBefore) {
+      memory.answers.delete(namedBefore!)
+      memory.answers.set(key, { ...before, asked: -Infinity, open: false, failed: false })
+    }
     question({
-      source: 'github', key: 'named', every: 600, ms: 20_000, program: 'gh', args: graphql(named(keys)), folder: orcaFolder,
+      source: 'github', key, every: 600, ms: 20_000, program: 'gh', args: graphql(named(keys)), folder: orcaFolder,
       // GitHub fails the whole command for one that it does not know, and still answers for the others
       parse: (out) => {
         const data = json(out)?.data
@@ -175,7 +197,8 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
 
   const here = input.at ? checkout(input.at) : null
   const hereRepo = here && (roots.find((r) => fold(r) === fold(here.main)) ?? here.main)
-  const view = (here?.branch ? whose(hereRepo!, here.branch)?.item : null) ?? (active.length === 1 ? active[0] : null)
+  const view = (here?.branch ? whose(hereRepo!, here.branch)?.item : null) ??
+    (active.length === 1 ? active[0] : active.length ? null : lastAtWork(docs, runs))
 
   const items: Picture['items'] = {}
   const places: Reading['places'] = {}
@@ -191,7 +214,8 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
     for (const agent of built.parts.flatMap((p) => p.steps).flatMap((s) => s.agents)) {
       agent.usd = spent.usd[agent.id] ?? null
       agent.beats = spent.beats[agent.id] ?? null
-      agent.started = agent.beats?.[0] ?? agent.started
+      // its dots are of Claude alone, so they say when it began only where Claude began it
+      if (built.work.find((w) => w.agent === agent.id)?.harness === 'claude') agent.started = agent.beats?.[0] ?? agent.started
       if (agent.state === 'asking' && agent.asked !== null) asked = Math.min(asked ?? agent.asked, agent.asked)
     }
 
@@ -231,6 +255,7 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
     const nums = new Set(runsOf.get(d.id)!.map((r) => r.part))
     // where the parts have numbers, a run of the whole phase is none of them; else the phase is its one part
     if (d.parts.some((p) => p.num !== null) || [...nums].some((n) => n !== null)) nums.delete(null)
+    for (const num of d.dropped) nums.delete(num)
     const { id, project, kind, num, name, state, closed, usd } = d
     return { id, project, kind, num, name, state, closed, usd, pieces: nums.size, prs: fresh.rows.get(id) ?? null }
   }

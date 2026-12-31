@@ -39,6 +39,7 @@ export type Doc = Pick<Row, 'id' | 'project' | 'kind' | 'num' | 'name' | 'state'
   stage: string | null; stageAt: Time | null
   first: Time | null // the first row of audit.tsv
   goals: Goal[]; parts: DocPart[]; events: Event[]
+  dropped: string[] // the nums of the subphases that were cancelled: no parts, whatever ran for them
   prs: { repo: string | null; number: number }[] // a heal's line; repo is owner/name, null is its own
   note: { orca: string; claude: string | null; at: Time } | null
   sessions: string[] // of Claude Code, bound to the item or noted

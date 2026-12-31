@@ -1,5 +1,7 @@
 import { createRoot } from 'react-dom/client'
-import { App } from './App'
+import { orcaHost } from './host.ts'
+import { Page } from './Page.tsx'
 import './styles.css'
 
-createRoot(document.getElementById('root')!).render(<App />)
+const host = orcaHost((globalThis as unknown as { orca: Parameters<typeof orcaHost>[0] }).orca)
+createRoot(document.getElementById('root')!).render(<Page host={host} />)

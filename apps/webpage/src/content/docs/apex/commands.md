@@ -362,7 +362,7 @@ apex discuss --json
 
 ### `apex panel`
 
-Return the Orca Apex panel data as JSON without changing anything; see [Watch it in Orca](/docs/watch-it-in-orca/).
+Return the phase of this workspace and its newest run as JSON without changing anything. The Orca panel does not read it; see [Watch it in Orca](/docs/watch-it-in-orca/).
 
 ```sh
 apex panel --cost

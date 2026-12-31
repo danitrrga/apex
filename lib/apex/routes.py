@@ -19,7 +19,7 @@ ROWS = [
     ("stage", None, "stage", [], "change the stage of a phase where data/stages.json allows it (for work finished outside the steps, and only at the owner's word, a phase is closed with a why): <dir> <stage> [--why TEXT | --why-file PATH]"),
     ("verify", None, "verify", [], "run the project's checks on a clean tree at the exact commit and record the evidence: [--json] [--pr N]"),
     ("discuss", "discuss start", "discuss", ["start"], "what the discuss opens with, as one JSON: [--json] [--phase PHASE]"),
-    ("panel", None, "panel", [], "what the Orca sidebar shows for this workspace's phase, as one JSON: [--cost] [--prs]"),
+    ("panel", None, "panel", [], "this workspace's phase and its newest run, as one JSON: [--cost] [--prs]"),
     # an agent as an Orca worker, for a session that has no `Agent` tool (Codex, agy)
     ("agent start", None, "agent", ["start"], "start a role's agent as an Orca worker with the brief in a file: <role> --brief FILE [--size S] [--agent A --model M] [--worktree P] [--title T]"),
     ("agent wait", None, "agent", ["wait"], "return once that worker settled, exit 0 when it succeeded, 3 when it asks, 124 past the timeout: <dispatch> [--timeout S]"),

@@ -63,7 +63,7 @@ Open an agent's tab to see what it is doing right now. You need it when an agent
 
 ## The Apex panel
 
-The panel shows the phase for the workspace you are viewing: who is working, on what, for how long, and at what cost. A compact chip in Orca's status bar summarizes it in one line: the phase, its stage, how many agents are running, and how many need you.
+The panel shows the phase for the workspace you are viewing: who is working, on what, for how long, and at what cost. A compact chip in Orca's status bar summarizes it in one line: the phase, how many agents are working, and whether something waits for you.
 
 Click the chip to open the panel.
 
@@ -82,7 +82,7 @@ Nothing runs yet. Orca first prints the permissions you would be granting, which
 - It opens and renames workspaces, hides or restores projects in Orca's sidebar, focuses terminals, opens files in Orca, and runs Orca commands.
 - It receives notifications whenever an agent calls a tool, such as reading a file or running a command.
 
-The pull request buttons also use `gh` with your GitHub login.
+The panel also reads pull requests through `gh` with your GitHub login. It changes nothing on GitHub.
 
 Orca prints a fingerprint identifying this plugin and its requested permissions. If you agree, run the command again with that fingerprint:
 
@@ -114,39 +114,18 @@ orca plugin dev load "FOLDER"
 
 Continue as above using the same folder and fingerprint. If the panel disappears after an Apex update, check the path again because the folder location may have changed.
 
-### What the top shows
+### What it shows
 
-Displays the project, milestone, and phase along with a progress bar. Underneath are the current stage and part, how many agents are running, how many need you, and the phase's cost so far.
+At the top, the milestone, the phase and one word for how it stands, such as Building, Waits for you, Idle or Finished. Under it the orchestrator's line: what it is at, or where something waits for you, and since when. A click on it opens its chat.
 
-### The four views
+- **The phase.** How many agents are done, working, waiting or failed, the time so far and the price. A click on the price splits it by kind of work. The price is the public list price, and Gemini's work is not counted.
+- **The subphases.** One step each. Below, a map of the waves from left to right and the agents of the open one, with what each does and its last tool calls. A click on an agent opens its tab or workspace, or its report once it is done.
+- **Before the merge.** The goals, checks, findings, commits and pull requests. A click on a pull request opens it on GitHub. There are no buttons to arm or merge one.
+- **What happened.** A clock with a line for each agent, and the newest events.
 
-- **Wave** lists the agents in the latest run with their role, model, and cost. While an agent is running, it also shows elapsed time and its last action. States are Working, Needs you, Starting, Done, or Failed (with the failure reason). Select an agent to jump to its terminal.
-- **Plan** shows completed and upcoming stages, the phase's parts, its branch, and other phases in the same milestone.
-- **PRs** lists the phase's open pull requests with their severity, `Review gate` status, and checks, plus a one-sentence summary of what each is waiting on.
-- **Activity** shows recent events, newest first: stage changes, test runs, attempts, run starts and ends, and launched agents.
+The name of the phase opens the list: every milestone with its phases, and the history of the heals. Everything that can be clicked can be reached with Tab and pressed with Enter or space, and Escape closes the list.
 
-The panel tracks your active workspace. In a project's main folder with several open phases, it cannot tell which one you want, so it lists all of them; open a phase's folder to follow that phase.
-
-### The buttons on a pull request
-
-| Button | What it does |
-|---|---|
-| Open | Opens the pull request on GitHub |
-| Re-check | Triggers `Review gate` to evaluate again |
-| Arm | Enables GitHub auto-merge |
-| Merge | Merges the pull request after a second click to confirm |
-
-Arm and Merge appear only when they can work. Merge appears once checks have passed, the review is recorded, and the pull request is waiting for you. When the gate holds a pull request for you (for example because it is critical), the button reads "Confirm merge (admin)" on the second click and uses your repository admin rights. If the pull request changed since the panel last rendered it, the button does nothing and prompts you to look again.
-
-### Keys
-
-| Key | What it does |
-|---|---|
-| `1` to `4`, or `h` and `l` | Switch views |
-| `j` and `k` | Move through agents in Wave |
-| Enter | Open the selected agent's terminal |
-
-The panel refreshes every 5 seconds. Cost and pull request data take longer to fetch and refresh every 30 seconds.
+The panel reads again every 5 seconds. When nothing can be read it keeps the last picture and says how old it is.
 
 ## When an agent stands still
 

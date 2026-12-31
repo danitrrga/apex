@@ -43,7 +43,7 @@ function inReview(doc: Doc, runs: Run[]): Time | null {
 /** The first rule of `waits-for-you.md` that fits. Without a fact for one, nothing is said: never that nothing waits. */
 export function lead({ doc, runs, asked, prs, chats, turn, model }: Facts): Lead {
   const session = chatOf(doc, runs)
-  const says = (state: Lead['state'], since: Time | null): Lead => ({ session, model, state, since, doing: runs[0]?.doing ?? null })
+  const says = (state: Lead['state'], since: Time | null): Lead => ({ session, model, state, since, doing: runs.find((r) => r.doing)?.doing ?? null })
 
   if (asked !== null && turn === 'done') return says('waiting', asked)
   const theirs = prs?.filter((p) => p.owner_merges) ?? []
@@ -54,7 +54,10 @@ export function lead({ doc, runs, asked, prs, chats, turn, model }: Facts): Lead
   if (!chat) return says(null, null)
   if (chat.state === 'blocked' || chat.state === 'waiting') return says('waiting', chat.updatedAt)
   if (chat.state === 'working') return says('working', null)
-  if (runs[0]?.bad) return says('stopped', runs[0].last)
+  // parts run side by side: each speaks through its newest run, so a good one of one part does not speak for another
+  const open = (r: Run) => !doc.dropped.includes(r.part ?? '') && (doc.parts.find((p) => p.num === r.part)?.stage ?? (r.part === null ? doc.stage : null)) !== 'closed'
+  const failed = runs.filter((r, i) => runs.findIndex((o) => o.part === r.part) === i && r.bad && open(r))
+  if (failed.length) return says('stopped', Math.max(...failed.map((r) => r.last)))
   if (runs.every((r) => r.live === false)) {
     const since = doc.stage === 'postmortem' ? doc.stageAt : inReview(doc, runs)
     if (since !== null) return says('waiting', since)

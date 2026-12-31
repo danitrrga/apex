@@ -165,9 +165,13 @@ export function money(work: Work[], talk: Talk, now: Time, memory: Memory): Mone
   const usd: Money['usd'] = {}
   const beats: Money['beats'] = {}
   for (const agent of new Set(work.map((w) => w.agent))) {
-    const calls = together(tries.filter((t) => t.agent === agent))
+    const own = tries.filter((t) => t.agent === agent)
+    const calls = together(own)
     usd[agent] = calls?.length && calls.every((c) => price(c) !== null) ? dollars(calls) : null
-    beats[agent] = calls && dots(calls)
+    // another program's try has no transcript: the dots are those of the Claude tries alone
+    const claude = own.filter((t) => t.harness === 'claude')
+    const heard = claude.length ? together(claude) : null
+    beats[agent] = heard && dots(heard)
   }
 
   const led = chat(memory, projects, talk, now)

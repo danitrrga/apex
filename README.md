@@ -121,7 +121,7 @@ The diagram below is tall and starts at the top with what you want to do. Cards 
 - **Your checks decide.** For a bug or feature, an agent writes the test, sees it fail on the old code, then writes the code. `apex verify` runs your commands on committed code and refuses while anything is uncommitted; a check that could not run does not count as passed.
 - **Fresh agents review the code.** Whoever made it does not check it: plain docs need no review, normal code gets one reviewer, and risky code gets two different models. Changes in folders named `auth/`, `payments/`, `migrations/` or `.github/` also get a security review and wait for you to merge.
 - **It stays in your project.** Your decisions in your words, the plan and the stage of the work are files in `.apex/`. When a session dies, the next one reads them and goes on.
-- **You see it in Orca.** Load the [Orca side panel](https://apex.danitrrga.com/docs/watch-it-in-orca/) once to watch the agents, the plan, pull requests, and an estimated cost.
+- **You see it in Orca.** Load the [Orca side panel](https://apex.danitrrga.com/docs/watch-it-in-orca/) once to watch the whole phase at a glance: the agents, what waits for you, the goals, the pull requests and an estimated cost.
 - **Plain text you can delete.** Every skill, agent and rule is plain text and code you can read and change. When models get better, delete the rules they no longer need.
 
 ## What it needs
