@@ -1,4 +1,6 @@
 // What a person sees in the list, read from a toy project written by hand.
+// Seen red with a given-up heal read as cancelled: `heal 02 = cancelled, want done`.
+// Seen red with the phase's own plan read for the waves: `agents planned in 07.2 = 1, want 8`.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
