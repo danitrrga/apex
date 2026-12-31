@@ -238,11 +238,12 @@ const CASES: [rules: number[], name: string, check: () => Promise<void>][] = [
     orca.worker(agent).transcript.push({ role: 'user', blocks: [{ type: 'text', text: 'No one coordinates Run run_1 now' }] });
     orca.worker(agent).transcript.push({ role: 'assistant', blocks: [{ type: 'tool-call', name: 'ask', input: { q: 'mine' } }, { type: 'tool-result', output: 'what the tool said' }] });
     const read = await host.read(agent);
-    assert.deepEqual(read.reply, { word: 'question', path: '/toy/w/.apex-agent/r/T1/report.json', commits: 2 });
+    assert.deepEqual(read.reply, { word: 'question', path: '/toy/w/.apex-agent/r/T1/report.json', commits: 2,
+      line: 'question /toy/w/.apex-agent/r/T1/report.json commits=2' });
     assert.equal(read.text, 'Now I close.');
     assert.deepEqual(read.heard, ['No one coordinates Run run_1 now', 'what the tool said']);
     orca.says(agent, 'reviewed C:\\a b\\report.json looked_at=1 findings=0');
-    assert.deepEqual((await host.read(agent)).reply, { word: 'reviewed', path: 'C:\\a b\\report.json' });
+    assert.deepEqual((await host.read(agent)).reply, { word: 'reviewed', path: 'C:\\a b\\report.json', line: 'reviewed C:\\a b\\report.json looked_at=1 findings=0' });
   }],
 ];
 
@@ -265,6 +266,10 @@ test('a workspace is made without its setup and removed without force, and its t
   assert.deepEqual(orca.repos, ['/toy/repo']);
   orca.terminals.set('term_x', { title: 'a tab', worktree: made.path, open: true });
   assert.deepEqual(await host.terminals(made.path), [{ id: 'term_x', title: 'a tab' }]);
+  assert.equal(await host.workspaceNamed('b', child.path), child.id);
+  // the name alone is not enough: an earlier run may have left one of that name elsewhere
+  assert.equal(await host.workspaceNamed('b', made.path), undefined);
+  assert.equal(await host.workspaceNamed('z', child.path), undefined);
   assert.deepEqual(await host.workspaceRemove(child.id), { branchDeleted: false });
   assert.ok(!orca.calls.some((call) => call.args.some((word) => word.endsWith('force'))));
 });

@@ -40,10 +40,13 @@ export async function hold(path: string, timeoutMs = Infinity): Promise<Lock> {
   }
 }
 
-/** Whether somebody holds `path` now (it is not kept); undefined when there is no file. */
-export function isHeld(path: string): boolean | undefined {
+/**
+ * Whether somebody holds `path` now (it is not kept); undefined when there is no file. The wait blocks the whole program, and
+ * is for another probe, which holds the lock for an instant: where "held" is only asked again, `waitMs` is 0.
+ */
+export function isHeld(path: string, waitMs = 200): boolean | undefined {
   if (!existsSync(path)) return undefined;
-  const lock = take(path, 200); // another probe holds it for an instant
+  const lock = take(path, waitMs);
   lock?.close();
   return !lock;
 }

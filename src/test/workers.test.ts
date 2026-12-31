@@ -97,6 +97,15 @@ const CASES: [rules: number[], name: string, check: () => Promise<void>][] = [
     is(await w.driver().look(key), 'done', 'the same worker after a cut');
     assert.equal(w.orca.count('orchestration worker-release'), 1);
   }],
+  [[], 'the counts of a line are handed on also when the agent wrote on after it', async () => {
+    const w = await world();
+    const key = await w.started({ role: 'reviewer' });
+    const line = w.line(key, 'reviewed', ' looked_at=1 findings=0');
+    w.orca.says(w.dispatch(key), line, 'Now I close.');
+    w.orca.settles(w.dispatch(key));
+    const got = await w.life.look(key);
+    assert.equal(got.kind === 'done' && got.line, line);
+  }],
   [[24], 'the last line is waited for when the end comes before it', async () => {
     const w = await world();
     const key = await w.started();

@@ -1,7 +1,7 @@
-// The judging commands in memory, over a real git repository: what `apex wave` prints and the step files it leaves, in the
-// form of the files of a finished run of Python. A worktree of the toy Orca is a real one, so that there is work to merge.
+// The judging commands in memory, over a git repository or the one of git.ts: what `apex wave` prints and the step files it leaves, in the
+// form of the files of a finished run of Python. With git, a worktree of the toy Orca is a real one, so that there is work to merge.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type { Command } from '../../build/steps.ts';
 import type { Host } from '../../orca/host.ts';
 import { run as program } from '../../system/programs.ts';
@@ -12,6 +12,34 @@ export async function git(cwd: string, ...args: string[]): Promise<{ code: numbe
   return { code: ran.code, out: ran.stdout.trim() };
 }
 
+/** What the judging commands and the toy agents do with the work, on git or on the one in memory. */
+export interface Work {
+  head(repo: string): Promise<string | undefined>;
+  /** nothing is uncommitted and no merge is open */
+  clean(repo: string): Promise<boolean>;
+  /** false: a conflict, and nothing is changed */
+  merge(repo: string, branch: string): Promise<boolean>;
+  branch(tree: string): Promise<string>;
+  commit(tree: string, file: string, text: string): Promise<void>;
+}
+
+export const gitWork: Work = {
+  head: async (repo) => (await git(repo, 'rev-parse', 'HEAD')).out,
+  clean: async (repo) =>
+    !(await git(repo, 'status', '--porcelain', '-uno')).out && (await git(repo, 'rev-parse', '-q', '--verify', 'MERGE_HEAD')).code !== 0,
+  async merge(repo, branch) {
+    if (!(await git(repo, 'merge', '--no-ff', '--no-edit', '-q', `refs/heads/${branch}`)).code) return true;
+    await git(repo, 'merge', '--abort');
+    return false;
+  },
+  branch: async (tree) => (await git(tree, 'branch', '--show-current')).out,
+  async commit(tree, file, text) {
+    writeFileSync(join(tree, file), text);
+    await git(tree, 'add', file);
+    await git(tree, 'commit', '-q', '-m', text.trim());
+  },
+};
+
 /** The host, with workspaces that git makes. */
 export function withWorktrees(host: Host, repo: string, folder: string): Host {
   return {
@@ -21,6 +49,7 @@ export function withWorktrees(host: Host, repo: string, folder: string): Host {
       if ((await git(repo, 'worktree', 'add', '-q', '-b', branch!, path, base)).code) throw new Error(`no worktree ${name}`);
       return { id: path, path, branch: branch!, head: base };
     },
+    workspaceNamed: async (name, path) => (basename(path) === name ? path : undefined),
     async workspaceRemove(id) {
       await git(repo, 'worktree', 'remove', id);
       return { branchDeleted: false };
@@ -51,8 +80,10 @@ export class ToySteps {
   apex: string;
   part: string;
   plan: Plan;
+  work: Work;
 
-  constructor(repo: string, apex: string, part: string, plan: Plan) {
+  constructor(repo: string, apex: string, part: string, plan: Plan, work = gitWork) {
+    this.work = work;
     this.repo = repo;
     this.apex = apex;
     this.part = part;
@@ -92,7 +123,7 @@ export class ToySteps {
     if (verb === 'new') return { code: 0, result: await this.args(value('--part-dir')!, value('--branch')!, value('--from')) };
     if (verb === 'close') return { code: 0, result: 'Parcel: medium\nrecord: valid\n' };
     const run = value('--run')!;
-    const head = async () => (await git(this.repo, 'rev-parse', 'HEAD')).out;
+    const head = () => this.work.head(this.repo);
     let step = verb;
     let args: Record<string, unknown> = { part_dir: value('--part-dir'), run };
     let code = 0;
@@ -103,13 +134,12 @@ export class ToySteps {
       const findings = value('--findings')?.split(',') ?? [];
       args = { ...args, branches, findings, final: words.includes('--final'), update: words.includes('--update') };
       // a checkout that is not clean is refused before anything, and leaves no file
-      if ((await git(this.repo, 'status', '--porcelain', '-uno')).out || (await git(this.repo, 'rev-parse', '-q', '--verify', 'MERGE_HEAD')).code === 0) {
+      if (!(await this.work.clean(this.repo))) {
         return { code: 2, result: '' };
       }
       result = { ok: true, head: await head(), merged: [], conflict: null, remaining: [], findings_check: { ok: true, problems: [], open: [] } };
       for (const [i, branch] of branches.entries()) {
-        if ((await git(this.repo, 'merge', '--no-ff', '--no-edit', '-q', `refs/heads/${branch}`)).code) {
-          await git(this.repo, 'merge', '--abort');
+        if (!(await this.work.merge(this.repo, branch))) {
           const unit = `resolve-${++this.units}`;
           Object.assign(result, {
             ok: false, next: 'resolve', why: `the branch ${branch} conflicts`, unit, brief: this.brief(run, unit),
@@ -165,7 +195,7 @@ export class ToySteps {
   }
 
   private async args(partDir: string, branch: string, from: string | undefined): Promise<object> {
-    const base = (await git(this.repo, 'rev-parse', 'HEAD')).out;
+    const base = (await this.work.head(this.repo))!;
     const run = `01-toy-${base.slice(0, 7)}-${this.count('wave', 'new')}${from === 'close' ? '-close' : ''}`;
     const waves = this.plan.waves.map((tasks, i) => ({
       n: i + 1,

@@ -1,5 +1,5 @@
 {
-  "recorded": "gh 2.106.0, `gh pr list -R example/toy --head <branch> --state <state> --json number,url,state,isDraft,headRefName,headRefOid,baseRefName`; names, numbers and commits replaced",
+  "recorded": "gh 2.106.0, `gh pr list -R example/toy --head <branch> --state <state> --json number,url,state,isDraft,headRefName,headRefOid,baseRefName,isCrossRepository`; names, numbers and commits replaced",
   "pr list": [
     {
       "branch": "apex/open",
@@ -9,6 +9,7 @@
           "baseRefName": "master",
           "headRefName": "apex/open",
           "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "isCrossRepository": false,
           "isDraft": true,
           "number": 7,
           "state": "OPEN",
@@ -24,6 +25,7 @@
           "baseRefName": "master",
           "headRefName": "apex/open",
           "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "isCrossRepository": false,
           "isDraft": true,
           "number": 7,
           "state": "OPEN",
@@ -44,6 +46,7 @@
           "baseRefName": "master",
           "headRefName": "apex/merged",
           "headRefOid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "isCrossRepository": false,
           "isDraft": false,
           "number": 6,
           "state": "MERGED",
@@ -55,6 +58,38 @@
       "branch": "no-such-branch",
       "state": "open",
       "answer": []
+    },
+    {
+      "branch": "apex/forked",
+      "state": "open",
+      "answer": [
+        {
+          "baseRefName": "master",
+          "headRefName": "apex/forked",
+          "headRefOid": "cccccccccccccccccccccccccccccccccccccccc",
+          "isCrossRepository": true,
+          "isDraft": false,
+          "number": 9,
+          "state": "OPEN",
+          "url": "https://github.com/example/toy/pull/9"
+        }
+      ]
+    },
+    {
+      "branch": "apex/forked",
+      "state": "all",
+      "answer": [
+        {
+          "baseRefName": "master",
+          "headRefName": "apex/forked",
+          "headRefOid": "cccccccccccccccccccccccccccccccccccccccc",
+          "isCrossRepository": true,
+          "isDraft": false,
+          "number": 9,
+          "state": "OPEN",
+          "url": "https://github.com/example/toy/pull/9"
+        }
+      ]
     }
   ]
 }

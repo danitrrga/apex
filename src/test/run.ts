@@ -55,9 +55,12 @@ function main(names: string[]): number {
     console.log(unknown.length ? `FAIL: no test is named ${unknown.join(', ')}` : `FAIL: no test file under ${ROOT}`);
     return 1;
   }
+  // a test that hangs is red under its name in place of taking the job with it; the exit is forced, since what it left open
+  // would keep its process alive. A loop that never yields is not reached: the caller's own limit is for that
+  const limit = process.env.APEX_TS_TIMEOUT_MS || '120000';
   const run = spawnSync(
     process.execPath,
-    ['--test', `--test-reporter=${import.meta.url}`, '--test-reporter-destination=stdout', ...files],
+    ['--test', `--test-timeout=${limit}`, '--test-force-exit', `--test-reporter=${import.meta.url}`, '--test-reporter-destination=stdout', ...files],
     { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 256 * 1024 * 1024 },
   );
   const found = new Map(files.map((path) => [join(ROOT, path), 0]));

@@ -6,17 +6,21 @@ Without a Node of the version src/package.json asks for, the file is NOT RUN, NO
 the CI job `TypeScript` installs it and is the proof.
 
 Control, with run.ts handing the files to `node --test` and not counting: FAIL: an empty folder = exit 0, want 1
+Control, with no limit for a test in run.ts: FAIL: a test that never ends = exit none, stopped after 480 s, want 1
 """
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
 
 SRC = os.path.join(helpers.ROOT, "src")
+# for one call of Node, the whole suite too: under the ten minutes the Windows job has in all
+LIMIT_S = 480
 s = helpers.Suite()
 sys.stdout.reconfigure(errors="backslashreplace")  # Node's output holds characters the Windows console's code page lacks
 
@@ -35,9 +39,15 @@ def node(cwd, *args, **env):
         e.pop(name, None)
     if "APEX_TS_PROOF" not in env:
         e.pop("APEX_TS_PROOF", None)
-    r = subprocess.run([NODE] + list(args), cwd=cwd, env=e, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       stdin=subprocess.DEVNULL)
-    return r.returncode, r.stdout + r.stderr
+    # into a file and not a pipe: after the limit, what the command started may still hold a pipe open
+    with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as out:
+        try:
+            code = subprocess.run([NODE] + list(args), cwd=cwd, env=e, stdout=out, stderr=out, stdin=subprocess.DEVNULL,
+                                  timeout=LIMIT_S).returncode
+        except subprocess.TimeoutExpired:
+            code = "none, stopped after %d s" % LIMIT_S
+        out.seek(0)
+        return code, out.read()
 
 
 if not NODE:
@@ -60,12 +70,13 @@ def toy(files):
 
 PASSES = "import { test } from 'node:test';\ntest('a', () => {});\n"
 FAILS = "import { test } from 'node:test';\ntest('a', () => { throw new Error('toy boom'); });\n"
+NEVER = "import { test } from 'node:test';\ntest('never ends', () => new Promise(() => setInterval(() => {}, 100)));\n"
 SKIPS = "import { test } from 'node:test';\ntest('a', { skip: 'no toytool' }, () => {});\n"
 
 
 def case(label, files, want, *names, says=(), **env):
     rc, out = node(toy(files), "test/run.ts", *names, **env)
-    s.ok("%s = exit %d, want %d" % (label, rc, want), rc == want, out)
+    s.ok("%s = exit %s, want %d" % (label, rc, want), rc == want, out)
     for text in says:
         s.ok("%s: the output says %r" % (label, text), text in out, out)
 
@@ -76,6 +87,7 @@ case("a file without a test beside one with a test", {"a.test.ts": "export {};\n
 case("an empty suite", {"a.test.ts": "import { describe } from 'node:test';\ndescribe('a', () => {});\n"}, 1)
 case("one test that passes", {"a.test.ts": PASSES}, 0, says=("ran 1 TypeScript test",))
 case("one test that fails", {"a.test.ts": FAILS}, 1, says=("toy boom",))
+case("a test that never ends", {"a.test.ts": NEVER, "b.test.ts": PASSES}, 1, says=("never ends", "timed out"), APEX_TS_TIMEOUT_MS="2000")
 case("a file that cannot be loaded", {"a.test.ts": "import './gone.ts';\n", "b.test.ts": PASSES}, 1)
 case("a folder by its name", {"system/a.test.ts": PASSES, "b.test.ts": FAILS}, 0, "system", says=("ran 1 TypeScript test",))
 case("a file by its name", {"system/a.test.ts": PASSES, "b.test.ts": FAILS}, 0, "a", says=("ran 1 TypeScript test",))
@@ -86,12 +98,12 @@ case("the same gap where all must run", {"a.test.ts": PASSES, "b.test.ts": SKIPS
 tsc = os.path.join(SRC, "node_modules", "typescript", "bin", "tsc")
 if os.path.isfile(tsc):
     rc, out = node(SRC, tsc, "-p", ".")
-    s.ok("the types of src/ = exit %d, want 0" % rc, rc == 0, out)
+    s.ok("the types of src/ = exit %s, want 0" % rc, rc == 0, out)
 else:
     helpers.not_run_case("the types of src/", "typescript is not installed (npm ci in src/)")
 
 rc, out = node(helpers.ROOT, os.path.join(SRC, "test", "run.ts"))
 print(out.rstrip())
-s.ok("the tests of src/ = exit %d, want 0" % rc, rc == 0)
+s.ok("the tests of src/ = exit %s, want 0" % rc, rc == 0)
 
 s.done()

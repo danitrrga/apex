@@ -21,6 +21,7 @@ import { drive, lockOf, shown, type DriverTools, type Led } from '../daemon/driv
 import { submit, takeRequests } from '../daemon/requests.ts';
 import { planFolder, readEvents, readThread, requestsFolder, threadFolder, writeThread } from '../daemon/store.ts';
 import { github } from '../github/github.ts';
+import type { Host } from '../orca/host.ts';
 import { orcaHost } from '../orca/orca.ts';
 import { hold, isHeld } from '../system/locks.ts';
 import { isAlive, startWithFiles } from '../system/processes.ts';
@@ -37,7 +38,7 @@ function toys(dir: string, main: string, { does = {} as Record<string, 'asks'>, 
   const toyHost = orcaHost({ run: orca.run, now: orca.now, sleep: orca.sleep, home: '/toy/home', env: {} });
   const host = withWorktrees(toyHost, main, join(dir, 'trees'));
   const hub = new ToyGitHub();
-  hub.pulls = [{ number: 5, url: 'u', state: 'OPEN', isDraft: true, headRefName: 'x', headRefOid: 'x', baseRefName: 'main' }];
+  hub.pulls = [{ number: 5, url: 'u', state: 'OPEN', isDraft: true, headRefName: 'x', headRefOid: 'x', baseRefName: 'main', isCrossRepository: false }];
   let steps: ToySteps | undefined;
   const world = { orca, host, hub, idle, steps: () => steps! };
 
@@ -190,8 +191,15 @@ function tests(): void {
     assert.deepEqual(starts.sort(), folders.sort(), 'one start for each thread');
     // a daemon that comes back knows no number: the lock says that the driver lives
     const locks = await Promise.all(folders.map((folder) => hold(lockOf(folder))));
+    let at = performance.now();
     await round(w.home, new Map(), start);
+    const rounded = performance.now() - at;
+    // two runs compared: a probe that waits for a holder takes its whole wait, and the round waits for none
+    at = performance.now();
+    for (const folder of folders) assert.equal(isHeld(lockOf(folder)), true);
+    const waited = performance.now() - at;
     locks.forEach((lock) => lock.close());
+    assert.ok(rounded < waited / 2, `a round over two held threads = ${Math.round(rounded)} ms, two waiting probes = ${Math.round(waited)} ms`);
     assert.equal(starts.length, 2, `drivers started beside a living one = ${starts.length - 2}, want 0`);
     // one that cannot be read is left
     writeFileSync(join(folders[0]!, 'thread.json'), 'not json');
@@ -238,6 +246,30 @@ function tests(): void {
     assert.equal([...w.orca.terminals.values()].filter((terminal) => terminal.open).length, 0, 'the sender is open');
     assert.equal(await shown(folder, thread), 'done');
     assert.equal(await w.lead('t1'), 'idle');
+  });
+
+  test('a thread’s workspace whose creation was cut is known to the host again', async () => {
+    const w = await world();
+    const folder = await w.asked('t1');
+    await takeRequests(w.home);
+    const tools = w.tools('t1', w.home);
+    let cut = true;
+    const cutting = async () => {
+      const got = await tools();
+      return { ...got, host: { ...got.host, workspaceCreate: async (wanted: Parameters<Host['workspaceCreate']>[0]) => {
+        const made = await got.host.workspaceCreate(wanted);
+        if (!cut) return made;
+        cut = false;
+        throw new Error('cut');
+      } } };
+    };
+    await drive(w.home, folder, cutting);
+    const { fault, ...thread } = await w.thread('t1');
+    assert.equal(fault?.why, 'cut');
+    // the next driver does not wait out the fault
+    await writeThread(folder, { ...thread });
+    await drive(w.home, folder, cutting);
+    assert.ok((await w.thread('t1')).tree!.id, 'the thread’s workspace has no number of the host, so it cannot be removed through it');
   });
 
   test('a question waits, and its answer is handed to the agent that asked', async () => {

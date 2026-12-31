@@ -1,5 +1,6 @@
 // The live script against the toys: the toy Orca, the toy steps and a `gh` in memory that clones a real local repository.
-// Both threads are led in this process, by the daemon's own round and the real driver.
+// Both threads are led in this process, by the daemon's own round and the real driver. The threads' git is the one in memory:
+// only what the script itself does with its clone is git's.
 //
 // Controls, each seen red with the rule broken in src/live/hand-plan.ts:
 //   the check for an agent that chose left out: `script with an agent that chose = exit 0, want 1`
@@ -21,6 +22,7 @@ import { handPlan, type World } from '../live/hand-plan.ts';
 import type { Host } from '../orca/host.ts';
 import { orcaHost } from '../orca/orca.ts';
 import type { Output } from '../system/programs.ts';
+import { MemoryGit } from './toys/git.ts';
 import { ToyGitHub } from './toys/github.ts';
 import { ToyOrca, type ToyWorker } from './toys/orca.ts';
 import { git, ToySteps, withWorktrees } from './toys/steps.ts';
@@ -52,12 +54,16 @@ function toys(options: Options = {}) {
   const orca = new ToyOrca();
   const plain = orcaHost({ run: orca.run, now: orca.now, sleep: orca.sleep, home: '/toy/home', env: {} });
   const removed: string[] = [];
+  const memory = new MemoryGit();
+  /** the host of the drivers: its workspaces are the ones in memory */
+  const threadTrees = memory.host(plain, join(dir, 'threads'));
   const host: Host = {
     ...plain,
-    // the toy's workspaces are git's own, made from whichever clone asks
+    // the script's own trial has workspaces that git makes, from whichever clone asks
     workspaceCreate: (wanted) => withWorktrees(plain, wanted.repo, join(dir, 'trees')).workspaceCreate(wanted),
     async workspaceRemove(id) {
       removed.push(id);
+      if (id.startsWith(join(dir, 'threads'))) return threadTrees.workspaceRemove(id);
       // not from inside the folder that goes: Windows would keep it
       const { git: common } = await apexFolder(id);
       if ((await git(dirname(common), 'worktree', 'remove', id)).code) throw new Error(`no removal of ${id}`);
@@ -97,7 +103,7 @@ function toys(options: Options = {}) {
     if (group === 'pr' && verb === 'list') {
       const head = args[3]!;
       if (!hub.pulls.some((pull) => pull.headRefName === head)) {
-        hub.pulls.push({ number: hub.pulls.length + 1, url: 'u', state: 'OPEN', isDraft: true, headRefName: head, headRefOid: 'abc', baseRefName: 'main' });
+        hub.pulls.push({ number: hub.pulls.length + 1, url: 'u', state: 'OPEN', isDraft: true, headRefName: head, headRefOid: 'abc', baseRefName: 'main', isCrossRepository: false });
       }
       return hub.run(args);
     }
@@ -121,7 +127,7 @@ function toys(options: Options = {}) {
     if (options.tab && unit === 'T1') orca.terminals.set('term_mine', { title: 'mine', worktree: tree, open: true });
     // the other thread's builders are still at work when Orca restarts
     if (unit.startsWith('T') && held) return;
-    const run = (await git(tree, 'branch', '--show-current')).out.replace(/^apex-wt\//, '').replace(new RegExp(`-${unit}(-a\\d+)?$`), '');
+    const run = (await memory.branch(tree)).replace(/^apex-wt\//, '').replace(new RegExp(`-${unit}(-a\\d+)?$`), '');
     const folder = join(tree, '.apex-agent', run, unit);
     mkdirSync(folder, { recursive: true });
     const report = join(folder, 'report.json');
@@ -138,10 +144,8 @@ function toys(options: Options = {}) {
       word = 'question';
       writeFileSync(report, JSON.stringify({ status: 'question', question: 'formal or casual?' }));
     } else {
-      writeFileSync(join(tree, unit), `${unit}\n`);
-      await git(tree, 'add', unit);
-      await git(tree, 'commit', '-q', '-m', unit);
-      writeFileSync(report, JSON.stringify({ status: 'done', branch: (await git(tree, 'branch', '--show-current')).out }));
+      await memory.commit(tree, unit, `${unit}\n`);
+      writeFileSync(report, JSON.stringify({ status: 'done', branch: await memory.branch(tree) }));
     }
     orca.says(worker.dispatch, `${word} ${report} commits=1`);
     orca.settles(worker.dispatch);
@@ -155,13 +159,15 @@ function toys(options: Options = {}) {
   const lead = async (folder: string) => {
     const home = daemonHome();
     const thread = (await readThread(folder)) as unknown as { id: string; main: string };
+    if (!(await memory.resolves(thread.main, 'HEAD'))) memory.init(thread.main, 'main');
     const tools = async (): Promise<DriverTools> => ({
-      host,
+      host: { ...host, workspaceCreate: threadTrees.workspaceCreate },
+      git: memory,
       command: (repo) => {
         let toy = steps.get(folder);
         if (!toy) {
           const waves = thread.id.endsWith('open-choice') ? [['B1']] : [['T1', 'T2']];
-          steps.set(folder, (toy = new ToySteps(repo, join(thread.main, '.git', 'apex'), planFolder(home, thread.main, thread.id), { waves })));
+          steps.set(folder, (toy = new ToySteps(repo, join(thread.main, '.git', 'apex'), planFolder(home, thread.main, thread.id), { waves }, memory)));
           // the toy names a run by how many it made: each thread has its own number
           for (let i = 1; i < steps.size; i++) toy.calls.push(['wave', 'new']);
         }

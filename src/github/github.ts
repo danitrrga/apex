@@ -21,6 +21,7 @@ export interface PullRequest {
   headRefName: string;
   headRefOid: string;
   baseRefName: string;
+  isCrossRepository: boolean;
 }
 
 export interface GitHub {
@@ -31,9 +32,10 @@ export interface GitHub {
 export function github(cwd: string, call: Gh = runGh): GitHub {
   return {
     async openPullRequest(branch) {
-      const fields = 'number,url,state,isDraft,headRefName,headRefOid,baseRefName';
+      const fields = 'number,url,state,isDraft,headRefName,headRefOid,baseRefName,isCrossRepository';
       const listed = await said(call, ['pr', 'list', '--head', branch, '--state', 'open', '--json', fields], cwd);
-      return (JSON.parse(listed) as PullRequest[])[0];
+      // `--head` matches the name of the branch only, so a fork's branch of that name is listed too
+      return (JSON.parse(listed) as PullRequest[]).find((pull) => !pull.isCrossRepository);
     },
   };
 }

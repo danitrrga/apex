@@ -195,7 +195,7 @@ export async function handPlan(args: string[], world: World): Promise<number> {
 
   const over = async (thread: Thread) => {
     const led = await stateOf(thread);
-    return !!led && OVER.includes(led.status) && !isHeld(lockOf(thread.folder));
+    return !!led && OVER.includes(led.status) && !isHeld(lockOf(thread.folder), 0);
   };
 
   async function sound(thread: Thread): Promise<Led | undefined> {

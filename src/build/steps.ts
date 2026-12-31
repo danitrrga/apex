@@ -5,7 +5,6 @@ import { uptime } from 'node:os';
 import { join } from 'node:path';
 import { readText } from '../system/files.ts';
 import { isAlive } from '../system/processes.ts';
-import { run } from '../system/programs.ts';
 
 /** Starts `apex <words>` apart from the driver, what it prints in the two files; `startWithFiles` in the daemon. */
 export type Command = (words: string[], files: { stdout: string; stderr: string }) => Promise<{ pid: number; ended: Promise<number | null> }>;
@@ -41,6 +40,7 @@ export interface Judging {
   /** the run's folder */
   folder: string;
   checkout: string;
+  endMerge: (checkout: string) => Promise<void>;
   /** `steps` of state.json */
   journal: Entry[];
   save: () => Promise<void>;
@@ -96,7 +96,7 @@ function sameCall(args: Json, words: string[]): boolean {
   });
 }
 
-export function judging({ command, folder, checkout, journal, save, meanwhile, now, sleep }: Judging) {
+export function judging({ command, folder, checkout, endMerge, journal, save, meanwhile, now, sleep }: Judging) {
   const taken = new Set<Entry>();
   let cursor = 0;
 
@@ -141,11 +141,7 @@ export function judging({ command, folder, checkout, journal, save, meanwhile, n
 
   /** What a cut leaves of a step that has no result, so that it can be asked again. */
   async function putRight(entry: Entry): Promise<Answer | undefined> {
-    const merging = await run('git', ['-C', checkout, 'rev-parse', '-q', '--verify', 'MERGE_HEAD']);
-    if (merging.code === 0) {
-      const ended = await run('git', ['-C', checkout, 'merge', '--abort']);
-      if (ended.code !== 0) throw new Error(`the merge that was cut cannot be ended: ${ended.stderr.trim()}`);
-    }
+    await endMerge(checkout);
     for (const name of await briefs()) {
       if (!entry.had.includes(name)) await rm(join(folder, 'briefs', name), { force: true });
     }

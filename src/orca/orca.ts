@@ -110,10 +110,11 @@ function waits(got: Json): boolean {
 }
 
 function replyOf(line: string): Reply | undefined {
-  const match = REPLY.exec(line.trim());
+  const whole = line.trim();
+  const match = REPLY.exec(whole);
   if (!match) return undefined;
   const commits = / commits=(\d+)/.exec(match[3]!)?.[1];
-  return { word: match[1]!, path: match[2]!, ...(commits === undefined ? {} : { commits: Number(commits) }) };
+  return { word: match[1]!, path: match[2]!, line: whole, ...(commits === undefined ? {} : { commits: Number(commits) }) };
 }
 
 export function orcaHost(options: OrcaOptions = {}): Host {
@@ -253,6 +254,13 @@ export function orcaHost(options: OrcaOptions = {}): Host {
       const row = got.worktree;
       if (!row?.id || !row.path) throw new HostError('unsure', 'orca worktree create named no worktree');
       return { id: row.id, path: row.path, branch: row.branch, head: row.head };
+    },
+
+    async workspaceNamed(name, path) {
+      // of all repositories: the checkout the work is in may be a worktree, which `--repo` does not take
+      const got = await call(['worktree', 'list', '--limit', String(PAGE)], READ);
+      if (!Array.isArray(got.worktrees) || got.truncated) throw new HostError('unsure', 'orca worktree list did not tell all worktrees');
+      return (got.worktrees as Json[]).find((row) => row.displayName === name && samePath(String(row.path), path))?.id;
     },
 
     async workspaceRemove(id) {

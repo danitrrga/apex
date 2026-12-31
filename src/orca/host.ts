@@ -63,6 +63,8 @@ export interface Reply {
   word: string;
   path: string;
   commits?: number;
+  /** the whole line: a judging step reads the other counts too */
+  line: string;
 }
 
 export interface Transcript {
@@ -103,6 +105,8 @@ export interface Host {
   words: { finish: string; ask: string };
 
   workspaceCreate(wanted: NewWorkspace): Promise<Workspace>;
+  /** The id of the workspace that was made with `name` and is at `path`: for one whose creation was not answered. */
+  workspaceNamed(name: string, path: string): Promise<string | undefined>;
   /** Never by force: a workspace with work in it stays. */
   workspaceRemove(id: string): Promise<{ branchDeleted: boolean }>;
   terminals(path: string): Promise<{ id: string; title: string }[]>;
