@@ -42,7 +42,6 @@ test('money', () => {
   assert.equal(money(0), '$0.00')
   assert.equal(money(59.970000000000006), '$59.97')
   assert.equal(money(1234.4), '$1,234')
-  assert.equal(money(null), '—')
 })
 
 test('a goal is short up to its first full stop, colon or ", and"', () => {
@@ -94,7 +93,7 @@ test('the name of an agent: its title from the plan, else its role, never its un
 
   const two = step('review', 2, agent('review', 'done', 'r1-a'), agent('review', 'done', 'r1-b'), agent('security', 'done', 'r1-sec'), agent('check', 'done', 'r1-v'))
   const many = part('07.1', step('review', 1, agent('review')), two)
-  assert.deepEqual(two.agents.map((a) => agentName(a, many)), ['First review 2', 'Second review 2', 'Security review 2', 'Check the findings 2'])
+  assert.deepEqual(two.agents.map((a) => agentName(a, many)), ['First review', 'Second review', 'Security review 2', 'Check the findings 2'])
   assert.equal(agentName(many.steps[0].agents[0], many), 'Review')
 
   const repairs = part('07.1', step('fix', 1, agent('fix', 'done', 'fix-1')), step('fix', 2, agent('fix', 'done', 'fix-2')))

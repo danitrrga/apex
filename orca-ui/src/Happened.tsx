@@ -1,8 +1,8 @@
 // What happened in the open subphase: a clock with a line of dots for each agent, and the four newest events of the phase.
 import { useEffect, useRef, useState } from 'react'
 import type { Agent, Event, Item, Part, Time } from '../../orca/src/reader/shape.ts'
-import { shownPart } from './Merge.tsx'
 import type { Block } from './Page.tsx'
+import { openPart } from './part.ts'
 import { quietFor, tipOf } from './parts.tsx'
 import { agentName, clock, COLOR, span } from './words.ts'
 
@@ -157,7 +157,7 @@ function says(event: Event, item: Item): string {
 export function Happened({ item, now, open }: Block) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
-  const part = shownPart(item, open.sub)
+  const part = item.parts[openPart(item, open.sub)]
   const timed = !!part?.steps.some((s) => s.agents.some((a) => a.started !== null))
   useEffect(() => {
     if (!box.current) return

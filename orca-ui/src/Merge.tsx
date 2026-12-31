@@ -1,22 +1,12 @@
 // What stands before the merge: the goals, the checks, findings and commits where they are known, and the pull requests.
 import { Check, CircleCheck, GitPullRequest } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { Goal, Item, Part, Pr } from '../../orca/src/reader/shape.ts'
+import type { Goal, Pr } from '../../orca/src/reader/shape.ts'
 import type { Block } from './Page.tsx'
+import { openPart } from './part.ts'
 import { Icon } from './parts.tsx'
 import { shortGoal } from './words.ts'
 import './merge.css'
-
-/** The subphase that is open: the chosen one, else the one the work is at. */
-export function shownPart(item: Item, sub: string | null): Part | undefined {
-  const holding = (state: string) => item.parts.find((p) => p.steps.some((s) => s.agents.some((a) => a.state === state)))
-  return item.parts.find((p) => p.num !== null && p.num === sub)
-    ?? item.parts.find((p) => p.num !== null && p.num === item.lead.doing?.part)
-    ?? holding('asking') ?? holding('failed') ?? holding('working')
-    ?? item.parts.find((p) => p.state === 'active')
-    ?? item.parts.findLast((p) => p.state === 'done')
-    ?? item.parts[0]
-}
 
 /** At most 24 ticks; with more to count they keep their shares, and a kind that is there keeps one. */
 function Ticks({ kinds }: { kinds: [count: number, kind: string][] }) {
@@ -62,14 +52,14 @@ function Goals({ goals, open, set }: { goals: Goal[] } & Pick<Block, 'open' | 's
 }
 
 export function Merge({ item, open, set, host }: Block) {
-  const part = shownPart(item, open.sub)
+  const part = item.parts[openPart(item, open.sub)]
   const prs = item.prs ?? []
   const shown = (item.parts.length > 1 ? prs.filter((p) => p.part === part?.num) : prs).at(-1)
   const rows: Pr[] = [...prs.filter((p) => p.owner_merges && p !== shown), ...(shown ? [shown] : [])]
   const { goals, findings, commits } = item
   const checks = shown?.checks
   // a phase that has only begun has nothing to merge yet
-  if (item.cost.usd === null && !prs.length && !checks && !findings && !commits) return null
+  if (!item.cost.usd && !prs.length && !checks && !findings && !commits) return null
   if (!goals.length && !rows.length && !checks && !findings && !commits) return null
   const closed = item.stage === 'closed'
   const merged = closed && prs.length > 0 && prs.every((p) => p.state === 'merged')

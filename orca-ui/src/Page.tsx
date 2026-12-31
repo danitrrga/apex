@@ -5,7 +5,7 @@ import type { Sidebar } from '../../orca/src/protocol.ts'
 import { accept, type Item, type Time } from '../../orca/src/reader/shape.ts'
 import { Happened } from './Happened.tsx'
 import { Head, LeadLine } from './Head.tsx'
-import type { Host, Theme } from './host.ts'
+import type { Host } from './host.ts'
 import { List } from './List.tsx'
 import { Merge } from './Merge.tsx'
 import { Icon, Tip } from './parts.tsx'
@@ -28,7 +28,11 @@ export type Open = {
 const CLOSED: Open = { price: false, sub: null, wave: null, agent: null, goals: false, goal: null, side: 'phases', search: '', heal: null, more: [] }
 
 /** What every block below the head gets. */
-export type Block = { sidebar: Sidebar; item: Item; now: Time; open: Open; set(change: Partial<Open>): void; host: Host }
+export type Block = {
+  sidebar: Sidebar; item: Item; now: Time; open: Open; set(change: Partial<Open>): void; host: Host
+  /** Without an agent, the chat of the lead. A click that opens nothing is said by the page. */
+  openAgent(agent?: string): void
+}
 
 export type Initial = { item?: string; list?: boolean; open?: Partial<Open> }
 
@@ -48,7 +52,6 @@ const Without = ({ title, children }: { title: string; children?: ReactNode }) =
 /** `initial` and `at` are for the preview, which draws a state as it stood; in Orca the page starts closed and the clock runs. */
 export function Page({ host, initial, at }: { host: Host; initial?: Initial; at?: Time }) {
   const [sidebar, setSidebar] = useState<Sidebar | null>(null)
-  const [, setTheme] = useState<Theme>('dark')
   const [chosen, setChosen] = useState<string | null>(initial?.item ?? null)
   const [list, setList] = useState(initial?.list ?? false)
   const [opened, setOpened] = useState<Record<string, Open>>({})
@@ -56,7 +59,7 @@ export function Page({ host, initial, at }: { host: Host; initial?: Initial; at?
   const now = useNow(at)
 
   useEffect(() => host.pictures(setSidebar), [host])
-  useEffect(() => host.theme(setTheme), [host])
+  useEffect(() => host.theme((theme) => document.documentElement.classList.toggle('light', theme === 'light')), [host])
   useEffect(() => {
     if (!said) return
     const timer = setTimeout(() => setSaid(''), 4000)
@@ -81,8 +84,9 @@ export function Page({ host, initial, at }: { host: Host; initial?: Initial; at?
 
   const open = opened[item.id] ?? { ...CLOSED, ...initial?.open }
   const stale = sidebar.since !== null
+  const openAgent = (agent?: string) => void host.openAgent(item.id, agent).then((answer) => answer.ok || setSaid(answer.message))
   const block: Block = {
-    sidebar, item, now, open, host,
+    sidebar, item, now, open, host, openAgent,
     set: (change) => setOpened((all) => ({ ...all, [item.id]: { ...(all[item.id] ?? open), ...change } })),
   }
   const load = (next: string) => {
@@ -90,7 +94,6 @@ export function Page({ host, initial, at }: { host: Host; initial?: Initial; at?
     setChosen(next)
     if (!picture.items[next]) void host.load(next).then(setSidebar)
   }
-  const openLead = () => void host.openAgent(item.id).then((answer) => answer.ok || setSaid(answer.message))
   const finished = item.stage === 'closed'
 
   return (
@@ -106,7 +109,7 @@ export function Page({ host, initial, at }: { host: Host; initial?: Initial; at?
                 <p>What you see is how it was then. The work itself may still go on.</p>
               </div>
             )}
-            <LeadLine item={item} now={now} onOpen={openLead} />
+            <LeadLine item={item} now={now} onOpen={() => openAgent()} />
             {finished && <Merge {...block} />}
             <Phase {...block} />
             {!finished && <Merge {...block} />}

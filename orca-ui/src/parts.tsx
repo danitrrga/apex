@@ -29,7 +29,7 @@ export function Badge({ model }: { model: string | null }) {
 /** The small mark of a state: a yellow dot for waiting, a red diamond for failed. */
 export const Mark = ({ kind }: { kind: 'wait' | 'bad' }) => <i className={kind === 'bad' ? 'mk1 x' : 'mk1'} />
 
-type TileProps = { role: Agent['role'] | 'lead'; state: Agent['state']; size?: number; model?: string | null; id?: string; tip?: string }
+type TileProps = { role: Agent['role'] | 'lead'; state: Agent['state'] | ''; size?: number; model?: string | null; id?: string; tip?: string }
 
 export function Tile({ role, state, size, model, id, tip }: TileProps) {
   return (
