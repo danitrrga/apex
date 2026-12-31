@@ -62,6 +62,8 @@ test('the word on top and the line of the orchestrator', () => {
     ['an open question', { lead: lead('waiting'), parts: two }, 'Waits for you', '07.2 asks'],
     ['a question in the only subphase', { lead: lead('waiting'), parts: [asking] }, 'Waits for you', 'asks'],
     ['closed, #143 is yours', { ...closed, prs: [pr(143, true)] }, 'Waits for you', '#143 is yours'],
+    // seen failing with the question looked at first: `the wait is that of the pull request = 07.2 asks, want #143 is yours`
+    ['the wait is that of the pull request', { lead: { ...lead('waiting'), since: 1 }, parts: two, prs: [pr(143, true)] }, 'Waits for you', '#143 is yours'],
     ['a part in its review', { lead: lead('waiting'), ...inReview }, 'Waits for you', '07.2 is ready to look at'],
     ['a plan that is ready', { lead: lead('waiting'), stage: 'postmortem' }, 'Waits for you', 'The plan is ready'],
     ['a prompt', { lead: lead('waiting') }, 'Waits for you', 'Asks you in the chat'],
