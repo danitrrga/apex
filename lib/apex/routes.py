@@ -55,6 +55,12 @@ ROWS = [
     ("walk stop", None, "walk", ["stop"], "close a run's browser sessions, remove its login and profiles and stop the app: --run R | --dir D"),
     ("walk browser", None, "walk", ["browser"], "drive the run's headless browser as one session, through the agent-browser verbs a walk may use: --run R SESSION VERB [ARGS...]"),
     ("walk converge", None, "walk", ["converge"], "turn the verifiers' verified-*.json of a run into fix.json (for apex wave run --fix) and contradicted.json: --run R"),
+    # the factory: threads that run with nobody watching
+    ("daemon start", None, "daemon", ["start"], "start the factory's daemon in the background, or say what is missing"),
+    ("daemon run", None, "daemon", ["run"], "run the daemon in front, for a server's own service"),
+    ("daemon stop", None, "daemon", ["stop"], "end the daemon; the drivers of the threads go on"),
+    ("daemon status", None, "daemon", ["status"], "whether the daemon runs, and each thread with its status, what waits for the owner first"),
+    ("factory build", None, "factory", ["build"], "make a thread from a plan made by hand, starting the daemon when it is off: <folder with plan.md>"),
     # a pull request
     ("pr status", None, "pr", ["status"], "one line for a PR: its state, checks passed of total, the Review gate, auto-merge and head: N"),
     ("pr wait", None, "pr", ["wait"], "wait on a PR and print that line with its outcome: exit 0 merged, 1 failed or conflicting or closed, 3 the owner's move, 124 still waiting at --timeout (1500 s), 77 no gh: N [--timeout S]"),
@@ -81,7 +87,7 @@ ROWS = [
 
 # The names (first item of a row) of the commands that are in TypeScript: bin/apex starts src/door.mjs for them, and src/main.ts has
 # each one. Their rows keep the form of the others.
-TYPESCRIPT = set()
+TYPESCRIPT = {"daemon start", "daemon run", "daemon stop", "daemon status", "factory build"}
 
 # A command that is gone with no new name: the words that name it, and the one line that says where its job went. Refused like an old
 # name (exit 2, one line, `apex <words>: <text>`), so an agent that still calls it learns what to do instead.

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import { daemon as daemonCommand } from '../commands/daemon.ts';
 import { factory } from '../commands/factory.ts';
 import { round, serve } from '../daemon/daemon.ts';
@@ -15,7 +16,7 @@ import { planFolder, readEvents, readThread, requestsFolder, threadFolder, write
 import { github } from '../github/github.ts';
 import { orcaHost } from '../orca/orca.ts';
 import { hold, isHeld } from '../system/locks.ts';
-import { isAlive, startApart, startWithFiles } from '../system/processes.ts';
+import { isAlive, startWithFiles } from '../system/processes.ts';
 import { ToyGitHub } from './toys/github.ts';
 import { ToyOrca } from './toys/orca.ts';
 import { git, ToySteps, withWorktrees } from './toys/steps.ts';
@@ -82,14 +83,12 @@ function toys(dir: string, main: string, { does = {} as Record<string, 'asks'>, 
 
 if (ROLE === 'daemon') {
   const home = process.env.APEX_DAEMON_HOME!;
-  await serve(home, {
-    start: (folder) => startApart(process.execPath, [SELF, folder], { env: { ...process.env, APEX_TEST_ROLE: 'driver' } }),
-    sleep: () => pause(50),
-  });
+  // the start is the real one: it takes the driver from the thread's version folder
+  await serve(home, { sleep: () => pause(50) });
 } else if (ROLE === 'driver') {
   const home = process.env.APEX_DAEMON_HOME!;
   const dir = process.env.APEX_TEST_DIR!;
-  const folder = process.argv[2]!;
+  const folder = process.argv[3]!;
   writeFileSync(join(dir, 'driver.pid'), `${process.pid}`);
   const thread = (await readThread(folder)) as unknown as Led;
   await drive(home, folder, toys(dir, thread.main, { idle: true, real: true }).tools(thread.id, home));
@@ -120,10 +119,10 @@ function tests(): void {
     const toy = toys(dir, main, options);
 
     /** a plan made by hand and the request to build it, as `factory build` leaves them */
-    async function asked(id: string): Promise<string> {
+    async function asked(id: string, apex = join(import.meta.dirname, '../..')): Promise<string> {
       mkdirSync(planFolder(home, main, id), { recursive: true });
       writeFileSync(join(planFolder(home, main, id), 'plan.md'), 'a plan\n');
-      await submit(home, { kind: 'build', main, thread: id, apex: join(import.meta.dirname, '../..') });
+      await submit(home, { kind: 'build', main, thread: id, apex });
       return threadFolder(home, main, id);
     }
     const lead = (id: string) => drive(home, threadFolder(home, main, id), toy.tools(id, home));
@@ -302,7 +301,11 @@ function tests(): void {
 
   test('a driver lives on when the daemon is killed with all that it started', async () => {
     const w = await world();
-    const folder = await w.asked('t1');
+    // a version folder whose driver is this file with toys
+    const version = join(w.dir, 'version');
+    mkdirSync(join(version, 'src', 'daemon'), { recursive: true });
+    writeFileSync(join(version, 'src', 'daemon', 'driver.ts'), `process.env.APEX_TEST_ROLE = 'driver';\nawait import(${JSON.stringify(pathToFileURL(SELF).href)});\n`);
+    const folder = await w.asked('t1', version);
     const files = { stdout: join(w.dir, 'daemon.out'), stderr: join(w.dir, 'daemon.err') };
     const daemon = await startWithFiles(process.execPath, [SELF], files, { env: { ...process.env, APEX_TEST_ROLE: 'daemon' } });
     let driver = 0;

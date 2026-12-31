@@ -195,7 +195,7 @@ The `project` table:
 The file is generated, so change its source and not the file. For plasma that is the project file's field (`config/projects/<name>.claude.json`
 for a `project` key) or `plugin_settings.apex` of `config/plasma.json` for any other, then `plasma sync --apply NAME` (plain `plasma
 sync` shows what would change). Not every key reads from there:
-`project.name` is the project file's `project`; `project.default_branch` is read from git. It also writes `factory.ui_bugs` and `project.factory_branch`, which nothing reads. Where no setup tool writes the file, edit
+`project.name` is the project file's `project`; `project.default_branch` is read from git. Where no setup tool writes the file, edit
 `.claude/apex.json` by hand. Either way, end a model change with `apex model <role> <size>` to show the new value is the one in force; no
 command reads the other keys back, so re-read the file.
 
@@ -541,7 +541,7 @@ project's own tracker, read and written with its own tool, `gh issue` where that
 **The door to TypeScript.** A command whose name is in `routes.TYPESCRIPT` is in `src/main.ts` and not in `lib/apex/commands/`: its row
 stays as the others, and `bin/apex` finds `node` on `PATH` and starts `src/door.mjs` with the same arguments, input, output and exit
 code. Without a Node of the version `src/package.json` asks for (24.12 or newer), that command says so in one line and exits 1; every
-other command works as before. No command has moved yet.
+other command works as before. `apex daemon` and `apex factory` are the first that are there.
 
 ### apex model
 
@@ -604,6 +604,26 @@ adds each worker's API-list-price $ from its worktree's transcripts (null, never
 total; `--prs` adds this repository's open pull requests (none from a fork) on the phase's branch or a part's, each read as `apex pr status` reads it, with what the owner may
 do (`can_arm`, `can_merge`, `merge_needs_admin`). With no GitHub origin or no `gh`, `prs` is null and `prs_error` says why. Exit 0, 2 for a
 usage error or outside a repository.
+
+### apex daemon
+
+The factory's daemon leads threads with nobody watching. A thread is one build and one review of a plan, on a branch `factory/<id>` in a
+workspace of its own, up to the review record on its draft pull request. `apex daemon start` starts it in the background; it first looks
+for `git`, `gh` with its login, `gitleaks`, Python and Orca, and says what is missing (exit 1). `run` runs it in front, for a server's
+own service (exit 1 when one runs already). `stop` ends the daemon only. `status` says whether it runs and lists each thread with its
+status (`queued`, `running`, `waiting` for an answer, `stopped`, `done`, `needs-owner`, `failed`), what waits for the owner first.
+
+Every two seconds it takes the requests and starts a driver for each thread that may move: one program for each thread, started apart, so
+that it lives on when the daemon ends. A driver ends when its thread waits for somebody or has ended. One that fails writes why on its
+thread, and another is started a minute later. Everything is in `~/.apex-daemon/`, or in the folder `APEX_DAEMON_HOME` names:
+`requests/`, and for each project `threads/<id>/` (`thread.json`, `events.jsonl`; kept) and `plans/<id>/` (removed when the thread is
+done or failed).
+
+### apex factory
+
+`apex factory build <folder>` makes a thread from a plan made by hand: a folder with a `plan.md`, which is copied, so the folder may go
+afterwards. It starts the daemon when it is off and prints the thread's id. Exit 0, 1 when the daemon cannot start, 2 for a usage error,
+a folder without `plan.md` or a folder outside a repository.
 
 ### apex agent
 

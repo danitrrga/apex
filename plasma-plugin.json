@@ -9,6 +9,12 @@
   "ignore": true,
   "settings": true,
   "worktrees": true,
+  "node": "24.12.0",
+  "judge": [
+    "bin/apex",
+    "tags",
+    "judge"
+  ],
   "catalogue": [
     "bin/apex",
     "tags",
