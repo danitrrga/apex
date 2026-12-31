@@ -57,7 +57,7 @@ test('which phase or heal, and which part of it, a branch is, also under the old
     ['apex/v1-heal-07-simpler', where('v1/heal/07')],
     ['apex/v1-heal-07-33-x', where('v1/heal/07', '33')],
     ['fwx/v1-heal-07-33', where('v1/heal/07', '33')],
-    ['apex/v1-heal-07.33-x', where('v1/heal/07')],
+    ['apex/v1-heal-07-33x', where('v1/heal/07')],
     ['apex-wt/02.2-reader-0cf5288-1-T1', null],
     ['apex/v1-07x', null],
     ['apex/v1-alpha', null],
