@@ -1,0 +1,371 @@
+// The daemon and its drivers against the toy Orca, GitHub and steps over a real git repository. Rounds and drivers run in
+// memory; only the case that kills the daemon starts real processes: this file again, as daemon or driver by ROLE.
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
+import { daemon as daemonCommand } from '../commands/daemon.ts';
+import { factory } from '../commands/factory.ts';
+import { round, serve } from '../daemon/daemon.ts';
+import { drive, lockOf, shown, type DriverTools, type Led } from '../daemon/driver.ts';
+import { submit, takeRequests } from '../daemon/requests.ts';
+import { planFolder, readEvents, readThread, requestsFolder, threadFolder, writeThread } from '../daemon/store.ts';
+import { github } from '../github/github.ts';
+import { orcaHost } from '../orca/orca.ts';
+import { hold, isHeld } from '../system/locks.ts';
+import { isAlive, startApart, startWithFiles } from '../system/processes.ts';
+import { ToyGitHub } from './toys/github.ts';
+import { ToyOrca } from './toys/orca.ts';
+import { git, ToySteps, withWorktrees } from './toys/steps.ts';
+
+const ROLE = process.env.APEX_TEST_ROLE;
+const SELF = import.meta.filename;
+
+/** What a driver works with here. `does` is what the agent of a unit does in place of its task; `idle` agents never end. */
+function toys(dir: string, main: string, { does = {} as Record<string, 'asks'>, idle = false, real = false } = {}) {
+  const orca = new ToyOrca();
+  const toyHost = orcaHost({ run: orca.run, now: orca.now, sleep: orca.sleep, home: '/toy/home', env: {} });
+  const host = withWorktrees(toyHost, main, join(dir, 'trees'));
+  const hub = new ToyGitHub();
+  hub.pulls = [{ number: 5, url: 'u', state: 'OPEN', isDraft: true, headRefName: 'x', headRefOid: 'x', baseRefName: 'main' }];
+  let steps: ToySteps | undefined;
+  const world = { orca, host, hub, idle, steps: () => steps! };
+
+  async function act(): Promise<void> {
+    for (const worker of orca.workers) {
+      if (worker.state !== 'ready' || world.idle) continue;
+      const tree = worker.workspace;
+      const unit = /[\\/]([^\\/]+)-\d+\.md$/.exec(worker.brief)![1]!;
+      const run = (await git(tree, 'branch', '--show-current')).out.replace(/^apex-wt\//, '').replace(new RegExp(`-${unit}(-a\\d+)?$`), '');
+      const folder = join(tree, '.apex-agent', run, unit);
+      mkdirSync(folder, { recursive: true });
+      const report = join(folder, 'report.json');
+      let word = 'done';
+      if (/^r\d/.test(unit)) {
+        word = 'reviewed';
+        writeFileSync(report, '{}');
+      } else if (does[unit] === 'asks') {
+        delete does[unit];
+        word = 'question';
+        writeFileSync(report, JSON.stringify({ status: 'question', question: 'A or B?' }));
+      } else {
+        writeFileSync(join(tree, unit), `${unit}\n`);
+        await git(tree, 'add', unit);
+        await git(tree, 'commit', '-q', '-m', unit);
+        writeFileSync(report, JSON.stringify({ status: 'done', branch: (await git(tree, 'branch', '--show-current')).out }));
+      }
+      orca.says(worker.dispatch, `${word} ${report} commits=1`);
+      orca.settles(worker.dispatch);
+    }
+  }
+
+  const tools = (id: string, home: string) => async (): Promise<DriverTools> => ({
+    host,
+    command: (repo) => {
+      steps ??= new ToySteps(repo, join(main, '.git', 'apex'), planFolder(home, main, id), { waves: [['T1']] });
+      return steps.command;
+    },
+    github: (repo) => github(repo, hub.run),
+    now: real ? Date.now : orca.now,
+    sleep: async (ms) => {
+      if (real) await pause(50);
+      else orca.time += ms;
+      await act();
+    },
+    admit: async () => ({ admitted: true, commits: 1 }),
+    claudeHome: dir,
+  });
+  return { ...world, world, tools };
+}
+
+if (ROLE === 'daemon') {
+  const home = process.env.APEX_DAEMON_HOME!;
+  await serve(home, {
+    start: (folder) => startApart(process.execPath, [SELF, folder], { env: { ...process.env, APEX_TEST_ROLE: 'driver' } }),
+    sleep: () => pause(50),
+  });
+} else if (ROLE === 'driver') {
+  const home = process.env.APEX_DAEMON_HOME!;
+  const dir = process.env.APEX_TEST_DIR!;
+  const folder = process.argv[2]!;
+  writeFileSync(join(dir, 'driver.pid'), `${process.pid}`);
+  const thread = (await readThread(folder)) as unknown as Led;
+  await drive(home, folder, toys(dir, thread.main, { idle: true, real: true }).tools(thread.id, home));
+} else {
+  tests();
+}
+
+function tests(): void {
+  const made: string[] = [];
+  after(() => made.forEach((path) => rmSync(path, { recursive: true, force: true, maxRetries: 10 })));
+
+  async function world(options: Parameters<typeof toys>[2] = {}) {
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'apex-daemon-')));
+    made.push(dir);
+    writeFileSync(join(dir, 'gitconfig'), '');
+    Object.assign(process.env, {
+      HOME: dir, USERPROFILE: dir, CLAUDE_CONFIG_DIR: dir, GIT_CONFIG_GLOBAL: join(dir, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com',
+      APEX_DAEMON_HOME: join(dir, 'home'), APEX_TEST_DIR: dir,
+    });
+    const main = join(dir, 'repo');
+    mkdirSync(main);
+    await git(main, 'init', '-q', '-b', 'main');
+    writeFileSync(join(main, '.gitignore'), '.apex-agent/\n.apex/\n.claude/\n');
+    await git(main, 'add', '.');
+    await git(main, 'commit', '-q', '-m', 'first');
+    const home = join(dir, 'home');
+    const toy = toys(dir, main, options);
+
+    /** a plan made by hand and the request to build it, as `factory build` leaves them */
+    async function asked(id: string): Promise<string> {
+      mkdirSync(planFolder(home, main, id), { recursive: true });
+      writeFileSync(join(planFolder(home, main, id), 'plan.md'), 'a plan\n');
+      await submit(home, { kind: 'build', main, thread: id, apex: join(import.meta.dirname, '../..') });
+      return threadFolder(home, main, id);
+    }
+    const lead = (id: string) => drive(home, threadFolder(home, main, id), toy.tools(id, home));
+    const thread = async (id: string) => (await readThread(threadFolder(home, main, id))) as unknown as Led;
+    return { ...toy, dir, main, home, asked, lead, thread };
+  }
+
+  async function until(what: string, holds: () => boolean | Promise<boolean>): Promise<void> {
+    for (let tries = 0; tries < 400; tries++) {
+      if (await holds()) return;
+      await pause(50);
+    }
+    assert.fail(`never: ${what}`);
+  }
+
+  const requests = (home: string) => readdirSync(requestsFolder(home)).filter((name) => name.endsWith('.json')).length;
+
+  test('a request is one event, also when the daemon is cut while it takes it', async () => {
+    const w = await world();
+    const folder = await w.asked('t1');
+    await assert.rejects(takeRequests(w.home, async () => {
+      throw new Error('cut');
+    }), /cut/);
+    assert.equal(requests(w.home), 1, `requests after the cut = ${requests(w.home)}, want 1`);
+    const name = readdirSync(requestsFolder(w.home))[0]!;
+    const text = readFileSync(join(requestsFolder(w.home), name), 'utf8');
+    await takeRequests(w.home);
+    // cut after the event was written and before the file went
+    writeFileSync(join(requestsFolder(w.home), name), text);
+    await takeRequests(w.home);
+    assert.deepEqual((await readEvents(folder)).map((event) => event.type), ['request.build']);
+    assert.equal(requests(w.home), 0);
+    assert.equal((await w.thread('t1')).status, 'queued');
+  });
+
+  test('a request that cannot be used is put aside and holds up no other', async () => {
+    const w = await world();
+    await submit(w.home, { kind: 'stop', main: w.main, thread: 'nobody' });
+    await submit(w.home, { kind: 'build', main: w.main, thread: '../out', apex: 'x' });
+    await w.asked('t1');
+    await takeRequests(w.home);
+    assert.equal(requests(w.home), 0);
+    assert.equal(readdirSync(requestsFolder(w.home)).filter((name) => name.endsWith('.bad')).length, 2);
+    assert.equal((await w.thread('t1')).status, 'queued');
+  });
+
+  test('one driver for each thread, and a living one is left alone', async () => {
+    const w = await world();
+    const folders = [await w.asked('t1'), await w.asked('t2')];
+    const starts: string[] = [];
+    const start = async (folder: string) => {
+      starts.push(folder);
+      return process.pid;
+    };
+    const started = new Map<string, number>();
+    await round(w.home, started, start);
+    await round(w.home, started, start);
+    assert.deepEqual(starts.sort(), folders.sort(), 'one start for each thread');
+    // a daemon that comes back knows no number: the lock says that the driver lives
+    const locks = await Promise.all(folders.map((folder) => hold(lockOf(folder))));
+    await round(w.home, new Map(), start);
+    locks.forEach((lock) => lock.close());
+    assert.equal(starts.length, 2, `drivers started beside a living one = ${starts.length - 2}, want 0`);
+    // one that cannot be read is left
+    writeFileSync(join(folders[0]!, 'thread.json'), 'not json');
+    await round(w.home, new Map(), start);
+    assert.deepEqual(starts.slice(2), [folders.sort()[1]]);
+  });
+
+  test('a driver that finds the lock of its thread held ends at once', async () => {
+    const w = await world();
+    const folder = await w.asked('t1');
+    await takeRequests(w.home);
+    const first = await hold(lockOf(folder));
+    const second = w.lead('t1');
+    const early = await Promise.race([second, pause(2000, 'waits')]);
+    first.close();
+    const led = (await second) === 'held' ? 0 : 1;
+    assert.equal(led, 0, `thread led again after its end = ${led}, want 0`);
+    assert.equal(early, 'held');
+  });
+
+  test('a second daemon ends at once', async () => {
+    const w = await world();
+    mkdirSync(w.home, { recursive: true });
+    const first = await hold(join(w.home, 'daemon.lock'));
+    const stop = new AbortController();
+    const second = serve(w.home, { signal: stop.signal });
+    const early = await Promise.race([second, pause(2000, 'runs')]);
+    stop.abort();
+    first.close();
+    assert.equal(early, false, 'the second daemon did not end at once');
+  });
+
+  test('a thread goes from a request to the posted record, and leaves no plan and no sender', async () => {
+    const w = await world();
+    const folder = await w.asked('t1');
+    await takeRequests(w.home);
+    assert.equal(await w.lead('t1'), 'done', JSON.stringify(await w.thread('t1')));
+    const thread = await w.thread('t1');
+    assert.ok(thread.runs.build && thread.runs.review);
+    assert.equal(w.steps().count('wave', 'close'), 1);
+    assert.equal((await git(thread.tree!.path!, 'branch', '--show-current')).out, 'factory/t1');
+    assert.ok(existsSync(join(thread.tree!.path!, 'T1')), 'the work is not on the thread’s branch');
+    assert.ok(!existsSync(planFolder(w.home, w.main, 't1')), 'the plan is still there');
+    assert.equal([...w.orca.terminals.values()].filter((terminal) => terminal.open).length, 0, 'the sender is open');
+    assert.equal(await shown(folder, thread), 'done');
+    assert.equal(await w.lead('t1'), 'idle');
+  });
+
+  test('a question waits, and its answer is handed to the agent that asked', async () => {
+    const w = await world({ does: { T1: 'asks' } });
+    const folder = await w.asked('t1');
+    await takeRequests(w.home);
+    assert.equal(await w.lead('t1'), 'waiting', JSON.stringify(await w.thread('t1')));
+    assert.equal((await w.thread('t1')).question!.question, 'A or B?');
+    const starts: string[] = [];
+    await round(w.home, new Map(), async (at) => (starts.push(at), process.pid));
+    assert.deepEqual(starts, [], 'a thread that waits was started');
+
+    const file = join(w.dir, 'answer.md');
+    writeFileSync(file, 'take B\n');
+    await submit(w.home, { kind: 'answer', main: w.main, thread: 't1', file });
+    // a question that the worker asked since the one the answer is for gets none
+    const asked = await w.thread('t1');
+    await writeThread(folder, { ...asked, question: { ...asked.question!, since: 'earlier' } });
+    await takeRequests(w.home);
+    assert.equal(await w.lead('t1'), 'waiting');
+    assert.equal(w.orca.messages.length, 0, 'an answer to an older question was sent');
+
+    await submit(w.home, { kind: 'answer', main: w.main, thread: 't1', file });
+    w.world.idle = true;
+    let led: Promise<unknown> | undefined;
+    await round(w.home, new Map(), async () => ((led = w.lead('t1')), process.pid));
+    assert.ok(led, 'the answer started no driver');
+    let over = false;
+    void led.then(() => (over = true));
+    await until('a follow-up, or the end of the driver', () => over || w.orca.messages.length > 0);
+    const now = await shown(folder, await w.thread('t1'));
+    assert.equal(now, 'running', `thread after its answer = ${now}, want running`);
+    assert.match(readFileSync(w.orca.messages[0]!.body, 'utf8'), /take B/);
+    w.world.idle = false;
+    assert.equal(await led, 'done', JSON.stringify(await w.thread('t1')));
+  });
+
+  test('a stop ends the agents and the thread, until it is asked to build again', async () => {
+    const w = await world({ idle: true });
+    const folder = await w.asked('t1');
+    await takeRequests(w.home);
+    const led = w.lead('t1');
+    await until('a worker', () => w.orca.workers.length > 0);
+    await submit(w.home, { kind: 'stop', main: w.main, thread: 't1' });
+    await takeRequests(w.home);
+    assert.equal(await led, 'stopped');
+    assert.ok(w.orca.workers.every((worker) => worker.state !== 'ready'), 'an agent still works');
+    assert.equal(await w.lead('t1'), 'idle');
+    await w.asked('t1');
+    await takeRequests(w.home);
+    w.world.idle = false;
+    assert.equal(await w.lead('t1'), 'done', JSON.stringify(await w.thread('t1')));
+    assert.equal(await shown(folder, await w.thread('t1')), 'done');
+  });
+
+  test('a driver that fails says why and is not started again at once', async () => {
+    const w = await world();
+    const folder = await w.asked('t1');
+    await takeRequests(w.home);
+    await drive(w.home, folder, async () => {
+      throw new Error('no python');
+    });
+    assert.equal((await w.thread('t1')).fault!.why, 'no python');
+    const starts: string[] = [];
+    await round(w.home, new Map(), async (at) => (starts.push(at), process.pid));
+    assert.deepEqual(starts, []);
+  });
+
+  test('a driver lives on when the daemon is killed with all that it started', async () => {
+    const w = await world();
+    const folder = await w.asked('t1');
+    const files = { stdout: join(w.dir, 'daemon.out'), stderr: join(w.dir, 'daemon.err') };
+    const daemon = await startWithFiles(process.execPath, [SELF], files, { env: { ...process.env, APEX_TEST_ROLE: 'daemon' } });
+    let driver = 0;
+    try {
+      await until('the driver leads', async () => existsSync(join(w.dir, 'driver.pid')) && !!isHeld(lockOf(folder)));
+      driver = Number(readFileSync(join(w.dir, 'driver.pid'), 'utf8'));
+      // its group where there are groups; on Windows what it did not start apart ends with it
+      process.kill(process.platform === 'win32' ? daemon.pid : -daemon.pid, 'SIGKILL');
+      await daemon.ended;
+      await pause(500);
+      const now = await shown(folder, await w.thread('t1'));
+      assert.equal(now, 'running', `thread after the daemon was killed = ${now}, want running`);
+      await submit(w.home, { kind: 'stop', main: w.main, thread: 't1' });
+      await takeRequests(w.home);
+      await until('the driver ends at the stop', () => !isAlive(driver));
+      assert.equal((await w.thread('t1')).status, 'stopped', readFileSync(files.stderr, 'utf8'));
+    } finally {
+      for (const pid of [daemon.pid, driver]) if (pid && isAlive(pid)) process.kill(pid, 'SIGKILL');
+    }
+  });
+
+  test('`factory build` keeps the plan, asks for it and starts the daemon', async () => {
+    const w = await world();
+    const source = join(w.dir, 'My plan.v2');
+    mkdirSync(source);
+    writeFileSync(join(source, 'plan.md'), 'a plan\n');
+    let started = 0;
+    const start = async () => (started++, undefined);
+    assert.equal(await factory(['build', join(w.dir, 'nothing')], { cwd: w.main, start }), 2);
+    assert.equal(await factory(['build', source], { cwd: w.main, start }), 0);
+    assert.equal(started, 1);
+    await takeRequests(w.home);
+    const ids: string[] = [];
+    await round(w.home, new Map(), async (folder) => (ids.push(folder), process.pid));
+    assert.equal(ids.length, 1);
+    const thread = (await readThread(ids[0]!)) as unknown as Led;
+    assert.match(thread.id, /^[0-9a-f]{6}-My-plan-v2$/);
+    assert.equal(readFileSync(join(planFolder(w.home, w.main, thread.id), 'plan.md'), 'utf8'), 'a plan\n');
+    // a daemon that cannot start leaves nothing asked
+    assert.equal(await factory(['build', source], { cwd: w.main, start: async () => 'no gitleaks' }), 1);
+    assert.equal(requests(w.home), 0);
+  });
+
+  test('`daemon start` says what is missing and `daemon status` what there is', async () => {
+    const w = await world();
+    const said: string[] = [];
+    const path = process.env.PATH;
+    const out = (line: string) => void said.push(line);
+    process.env.PATH = join(w.dir, 'empty');
+    try {
+      assert.equal(await daemonCommand(['start'], { out, host: { missing: async () => 'Orca is not running' } }), 1);
+    } finally {
+      process.env.PATH = path;
+    }
+    for (const what of ['git', 'gh', 'gitleaks', 'Python', 'Orca is not running']) {
+      assert.ok(said.join('\n').includes(what), `not named as missing: ${what} in ${said.join(' | ')}`);
+    }
+    await w.asked('t1');
+    await takeRequests(w.home);
+    said.length = 0;
+    assert.equal(await daemonCommand(['status'], { out }), 0);
+    assert.deepEqual(said, ['daemon: off', 't1  queued']);
+    assert.equal(await daemonCommand(['stop'], { out }), 0);
+    assert.equal(await daemonCommand(['status', 'x'], { out }), 2);
+  });
+}
