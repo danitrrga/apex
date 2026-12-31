@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""lib/apex/cards.py (02.4 T1): what a person reads on the cards of a toy part while it is built, when it is built, when it asks and when it fails or stops.
+"""lib/apex/cards.py (02.4 T1, T3): what a person reads on the cards of a toy part while it is built, when it is built, when it asks and when it fails or stops,
+and on those of a plan, a pull request, a finished phase and a finished clean-up.
 
 A toy repository holds the plans, the run files, the workers' reports and, in a config folder of its own, their transcripts. The time of now is given.
 
@@ -15,6 +16,7 @@ Seen red on variants of cards.py:
 import datetime
 import json
 import os
+import shutil
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -48,11 +50,11 @@ ALPHA = os.path.join(repo, ".apex", "milestones", "v2", "phases", "01-alpha")
 RUNS = os.path.join(repo, ".git", "apex", "runs")
 
 
-def plan(folder, tasks, body="", subphase=None):
+def plan(folder, tasks, body="", subphase=None, goals=2):
     """`tasks` is [(id, wave, title)]; a title of None is left out of the frontmatter."""
     rows = [dict({"id": i, "part": 1, "type": "feature", "wave": w, "files": [i], "depends_on": [], "tests": [], "size": "small", "ui": True},
                  **({"title": t} if t else {}), **({"subphase": subphase} if subphase else {})) for i, w, t in tasks]
-    head = {"size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": [{"id": "C%d" % n, "text": "t", "measure": "m"} for n in (1, 2)],
+    head = {"size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": [{"id": "C%d" % n, "text": "t", "measure": "m"} for n in range(1, goals + 1)],
             "tasks": rows, "not_built": [], "later": []}
     helpers.write(folder, "plan.md", "---\n%s\n---\n\n%s" % (json.dumps(head), body))
 
@@ -76,13 +78,13 @@ def run(name, part, workers, state="done", ended=30, **more):
         st["workers"]["%s/%d" % (rec["unit"], rec["attempt"])] = rec
         if at is not None:
             report = os.path.join(rec["worktree"], ".apex-agent", name, rec["unit"], "report.json")
-            helpers.write(repo, report.replace(os.sep, "/"), json.dumps({"status": "done", "did": did}))
+            helpers.write(os.getcwd(), report.replace(os.sep, "/"), json.dumps({"status": "done", "did": did}))
             os.utime(report, (m(at), m(at)))
         if cost is not None:
             row = {"type": "assistant", "timestamp": datetime.datetime.fromtimestamp(m(1), datetime.timezone.utc).isoformat(),
                    "message": {"id": "m", "model": "claude-opus-5-5", "usage": {"input_tokens": int(cost * 250_000)}}}  # $4 a million
             helpers.write(os.environ["CLAUDE_CONFIG_DIR"], "projects/%s/s.jsonl" % rec["worktree"], json.dumps(row) + "\n")
-    path = helpers.write(RUNS, name + "/state.json", json.dumps(st))
+    path = helpers.write(os.path.join(os.getcwd(), ".git", "apex", "runs"), name + "/state.json", json.dumps(st))
     os.utime(path, (m(ended), m(ended)))
 
 
@@ -255,8 +257,167 @@ eq("sub of a phase without subphases", facts.get("sub"), None)
 eq("a run of a close is left out", [w["label"] for w in facts["waves"]], ["Wave 1"])
 refused("a part with no run", "built", os.path.join(PHASE, "01.9-none"), cards.NotTrue)
 eq("the kinds", sorted(cards.KINDS), sorted(["waves", "built", "merged", "finished", "heal", "plan", "ask", "look", "merge", "fail", "stop"]))
-for kind in ("merged", "merge", "finished", "heal", "plan"):
-    refused("%s, not there yet" % kind, kind, ALPHA, cards.NotTrue)
+
+# ---- the cards of a plan, a pull request and an end: the documents in `repo`, the command typed in `code` -------------------------
+FAKE_GH = r'''
+import json, os, sys
+a = sys.argv[1:]
+pulls = json.load(open(os.environ["FAKE_GH"]))
+if a == ["api", "--method", "POST", "graphql", "--input", "-"]:
+    print(json.dumps({"data": {"repository": {"pullRequest": pulls.get(str(json.load(sys.stdin)["variables"]["number"]))}}}))
+elif a[:3] == ["api", "--method", "GET"] and len(a) == 4 and a[3].startswith("repos/example/toy/rules/branches/master"):
+    print("[]")
+elif a == ["api", "--method", "GET", "repos/example/toy/branches/master"]:
+    print(json.dumps({"name": "master", "protected": False}))
+else:
+    sys.exit("fake gh: unexpected arguments: %s" % " ".join(a))
+'''
+
+
+def pull(number, state="OPEN", said=None):
+    nodes = [{"__typename": "CheckRun", "name": n, "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": False} for n in ("lint", "tests")]
+    if said:
+        nodes.append({"__typename": "StatusContext", "context": "Review gate", "state": "PENDING", "description": said, "isRequired": False})
+    return {"number": number, "state": state, "isDraft": False, "baseRefName": "master", "headRefOid": "head%d" % number, "mergeStateStatus": "CLEAN",
+            "autoMergeRequest": None, "labels": {"nodes": []},
+            "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"totalCount": len(nodes), "pageInfo": {"hasNextPage": False}, "nodes": nodes}}}}]}}
+
+
+tools = helpers.mkdtemp("apex-card-gh-")
+helpers.stub(tools, "gh", FAKE_GH)
+os.environ["PATH"] = tools + os.pathsep + os.environ["PATH"]
+os.environ["FAKE_GH"] = helpers.write(tools, "pulls.json", json.dumps({
+    "7": pull(7, "MERGED"), "8": pull(8, said="critical [area:gate]: owner merges"),
+    "9": pull(9, said="critical [area:gate]: review record valid at abc1234; owner merges")}))
+code = helpers.toy_repo()
+helpers.git(code, "remote", "add", "origin", "https://github" + ".com/example/toy.git")
+os.chdir(code)
+CODE_RUNS = os.path.join(code, ".git", "apex", "runs")
+
+
+def got(kind, folder, **kw):
+    """The facts of a card that has to be one; `{}` and a FAIL with the reason when it is refused."""
+    try:
+        return card(kind, folder, **kw)[0]
+    except (cards.Nothing, cards.NotTrue) as e:
+        s.ok("%s = %s" % (kind, e), False)
+        return {}
+
+
+def audit(folder, *rows):
+    """`rows` are (minute, detail) of `stage` rows."""
+    iso = lambda at: datetime.datetime.fromtimestamp(m(at), datetime.timezone.utc).isoformat()
+    helpers.write(folder, "audit.tsv", "".join("\t".join(r) + "\n" for r in [("date", "kind", "sha", "detail", "rc")] + [(iso(at), "stage", "", d, "") for at, d in rows]))
+
+
+def step(runs, run_name, n, kind, result, **more):
+    helpers.write(runs, "%s/%d-%s.json" % (run_name, n, kind), json.dumps(dict({"step": kind, "result": result}, **more)))
+
+
+def rows(facts):
+    return [(p.get("n"), p.get("name"), p.get("line"), len(p.get("strip", []))) for p in facts.get("parts", [])]
+
+
+FACTORY = os.path.join(repo, ".apex", "milestones", "v3", "phases", "01-factory")
+reader, loop, dropped = (os.path.join(FACTORY, n) for n in ("01.1-reader", "01.2-loop", "01.3-dropped"))
+plan(FACTORY, [("P1", 1, "The reader of the files")], subphase="01.1-reader", goals=5)
+plan(reader, [("T1", 1, "Read"), ("T2", 1, "Check")])
+plan(loop, [("T3", 1, "Run")])
+plan(dropped, [("T4", 1, "Never")])
+audit(dropped, (0, "cancelled not wanted"))
+
+facts = got("plan", FACTORY)
+eq("plan", (facts.get("title"), facts.get("sub"), facts.get("nums"), facts.get("mark")), ("The plan is ready", "Factory", ["2 parts", "3 tasks"], "waits"))
+eq("its parts", rows(facts), [("1", "Reader", "2 tasks", 1), ("2", "Loop", "1 task", 1)])
+eq("every agent of a plan is still to come", {b["state"] for p in facts.get("parts", []) for r in p["strip"] for b in r}, {"todo"})
+facts = got("plan", ALPHA)
+eq("plan without subphases", (facts.get("nums"), facts.get("parts")), (["1 task"], None))
+
+# a pull request
+GATE = os.path.join(repo, ".apex", "milestones", "v3", "phases", "02-gate")
+plan(GATE, [("T1", 1, "Guard")])
+seat = lambda unit, **kw: worker(unit, 20, 21, "reviewed r.json looked_at=1", **kw)
+run("gate-close-aaa-1", GATE, [seat("r1"), seat("r1-review", agent="antigravity", model="gemini-3-pro"), seat("r1-sec"),
+                               seat("r2-recheck")], args={"from": "close"})
+found = [{"id": "r1-F%d" % n, "severity": "medium"} for n in (1, 2, 3)]
+step(CODE_RUNS, "gate-close-aaa-1", 1, "findings", {"items": found, "routes": {"r1-F1": "fix", "r1-F2": "fix", "r1-F3": "dismissed"}})
+step(CODE_RUNS, "gate-close-aaa-1", 2, "integrate", {"ok": True}, args={"findings": ["r1-F1", "r1-F2"]})
+facts = got("merged", GATE, pr=7)
+eq("merged", (facts.get("title"), facts.get("sub"), facts.get("nums")), ("Gate is merged", "#7, read by two reviewers and Gemini", ["2 of 3 findings repaired"]))
+facts = got("merged", loop, pr=7)
+eq("merged, a change that nobody had to read", (facts.get("title"), facts.get("sub"), facts.get("nums")), ("01.2 is merged", "#7", None))
+for what, kind, number in (("merged, on an open pull request", "merged", 9), ("merged, on no pull request", "merged", None),
+                           ("merged, on a number GitHub does not know", "merged", 4), ("merge, for #8 with no review yet", "merge", 8),
+                           ("merge, on a merged pull request", "merge", 7)):
+    try:
+        card(kind, GATE, pr=number)
+        s.ok("%s = a card, want none" % what, False)
+    except cards.NotTrue:
+        s.ok(what, True)
+facts = got("merge", reader, pr=9)
+eq("merge", (facts.get("title"), facts.get("sub"), facts.get("nums"), facts.get("ticks"), facts.get("mark")),
+   ("#9 waits for your merge", "The reader of the files", ["2 checks passed"], {"count": 2, "tone": "plain"}, "waits"))
+
+# a finished phase: one part was built here, one where the documents are, and the closing run is there too
+refused("finished, on a phase that is not closed", "finished", FACTORY, cards.NotTrue)
+audit(FACTORY, (-60, "executing"), (100, "closed PR https://github.com/example/toy/pull/9"))
+audit(reader, (50, "closed PR https://github.com/example/toy/pull/7 filed: x"))
+audit(loop, (60, "closed commit abc1234"))
+run("reader-aaa-1", reader, [worker("T1", 0, 5, cost=1), worker("T2", 0, 4, cost=1)])
+os.chdir(repo)
+run("loop-aaa-1", loop, [worker("T3", 10, 16, cost=1)])
+run("factory-close-aaa-1", FACTORY, [worker("r1", 20, 22, "reviewed r.json looked_at=1", cost=1)], args={"from": "close"})
+os.chdir(code)
+# the reports of the documents' runs were written under `repo`, where their relative worktrees are
+for name in os.listdir(repo):
+    if name.startswith("wt") and not os.path.exists(os.path.join(code, name)):
+        shutil.copytree(os.path.join(repo, name), os.path.join(code, name))
+judged = [{"id": "C%d" % n, "met": "no" if n == 5 else "yes", "evidence": "e"} for n in range(1, 6)]
+step(RUNS, "factory-close-aaa-1", 1, "findings", {"criteria": judged})
+
+
+def chat(home, sid, cost=None):
+    """A chat bound to the phase in the Apex folder of `home`; without `cost` it has no transcript."""
+    helpers.write(home, ".git/apex/sessions/%s.json" % sid, json.dumps({"phase_dir": ".apex/milestones/v3/phases/01-factory"}))
+    if cost is not None:
+        row = {"type": "assistant", "timestamp": datetime.datetime.fromtimestamp(m(1), datetime.timezone.utc).isoformat(),
+               "message": {"id": "m", "model": "claude-opus-5-5", "usage": {"input_tokens": int(cost * 250_000)}}}
+        helpers.write(os.environ["CLAUDE_CONFIG_DIR"], "projects/lead/%s.jsonl" % sid, json.dumps(row) + "\n")
+
+
+facts = got("finished", FACTORY)
+eq("price of the phase with no chat bound to it", facts.get("price"), None)
+chat(repo, "lead", cost=6)
+facts = got("finished", FACTORY)
+eq("finished", (facts.get("title"), facts.get("sub"), facts.get("nums")), ("Factory is finished", "4 of 5 goals are met", ["4 agents", "13m"]))
+eq("price of the phase", facts.get("price"), "$10.00")
+eq("its parts", rows(facts), [("1", "Reader", "#7  $2.00", 1), ("2", "Loop", "$1.00", 1)])
+chat(repo, "gone")
+eq("price of the phase with one chat unread", got("finished", FACTORY).get("price"), None)
+os.remove(os.path.join(repo, ".git", "apex", "sessions", "gone.json"))
+step(RUNS, "factory-close-aaa-1", 1, "findings", {"criteria": [dict(c, met="yes") for c in judged]})
+eq("all goals met", got("finished", FACTORY).get("sub"), "All 5 goals are met")
+os.remove(os.path.join(RUNS, "factory-close-aaa-1", "1-findings.json"))
+eq("goals that nobody judged", got("finished", FACTORY).get("sub"), "5 goals")
+plan(os.path.join(FACTORY, "01.4-unbuilt"), [("T5", 1, "Later")])
+facts = got("finished", FACTORY)
+eq("a part with no run here", (facts.get("price"), facts.get("nums"), rows(facts)[-1:]), (None, None, [("4", "Unbuilt", None, 0)]))
+
+# a finished clean-up: one run names its folder, the other a temporary one and is known by its branch
+HEAL = os.path.join(repo, ".apex", "milestones", "v2", "heal", "07-clean-up")
+status = "# Status: 07-clean-up\n%s\nDone.\nPull requests: 611, 612, example/other#71\n"
+helpers.write(HEAL, "status.md", status % "Open")
+run("pin-aaa-1", os.path.join(HEAL, "01-pin"), [], branch="apex/v2-heal-07-01-pin")
+run("ask-bbb-1", os.path.join(helpers.mkdtemp("apex-card-tmp-"), "09-consent"), [], branch="apex/v2-heal-07-09-consent")
+run("other-ccc-1", os.path.join(helpers.mkdtemp("apex-card-tmp-"), "03-else"), [], branch="apex/v2-heal-070-03-else")
+refused("heal, while it is open", "heal", HEAL, cards.NotTrue)
+helpers.write(HEAL, "status.md", status % ("Closed: %04d-01-01" % 2000))
+facts = got("heal", HEAL)
+eq("heal", (facts.get("title"), facts.get("sub"), facts.get("nums"), facts.get("ticks")),
+   ("The clean-up is finished", "Heal 07", ["2 pieces", "3 repairs"], {"count": 2, "tone": "good"}))
+helpers.write(HEAL, "status.md", "# Status: 07-clean-up\nClosed: %04d-01-01\n" % 2000)
+eq("a clean-up with no line of pull requests", got("heal", HEAL).get("nums"), ["2 pieces"])
+os.chdir(repo)
 
 # ---- the samples: the facts of the 16 states of the settled page -------------------------------------------------------
 with open(os.path.join(helpers.ROOT, "tests", "card_samples.json"), encoding="utf-8") as f:
