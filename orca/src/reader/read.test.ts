@@ -139,7 +139,7 @@ test('one whole picture of two projects', async () => {
   assert.equal(r.picture.view, SHOP)
   assert.deepEqual(r.picture.silent, {})
   assert.deepEqual(agents(r).map((a) => [a.id, a.state, a.started, a.usd, a.beats]), [
-    ['07.1/T1', 'done', 1100, 3, [1100]],
+    ['07.1/T1', 'done', 1100, 2, [1100]], // a million input tokens of Sonnet, at the price of data/prices.json
     ['07.1/T2', 'asking', 1000, null, null],
     ['07.1/T3', 'todo', null, null, null],
   ])
