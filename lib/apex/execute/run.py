@@ -73,7 +73,7 @@ State is `<apex folder>/runs/<run>/state.json`: the Orca run and the terminal ma
 calls it made (in order, with their results) and the result. `--resume R` runs the same path again: a call the journal holds is not made again (its
 result is read from it: a call replays the first entry not yet replayed whose words equal it exactly, never looking past a `wave merge`, since a wave's
 executors end in any order), a worker the state holds is polled, not started again, and a start that was cut is settled with Orca's list of the run's workers (`Run.cut_start`). One live run per branch: a second `wave run` on it exits 2 naming the
-run and `--resume`, and a lock on the branch (`lock_branch`, held until the process ends) closes the gap before the first record is written. A settled
+run and `--resume`, and a lock on the branch (`lock_branch`, held while the command runs) closes the gap before the first record is written. A settled
 worker that cannot be released after RELEASE_TRIES keeps its slot: the run ends failed and starts nobody beside it. Whatever the ending, the run removes
 every worktree it made that holds no unmerged or uncommitted work and whose worker was released (execute/cleanup.py, which never forces) and names the
 rest in `kept` with the reason; each worker's report.json was copied into the run's folder (`reports/<unit>/report.json`, `reports/<unit>.a<k>/` for its k-th attempt) as it was released, so a failed or
@@ -168,17 +168,17 @@ def resumable(st):
 
 
 def lock_branch(top, branch):
-    """The open, exclusively locked file of `branch`'s one-run lock: take it before looking for a live run and keep it until the process ends
-    (the lock goes with it, so a run that was killed blocks nobody). Two `wave run` commands on one branch cannot both pass this."""
+    """`branch`'s one-run lock, held until its `close()`: take it before looking for a live run and keep it while the command runs (the lock goes
+    with the process however it ends, so a run that was killed blocks nobody). Two `wave run` commands on one branch cannot both pass this.
+    The daemon in TypeScript takes the same lock (src/system/locks.ts)."""
     path = lock_path(top, branch)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    f = open(path, "a+b")
     try:
-        sysutil.wait_lock(f, 0.2)  # a probe (`sysutil.held`) holds it for an instant
-    except OSError:  # TimeoutError too: another run holds it
-        f.close()
+        return sysutil.hold(path, 0.2)  # a probe (`sysutil.is_held`) holds it for an instant
+    except TimeoutError:
         raise WaveError("another `apex wave run` on %s is starting or running (lock %s): wait for it" % (branch, path))
-    return f
+    except OSError as e:
+        raise WaveError("cannot take the run lock of %s: %s" % (branch, e))
 
 
 def copy_report(run, folder, worktree, unit, overwrite=True, attempt=1):

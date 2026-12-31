@@ -3,6 +3,7 @@ it carries its own copy of the few calls plasma's plasma/sysutil.py also has.
 
 - lock: an exclusive lock on a file, given up after `timeout` seconds (fcntl.flock; msvcrt.locking on Windows); try_lock, wait_lock
   and unlock do the same on a file the caller keeps open (a lock held for the life of the process).
+- hold / is_held: a lock that Node takes too (src/system/locks.ts): a small SQLite file under BEGIN EXCLUSIVE.
 - open_append: a binary descriptor whose every write lands whole at the end of the file, LF on every system (a text-mode append writes CRLF on Windows).
 - pid_alive: whether a live process has a pid, without signalling it (os.kill(pid, 0) on Windows terminates the process).
 - spawn_group / kill_group: a process started in a group of its own (a new session on POSIX, a job object on Windows), and the
@@ -81,6 +82,43 @@ def held(path):
         return None
     except OSError:  # TimeoutError too: another holder
         return True
+
+
+def hold(path, timeout=None):
+    """The lock of the file `path`, made when missing: held until the handle's `close()` or the end of the process. TimeoutError after `timeout`
+    seconds of another holder (0: ask once; None: no limit). Only SQLite's "busy" (5) says there is one; every other failure is an OSError."""
+    try:
+        import sqlite3  # here, not at the top: a Python built without it still runs everything that takes no such lock
+    except ImportError as e:
+        raise OSError("this Python has no sqlite3 module, which apex needs to lock %s (%s)" % (path, e))
+    deadline = None if timeout is None else time.monotonic() + timeout
+    while True:
+        db = None
+        try:
+            db = sqlite3.connect(path, timeout=0, isolation_level=None, check_same_thread=False)
+            db.execute("BEGIN EXCLUSIVE")
+            return db
+        except sqlite3.Error as e:
+            if db is not None:
+                db.close()
+            if getattr(e, "sqlite_errorcode", 0) % 256 != 5:
+                raise OSError("cannot lock %s: %s" % (path, e))
+        if deadline is not None and time.monotonic() >= deadline:
+            raise TimeoutError("another process still holds %s after %ss" % (path, timeout))
+        time.sleep(0.01)
+
+
+def is_held(path):
+    """Whether somebody holds the lock `hold` takes on `path` now (it is not kept); None when there is no file. OSError when it cannot be asked."""
+    try:
+        os.stat(path)
+    except FileNotFoundError:
+        return None
+    try:
+        hold(path, 0.2).close()  # another probe holds it for an instant
+    except TimeoutError:
+        return True
+    return False
 
 
 def _held_elsewhere(e):

@@ -403,33 +403,34 @@ def case_lock_probes():
     path = os.path.join(helpers.mkdtemp("apex-lock-"), "l")
     open(path, "wb").close()
 
-    def held_for_an_instant(lock_file, ask):
-        with open(lock_file, "a+b") as other:
-            sysutil.try_lock(other)
-            holding, real = [True], sysutil.time.sleep
+    def held_for_an_instant(take, give, ask):
+        take()
+        holding, real = [True], sysutil.time.sleep
 
-            def let_go(seconds):
-                if holding:
-                    holding.pop()
-                    sysutil.unlock(other)
-                real(seconds)
-            sysutil.time.sleep = let_go
-            try:
-                return ask()
-            except Exception as e:
-                return type(e).__name__
-            finally:
-                sysutil.time.sleep = real
-                if holding:
-                    sysutil.unlock(other)
+        def let_go(seconds):
+            if holding:
+                holding.pop()
+                give()
+            real(seconds)
+        sysutil.time.sleep = let_go
+        try:
+            return ask()
+        except Exception as e:
+            return type(e).__name__
+        finally:
+            sysutil.time.sleep = real
+            if holding:
+                give()
 
-    s.eq("probe: another reader's instant is not held", held_for_an_instant(path, lambda: sysutil.held(path)), False)
+    with open(path, "a+b") as other:
+        s.eq("probe: another reader's instant is not held", held_for_an_instant(lambda: sysutil.try_lock(other), lambda: sysutil.unlock(other), lambda: sysutil.held(path)), False)
     branch_lock = run.lock_path(repo, "phase")
     os.makedirs(os.path.dirname(branch_lock), exist_ok=True)
-    got = held_for_an_instant(branch_lock, lambda: run.lock_branch(repo, "phase"))
+    reader = []
+    got = held_for_an_instant(lambda: reader.append(sysutil.hold(branch_lock, 0)), lambda: reader[0].close(), lambda: run.lock_branch(repo, "phase"))
     s.ok("probe: a reader's instant does not refuse a starting run -> %r" % got, hasattr(got, "close"))
     if hasattr(got, "close"):
-        s.eq("probe: a holder that stays is held (control)", sysutil.held(branch_lock), True)
+        s.eq("probe: a holder that stays is held (control)", sysutil.is_held(branch_lock), True)
         got.close()
 
     real_take = sysutil._take
@@ -444,6 +445,37 @@ def case_lock_probes():
     finally:
         sysutil._take = real_take
     s.eq("probe: a file that is not there is no lock", sysutil.held(path + ".none"), None)
+
+
+def case_run_is_alive_by_process_and_lock():
+    """A run is alive only with a live process and a held branch lock. A run that was killed left its lock file behind, and its pid may now be another
+    process's (this one stands for it); a lock that cannot be read (a folder in the file's place) says nothing, so that run counts as alive.
+    Seen red: with every lock file counted as held: FAIL: a run whose process is dead = alive, want dead
+      with an unreadable lock counted as free: FAIL: a run whose lock cannot be read = dead, want alive"""
+    from apex.execute import cleanup, run
+    repo = helpers.toy_repo()
+    st = {"state": "active", "branch": "phase", "pid": os.getpid()}
+
+    def seen():
+        return "alive" if cleanup.running(repo, st) else "dead"
+
+    code = "import sys\nsys.path.insert(0, %r)\nfrom apex.execute import run\nlock = run.lock_branch(%r, 'phase')\nprint('LOCKED', flush=True)\nsys.stdin.read()\n"
+    holder = subprocess.Popen([PY, "-c", code % (os.path.join(ROOT, "lib"), repo)], cwd=repo, env=helpers.clean_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        s.eq("the run holds its lock", holder.stdout.readline().strip(), "LOCKED")
+        got = seen()
+        s.ok("a run whose process lives and holds its lock = %s, want alive" % got, got == "alive")
+    finally:
+        holder.kill()
+        holder.wait(timeout=30)
+    path = run.lock_path(repo, "phase")
+    s.ok("the killed run left its lock file", os.path.isfile(path))
+    got = seen()
+    s.ok("a run whose process is dead = %s, want dead" % got, got == "dead")
+    os.remove(path)
+    os.mkdir(path)
+    got = seen()
+    s.ok("a run whose lock cannot be read = %s, want alive" % got, got == "alive")
 
 
 def case_record_with_no_path():
@@ -633,6 +665,7 @@ case_dead_run_retired()
 case_retire_asks_once()
 case_retire_unanswered()
 case_lock_probes()
+case_run_is_alive_by_process_and_lock()
 case_listed_command_lines()
 case_record_with_no_path()
 case_unreadable_state()

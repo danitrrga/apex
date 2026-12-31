@@ -214,6 +214,7 @@ def do_run(argv):
     if orch is not None and not _ORCHESTRATOR.match(orch):
         sys.stderr.write("apex wave run: --orchestrator takes orca_session_id:<uuid> (the address of the chat that starts the run), not %r\n" % orch)
         return 2
+    lock = None
     try:
         top = base.require_top(os.getcwd())
         if "--resume" not in got:
@@ -241,7 +242,7 @@ def do_run(argv):
             if own != here:
                 raise base.WaveError("run %s works in the repository %s and the checkout %s is a worktree of %s: resume it from a worktree of %s" % (saved["run"], own, top, here, own))
         try:
-            lock = run_mod.lock_branch(top, branch)  # held to the end of the process: the branch lock decides liveness, so a stale state with a reused pid never blocks
+            lock = run_mod.lock_branch(top, branch)  # held while the run is driven: the branch lock decides liveness, so a stale state with a reused pid never blocks
         except base.WaveError:
             live = run_mod.holder(top, branch)
             if live:
@@ -264,6 +265,9 @@ def do_run(argv):
     except (base.WaveError, config.ConfigError, state.StateError) as e:
         _tell(sys.stderr, "apex wave run: %s" % e)
         return 2
+    finally:
+        if lock:
+            lock.close()
     for k in kept:
         _tell(sys.stderr, "apex wave run: kept %s: %s" % (k["worktree"], k["why"]))
     _tell(sys.stdout, line)  # as it is: `progress` would collapse its spaces
@@ -553,13 +557,17 @@ def do_step(step, argv):
                     say("report not kept: " + why)
             st = cleanup._refuse_live(top, run) or {}
             where = (st.get("args") or {}).get("checkout")  # the run's own checkout: its repo may not be this one's
-            # a run that can still be resumed: its branch's lock, held until this call returns, so no resume starts while Orca is asked and the state written
+            # a run that can still be resumed: its branch's lock, held until the worktrees are dealt with, so no resume starts while Orca is asked and the state written
             lock = run_mod.lock_branch(top, st["branch"]) if st.get("state") == "active" and st.get("branch") else None
-            hold, release_errors = cleanup.retire(top, run)
-            if hold is None:  # the run stayed active: what a resume needs stays
-                result = {"removed": [], "kept": [], "leftover": [], "scratch": []}
-            else:
-                result = cleanup.cleanup(where if where and os.path.isdir(where) else ".", run, hold=hold, keep=keep)
+            try:
+                hold, release_errors = cleanup.retire(top, run)
+                if hold is None:  # the run stayed active: what a resume needs stays
+                    result = {"removed": [], "kept": [], "leftover": [], "scratch": []}
+                else:
+                    result = cleanup.cleanup(where if where and os.path.isdir(where) else ".", run, hold=hold, keep=keep)
+            finally:
+                if lock:
+                    lock.close()
             if release_errors:
                 result["release_errors"] = release_errors
             code = 0

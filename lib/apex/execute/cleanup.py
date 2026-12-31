@@ -224,15 +224,15 @@ def unplaced(rec):
 
 def lock_path(top, branch):
     """The file of `branch`'s one-run lock, under the apex folder's `runs/`."""
-    return os.path.join(config.apex_dir(top), "runs", ".lock-%s" % hashlib.sha1(branch.encode("utf-8")).hexdigest()[:16])
+    return os.path.join(config.apex_dir(top), "runs", ".lock-%s.db" % hashlib.sha1(branch.encode("utf-8")).hexdigest()[:16])
 
 
 def branch_locked(top, branch):
     """Whether a process holds `branch`'s exclusive run lock: the one sign of a live run that a reused pid cannot fake. An unreadable apex folder
     or lock file counts as held."""
     try:
-        return bool(sysutil.held(lock_path(top, branch)))
-    except config.ConfigError:
+        return bool(sysutil.is_held(lock_path(top, branch)))
+    except (config.ConfigError, OSError):
         return True
 
 
