@@ -2,7 +2,10 @@
 // toy that answers as Orca 1.4.321 did. A rule without a case is a failure.
 //
 // Controls, each seen red with the rule broken in src/orca/orca.ts:
-//   CONTROLS
+//   a new number for the call made again after a time-out: `workers started = 2, want 1`
+//   a release with no stop before it: `worker-release failed (exit 1): dispatch_inactive`
+//   the session variables kept: `consumer_fenced: the call carried ORCA_AGENT_SESSION_ID`
+//   a missing program taken for the end: `orca repo add: program not found on PATH: orca`
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HostError, type Session } from '../orca/host.ts';
@@ -126,9 +129,12 @@ const CASES: [rules: number[], name: string, check: () => Promise<void>][] = [
   }],
   [[8], 'no program waits like a dead one for a call, and is told at once by the question whether Orca is there', async () => {
     const { orca, host } = world();
+    // also the calls that take no number: with no program nothing was run, so asking again makes nothing twice
+    orca.fail('repo add', 'missing');
+    orca.fail('terminal create', 'missing', 'missing');
     orca.fail('orchestration run-create', 'missing', 'missing');
     await host.open(undefined, 'a thread');
-    assert.equal(orca.runs.size, 1);
+    assert.deepEqual([orca.repos.length, orca.terminals.size, orca.runs.size], [1, 1, 1]);
     orca.fail('status', 'missing');
     const since = orca.time;
     assert.match((await host.missing())!, /orca.*PATH|PATH.*orca/);
