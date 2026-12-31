@@ -20,3 +20,6 @@ date	kind	sha	detail	rc
 2026-12-31T14:04:56Z	stage	312aae2ce39c915176e281a2b6542ded1a76ffb5	phase-review part 1	
 2026-12-31T15:00:56Z	stage	75b3e363986b53731adacbd24efce4a14a13eb63	planning The owner chose another look for the cards of 02.4: eleven, small, with what each wave did ("good perfect i like it"). Only the plan of 02.4 changes.	
 2026-12-31T15:11:13Z	stage	b2eb150ac9e343a1bb41d08e56ecf397bca1836b	postmortem The plan of 02.4 is changed for the eleven cards: four tasks, lint without an error	
+2026-12-31T15:19:28Z	stage	119d96e3c118fafbcf9b06c2e544ae49b65c810f	planning The check of the plan of 02.4 has four warnings and no blocker; and a Gemini seat found seven points in the plan of 02.2. Both plans take them in	
+2026-12-31T15:30:01Z	stage	5b5a76177ae891686590cac6ee521b867ff0d197	postmortem Both amended plans pass the lint. 02.4: the post-mortem of round 3 is taken in. 02.2: a Gemini seat read it against the merged code and all run files, its seven points are taken in, and the lead read the result; no further post-mortem	
+2026-12-31T15:30:02Z	stage	5b5a76177ae891686590cac6ee521b867ff0d197	executing part 1 goes on with 02.2, branch apex/v1-02-sidebar-and-asks	

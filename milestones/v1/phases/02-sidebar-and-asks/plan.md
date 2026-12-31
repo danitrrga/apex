@@ -4,7 +4,7 @@
   "criteria": [
     {"id": "C1", "text": "Live: the new sidebar has replaced the old one, the history of the heals included; the eleven cards show in the chat of a run; a decision page has the new look; the consent window has its new order on Linux.", "measure": "The owner looks at each real thing beside its page in `demo/settled/`: the sidebar and the cards in the real Orca after the pin of Apex has moved, the next real decision page, and the consent window when they next use the Linux PC (that one does not hold the phase open). One `no` fails this."},
     {"id": "C2", "text": "Seen with real work: a phase with subphases from its first wave to its merge, one without subphases, the clean-up with its 24 pieces that have a run on this PC, an older phase with no run on this PC, and the list with the heals.", "measure": "The lead keeps a list of the five with the day the owner saw each at 340 px, and one of them at 280 and 520 px and in light. The first is the first real phase with subphases that runs after the page is live; if nothing fails or stops in it, that case counts as seen on the sample data. The other four are seen at the review of 02.3."},
-    {"id": "C3", "text": "True: every value on the page is real or left out, and an empty value leaves no gap that looks like a fault.", "measure": "For the same five, the lead lays the picture of `node orca/src/reader/main.ts` beside the files, `apex wave list --json`, `apex wave cost` and `gh pr list`. One value that is wrong fails this. The price is within one cent of `apex wave cost`."},
+    {"id": "C3", "text": "True: every value on the page is real or left out, and an empty value leaves no gap that looks like a fault.", "measure": "For the same five, the lead lays the picture of `node orca/src/reader/main.ts` beside the files, `apex wave list --json`, `apex wave cost` and `gh pr list`. One value that is wrong fails this. The price is within one cent of `apex wave cost`; until 02.4 is merged only for an item none of whose worktrees served another part too (danitrrga/apex issue 143)."},
     {"id": "C4", "text": "It helps and it holds: with something waiting or failed the owner finds where within two seconds and one click leads there; when nothing answers the last picture stays and says `no news` with its age, and one silent source takes away only what rests on it; and the programs around it, `apex panel` and the factory phase included, work as before.", "measure": "The owner says it for the first real question and the first real stop, and nothing says `Waits for you` while a review still runs. One reading of the largest item (about 210 agents) takes under 1.0 s; measured before the work: 0.2 s for all run files, and 0.8 to 0.94 s for the programs, which a reading does not wait for. With `gh` taken away an open question still shows; with everything taken away the last picture stays with its age. `python3 tests/test_panel.py` exits 0."},
     {"id": "C5", "text": "Light to keep: few tests, each of something a person would see break, and none that waits for a clock. The types and the bundle are checked in every pull request.", "measure": "The job `Sidebar` is green in the last pull request of the phase and prints how many tests ran; `git grep -nE 'setTimeout|sleep' -- '*reader/*.test.ts' 'orca-ui/src/*.test.ts'` finds nothing. The review of each part names a test that only repeats a type, and it goes."}
   ],
@@ -32,7 +32,7 @@
     },
     {
       "id": "T4", "part": 3, "subphase": "02.4-chat-cards", "type": "feature", "wave": 4,
-      "files": ["lib/apex/commands/card.py", "lib/apex/routes.py", "templates/card.html", "agents/executor.md", "skills/execute/references/", "skills/premortem/references/stop.md", "skills/heal/SKILL.md", "docs/agent-guide.md", "NOTICE", "apps/webpage/src/content/docs/apex/", "tests/"],
+      "files": ["lib/apex/cards.py", "lib/apex/commands/card.py", "lib/apex/execute/cost.py", "lib/apex/routes.py", "templates/card.html", "agents/executor.md", "skills/", "docs/agent-guide.md", "NOTICE", "apps/webpage/src/content/docs/apex/", "tests/"],
       "depends_on": ["T3"],
       "tests": [],
       "size": "normal", "ui": true, "review": "blocking"
@@ -111,11 +111,11 @@ After the last step you use it. The phase is closed when you have seen a real ph
 | 02.1 | 3 small | 1 to 2% | half |
 | 02.2 | 6 | 3 to 8% | 1 to 2 |
 | 02.3 | 6 | 3 to 10%, with one round of your corrections | 1 to 3 |
-| 02.4 | 4, one large | 2 to 5% | half to 1 |
+| 02.4 | 5, one large | 2 to 6% | half to 1 |
 | 02.5 | 1 large | 1 to 3% | half to 1 |
 | 02.6 | 2 | 1 to 2% | half |
 | 02.7 | 1 | up to 1% | half |
-| Together | 23 | 11 to 31% | 4 to 8, without the time a step waits for you |
+| Together | 24 | 11 to 32% | 4 to 8, without the time a step waits for you |
 
 How sure: that it is between these numbers, fairly; where between, not at all. No page of this size was measured, and each extra round on the look costs 1 to 2%. The closing reviews of the seven pull requests come on top, perhaps a quarter more. The factory phase, which runs at the same time, was guessed at 17 to 48% for its first five parts, so both may not fit into one week. When they do not, the lead of this phase waits: it starts no new wave and no close above 85% of the week or 80% of the 5 hours. After 02.1 the lead replaces this table with what was measured.
 
@@ -158,7 +158,7 @@ In commands and stage rows, "part 3" is the folder 02.3.
 | 02.1 | `apex wave run` in Apex's worktree | `apex wave close --phase <02.1>` | high: GitHub, after two reviewers |
 | 02.2 | the same | the same with 02.2 | **critical: the owner.** It holds every critical file of the phase in Apex: `package.json` and its lock, the workflow, `orca-plugin.json` |
 | 02.3 | the same | the same with 02.3 | medium: GitHub |
-| 02.4 | the same | the same with 02.4 | medium: GitHub |
+| 02.4 | the same | the same with 02.4 | high: GitHub, after two reviewers. It repairs the price in `cost.py` |
 | 02.5 | by hand, one agent, in a worktree of the design plugin | one reviewer, the record posted with `apex tags record`, a copy in the folder | medium: GitHub |
 | 02.6 | `apex wave run` started in a worktree of **Plasma**, with the full path of this folder | `apex wave close --phase <02.6>` from there | **critical: the owner** |
 | 02.7 | `apex wave run` in Apex's worktree | the same with 02.7 | high: GitHub |
@@ -209,10 +209,10 @@ No step is needed before the first part.
 - *A pull request without a review gate is never called the owner's,* because nothing says so.
 - *A heal with runs on this PC opens like a phase,* also when it is closed.
 - *A card's page is made by a new command, `apex card`,* and the drawing is inside the page.
-- *A given-up agent* counts as stopped only when its run says that it was ended on purpose. Else it failed.
+- *A given-up agent* counts as stopped when its run says `stopped`, a Gemini seat at its usage limit included. Else it failed.
 - *"Paused"* is drawn and tested with sample data only. Nothing writes it before the new loop.
 - *The settled page holds names of real work.* No committed file takes them over.
-- *The security review.* 02.2 changes a workflow and lets the reader handle two answers that hold the text of chats, `orca agent read` and `orca agent list`; one function cuts both down where they come in. 02.6 decides what may run on something live. Both paths are protected, so the answer has to be yes.
+- *The security review.* 02.2 changes a workflow and lets the reader handle two answers that hold the text of chats, `orca agent read` and `orca agent list`; two small functions in `lead.ts` cut them down where they come in. 02.6 decides what may run on something live. Both paths are protected, so the answer has to be yes.
 
 **What the two reviews changed, and what the check of their points added.** All points of `postmortem.md` and `research/plan-review-gemini.md` hold in the code and are taken in, with the choices of `research/plan-answers.md`. Three of them needed one step more than was asked:
 - The text "owner merges" is not in what `gh pr list --json` gives (looked at on a real pull request). It comes with one GraphQL request.
