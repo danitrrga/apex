@@ -156,7 +156,7 @@ function result(line: string | null | undefined): Agent['result'] {
 }
 
 /** The agents of one part: the plan's, then what its runs planned and started, each once. `runs` are oldest first. */
-function unitsOf(key: string, plan: DocPart | undefined, runs: Ran[]): Unit[] {
+function unitsOf(key: string, plan: DocPart | undefined, runs: Ran[], over: boolean): Unit[] {
   const units = new Map<string, Unit>()
   const build = (unit: string, wave: number) => {
     const id = agentId(key, unit)
@@ -196,7 +196,7 @@ function unitsOf(key: string, plan: DocPart | undefined, runs: Ran[]): Unit[] {
   for (const u of units.values()) {
     const last = u.tries.at(-1)
     if (!last) {
-      if (u.kind === 'build' && done.includes(u.unit)) u.agent.state = 'done'
+      if (u.kind === 'build' && (over || done.includes(u.unit))) u.agent.state = 'done'
       continue
     }
     const { worker } = last
@@ -326,7 +326,8 @@ export function readItem(doc: Doc, runs: Run[], now: Time, memory: Memory): Buil
     const early = [null, 'discuss', 'premortem', 'planning', 'postmortem'].includes(plan?.stage ?? null)
     // in a closed item a numbered part that never got to its building was not built
     if (closed && num !== null && !here.length && early) continue
-    const steps = stepsOf(unitsOf(num ?? doc.num, plan, here))
+    const state: Part['state'] = closed || plan?.stage === 'closed' ? 'done' : !here.length && early ? 'todo' : 'active'
+    const steps = stepsOf(unitsOf(num ?? doc.num, plan, here, state === 'done'))
     events.push(...eventsOf(num, steps))
     for (const { agent, kind, tries } of steps.flatMap((s) => s.units)) {
       for (const { run, worker } of tries) {
@@ -347,7 +348,7 @@ export function readItem(doc: Doc, runs: Run[], now: Time, memory: Memory): Buil
     parts.push({
       num,
       name: plan ? plan.name : folder && named(folder, null),
-      state: closed || plan?.stage === 'closed' ? 'done' : !here.length && early ? 'todo' : 'active',
+      state,
       steps: steps.map((s) => ({ kind: s.kind, n: s.n, agents: s.units.map((u) => u.agent) })),
     })
   }
