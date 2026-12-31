@@ -1,6 +1,6 @@
 // referent: apex lib/apex/execute/run.py (Run.step, replayed, call): the judging commands, one at a time, rewritten. Differs:
 // a step is written down before it is done, and what a cut left of it is asked of the run's files.
-import { mkdir, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { uptime } from 'node:os';
 import { join } from 'node:path';
 import { readText } from '../system/files.ts';
@@ -73,10 +73,16 @@ function lastObject(text: string): Json | undefined {
 /** One command from its start to its end, outside the journal: what it printed and its exit code. */
 export async function once(command: Command, words: string[], folder: string): Promise<{ code: number | null; stdout: string; stderr: string; result?: Json }> {
   await mkdir(folder, { recursive: true });
-  const files = { stdout: join(folder, 'once.out'), stderr: join(folder, 'once.err') };
-  const code = await (await command(words, files)).ended;
-  const stdout = await readText(files.stdout);
-  return { code, stdout, stderr: await readText(files.stderr), result: lastObject(stdout) };
+  // of its own: two threads of a repository may ask at the same moment
+  const own = await mkdtemp(join(folder, 'once-'));
+  try {
+    const files = { stdout: join(own, 'out'), stderr: join(own, 'err') };
+    const code = await (await command(words, files)).ended;
+    const stdout = await readText(files.stdout);
+    return { code, stdout, stderr: await readText(files.stderr), result: lastObject(stdout) };
+  } finally {
+    await rm(own, { recursive: true, force: true, maxRetries: 10 });
+  }
 }
 
 /** Whether the step file holds the result of a call of `words`: the values of its options are the ones of the file's arguments. */
