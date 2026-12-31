@@ -1,20 +1,26 @@
 """The facts of a card of the chat: what a person reads on it, worked out from the plan, the run files, the workers' reports and transcripts.
 
 `card(kind, folder, now, words=None, limit=False, pr=None)` gives `(facts, about, missing)` for the part or phase folder `folder`, with the runs of the repository of the
-current directory: the facts (a key without a value is not there), the text that tells this card from others, and one line for each finished wave that still needs words
-from the lead (`words`: `{"1": {"name": ..., "did": ...}}`). `Nothing` says there is nothing to say yet, `NotTrue` that the card would be wrong or something cannot be
-read. `KINDS` holds every kind of card. A card never carries the text of a question or of a run.
+current directory (the cards of a plan, a pull request and an end also read that of the documents): the facts (a key without a value is not there), the text that tells
+this card from others, and one line for each finished wave that still needs words from the lead (`words`: `{"1": {"name": ..., "did": ...}}`). `Nothing` says there is
+nothing to say yet, `NotTrue` that the card would be wrong or something cannot be read. `KINDS` holds every kind of card. A card never carries the text of a question or
+of a run.
 
 A part's agents are the tasks of its plan and its repairs (the units `fix*` and `resolve*`, once per run); a task tried again is one agent, its newest try counts, its
-price holds every try. Runs of a close are left out. A time is the time in which at least one agent worked. A price or a time that one agent's is not known for is left out.
+price holds every try. Runs of a close are left out, but for a finished phase. A time is the time in which at least one agent worked. A price or a time that one agent's
+is not known for is left out.
 
-Imports the standard library, apex.config, apex.plan, apex.state and execute.cleanup, cost and report.
+The price of a finished phase is the chats bound to it where its documents are, subagents included, and its workers in both repositories.
+
+Imports the standard library, apex.config, apex.plan, apex.state, core.gh and core.record, execute.cleanup, cost and report, and, for a pull request only,
+commands.pr and commands.panel.
 """
 import json
 import os
 import re
 
 from apex import config, plan, state
+from apex.core import gh, record
 from apex.execute import cleanup, cost, report
 
 CUT = 160  # the letters of an agent's sentence
@@ -113,17 +119,78 @@ def _column(label, agents, name, said, n=None):
     return {"n": n, "label": label, "agents": agents, "name": name, "said": said, "done": done}
 
 
+def _runs_dir(top):
+    return os.path.join(config.apex_dir(top), "runs")
+
+
+def _tops(folder):
+    """The repository where the command is typed and the one that holds the documents of `folder`, each once."""
+    found = {}
+    for top in (os.getcwd(), folder):
+        found.setdefault(os.path.normcase(os.path.realpath(_runs_dir(top))), top)
+    return list(found.values())
+
+
+def _runs(tops, folder):
+    """`[(run, state, top)]` of the runs of `folder` in the repositories `tops`, oldest first."""
+    found = [(name, st, top) for top in tops for name, st in state.run_states(_runs_dir(top), folder)]
+    return sorted(found, key=lambda r: r[1].get("started") or 0)
+
+
+def _closes(tops, folder):
+    """Those of `_runs` that are a close of `folder` itself."""
+    return [r for r in _runs(tops, folder) if (r[1].get("args") or {}).get("from") == "close" and state.plan_path(r[1]["part_dir"]) == state.plan_path(folder)]
+
+
+def _tasks(folder):
+    return plan.load_plan(state.phase_paths(folder)["plan"], "plan.md")["tasks"]
+
+
+def _heading(folder):
+    """(what a title calls the folder, the line under it): a part is its number with its name under it, a phase its name."""
+    folder = os.path.normpath(folder)
+    base, parent = os.path.basename(folder), os.path.dirname(folder)
+    slug = re.sub(r"^\d+(\.\d+)*-", "", base).replace("-", " ")
+    name = slug[:1].upper() + slug[1:]
+    if os.path.basename(parent) == "phases":
+        return name, None
+    try:
+        tasks = _tasks(parent)
+    except plan.PlanError:
+        tasks = []  # the name of the folder says it
+    return base.split("-", 1)[0], next((t["title"] for t in tasks if t.get("subphase") == base and t.get("title")), name)
+
+
+def _name(folder):
+    head, name = _heading(folder)
+    return name or head
+
+
+def _strip(build, reviews=(), repairs=()):
+    rows = [_blocks([a for a in build if a["wave"] == n]) for n in sorted({a["wave"] for a in build})][-ROWS:]
+    return rows + [_blocks(group) for group in (reviews, repairs) if group]
+
+
+def _facts(kind, folder, title, about, **facts):
+    """(the facts, what tells this card from others)."""
+    mark = {"plan": "waits", "ask": "waits", "look": "waits", "merge": "waits", "fail": "failed", "stop": "failed"}.get(kind)
+    return _clean(dict(facts, kind=kind, mark=mark, title=title)), json.dumps([state.plan_path(folder)] + about, sort_keys=True)
+
+
 class _Part:
-    def __init__(self, folder, now):
-        self.folder, self.now, self.top = folder, now, os.getcwd()
-        self.runs_dir = os.path.join(config.apex_dir(self.top), "runs")
-        self.runs = [(name, st) for name, st in state.run_states(self.runs_dir, folder) if (st.get("args") or {}).get("from") != "close"]
-        if not self.runs:
+    def __init__(self, folder, now, tops=None, close=False, tasks=None):
+        """The runs of `folder` in `tops` (default: the current directory), with those of a close when `close`. `tasks` stands for the plan's."""
+        self.folder, self.now = folder, now
+        found = [r for r in _runs(tops or [os.getcwd()], folder) if close or (r[1].get("args") or {}).get("from") != "close"]
+        if not found:
             raise NotTrue("no run of %s" % folder)
+        self.runs, self.tops = [(name, st) for name, st, _ in found], {name: top for name, _, top in found}
         self.name, self.newest = self.runs[-1]
-        path = state.phase_paths(folder)["plan"]
-        self.tasks = plan.load_plan(path, "plan.md")["tasks"]
-        self.headings = dict(m.groups() for text, code in plan.sections(path)[0] if not code and (m := HEADING.match(text)))
+        self.tasks, self.headings = tasks, {}
+        if tasks is None:
+            path = state.phase_paths(folder)["plan"]
+            self.tasks = _tasks(folder)
+            self.headings = dict(m.groups() for text, code in plan.sections(path)[0] if not code and (m := HEADING.match(text)))
         self.projects = cost.projects_dir()
         self._agents()
 
@@ -178,13 +245,13 @@ class _Part:
         asked = None
         if w.get("released"):
             what = "done" if line.split(" ", 1)[0] in ENDED else "failed"
-        elif not cleanup.running(self.top, st):
+        elif not cleanup.running(self.tops[name], st):
             what = "stopped"
         elif w.get("asking") and self._open(st, w):
             what, asked = "asking", w.get("ask_since") or w["asking"]
         else:
             what = "working"
-        file = report.recorded_file(self.top, name, w["unit"], "")
+        file = report.recorded_file(self.tops[name], name, w["unit"], "")
         if what in ("working", "asking"):
             end = self.now
         elif what == "stopped":
@@ -211,7 +278,7 @@ class _Part:
                 continue
             claude = True
             seen.add((name, w.get("worktree")))
-            tokens = cost._folder_tokens(self.projects, w["worktree"], *cost.window(self.runs_dir, name, st)) if w.get("worktree") else None
+            tokens = cost._folder_tokens(self.projects, w["worktree"], *cost.window(_runs_dir(self.tops[name]), name, st)) if w.get("worktree") else None
             prices = [cost.price(model, t) for model, t in (tokens or {}).items()]
             if tokens is None or None in prices:
                 return None, True, True
@@ -223,23 +290,9 @@ class _Part:
         return sorted(k for k, r in (st.get("relay") or {}).items() if r.get("dispatch") == w.get("dispatch") and not r.get("answer") and not r.get("refused"))
 
     def _written(self, run):
-        return os.path.getmtime(os.path.join(self.runs_dir, run, "state.json"))
+        return os.path.getmtime(os.path.join(_runs_dir(self.tops[run]), run, "state.json"))
 
     # ---- what the cards hold ---------------------------------------------------------------------------------------------------
-    def heading(self):
-        """(what the title calls the folder, the line under it): a part is its number with its name under it, a phase its name."""
-        folder = os.path.normpath(self.folder)
-        base, parent = os.path.basename(folder), os.path.dirname(folder)
-        slug = re.sub(r"^\d+(\.\d+)*-", "", base).replace("-", " ")
-        name = slug[:1].upper() + slug[1:]
-        if os.path.basename(parent) == "phases":
-            return name, None
-        try:
-            tasks = plan.load_plan(state.phase_paths(parent)["plan"], "plan.md")["tasks"]
-        except plan.PlanError:
-            tasks = []  # the name of the folder says it
-        return base.split("-", 1)[0], next((t["title"] for t in tasks if t.get("subphase") == base and t.get("title")), name)
-
     def agents(self):
         return self.build + self.repairs
 
@@ -273,8 +326,11 @@ class _Part:
                         "opens": c["done"] or None, "fold": c.get("fold"), "agents": [_shown(a) for a in c["agents"]]}) for c in _folded(columns)]
 
     def strip(self):
-        rows = [_blocks([a for a in self.build if a["wave"] == n]) for n in sorted({a["wave"] for a in self.build})][-ROWS:]
-        return rows + [_blocks(group) for group in (self.reviews, self.repairs) if group]
+        return _strip(self.build, self.reviews, self.repairs)
+
+    def begun(self):
+        """The agents that have begun, with the reviews."""
+        return [a for a in self.agents() + self.reviews if a["state"] != "todo"]
 
     def totals(self):
         """(the nums "N agents" and the time, the price) of the part, over the agents that have begun."""
@@ -286,10 +342,6 @@ class _Part:
         if self.newest.get("state") != "done":
             raise NotTrue("the newest run %s did not end done" % self.name)
 
-    def card(self, kind, title, about, **facts):
-        mark = {"ask": "waits", "look": "waits", "fail": "failed", "stop": "failed"}.get(kind)
-        return _clean(dict(facts, kind=kind, mark=mark, title=title)), json.dumps([state.plan_path(self.folder)] + about, sort_keys=True)
-
 
 def _waves(folder, now, words, limit, pr):
     part = _Part(folder, now)
@@ -297,10 +349,10 @@ def _waves(folder, now, words, limit, pr):
     done = [c["n"] for c in columns if c["done"]]
     if not done or len(done) == len(columns):
         raise Nothing("%s wave of %s is done" % ("every" if done else "no", folder))
-    head, name = part.heading()
+    head, name = _heading(folder)
     nums, price = part.totals()
     title = "%s, %s of %s waves done" % (head, _word(len(done)), _word(len(columns)))
-    facts, about = part.card("waves", title, [done, words], sub=name, nums=nums, price=price, waves=part.facts_of(columns + ([repairs] if repairs else [])))
+    facts, about = _facts("waves", folder, title, [done, words], sub=name, nums=nums, price=price, waves=part.facts_of(columns + ([repairs] if repairs else [])))
     return facts, about, missing
 
 
@@ -308,13 +360,13 @@ def _whole(kind, folder, now, words):
     """`built` and `look`: a part whose newest run ended done."""
     part = _Part(folder, now)
     part.done()
-    head, name = part.heading()
+    head, name = _heading(folder)
     nums, price = part.totals()
     about = [[n for n, _ in part.runs], words]
     if kind == "look":
-        return part.card(kind, "%s is ready to look at" % head, about, sub=name, nums=nums, price=price, strip=part.strip()) + ([],)
+        return _facts(kind, folder, "%s is ready to look at" % head, about, sub=name, nums=nums, price=price, strip=part.strip()) + ([],)
     columns, repairs, missing = part.waves(words)
-    facts, about = part.card(kind, "%s is built" % head, about, sub=name, nums=nums, price=price, waves=part.facts_of(columns + ([repairs] if repairs else [])))
+    facts, about = _facts(kind, folder, "%s is built" % head, about, sub=name, nums=nums, price=price, waves=part.facts_of(columns + ([repairs] if repairs else [])))
     return facts, about, missing
 
 
@@ -334,7 +386,7 @@ def _ask(folder, now, words, limit, pr):
     last = max(askers, key=lambda a: a["asked"])
     others = ", the others go on" if any(a["state"] == "working" for a in part.agents()) else ""
     ids = sorted(q for a in askers for q in a["questions"])
-    return part.card("ask", "%s has a question" % part.heading()[0], [ids], sub=last["title"] + others, nums=_since(now, last["asked"]), strip=part.strip()) + ([],)
+    return _facts("ask", folder, "%s has a question" % _heading(folder)[0], [ids], sub=last["title"] + others, nums=_since(now, last["asked"]), strip=part.strip()) + ([],)
 
 
 def _fail(folder, now, words, limit, pr):
@@ -344,31 +396,187 @@ def _fail(folder, now, words, limit, pr):
     why = str((part.newest.get("result") or {}).get("why") or "")  # read for its first words alone: no other text of a run goes on a card
     sub = None
     if why.startswith("mechanical limit exhausted"):
-        merges = list(cost._steps(part.runs_dir, part.name, "integrate"))
+        merges = list(cost._steps(_runs_dir(part.tops[part.name]), part.name, "integrate"))
         fixes = len({w["unit"] for w in (part.newest.get("workers") or {}).values() if w["unit"].startswith("fix")})
         if fixes and not (merges and merges[-1]["result"].get("conflict")):
             sub = "The checks are still red after %s repair%s" % (_word(fixes), "" if fixes == 1 else "s")
     elif why.startswith("rounds exhausted"):
         sub = "Its repairs are used up"
-    return part.card("fail", "%s needs you" % part.heading()[0], [[n for n, _ in part.runs], words], sub=sub,
+    return _facts("fail", folder, "%s needs you" % _heading(folder)[0], [[n for n, _ in part.runs], words], sub=sub,
                      nums=_since(now, part._written(part.name)), strip=part.strip()) + ([],)
 
 
 def _stop(folder, now, words, limit, pr):
     part = _Part(folder, now)
-    if part.newest.get("state") != "active" or cleanup.running(part.top, part.newest):
+    if part.newest.get("state") != "active" or cleanup.running(part.tops[part.name], part.newest):
         raise NotTrue("the newest run %s was not cut" % part.name)
     at = part._written(part.name)
-    return part.card("stop", "The run stopped", [[n for n, _ in part.runs], words, at], sub="Usage limit" if limit else None,
+    return _facts("stop", folder, "The run stopped", [[n for n, _ in part.runs], words, at], sub="Usage limit" if limit else None,
                      nums=_since(now, at), strip=part.strip()) + ([],)
 
 
-def _later(folder, now, words, limit, pr):
-    raise NotTrue("not there yet")
+def _subphases(folder):
+    return [str(p) for p in state.subphases(folder) if state.last_stage(p) != "cancelled"]
 
 
-KINDS = {"waves": _waves, "built": _built, "merged": _later, "finished": _later, "heal": _later, "plan": _later,
-         "ask": _ask, "look": _look, "merge": _later, "fail": _fail, "stop": _stop}
+def _number(folder):
+    """The last number of a part: 2 of `07.2-loop`."""
+    return str(int(os.path.basename(folder).split("-", 1)[0].split(".")[-1]))
+
+
+def _plan(folder, now, words, limit, pr):
+    subs = _subphases(folder)
+    plans = [(f, _tasks(f)) for f in subs or [folder]]
+    parts = [{"n": _number(f), "name": _name(f), "line": _count(len(tasks), "task"),
+              "strip": _strip([{"role": "build", "state": "todo", "wave": t["wave"]} for t in tasks])} for f, tasks in plans if subs]
+    nums = ([_count(len(subs), "part")] if subs else []) + [_count(sum(len(tasks) for _, tasks in plans), "task")]
+    return _facts("plan", folder, "The plan is ready", [[tasks for _, tasks in plans]], sub=_name(folder), nums=nums, parts=parts) + ([],)
+
+
+def _pull(number):
+    """The facts of the pull request `number`, as `apex pr status` reads them."""
+    from apex.commands import pr  # only a card of a pull request needs it
+    if number is None:
+        raise NotTrue("the card of a pull request needs --pr N")
+    try:
+        return pr.read(number)
+    except (gh.GhError, pr.NotFound) as e:
+        raise NotTrue("pull request #%d cannot be read: %s" % (number, e))
+
+
+def _merge(folder, now, words, limit, pr):
+    from apex.commands import panel  # the one rule of when a merge is the owner's to do
+    got = _pull(pr)
+    if not panel._pr_view({}, got)["can_merge"]:
+        raise NotTrue("#%d does not wait for your merge" % pr)
+    passed = got["checks"][0]
+    return _facts("merge", folder, "#%d waits for your merge" % pr, [pr, got["head"]], sub=_name(folder),
+                  nums=[_count(passed, "check") + " passed"] if passed else [], ticks={"count": min(passed, 24), "tone": "plain"} if passed else None) + ([],)
+
+
+def _readers(tops, folder):
+    """Who read the change in the first pass of the newest close of `folder`: ["two reviewers", "Gemini"], or nothing."""
+    closes = _closes(tops, folder)
+    seats = {}
+    for w in sorted((closes[-1][1].get("workers") or {}).values() if closes else [], key=lambda w: w.get("attempt") or 1):
+        if w["unit"] in ("r1", "r1-review", "r1-sec"):
+            seats[w["unit"]] = w
+    claude, google = 0, False
+    for w in seats.values():
+        if not w.get("released") or str(w.get("line") or "").split(" ", 1)[0] not in ENDED:
+            continue
+        maker = record.family(w.get("model"))
+        if maker == "gemini" or (maker is None and w.get("agent") == "antigravity"):
+            google = True
+        else:
+            claude += w.get("agent") == "claude"
+    return (["%s reviewer%s" % (_word(claude), "" if claude == 1 else "s")] if claude else []) + (["Gemini"] if google else [])
+
+
+def _merged(folder, now, words, limit, pr):
+    got = _pull(pr)
+    if got["state"] != "merged":
+        raise NotTrue("#%d is not merged" % pr)
+    tops = _tops(folder)
+    readers = _readers(tops, folder)
+    totals = [cost.findings_cost(_runs_dir(top), folder)["total"] for top in tops]
+    found, fixed = sum(t["found"] for t in totals), sum(t["fixed"] for t in totals)
+    return _facts("merged", folder, "%s is merged" % _heading(folder)[0], [pr, got["head"]],
+                  sub="#%d%s" % (pr, ", read by " + " and ".join(readers) if readers else ""),
+                  nums=["%d of %s repaired" % (fixed, _count(found, "finding"))] if fixed else []) + ([],)
+
+
+def _goals(tops, folder):
+    rows = {}
+    for name, _, top in reversed(_closes(tops, folder)):  # the newest close that judged them
+        for step in cost._steps(_runs_dir(top), name, "findings"):
+            rows.update({c["id"]: c for c in step["result"].get("criteria") or [] if isinstance(c, dict) and "id" in c})
+        if rows:
+            met = sum(c.get("met") == "yes" for c in rows.values())
+            return "%s %d goals are met" % ("All" if met == len(rows) else "%d of" % met, len(rows))
+    return _count(len(plan.load_plan(state.phase_paths(folder)["plan"], "plan.md")["criteria"]), "goal")
+
+
+def _workers(tops, folder):
+    """The $ of the Claude workers of `folder`, added as `apex wave cost` adds them (0 with none), or None when one is not known."""
+    usd = 0.0
+    for top in tops:
+        for role in cost.workers_cost(_runs_dir(top), folder)["roles"].values():
+            if role["found"] < role["looked"] or role["unpriced"]:
+                return None
+            usd += role["usd"]
+    return usd
+
+
+def _chats(folder):
+    """The $ of the chats bound to the phase where its documents are, subagents included, or None when there is none or one is not known. The chat that types the
+    command counts only when it is bound."""
+    got = cost.orchestrator_cost(state.sessions_dir(folder), os.path.relpath(folder, str(state.plan_root(folder).parent)), str(state.phase_paths(folder)["audit"]))
+    if got is None or got["looked"] > len(got["sessions"]):
+        return None
+    prices = [cost.price(model, t) for tokens in [got["tokens"]] + [a["tokens"] for a in got["subagents"].values()] for model, t in tokens.items()]
+    return None if None in prices else sum(prices)
+
+
+def _closed_pr(folder):
+    """`#N` of the pull request the `closed` row of the folder's audit names, or None."""
+    rows = state.read_rows(str(state.phase_paths(folder)["audit"]))
+    detail = next((r.get("detail", "") for r in reversed(rows) if r.get("kind") == "stage" and r.get("detail", "").split(" ", 1)[0] == "closed"), "")
+    got = re.search(r"\bPR \S*/pull/(\d+)", detail)
+    return "#" + got.group(1) if got else None
+
+
+def _finished(folder, now, words, limit, pr):
+    if state.last_stage(folder) != "closed":
+        raise NotTrue("%s is not closed" % folder)
+    tops, subs = _tops(folder), _subphases(folder)
+    parts, agents, whole = [], [], True
+    for f in subs or [folder]:
+        if not _runs(tops, f):
+            whole = False  # built somewhere else: nothing of the phase can be added up
+            parts += [{"n": _number(f), "name": _name(f)}] if subs else []
+            continue
+        part = _Part(f, now, tops, close=True)
+        agents += part.begun()
+        if subs:
+            line = "  ".join(x for x in (_closed_pr(f), _usd(_workers(tops, f) or None)) if x)
+            parts.append(_clean({"n": _number(f), "name": _name(f), "line": line, "strip": part.strip()}))
+    nums, price = [], None
+    if whole:
+        if subs and _closes(tops, folder):  # the review and repairs of the phase as one
+            agents += _Part(folder, now, tops, close=True, tasks=[]).begun()
+        length = _span(agents)
+        nums = [_count(len(agents), "agent")] + ([length] if length else [])
+        chats, workers = _chats(folder), _workers(tops, folder)
+        price = None if chats is None or workers is None else _usd(chats + workers)
+    return _facts("finished", folder, "%s is finished" % _name(folder), [], sub=_goals(tops, folder), nums=nums, price=price, parts=parts) + ([],)
+
+
+def _heal(folder, now, words, limit, pr):
+    if state.heal_open(folder):
+        raise NotTrue("%s is not closed" % folder)
+    folder = os.path.normpath(folder)
+    number = os.path.basename(folder).split("-", 1)[0]
+    branch = "apex/%s-heal-%s-" % (os.path.basename(os.path.dirname(os.path.dirname(folder))), number)
+    documents = os.path.realpath(_runs_dir(folder))
+    pieces = set()
+    for top in _tops(folder):
+        own = os.path.realpath(_runs_dir(top)) == documents  # another repository may have a heal of this number
+        for _, st in state.run_states(_runs_dir(top)):
+            part = (st or {}).get("part_dir")
+            if isinstance(part, str) and (state.part_in(part, folder) or (own and str(st.get("branch")).startswith(branch))):
+                got = re.match(r"\d+(\.\d+)?", os.path.basename(os.path.normpath(part)))
+                pieces |= {got.group(0)} if got else set()
+    with open(os.path.join(folder, "status.md"), encoding="utf-8-sig", errors="replace") as f:
+        line = re.search(r"(?m)^Pull requests:(.*)$", f.read())
+    repairs = len([x for x in line.group(1).split(",") if x.strip()]) if line else 0
+    nums = ([_count(len(pieces), "piece")] if pieces else []) + ([_count(repairs, "repair")] if repairs else [])
+    return _facts("heal", folder, "The clean-up is finished", [], sub="Heal " + number, nums=nums,
+                  ticks={"count": min(len(pieces), 24), "tone": "good"} if pieces else None) + ([],)
+
+
+KINDS = {"waves": _waves, "built": _built, "merged": _merged, "finished": _finished, "heal": _heal, "plan": _plan,
+         "ask": _ask, "look": _look, "merge": _merge, "fail": _fail, "stop": _stop}
 
 
 def card(kind, folder, now, words=None, limit=False, pr=None):
