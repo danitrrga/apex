@@ -5,18 +5,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Item, Part, Picture, Row } from '../../orca/src/reader/shape.ts'
 import { day, Heals, plural } from './Heals.tsx'
 import type { Block } from './Page.tsx'
-import { COLOR, money, orchestrator } from './words.ts'
+import { COLOR, money, workTone } from './words.ts'
 import './list.css'
 
 const SHOWN = 6
 const agentsOf = (part: Part) => part.steps.flatMap((s) => s.agents)
 const byNum = (a: { num: string }, b: { num: string }) => a.num.localeCompare(b.num, 'en', { numeric: true })
-
-/** How another item at work stands: it waits for the owner, or the colour of its work. */
-function standing(item: Item): { waits: boolean; colour: string } {
-  const { tone } = orchestrator(item, false)
-  return { waits: tone === 'w', colour: tone === 'b' || tone === 'r' || tone === 'f' ? tone : 'n' }
-}
 
 function subphase(part: Part, item: Item) {
   const agents = agentsOf(part)
@@ -70,8 +64,9 @@ function Phases({ picture, rows, inside, onLoad, ...block }: Block & { picture: 
   const listed = rows.filter((r) => !(own && r.id === item.id))
   const working = listed.filter((r) => picture.active.includes(r.id) && picture.items[r.id])
   const rest = listed.filter((r) => !working.includes(r) && hit(r.num, r.name)).sort(byNum)
-  const openRows = rest.filter((r) => r.state !== 'done')
-  const done = rest.filter((r) => r.state === 'done').reverse()
+  const isOver = (r: Row) => r.state === 'done' || r.state === 'cancelled'
+  const openRows = rest.filter((r) => !isOver(r))
+  const done = rest.filter(isOver).reverse()
   const at = working.filter((r) => hit(r.num, r.name))
 
   const row = (r: Row) => (
@@ -111,7 +106,8 @@ function Phases({ picture, rows, inside, onLoad, ...block }: Block & { picture: 
           <div className="pa">
             {at.map((r) => {
               const other = picture.items[r.id]
-              const { waits, colour } = standing(other)
+              const colour = workTone(other)
+              const waits = colour === 'w'
               const agents = other.parts.flatMap(agentsOf)
               const failed = agents.filter((a) => a.state === 'failed').length
               return (
@@ -175,8 +171,8 @@ export function List({ onLoad, ...block }: Block & { onLoad(id: string): void })
               <span className="t5">
                 {own.map((r) => {
                   const other = picture.active.includes(r.id) ? picture.items[r.id] : undefined
-                  const state = other && standing(other)
-                  return <u key={r.id} className={state ? (state.waits ? 'wait' : `act ${state.colour}`) : r.state} />
+                  const colour = other && workTone(other)
+                  return <u key={r.id} className={colour ? (colour === 'w' ? 'wait' : `act ${colour}`) : r.state} />
                 })}
               </span>
             </button>

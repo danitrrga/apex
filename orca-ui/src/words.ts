@@ -78,6 +78,18 @@ function wait(item: Item): string | null {
   return 'Asks you in the chat'
 }
 
+/** A heal's stage never becomes 'closed': its end does. A cancelled item ends too, but was not done. */
+export const over = (item: Item): boolean =>
+  item.stage !== 'cancelled' && (item.stage === 'closed' || item.ended !== null || item.lead.state === 'done')
+
+/** The colour of another item: that of the kind of step it stands at, also when it stopped there; only a wait for the owner goes first. */
+export function workTone(item: Item): 'w' | 'b' | 'r' | 'f' | 'n' {
+  if (orchestrator(item, false).tone === 'w') return 'w'
+  const agents = agentsOf(item)
+  const at = agents.find((a) => ['asking', 'failed', 'working'].includes(a.agent.state)) ?? agents.find((a) => a.agent.state === 'stopped')
+  return at ? WORKING[at.step.kind][1] : 'n'
+}
+
 /** The word on top and the line of the orchestrator. The first state that holds wins. */
 export function orchestrator(item: Item, stale: boolean): { word: string; tone: Tone; line: string } {
   const now = current(item)
@@ -93,7 +105,7 @@ function current(item: Item): { word: string; tone: Tone; line: string } {
   if (state === 'idle') return says('Idle', 'n')
   if (state === 'stopped') return says('Stopped', 'x')
   if (item.stage === 'cancelled') return says('Cancelled', 'n')
-  if (state === 'done' || item.stage === 'closed' || item.ended !== null) return says('Finished', '', `Closed the ${item.kind}`)
+  if (over(item)) return says('Finished', '', `Closed the ${item.kind}`)
   const line = item.lead.doing && doing(item.lead.doing, item.parts)
   const agents = agentsOf(item)
   const busy = agents.find((a) => a.agent.state === 'working' || a.agent.state === 'asking')
