@@ -109,12 +109,13 @@ def _folded(columns):
     return [one] + columns[len(head):]
 
 
-def _column(label, agents, name, said, n=None):
-    """One column of waves; `said` stands for a column whose agents are all done, else what they do now."""
+def _column(label, agents, name, said, n=None, over=False):
+    """One column of waves; `said` stands for a column that is done, else what its agents do now. It is done when they all are, or, when `over` says that a later
+    one did the work, when none is still at work."""
     states = {a["state"] for a in agents}
-    done = states == {"done"}
+    busy = states & {"working", "asking"}
+    done = states == {"done"} or over and not busy
     if not done:
-        busy = states & {"working", "asking"}
         said = "Still to come." if states == {"todo"} else None if states & {"failed", "stopped"} and not busy else "At work now."
     return {"n": n, "label": label, "agents": agents, "name": name, "said": said, "done": done}
 
@@ -301,8 +302,9 @@ class _Part:
     def agents(self):
         return self.build + self.repairs
 
-    def waves(self, words):
-        """(the columns of the waves of the plan, the column of the repairs or None, the lines that ask for words)."""
+    def waves(self, words, built=False):
+        """(the columns of the waves of the plan, the column of the repairs or None, the lines that ask for words). On a `built` part a repair that failed was made
+        good later."""
         columns, missing = [], []
         for n in sorted({a["wave"] for a in self.build}):
             agents = [a for a in self.build if a["wave"] == n]
@@ -323,7 +325,7 @@ class _Part:
         if self.repairs:
             n = len(self.repairs)
             repairs = _column("Repair", self.repairs, "%s repair%s" % (_word(n).capitalize(), "" if n == 1 else "s"),
-                              self.repairs[0]["did"] if n == 1 else "What the checks and reviews found.")
+                              self.repairs[0]["did"] if n == 1 else "What the checks and reviews found.", over=built)
         return columns, repairs, missing
 
     def facts_of(self, columns):
@@ -370,7 +372,7 @@ def _whole(kind, folder, now, words):
     about = [[n for n, _ in part.runs], words]
     if kind == "look":
         return _facts(kind, folder, "%s is ready to look at" % head, about, sub=name, nums=nums, price=price, strip=part.strip()) + ([],)
-    columns, repairs, missing = part.waves(words)
+    columns, repairs, missing = part.waves(words, built=True)
     facts, about = _facts(kind, folder, "%s is built" % head, about, sub=name, nums=nums, price=price, waves=part.facts_of(columns + ([repairs] if repairs else [])))
     return facts, about, missing
 
