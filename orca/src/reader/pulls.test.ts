@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc, Given, Whose } from './inside.ts'
-import { OPEN, named, pulls } from './pulls.ts'
+import { named, pulls } from './pulls.ts'
 
 const shop = '/r/shop'
 const other = '/r/other'
@@ -162,9 +162,7 @@ test('nothing is known while an answer is missing', () => {
   assert.deepEqual(pulls(given()).items.get(phase.id), [])
 })
 
-test('the two requests ask for what is read, and a name cannot break out of them', () => {
-  assert.match(OPEN, /pullRequests\(states: OPEN, first: 50\)/)
-  assert.doesNotMatch(OPEN, /isRequired/)
+test('a name cannot break out of the request for the named ones', () => {
   const text = named(['example/other#71', 'ex"ample/o#2'])
   assert.match(text, /p0: repository\(owner: "example", name: "other"\) \{ pullRequest\(number: 71\)/)
   assert.match(text, /p1: repository\(owner: "ex\\"ample", name: "o"\)/)

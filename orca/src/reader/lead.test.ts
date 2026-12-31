@@ -74,7 +74,7 @@ test('which facts make the line say waits, idle, stopped, working or nothing', (
   }
 })
 
-test('the line names the chat, its model and what the newest run does', () => {
+test('the line names the chat, its model and what a run does', () => {
   assert.deepEqual(lead(facts), { session: 'lead', model: 'opus', state: 'idle', since: 500, doing: run.doing })
 })
 
