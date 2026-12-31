@@ -104,6 +104,23 @@ function inGitCall(read: Token[], at: number): boolean {
   return false;
 }
 
+/** Whether the `:` at `at` answers a `?` of the same call, and so is not the one of an object or a type. */
+function ofCondition(read: Token[], at: number): boolean {
+  const punct = (i: number) => (read[i]?.kind === 'punct' ? read[i]!.value : '');
+  let closed = 0;
+  for (let i = at - 1; i >= 0; i--) {
+    const value = punct(i);
+    if (/^[)\]}]$/.test(value)) closed++;
+    else if (/^[([{]$/.test(value)) {
+      if (!closed) return false;
+      closed--;
+    } else if (!closed && /^[,;]$/.test(value)) return false;
+    // not `?.`, `??` or the `?:` of an optional name
+    else if (!closed && value === '?' && punct(i - 1) !== '?' && !/^[.:?]$/.test(punct(i + 1))) return true;
+  }
+  return false;
+}
+
 interface Source {
   path: string;
   text: string;
@@ -150,7 +167,7 @@ function broken(files: Source[], table: typeof TABLE): string[] {
       }
       if (token.kind !== 'text') return;
       // `?` and `:`: a condition chooses it
-      const argument = /^[([,?:]$/.test(before?.value ?? '');
+      const argument = /^[([,?]$/.test(before?.value ?? '') || (before?.value === ':' && ofCondition(read, i - 1));
       const short = argument && FORCE_LETTER.test(token.value) && inGitCall(read, i);
       if (FORCE_ANYWHERE.test(token.value) || FORCE_LINE.test(token.value) || (argument && FORCE_ARGUMENT.test(token.value)) || short) {
         say(token.line, 'uses force');
@@ -196,6 +213,12 @@ const CASES: [path: string, text: string, line?: number, rows?: typeof TABLE][] 
   // a condition chooses the word. Seen red: found nothing, want src/build/x.ts:1
   ['build/x.ts', "git(top, last ? 'push' : 'fetch')", 1],
   ['build/x.ts', "git(top, first ? 'fetch' : 'push')", 1],
+  ['build/x.ts', "git(top, here ? '.' : 'push')", 1],
+  // the `:` of an object or a type chooses nothing. Seen red: found src/build/x.ts:1, want nothing
+  ['build/x.ts', "const r = { next: 'merge' };"],
+  ['build/x.ts', "type R = {\n  next: 'merge' | 'retry';\n};"],
+  ['build/x.ts', "interface R { done?: boolean; next?: 'merge' }"],
+  ['build/x.ts', "const r = ok ? { next: 'merge' } : f(a?.b ?? c, { next: 'push' });"],
   ['build/x.ts', "const args = [\n  'merge',\n];", 2],
   ['build/x.ts', "git(top, 'rebase', 'main')", 1],
   ['build/x.ts', "git(top, 'reset', '--hard')", 1],
