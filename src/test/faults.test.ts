@@ -131,3 +131,19 @@ test('a fault without a plant, or a plant without a fault, is an error', async (
     }
   }
 });
+
+// Control, with the line kept as printed: saw = a path of a person's home folder, want ~
+test('what is written down holds no path of the home folder', async () => {
+  // put together here: a written-out home path is what this repository refuses to hold
+  const printed = `FAIL: kept ${['C:', 'Users', 'someone', 'x'].join('\\')} and ${['', 'home', 'someone', 'y'].join('/')}`;
+  const say = `console.log(${JSON.stringify(printed)}); process.exit(1);`;
+  const loud = `import { add } from '../app.mjs';\nif (add(2, 3) !== 5) { ${say} }\n`;
+  const t = toy({ x: plant('a + b', 'a * b', ['tests/loud.mjs']) }, { 'loud.mjs': loud });
+  try {
+    assert.equal((await t.run()).code, 0);
+    const [caught] = t.saved().sides.python.faults.x?.caught_by ?? [];
+    assert.equal(caught?.saw, String.raw`FAIL: kept ~\x and ~/y`, "saw = a path of a person's home folder, want ~");
+  } finally {
+    t.remove();
+  }
+});
