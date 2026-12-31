@@ -22,7 +22,7 @@ From top to bottom, as in the picture.
 
 ### The orchestrator's line
 
-The orchestrator is the chat that leads the phase. Its line says what it is at, or where something waits for you, and since when. A click on it opens its chat.
+The orchestrator is the chat that leads the phase. Its line says what it is at, or where something waits for you, and since when. A click on it opens the workspace of that chat.
 
 ### Agents, price and waves
 
