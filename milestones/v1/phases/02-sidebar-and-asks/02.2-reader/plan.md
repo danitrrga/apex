@@ -318,14 +318,14 @@ Done when the test passes, with `python3 tests/test_agent_guide.py`.
 | `review-verifier` | `check` | the same |
 
 - The build steps come first, by wave. The others follow by the earliest `started`, and `n` counts on through the part for each kind, since every run begins again at `r1`.
-- Agents of the plan without a worker stay `todo`, or are `done` when the newest run has them in `args.done`.
+- Agents of the plan without a worker stay `todo`, or are `done` when the newest run has them in `args.done`, or when their part is `done`.
 - `ended` is the time of the file `<run folder>/reports/<name>/report.json`, where `<name>` is the last folder but the file in `report`. The path itself is not used: 390 of 698 name a folder from before the rename. No `report`, no `ended`. `result` comes from `line` (`commits=3`, `findings=2`).
 - `work` has one entry for each try: `from` is the start of its run, `to` is `last` of the run, or now while it is `active` and not dead.
 - `met`: the runs of a close (`args.from` is `close`, or without that key `-close-` in the name) whose folder is the item's own, oldest first, and in each the `*-findings.json` by their number. Each file overwrites only the goals it names, since a second round names none. `yes` is met, `no` and `unproven` are not.
 - `findings`: `found` and `fixed` of `findings_cost` in `cost.py`, `null` when no run has a findings file.
 - `events`: `wave-`, `review-` and `fix-started` at the first start in a step, `-ended` when all its agents have ended, `failed`, and `asked` for a question that is open.
 - The state of a part: `done` when the item or the part is closed; `todo` when it has no run and its stage is none or one before `executing`; else `active`.
-- Which parts are shown: those with a run, and in an open item also those whose plan is still to come. In a closed one a part that was never built is not shown. The clean-up has 24: 01, 07 to 23, 25, 26 and 30 to 33. The numbers 02 to 06 have no folder, and 24 and 27 to 29 have one and were never built. A part with a run and no folder has the slug of `part_dir` as its name.
+- Which parts are shown: those with a run, and in an open item also those whose plan is still to come. In a closed one a part that was never built is not shown. The clean-up has 24: 01, 07 to 23, 25, 26 and 30 to 33. The numbers 02 to 06 have no folder, and 24 and 27 to 29 have one and were never built. A part with a run and no folder has the slug of `part_dir` in words, with a capital, as its name.
 
 The test is one table: the state of a run in a few lines, and what a person should see. Its cases are the hard ones of the settled page: a second try, a dead run, five rounds of review, sixteen agents in a wave, a subphase that has not begun.
 

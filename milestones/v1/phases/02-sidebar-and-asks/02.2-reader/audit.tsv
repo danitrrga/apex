@@ -1,1 +1,2 @@
 date	kind	sha	detail	rc
+2026-12-31T16:08:43Z	evidence	1e54225c0678c5befeddba67c5a255d1753aed2f	{"sha": "1e54225c0678c5befeddba67c5a255d1753aed2f", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-52996024576", "rc": 0}], "rc": 0}	0
