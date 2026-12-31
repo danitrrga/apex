@@ -109,8 +109,10 @@ function lastAtWork(docs: Doc[], runs: Run[]): string | null {
   const latest = (list: Doc[], at: (d: Doc) => Time) => list.reduce<Doc | undefined>((best, d) => (best && at(best) > at(d) ? best : d), undefined)
   const closed = docs.filter((d) => d.closed !== null)
   const open = docs.filter((d) => d.state === 'todo' || d.state === 'active')
-  // `runs` are newest first
-  return runs[0]?.item ?? (latest(closed, (d) => d.closed!) ?? latest(open, (d) => d.first ?? 0) ?? docs.at(-1))?.id ?? null
+  const run = runs.reduce<Run | undefined>((best, r) => (best && best.last > r.last ? best : r), undefined)
+  const done = latest(closed, (d) => d.closed!)
+  if (run && !(done && done.closed! > run.last)) return run.item
+  return (done ?? latest(open, (d) => d.first ?? 0) ?? docs.at(-1))?.id ?? null
 }
 
 function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {

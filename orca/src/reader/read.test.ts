@@ -4,7 +4,7 @@
 // Seen red with a reading that waits for a program: `the first picture = none, want one`.
 // Seen red with the row of `orca agent list` passed on whole: `the picture holds "last words of the chat"`.
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
@@ -264,4 +264,22 @@ test('at rest the view is the item that was at work last, not the newest open on
   const r = await read(input({ homes: [rest], roots: [rest], at: rest, wait: true }))
   assert.equal(r.picture.view, 'rest:v1/phase/01', `view of a project at rest = ${r.picture.view}, want rest:v1/phase/01`)
   assert.ok(r.picture.items['rest:v1/phase/01'])
+
+  // the heal was closed at the noon of 1970-01-02, second 129600
+  write(`${rest}/.apex/milestones/v1/heal/01-tidy/status.md`, '# Heal: Tidy\nClosed: 1970-01-02\n')
+  const file = `${rest}/.git/apex/runs/r/state.json`
+  json(file, {
+    branch: 'apex/v1-01-r', part_dir: `${rest}/.apex/milestones/v1/phases/01-done`, state: 'done', step: 'start', started: 90,
+    flags: {}, args: { waves: [], done: [] }, workers: {},
+  })
+  const rows: [string, number, string][] = [
+    // seen failing with any run taken first: `a heal closed after the last run = rest:v1/phase/01, want rest:v1/heal/01`
+    ['a heal closed after the last run', 200, 'rest:v1/heal/01'],
+    ['a run after the heal closed', 200_000, 'rest:v1/phase/01'],
+  ]
+  for (const [name, last, want] of rows) {
+    utimesSync(file, last, last)
+    const got = (await read(input({ homes: [rest], roots: [rest], at: rest, wait: true }))).picture.view
+    assert.equal(got, want, `${name} = ${got}, want ${want}`)
+  }
 })
