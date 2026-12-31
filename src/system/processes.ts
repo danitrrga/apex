@@ -1,7 +1,7 @@
 // referent: apex lib/apex/sysutil.py (pid_alive, _zombie): the rules, rewritten.
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync } from 'node:fs';
 import { findProgram, programFile, type RunOptions } from './programs.ts';
 
 /** Whether a live process has this pid. Signal 0 only asks, on Windows too. */
@@ -46,4 +46,27 @@ export async function startApart(program: string, args: string[], where: Pick<Ru
   await once(child, 'spawn');
   child.unref();
   return child.pid!;
+}
+
+/**
+ * Starts a program that lives on when this one is killed, with what it writes in the two files, and gives its pid and, once it
+ * has ended, its exit code (null: ended by a signal). `run` does not do this: on Windows what it started ends with this one.
+ */
+export async function startWithFiles(
+  program: string,
+  args: string[],
+  files: { stdout: string; stderr: string },
+  where: Pick<RunOptions, 'cwd' | 'env'> = {},
+): Promise<{ pid: number; ended: Promise<number | null> }> {
+  const file = programFile(program, where.env);
+  const out = openSync(files.stdout, 'w');
+  const err = openSync(files.stderr, 'w');
+  try {
+    const child = spawn(file, args, { ...where, detached: true, stdio: ['ignore', out, err], windowsHide: true });
+    await once(child, 'spawn');
+    return { pid: child.pid!, ended: once(child, 'exit').then(([code]) => code as number | null) };
+  } finally {
+    closeSync(out);
+    closeSync(err);
+  }
 }

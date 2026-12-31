@@ -30,15 +30,21 @@ const PYTHON = {
 interface Toy {
   dir: string;
   env: NodeJS.ProcessEnv;
+  /** closed before the folder is removed: Windows removes no open file */
+  open: { close(): void }[];
 }
 
 // neither the real home nor the real configuration, for git and for Python
 function toy(t: TestContext): Toy {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'apex-runfiles-')));
-  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
+  const open: Toy['open'] = [];
+  t.after(() => {
+    for (const files of open) files.close();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
+  });
   writeFileSync(join(dir, 'gitconfig'), '');
   const env = { ...process.env, HOME: dir, USERPROFILE: dir, CLAUDE_CONFIG_DIR: dir, GIT_CONFIG_GLOBAL: join(dir, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1' };
-  return { dir, env };
+  return { dir, env, open };
 }
 
 async function git(world: Toy, cwd: string, ...args: string[]): Promise<void> {
@@ -72,7 +78,7 @@ test('a run written here has every key of a run of Python', async (t) => {
   const world = toy(t);
   const top = await repository(world, 'app');
   const files = await openRun((await apexFolder(top)).apex, FIRST);
-  t.after(() => files.close());
+  world.open.push(files);
   files.state.workers['T1/1'] = newWorker({ unit: 'T1', role: 'executor', worktree: top, attempt: 1 });
   await files.save();
   const written = JSON.parse(readFileSync(join(files.folder, 'state.json'), 'utf8'));
@@ -124,6 +130,7 @@ test('a run that waits for somebody is needs-owner, and active again when it is 
   const top = await repository(world, 'app');
   const { apex } = await apexFolder(top);
   const first = await openRun(apex, FIRST);
+  world.open.push(first);
   first.state.state = 'needs-owner';
   first.note('waits  for\nan answer');
   for (let n = 0; n < 20; n++) first.note(`line ${n} ${'x'.repeat(300)}`);
@@ -136,6 +143,7 @@ test('a run that waits for somebody is needs-owner, and active again when it is 
   assert.ok(events.every((line) => line.length <= 200));
 
   const again = await openRun(apex, FIRST);
+  world.open.push(again);
   assert.equal(again.state.state, 'active');
   assert.equal(again.state.started, first.state.started);
   again.state.state = 'done';
@@ -143,7 +151,7 @@ test('a run that waits for somebody is needs-owner, and active again when it is 
   await again.save();
   again.close();
   const ended = await openRun(apex, FIRST);
-  t.after(() => ended.close());
+  world.open.push(ended);
   assert.equal(ended.state.state, 'done', 'an ended run stays ended');
 });
 
@@ -173,5 +181,9 @@ test("apex's folder is the one of config.apex_dir, from a worktree and from a re
   }
   assert.equal((await apexFolder(nested)).git, join(nested, '.git'), 'the common git folder is its own repository’s');
   assert.equal((await apexFolder(join(world.dir, 'side'))).git, join(plain, '.git'));
-  await assert.rejects(apexFolder(world.dir), /git repository/);
+  // a .git that leads nowhere, so that no repository around the temporary folder is found instead
+  const none = join(world.dir, 'none');
+  mkdirSync(none);
+  writeFileSync(join(none, '.git'), 'gitdir: gone\n');
+  await assert.rejects(apexFolder(none), /git repository/);
 });
