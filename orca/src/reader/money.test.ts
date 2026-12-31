@@ -1,4 +1,4 @@
-// Seen red with a message that was written on three lines counted three times: `dollars = 57.6, want 19.2`.
+// Seen red with a message that was written on three lines counted three times: `dollars = 30.2, want 20.2`.
 // Seen red with a file read again from its start: `dollars after 10 new lines = 38.4, want 19.4`.
 // Seen red with the whole folder counted for each run: `dollars of the second run = 28.8, want 9.6`.
 // Seen red with no call in a window priced at 0: `no call inside the window`, actual [0, 0, 0], expected [null, null, null].
@@ -50,11 +50,6 @@ test('a message counts once, at its last line, wherever in the folder of its wor
   is('dollars of the builds', got.cost.by.build, 20.2)
   is('dollars in all', got.cost.usd, 20.2)
   assert.deepEqual(got.cost.by, { plan: null, lead: null, build: got.cost.by.build, review: 0, fix: 0 })
-})
-
-test('the same message on three lines, alone', () => {
-  write('-w-three/s.jsonl', line('m', 1, 960_000).repeat(3))
-  is('dollars', money([agent('a', '/w/three')], nobody, START, fresh()).usd.a, 19.2)
 })
 
 test('a transcript that grows between two readings, and half a line that waits', () => {
@@ -145,4 +140,11 @@ test('a worktree with transcripts and no call in the time of its try has no pric
   write('-w-before/s.jsonl', line('m', -100, 960_000))
   const got = money([agent('a', '/w/before')], nobody, START + 2000, fresh())
   assert.deepEqual([got.usd.a, got.cost.by.build, got.cost.usd], [null, null, null])
+})
+
+// Seen red with the dots dropped as soon as one try was another program's: actual null, expected [1800000001].
+test('an agent whose first try was another program’s keeps the dots of its Claude try', () => {
+  write('-w-second/s.jsonl', line('m', 1, 5))
+  const got = money([agent('a', '/w/first', { harness: 'antigravity' }), agent('a', '/w/second')], nobody, START, fresh())
+  assert.deepEqual(got.beats.a, [START + 1])
 })

@@ -46,7 +46,7 @@ const part = (folder: string, num: string | null, stage: string | null, waves: s
 })
 const doc = (kind: 'phase' | 'heal', num: string, folder: string, state: Doc['state'], parts: DocPart[]): Doc => ({
   id: `shop:v1/${kind}/${num}`, project: 'shop', kind, num, name: num, state, closed: null, usd: null, milestone: 'shop:v1', home: homes[0],
-  folder, stage: null, stageAt: null, first: null, parts, events: [], prs: [], note: null, sessions: [],
+  folder, stage: null, stageAt: null, first: null, parts, dropped: [], events: [], prs: [], note: null, sessions: [],
   goals: ['C1', 'C2', 'C3'].map((id) => ({ id, text: id, met: null })),
 })
 
@@ -319,4 +319,42 @@ test('a phase without subphases has one part, named by the number of the phase i
   const got = readItem(single, again.runs, 9000, memory)
   assert.deepEqual(got.parts.map((p) => [p.num, p.name, p.state]), [[null, null, 'active']])
   assert.deepEqual(got.parts[0].steps[0].agents.map((x) => x.id), ['08/T1'])
+})
+
+// Seen red with the runs of a cancelled part drawn: `parts = 07.1,07.2,07.3,07.4, want no 07.2`.
+test('a subphase that was cancelled is no part, and what it cost is still counted', () => {
+  const got = readItem({ ...checkout, dropped: ['07.2'] }, found.runs.filter((r) => r.item === checkout.id), 9000, memory)
+  const nums = got.parts.map((p) => p.num).filter((n) => n !== null)
+  assert.ok(!nums.includes('07.2'), `parts = ${nums}, want no 07.2`)
+  assert.ok(got.work.some((w) => w.agent === '07.2/T1'))
+})
+
+// Seen red with every unfinished agent of a part that is over shown as done: `planned, never ran, cancelled = done, want todo`.
+test('in a phase or part that was cancelled a planned agent that never ran is not done', () => {
+  const whole = { ...doc('phase', '09', PHASE, 'cancelled', [part(`${PHASE}/09.1-a`, '09.1', 'executing', [['T1']])]), id: 'shop:v1/phase/09' }
+  const one = doc('phase', '10', PHASE, 'done', [part(`${PHASE}/10.1-a`, '10.1', 'cancelled', [['T1']])])
+  for (const d of [whole, one]) {
+    const got = readItem(d, [], 9000, memory).parts[0].steps[0].agents[0].state
+    assert.equal(got, 'todo', `planned, never ran, cancelled = ${got}, want todo`)
+  }
+})
+
+// Seen red with the folder's name taken as written: `x/a/../../report.json is no report: ended 1070, place <run>/reports/../report.json`.
+test('a worker\'s path that leaves no folder of the run is no report', () => {
+  const written = ['x/a/../../report.json', 'report.json', '/report.json']
+  const folder = run('outside', {
+    dir: `${shop}/${PHASE}/07.1-cart`, started: 6000, args: { waves: waves(written.map((_, i) => `T${i}`)) },
+    workers: written.map((report, i) => worker(`T${i}`, { report })),
+  })
+  // where each of the three names leads: above reports/, or reports/ itself
+  write(`${folder}/report.json`, '{}', 1070)
+  write(`${folder}/reports/report.json`, '{}', 1070)
+  const seen: Memory = { files: new Map(), transcripts: new Map(), answers: new Map() }
+  const its = findRuns(homes, [shop], docs, new Map(), seen).runs.filter((r) => r.id === 'outside')
+  const got = readItem(checkout, its, 9000, seen)
+  for (const [i, path] of written.entries()) {
+    const ended = agents(got.parts, '07.1').find((x) => x.id === `07.1/T${i}`)?.ended
+    const at = got.places[`07.1/T${i}`].report
+    assert.deepEqual([ended, at], [null, null], `${path} is no report: ended ${ended}, place ${at?.replace(folder, '<run>')}`)
+  }
 })

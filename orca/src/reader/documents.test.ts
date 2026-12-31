@@ -77,7 +77,7 @@ for (const [name, priced] of [['08.1-a', true], ['08.2-b', false]] as const) {
 }
 
 const heal = (name: string, ...lines: string[]) => write(v2('heal', name, 'status.md'), `# Status: ${name}`, ...lines)
-heal('01-old-backlog', `Closed: ${day(4, 1)}`, 'Every issue is fixed.', 'Pull requests: 554, 555, example/other#71', '', '## Done', 'Pull requests: 9')
+heal('01-old-backlog', `Closed: ${day(4, 1)}`, 'Every issue is fixed.', 'Pull requests: 554, 555, example/other#71, example/other#1000000000000000000000', '', '## Done', 'Pull requests: 9')
 heal('02-small-repairs', `Closed: ${day(4, 2)}`, 'Given up: not worth it.', '', 'Pull requests: 9')
 heal('03-import', 'Pull requests: 9', '## Now')
 const piece = v2('heal', '01-old-backlog', '33-search')

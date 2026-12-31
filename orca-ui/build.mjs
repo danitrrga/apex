@@ -1,6 +1,6 @@
 // Bundles the sidebar's React app (src/) into ../orca/panel/panel.js and panel.css, the files the plugin's panel/index.html loads. Orca does
 // not bundle and a panel frame has no network, so the built files are committed: `npm ci && npm run build` here after a change under src/
-// or ../orca/src/model.ts. This folder is apart from the plugin's because Orca counts every file of a plugin folder, node_modules included.
+// or ../orca/src/. This folder is apart from the plugin's because Orca counts every file of a plugin folder, node_modules included.
 // `--check` builds into a temp folder and fails when the committed files differ; the job `Sidebar` of the checks runs it.
 import { build } from 'esbuild'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -17,7 +17,7 @@ if (process.argv.includes('--preview')) {
     target: ['chrome120'], jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'info' })
   writeFileSync('dist/preview.html', '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>apex sidebar preview</title>' +
     '<link rel="stylesheet" href="preview.css"></head><body><div id="root"></div><script src="settled.js"></script><script src="preview.js"></script></body></html>\n')
-  console.log('dist/preview.html?tab=wave|plan|prs|activity&theme=dark|light&width=380')
+  console.log('dist/preview.html?state=<id>&width=340&theme=dark|light or ?look=all')
   process.exit(0)
 }
 const PANEL = join('..', 'orca', 'panel')

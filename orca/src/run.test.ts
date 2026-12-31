@@ -5,7 +5,7 @@ import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { assert, test } from 'orca/testing'
-import { orcaCli, runTool } from './run'
+import { runTool } from './run'
 
 const WIN = process.platform === 'win32'
 
@@ -34,22 +34,18 @@ test('a gh, python or git lying in the workspace never runs, not even with `.` o
     for (const path of [before.PATH, `.${delimiter}${before.PATH}`]) {
       process.env.PATH = path
       await runTool(ws, 'gh', ['pr', 'list'], 20000)
+      const git = await runTool(ws, 'git', ['status', '--porcelain'], 20000)
       const r = await runTool(ws, 'apex', ['panel'], 20000)
       assert.equal(ran(), '')
+      assert.equal(git.code, 0, git.stderr)
       assert.equal(r.code, 0, r.stderr) // and the real ones were found
     }
+    // Orca's CLI is the one beside the running program, and here there is none: never one of PATH or of the workspace
+    assert.match((await runTool(ws, 'orca', ['agent', 'list'], 20000)).stderr, /no Orca CLI in /)
   } finally {
     for (const [k, v] of Object.entries(before)) if (v === undefined) delete process.env[k]; else process.env[k] = v
     rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
   }
-})
-
-test("Orca's launcher: orca.exe on Windows, orca-ide on Linux, orca on a Mac", () => {
-  const only = (name: string) => orcaCli('/r/bin', (p) => p === join('/r/bin', name))
-  assert.equal(only('orca.exe'), join('/r/bin', 'orca.exe'))
-  assert.equal(only('orca-ide'), join('/r/bin', 'orca-ide'))
-  assert.equal(only('orca'), join('/r/bin', 'orca'))
-  assert.equal(only('other'), undefined)
 })
 
 test('a program that does not answer in time says so', async () => {

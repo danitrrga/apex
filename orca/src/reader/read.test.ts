@@ -4,7 +4,7 @@
 // Seen red with a reading that waits for a program: `the first picture = none, want one`.
 // Seen red with the row of `orca agent list` passed on whole: `the picture holds "last words of the chat"`.
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
@@ -214,4 +214,72 @@ test('an Orca that answered once and never again takes the line away, not the it
   assert.deepEqual(r.picture.silent, {})
   const later = await read({ ...given, wait: false, now: 9070, ask: without('orca', 'hangs') })
   assert.deepEqual(later.picture.silent.orca, { at: 9000 })
+})
+
+// Seen red with a failed list asked again at its own interval: `asks of the list of all, 30 s after it failed = 1, want 2`.
+test('a program that failed is due again after 30 seconds, however long its interval is', async () => {
+  let asks = 0
+  const given = input({ ask: (program, args, ...rest) => {
+    if (program !== 'gh' || args[1] !== 'list') return programs(program, args, ...rest)
+    asks++
+    return Promise.resolve({ ok: false, out: '' })
+  } })
+  for (const now of [9000, 9029]) {
+    await read({ ...given, now })
+    await settle()
+  }
+  assert.equal(asks, 1, `asks of the list of all, 29 s after it failed = ${asks}, want 1`)
+  await read({ ...given, now: 9030 })
+  await settle()
+  assert.equal(asks, 2, `asks of the list of all, 30 s after it failed = ${asks}, want 2`)
+})
+
+// Seen red with one key for the question of all named pull requests: `pull requests of the heal = [], want 7, 71, 72`.
+test('a pull request that a heal names later is asked for at once', async () => {
+  const status = `${shop}/.apex/milestones/v2/heal/02-cleanup/status.md`
+  const heal = (named: string) => write(status, `# Heal: Cleanup\nClosed: 1970-01-02\nPull requests: 7, ${named}\n`)
+  after(() => heal('example/other#71'))
+  const given = input({ wait: true, ask: (program, args, ...rest) => {
+    const asked = [...(args.at(-1) ?? '').matchAll(/(p\d+): repository\(owner: "example", name: "other"\) \{ pullRequest\(number: (\d+)\)/g)]
+    if (!asked.length) return programs(program, args, ...rest)
+    const data = asked.map(([, alias, n]) =>
+      [alias, { pullRequest: { number: Number(n), title: 't', url: `https://github.com/example/other/pull/${n}`, mergedAt: iso(3500) } }])
+    return Promise.resolve({ ok: true, out: JSON.stringify({ data: Object.fromEntries(data) }) })
+  } })
+  const numbers = (r: Reading) => r.picture.milestones.flatMap((m) => m.rows).find((row) => row.id === 'shop:v2/heal/02')?.prs?.map((p) => p.number).sort((a, b) => a - b) ?? []
+  await read(given)
+  const records = given.memory.answers.size
+  heal('example/other#71, example/other#72')
+  const got = numbers(await read({ ...given, now: 9015 }))
+  assert.deepEqual(got, [7, 71, 72], `pull requests of the heal = [${got}], want 7, 71, 72`)
+  assert.equal(given.memory.answers.size, records, 'the record of the list before stayed')
+})
+
+// Seen red with the view left empty: `view of a project at rest = null, want rest:v1/phase/01`.
+test('at rest the view is the item that was at work last, not the newest open one', async () => {
+  const rest = `${top}/rest`
+  write(`${rest}/.git/HEAD`, 'ref: refs/heads/master\n')
+  write(`${rest}/.apex/milestones/v1/phases/01-done/audit.tsv`, audit([100, 'closed']))
+  write(`${rest}/.apex/milestones/v1/phases/02-next/context.md`, '# Phase: Next\n')
+  const r = await read(input({ homes: [rest], roots: [rest], at: rest, wait: true }))
+  assert.equal(r.picture.view, 'rest:v1/phase/01', `view of a project at rest = ${r.picture.view}, want rest:v1/phase/01`)
+  assert.ok(r.picture.items['rest:v1/phase/01'])
+
+  // the heal was closed at the noon of 1970-01-02, second 129600
+  write(`${rest}/.apex/milestones/v1/heal/01-tidy/status.md`, '# Heal: Tidy\nClosed: 1970-01-02\n')
+  const file = `${rest}/.git/apex/runs/r/state.json`
+  json(file, {
+    branch: 'apex/v1-01-r', part_dir: `${rest}/.apex/milestones/v1/phases/01-done`, state: 'done', step: 'start', started: 90,
+    flags: {}, args: { waves: [], done: [] }, workers: {},
+  })
+  const rows: [string, number, string][] = [
+    // seen failing with any run taken first: `a heal closed after the last run = rest:v1/phase/01, want rest:v1/heal/01`
+    ['a heal closed after the last run', 200, 'rest:v1/heal/01'],
+    ['a run after the heal closed', 200_000, 'rest:v1/phase/01'],
+  ]
+  for (const [name, last, want] of rows) {
+    utimesSync(file, last, last)
+    const got = (await read(input({ homes: [rest], roots: [rest], at: rest, wait: true }))).picture.view
+    assert.equal(got, want, `${name} = ${got}, want ${want}`)
+  }
 })
