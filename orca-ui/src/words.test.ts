@@ -1,4 +1,7 @@
 // What a person reads in the sidebar: one table. The expected words come from the plan of the page, not from a run of the code.
+// Seen failing, each with the code broken on purpose: `188000 seconds = 52h 13m, want 2d 4h` (a day counted in hours),
+// `closed, #143 is yours = Finished, want Waits for you` (a closed phase looked at first), `a part in its review = nothing, want
+// 07.2 is ready to look at` (the waits for a plan and for a review left without words).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Agent, Item, Lead, Part, Pr, Step } from '../../orca/src/reader/shape.ts'
@@ -56,10 +59,10 @@ test('the word on top and the line of the orchestrator', () => {
     // name, item, word, line (null: not looked at), stale
     ['no news wins over a question', { lead: lead('waiting'), parts: [asking] }, 'No news', '07.2 asks', true],
     ['an open question', { lead: lead('waiting'), parts: [asking] }, 'Waits for you', '07.2 asks'],
-    ['a prompt', { lead: lead('waiting') }, 'Waits for you', 'Asks you in the chat'],
     ['closed, #143 is yours', { ...closed, prs: [pr(143, true)] }, 'Waits for you', '#143 is yours'],
     ['a part in its review', { lead: lead('waiting'), ...inReview }, 'Waits for you', '07.2 is ready to look at'],
     ['a plan that is ready', { lead: lead('waiting'), stage: 'postmortem' }, 'Waits for you', 'The plan is ready'],
+    ['a prompt', { lead: lead('waiting') }, 'Waits for you', 'Asks you in the chat'],
     ['paused', { lead: lead('paused'), parts: [building] }, 'Paused', 'Paused'],
     ['idle', { lead: lead('idle') }, 'Idle', 'Idle'],
     ['stopped, no reason known', { lead: lead('stopped'), parts: [building] }, 'Stopped', 'Stopped'],
