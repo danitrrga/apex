@@ -6,8 +6,8 @@ each message counted once at its last line (Claude Code writes one message on a 
 `figure(tokens)` is the one-line form: tokens beside the $, `no price for <model>` with its tokens for a model without one. `projects_dir()` follows CLAUDE_CONFIG_DIR and `folder_key(path)` is the folder Claude Code keeps a working
 directory's transcripts in.
 
-PRICE is $ per million tokens (input, output, cache read) of the API list price, from the claude-api skill's table cached in November 2026; a
-5-minute cache write is 1.25x input and a 1-hour one 2x. A transcript without the 5m/1h split counts all its writes as 5-minute ones.
+PRICE is $ per million tokens (input, output, cache read) of the API list price; it and the two cache-write multipliers of the input price are
+read from `data/prices.json`, which says when the figures were read and which other readers share. A transcript without the 5m/1h split counts all its writes as 5-minute ones.
 
 `workers_cost(runs_dir, part_dir, projects)` reads the runs of a phase (a run whose part is the folder or sits inside it) and attributes each worker the run
 state holds to a role: its tokens from the transcripts in the folder of its own worktree, each worktree counted once, so a relaunched or fallen-back seat is
@@ -33,8 +33,11 @@ import time
 from apex import state
 from apex.core import record
 
-PRICE = {"opus": (4.0, 20.0, 0.20), "sonnet": (2.0, 10.0, 0.10), "haiku": (0.10, 0.50, 0.01), "fable": (8.0, 40.0, 0.20)}
-WRITE_5M, WRITE_1H = 1.25, 2.0
+with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))), "data", "prices.json"),
+          encoding="utf-8") as _f:
+    _PRICES = json.load(_f)
+PRICE = dict((k, (v["input"], v["output"], v["cache_read"])) for k, v in _PRICES["models"].items())
+WRITE_5M, WRITE_1H = _PRICES["write_5m"], _PRICES["write_1h"]
 FIELDS = ("input", "output", "cache_read", "write_5m", "write_1h")
 ROLES = ("executor", "fixer", "reviewer", "security", "verifier", "council fallback", "recheck")
 NOT_ARMED = "NOT RUN, NOT ARMED"
