@@ -64,8 +64,9 @@ function Phases({ picture, rows, inside, onLoad, ...block }: Block & { picture: 
   const listed = rows.filter((r) => !(own && r.id === item.id))
   const working = listed.filter((r) => picture.active.includes(r.id) && picture.items[r.id])
   const rest = listed.filter((r) => !working.includes(r) && hit(r.num, r.name)).sort(byNum)
-  const openRows = rest.filter((r) => r.state !== 'done')
-  const done = rest.filter((r) => r.state === 'done').reverse()
+  const isOver = (r: Row) => r.state === 'done' || r.state === 'cancelled'
+  const openRows = rest.filter((r) => !isOver(r))
+  const done = rest.filter(isOver).reverse()
   const at = working.filter((r) => hit(r.num, r.name))
 
   const row = (r: Row) => (
