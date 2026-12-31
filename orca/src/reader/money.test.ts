@@ -2,6 +2,7 @@
 // Seen red with a file read again from its start: `dollars after 10 new lines = 38.4, want 19.4`.
 // Seen red with the whole folder counted for each run: `dollars of the second run = 28.8, want 9.6`.
 // Seen red with no call in a window priced at 0: `no call inside the window`, actual [0, 0, 0], expected [null, null, null].
+// Seen red with a phase closed in the second it began priced: `an end that is not after the start`, actual [1, 0, 1].
 import assert from 'node:assert/strict'
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -132,6 +133,7 @@ test('the chat that leads, what its subagents cost, and its model', () => {
     ['no session', { ...talk, sessions: [] }], ['no start', { ...talk, from: null }],
     ['a session without a transcript', { ...talk, sessions: ['chat', 'lost'] }],
     ['no call inside the window', { ...talk, from: START + 700, to: START + 800 }],
+    ['an end that is not after the start, with a call in that second', { ...talk, from: START + 1, to: START + 1 }],
   ]
   for (const [what, nothing] of none) {
     const { cost } = money([], nothing, START + 1000, fresh())

@@ -110,7 +110,8 @@ function folderCalls(memory: Memory, projects: string, worktree: string): Call[]
 /** The chat that leads, between `from` and `to`: its own calls and those of its subagents. Null when a session cannot be read. */
 function chat(memory: Memory, projects: string, talk: Talk, now: Time): { lead: Call[]; plan: Call[] } | null {
   const { from, to, sessions } = talk
-  if (from === null || !sessions.length) return null
+  // work that was closed without ever being run here ends where it starts
+  if (from === null || (to !== null && to <= from) || !sessions.length) return null
   const during = (c: Call) => c.at >= from && c.at <= (to ?? now)
   let folders: string[]
   try {
