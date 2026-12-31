@@ -139,7 +139,8 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
     return { repo, all, open: question({ source: 'github', every: 30, ms: 20_000, program: 'gh', args, folder: repo, parse }) }
   })
 
-  const found = memory.answers.get('named')?.value as Record<string, RowPr | null> | undefined
+  const namedBefore = [...memory.answers.keys()].find((k) => k.startsWith('named\n'))
+  const found = memory.answers.get(namedBefore ?? '')?.value as Record<string, RowPr | null> | undefined
   const given = (value: (answer: Answer, every: number) => unknown) => pulls({
     docs, whose, repos, named: new Map(Object.entries(found ?? {})),
     all: new Map(github.flatMap((g) => (value(g.all, 600) ? [[g.repo, value(g.all, 600)]] : []))),
@@ -151,8 +152,15 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
   // A heal's pull requests in other repositories, asked in one request once every list of all has come back.
   const keys = [...new Set([...last.missing, ...Object.keys(found ?? {}).filter((k) => !found![k])])]
   if (keys.length && github.every((g) => g.all.at !== null || g.all.failed)) {
+    // the key holds the list, so one with a new name is asked for at once; a list that only lost an answered one is not new
+    const key = last.missing.length || !namedBefore ? ['named', ...keys].join('\n') : namedBefore
+    const before = memory.answers.get(namedBefore ?? '')
+    if (before && key !== namedBefore) {
+      memory.answers.delete(namedBefore!)
+      memory.answers.set(key, { ...before, asked: -Infinity, open: false, failed: false })
+    }
     question({
-      source: 'github', key: 'named', every: 600, ms: 20_000, program: 'gh', args: graphql(named(keys)), folder: orcaFolder,
+      source: 'github', key, every: 600, ms: 20_000, program: 'gh', args: graphql(named(keys)), folder: orcaFolder,
       // GitHub fails the whole command for one that it does not know, and still answers for the others
       parse: (out) => {
         const data = json(out)?.data
