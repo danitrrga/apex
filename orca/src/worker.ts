@@ -1,229 +1,206 @@
-// The sidebar's worker. For the workspace in view it runs `apex panel` (every 5 s and on each workspace or agent event) and, less often,
-// `apex panel --cost --prs` (every 30 s, and after an action); it keeps what Orca says about each agent (its state from
-// `agent.status.changed`, its last tool call from the `agent.tool.after` hook) by workspace, and joins the two by the worker's worktree path
-// into one View that it posts to the panel and folds into the status bar item. The panel asks it to open a worker's terminal and to run
-// a PR's action; it never runs anything itself.
+// The sidebar's worker. It reads the picture of the project in view (`reader/`) every 5 s and after an event of Orca, one reading at a
+// time, posts it to the panel with what it hears of each agent, and folds it into the status bar item. A click in the panel is carried out
+// here: the panel never runs anything itself.
 import type { OrcaWorkerApi } from 'orca/worker'
-import { chip, parsePanel, samePath, toolSummary, view, type Live, type PanelData, type View } from './model'
-import { openPanel, runTool, type Runner } from './run'
+import { hearing } from './live.ts'
+import type { Opened, Sidebar } from './protocol.ts'
+import { checkout, homesOf } from './reader/inside.ts'
+import type { Ask, Memory, Reading } from './reader/inside.ts'
+import { read } from './reader/read.ts'
+import { openPanel, runTool, type Runner } from './run.ts'
 
 const EVERY_MS = 5000
-const SLOW_EVERY_MS = 30000
-const FAST_TIMEOUT_MS = 15000
-const SLOW_TIMEOUT_MS = 120000
-const ACTION_TIMEOUT_MS = 120000
+const OPEN_MS = 10000
 
 let run: Runner = runTool
-/** Tests replace the runner, so no real apex or gh runs. */
+/** Tests replace the runner, so no program runs. */
 export function setRunner(r: Runner): void {
   run = r
 }
 
-type Here = { id: string; path: string }
-type Agent = { state: Live['state']; since: number; terminalId: string | null }
-
 let timer: ReturnType<typeof setInterval> | undefined
 
+type Workspace = { id: string; path: string }
+
+const slashed = (path: string) => path.replaceAll('\\', '/').replace(/\/+$/, '')
+const same = (a: string, b: string) =>
+  process.platform === 'win32' ? slashed(a).toLowerCase() === slashed(b).toLowerCase() : slashed(a) === slashed(b)
+const seconds = () => Math.floor(Date.now() / 1000)
+
+/** The status bar item: the phase in view, how many agents work and whether something waits for the owner. */
+function chip({ picture, since }: Sidebar) {
+  if (!picture) return { id: 'session', visible: false }
+  const items = Object.values(picture.items).filter((i) => i.id === picture.view || picture.active.includes(i.id))
+  const viewed = items.find((i) => i.id === picture.view)
+  const which = viewed ? `${viewed.kind} ${viewed.num}` : items.length ? `${items.length} at work` : ''
+  const working = (viewed ? [viewed] : items).flatMap((i) => i.parts).flatMap((p) => p.steps).flatMap((s) => s.agents)
+    .filter((a) => a.state === 'working').length
+  const lead = (state: string) => items.some((i) => i.lead.state === state)
+  const calls = lead('waiting') ? 'waits for you' : lead('stopped') ? 'stopped' : ''
+  const tail = since !== null ? ['no news'] : [working ? `${working} working` : '', calls]
+  const text = ['apex', which, ...tail].filter(Boolean).join(' · ')
+  const tone = since !== null ? 'neutral' as const : calls ? 'warning' as const : working ? 'accent' as const : 'neutral' as const
+  return { id: 'session', visible: true, text, tone, tooltip: viewed?.name ?? 'Apex' }
+}
+
 export default function activate(orca: OrcaWorkerApi): void {
-  const agents = new Map<string, Agent>() // workspace id -> its agent's last state
-  const tools = new Map<string, Live['tool']>() // workspace id or terminal id -> the last tool call
-  const terminalWorkspace = new Map<string, string>() // terminal id -> workspace id, from the status events
-  const asked = new Set<string>() // the workspaces whose agent `agents.list` was asked for
-  let slow: { path: string; at: number; data: PanelData | null; error: string | null } | null = null
-  let slowRunning: Promise<void> | null = null
-  let current: View | null = null
-  let currentPath = '' // where `current` was read: a PR's action runs there, not in a workspace opened since
-  let lastData: PanelData | null = null // the newest fast read: the View keeps only what it draws, not the worktrees
-  let here: Here | null = null
-  let rows: { id: string; path: string }[] = []
+  const memory: Memory = { files: new Map(), transcripts: new Map(), answers: new Map() }
+  const heard = hearing()
+  const out = new Set<Promise<unknown>>() // the programs that have not answered
+  let workspaces: Workspace[] = []
+  let reading: Reading | null = null
+  let shown: Sidebar = { picture: null, none: false, since: null, live: {} }
+  let wanted: string | null = null
   let lastProblem = ''
 
   const problem = (p: string) => {
-    if (p !== lastProblem) orca.log(p)
+    if (p && p !== lastProblem) orca.log(p)
     lastProblem = p
   }
 
-  async function locate(): Promise<Here | null> {
-    const ctx = await orca.host.call('workspace.readContext')
-    const list = await orca.host.call('workspace.list')
-    rows = list.workspaces.filter((w) => w.hostId === null || w.hostId === 'local').map((w) => ({ id: w.id, path: w.path }))
-    const found = ctx?.workspaceId ? list.workspaces.find((w) => w.id === ctx.workspaceId) : undefined
-    return found && (found.hostId === null || found.hostId === 'local') ? { id: found.id, path: found.path } : null
+  const ask: Ask = (program, args, folder, ms) => {
+    const answer = run(folder, program, args, ms).then((r) => ({ ok: r.code === 0, out: r.stdout }))
+    const settled = () => void out.delete(answer)
+    out.add(answer)
+    void answer.then(settled, settled)
+    return answer
   }
 
-  function liveByPath(): Map<string, Live> {
-    const out = new Map<string, Live>()
-    for (const row of rows) {
-      const a = agents.get(row.id)
-      const tool = tools.get(row.id) ?? (a?.terminalId ? tools.get(a.terminalId) : undefined) ?? null
-      out.set(samePath(row.path), { workspaceId: row.id, terminalId: a?.terminalId ?? null, state: a?.state ?? null, since: a?.since ?? null, tool })
+  function live({ places, picture }: Reading): Sidebar['live'] {
+    const all: Sidebar['live'] = {}
+    for (const [id, { agents }] of Object.entries(places)) {
+      for (const agent of picture.items[id].parts.flatMap((p) => p.steps).flatMap((s) => s.agents)) {
+        // Orca gives the folder of a removed worktree to a later one: only an agent still at work is heard there
+        if (agent.state !== 'working' && agent.state !== 'asking') continue
+        const path = agents[agent.id]?.worktree
+        const workspace = path ? workspaces.find((w) => same(w.path, path)) : undefined
+        const said = workspace && heard.of(workspace.id, seconds())
+        if (said) (all[id] ??= {})[agent.id] = said
+      }
     }
-    return out
+    return all
   }
 
-  /** The status events only tell what changes after the plugin loads: the agent of each live worker is asked for once. */
-  async function seedAgents(data: PanelData): Promise<void> {
-    const live = (data.run?.workers ?? []).filter((w) => !w.released && w.worktree).map((w) => samePath(w.worktree!))
-    const ids = rows.filter((x) => live.includes(samePath(x.path)) && !agents.has(x.id) && !asked.has(x.id)).map((x) => x.id)
-    await Promise.all(ids.map(async (id) => {
-      asked.add(id)
-      const { agents: found } = await orca.host.call('agents.list', { workspaceId: id }).catch(() => ({ agents: [] }))
-      const a = found.find((x) => x.state === 'waiting' || x.state === 'blocked') ?? found.find((x) => x.state === 'working') ?? found[0]
-      if (a && !agents.has(id)) agents.set(id, { state: a.state, since: a.stateStartedAt, terminalId: a.terminalId })
-    }))
-  }
-
-  function publish(v: View | null): void {
-    current = v
-    currentPath = here?.path ?? ''
-    const c = chip(v)
-    void orca.host.call('statusBar.update', c.visible ? { id: 'session', visible: true, text: c.text, tooltip: c.tooltip, tone: c.tone }
-      : { id: 'session', visible: false }).catch(() => undefined)
-    orca.panels.post('sidebar.changed', { view: v })
-  }
-
-  async function readSlow(path: string, force = false): Promise<void> {
-    if (!force && (slowRunning || (slow && slow.path === path && Date.now() - slow.at < SLOW_EVERY_MS))) return
-    while (slowRunning) await slowRunning // it began before what `force` wants to see
-    let ended = () => {}
-    slowRunning = new Promise((resolve) => { ended = resolve })
+  async function readOnce(): Promise<void> {
     try {
-      const r = await run(path, 'apex', ['panel', '--cost', '--prs'], SLOW_TIMEOUT_MS)
-      const data = parsePanel(r.stdout)
-      const error = data ? null : `exit ${r.code} ${r.stderr.trim().split('\n').pop() ?? ''}`.trim()
-      slow = { path, at: Date.now(), data, error }
-      if (error) problem(`apex panel --cost --prs in ${path}: ${error}`)
-    } finally {
-      slowRunning = null
-      ended()
+      const context = await orca.host.call('workspace.readContext')
+      const listed = await orca.host.call('workspace.list')
+      const { projects } = await orca.host.call('project.list')
+      workspaces = listed.workspaces.filter((w) => w.hostId === null || w.hostId === 'local')
+      const at = workspaces.find((w) => w.id === context?.workspaceId)?.path
+      const home = at && (checkout(at)?.main ?? at)
+      // whether there is a project is read from its files alone: a program that refuses says nothing about it
+      if (!at || !home || !homesOf([home]).length) {
+        reading = null
+        shown = { picture: null, none: true, since: null, live: {} }
+      } else {
+        const roots = projects.filter((p) => p.kind === 'git' && p.hostId === 'local').map((p) => p.path)
+        reading = await read({ homes: [home], roots, at, want: wanted ? [wanted] : [], now: seconds(), memory, ask })
+        shown = { picture: reading.picture, none: false, since: null, live: live(reading) }
+      }
+      problem('')
+    } catch (e) {
+      problem(`reading failed: ${e instanceof Error ? e.message : String(e)}`)
+      shown = { ...shown, since: shown.picture?.at ?? null }
     }
-    if (here?.path === path) await refresh()
+    void orca.host.call('statusBar.update', chip(shown)).catch(() => undefined)
+    orca.panels.post('sidebar.changed', shown)
   }
 
-  async function read(): Promise<View | null> {
-    here = await locate()
-    if (!here) return null
-    const r = await run(here.path, 'apex', ['panel'], FAST_TIMEOUT_MS)
-    const data = parsePanel(r.stdout)
-    if (!data) {
-      problem(`apex panel in ${here.path}: exit ${r.code} ${r.stderr.trim().split('\n').pop() ?? ''}`)
-      return null
-    }
-    lastProblem = ''
-    lastData = data
-    await seedAgents(data)
-    if (slow?.data && slow.path === here.path && slow.data.phase?.dir !== data.phase?.dir) slow = null // of the phase before
-    if (data.phase) void readSlow(here.path)
-    const mine = slow?.path === here.path ? slow : null
-    return view(data, mine?.data ?? null, liveByPath(), Date.now(), mine?.error ?? null)
-  }
-
-  let busy = false
+  let running: Promise<void> | null = null
   let again = false
-  /** One read at a time; an event during a read asks for one more after it. */
-  async function refresh(): Promise<View | null> {
-    if (busy) {
-      again = true
-      return current
-    }
-    busy = true
-    try {
-      do {
+  /** One reading at a time; it ends after a reading that began once this was called. */
+  function refresh(): Promise<void> {
+    again = true
+    running ??= (async () => {
+      while (again) {
         again = false
-        let v: View | null = null
-        try {
-          v = await read()
-        } catch (e) {
-          problem(`reading the workspace failed: ${e instanceof Error ? e.message : String(e)}`)
-        }
-        publish(v)
-      } while (again)
-    } finally {
-      busy = false
+        await readOnce()
+      }
+      running = null
+    })()
+    return running
+  }
+  const current = async () => {
+    await refresh()
+    return shown
+  }
+
+  /** An agent's report in an editor tab of the repository it lies in, by Orca's API or else by its CLI. */
+  async function openReport(repo: string, report: string): Promise<boolean> {
+    const main = workspaces.find((w) => same(w.path, repo))
+    if (main) {
+      try {
+        await orca.host.call('editor.open', { workspaceId: main.id, path: slashed(report).slice(slashed(repo).length + 1) })
+        await orca.host.call('workspace.open', { workspaceId: main.id }) // the tab opens out of sight
+        return true
+      } catch (e) {
+        orca.log(`editor.open of ${report} failed: ${e instanceof Error ? e.message : String(e)}`)
+      }
     }
-    return current
+    return (await run(repo, 'orca', ['file', 'open', report, '--worktree', `path:${repo}`, '--focus', '--json'], OPEN_MS)).code === 0
+  }
+
+  async function open(id: string, agentId: string | undefined, report: boolean): Promise<Opened> {
+    const done: Opened = { ok: true, message: '' }
+    const item = reading?.picture.items[id]
+    const places = reading?.places[id]
+    if (!item || !places) return { ok: false, message: 'this is no longer in the picture' }
+    if (agentId === undefined) {
+      const lead = workspaces.find((w) => w.id === places.lead)
+      if (!lead) return { ok: false, message: "the orchestrator's chat is in no workspace here" }
+      await orca.host.call('workspace.open', { workspaceId: lead.id })
+      return done
+    }
+    const part = item.parts.find((p) => p.steps.some((s) => s.agents.some((a) => a.id === agentId)))
+    const agent = part?.steps.flatMap((s) => s.agents).find((a) => a.id === agentId)
+    const place = places.agents[agentId]
+    const path = place?.worktree
+    // a finished agent has no workspace any more, and its folder may be another's by now
+    const workspace = path && !report && agent?.state !== 'done' ? workspaces.find((w) => same(w.path, path)) : undefined
+    if (workspace) {
+      const { agents } = await orca.host.call('agents.list', { workspaceId: workspace.id })
+      // never the first of `terminal.list`: in the workspace of a chat that is an empty shell
+      const terminal = agents.find((a) => a.terminalId && a.state !== 'done')?.terminalId
+      if (terminal && (await orca.host.call('terminal.focus', { terminalId: terminal })).focused) return done
+      await orca.host.call('workspace.open', { workspaceId: workspace.id })
+      return done
+    }
+    if (place?.report && (await openReport(place.repo, place.report))) return done
+    const pr = item.prs?.filter((p) => p.part === part?.num).at(-1)
+    return pr ? { ...done, url: pr.url } : { ok: false, message: 'there is nothing to open' }
   }
 
   orca.events.on('workspace.changed', () => void refresh())
   orca.events.on('agent.status.changed', (e) => {
-    const ws = e.workspaceListId ?? e.workspaceId
-    if (!ws) return
-    if (e.terminalId) terminalWorkspace.set(e.terminalId, ws)
-    agents.set(ws, { state: e.state, since: e.receivedAt, terminalId: e.terminalId ?? null })
+    const workspace = e.workspaceListId ?? e.workspaceId
+    if (workspace && e.terminalId) heard.tie(e.terminalId, workspace)
     void refresh()
   })
-  orca.hooks.on('agent.tool.after', (e) => {
-    const last = { name: e.tool, summary: toolSummary(e.tool, e.input), at: Date.now() }
-    const ws = e.terminalId ? (terminalWorkspace.get(e.terminalId) ?? e.workspaceId) : e.workspaceId
-    if (ws) tools.set(ws, last)
-    if (e.terminalId) tools.set(e.terminalId, last)
-  })
+  orca.hooks.on('agent.tool.after', (e) => heard.call(e, seconds()))
 
   orca.commands.register('open', async () => {
     const r = await openPanel()
     if (r.code !== 0) orca.log(`opening the panel failed: ${r.stderr.trim() || `exit ${r.code}`}`)
   })
-  orca.panels.handle('sidebar.get', async () => ({ view: await refresh() }))
+  orca.panels.handle('sidebar.get', current)
+  orca.panels.handle('sidebar.item', (input) => {
+    wanted = (input as { id: string }).id
+    return current()
+  })
   orca.panels.handle('sidebar.refresh', async () => {
-    if (here) await readSlow(here.path, true)
-    return { view: await refresh() }
+    for (const answer of memory.answers.values()) answer.asked = -Infinity
+    await refresh()
+    await Promise.allSettled(out)
+    return current()
   })
-  orca.panels.handle('sidebar.focus', async (input) => {
-    const unit = (input as { unit?: string } | null)?.unit
-    const wt = lastData?.run?.workers.filter((w) => w.unit === unit).at(-1)?.worktree ?? null
-    const ws = wt ? rows.find((r) => samePath(r.path) === samePath(wt)) : undefined
-    if (!ws) return { ok: false, message: `no Orca workspace holds ${unit ?? 'that worker'}'s worktree` }
-    const terminal = agents.get(ws.id)?.terminalId ?? (await orca.host.call('terminal.list', { workspaceId: ws.id })).terminals[0]?.id
-    if (terminal) {
-      const r = await orca.host.call('terminal.focus', { terminalId: terminal })
-      if (r.focused) return { ok: true, message: '' }
-    }
-    await orca.host.call('workspace.open', { workspaceId: ws.id })
-    return { ok: true, message: '' }
-  })
-  orca.panels.handle('sidebar.action', async (input) => {
-    const a = (input ?? {}) as { kind?: string; pr?: number; head?: string; admin?: boolean }
-    const pr = current?.prs?.find((p) => p.number === a.pr)
-    // The panel may show an older read than this one: what the owner pressed must still be what the last read says of that PR.
-    const same = pr && pr.head === a.head && (a.kind === 'recheck' || (a.kind === 'arm' && pr.can_arm)
-      || (a.kind === 'merge' && pr.can_merge && Boolean(pr.merge_needs_admin) === Boolean(a.admin)))
-    if (!pr || !same) return { ok: false, message: 'this pull request changed since it was drawn: look at it again' }
-    const cwd = currentPath
-    const result = await act(cwd, a.kind ?? '', pr.number, pr.head ?? '', Boolean(pr.merge_needs_admin))
-    await readSlow(cwd, true)
-    return result
+  orca.panels.handle('sidebar.open', (input) => {
+    const { item, agent, report } = input as { item: string; agent?: string; report?: boolean }
+    return open(item, agent, report === true)
   })
 
   void refresh()
   timer = setInterval(() => void refresh(), EVERY_MS)
-}
-
-/** A PR's action, as the owner pressed it: arm it (`apex tags arm`), run its Review gate again (`gh run rerun` of the gate's run at the
- *  head), or merge it (`gh pr merge --merge --match-head-commit`, with `--admin` only where the gate holds the PR for the owner). */
-export async function act(cwd: string, kind: string, pr: number, head: string, admin: boolean): Promise<{ ok: boolean; message: string }> {
-  const say = (r: { code: number; stdout: string; stderr: string }, done: string) =>
-    r.code === 0 ? { ok: true, message: done } : { ok: false, message: (r.stderr.trim() || r.stdout.trim()).split('\n').pop() || `exit ${r.code}` }
-  if (kind === 'arm') {
-    const r = await run(cwd, 'apex', ['tags', 'arm', '--pr', String(pr)], ACTION_TIMEOUT_MS)
-    return say(r, (r.stdout.trim().split('\n').pop() ?? '') || `#${pr} armed`)
-  }
-  if (!/^[0-9a-f]{40}$/.test(head)) return { ok: false, message: 'the PR head is not known yet: refresh and try again' }
-  if (kind === 'recheck') {
-    const list = await run(cwd, 'gh', ['run', 'list', '--workflow', 'review-gate.yml', '--commit', head, '--limit', '1', '--json', 'databaseId'], ACTION_TIMEOUT_MS)
-    let id: number | undefined
-    try {
-      id = (JSON.parse(list.stdout) as { databaseId: number }[])[0]?.databaseId
-    } catch {
-      id = undefined
-    }
-    if (!id) return { ok: false, message: list.code ? say(list, '').message : `no Review gate run at ${head.slice(0, 7)}` }
-    return say(await run(cwd, 'gh', ['run', 'rerun', String(id)], ACTION_TIMEOUT_MS), `Review gate of #${pr} runs again`)
-  }
-  if (kind === 'merge') {
-    const args = ['pr', 'merge', String(pr), '--merge', '--match-head-commit', head, ...(admin ? ['--admin'] : [])]
-    return say(await run(cwd, 'gh', args, ACTION_TIMEOUT_MS), `#${pr} merged`)
-  }
-  return { ok: false, message: `unknown action ${kind}` }
 }
 
 /** Orca awaits it before stopping the worker; the tests rely on it to let the process end. */

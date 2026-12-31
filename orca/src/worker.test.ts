@@ -1,217 +1,243 @@
-// The worker over a mock host, with a fake runner in place of apex and gh: no process runs, so it is the same on every platform.
+// The worker over a mock host and a toy project, with a fake runner in place of apex, gh, git and Orca's CLI: no program runs.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { DATA } from './fixture'
-import type { Result } from './run'
-import * as main from './worker'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { after } from 'node:test'
+import type { Sidebar } from './protocol.ts'
+import type { Result, Runner } from './run.ts'
+import * as main from './worker.ts'
 
-const ROOT = '/r'
-const T1 = 'C:\\ws\\apex\\01-T1'
-const HEAD = 'a'.repeat(40)
-const SLOW = { ...DATA, cost: { workers: { T1: { usd: 0.5, tokens: 9 } }, phase: { usd: 3, unread: [] } },
-  prs: [{ number: 8, title: 'part 2', url: 'https://github.com/o/r/pull/8', head: 'b'.repeat(40), can_arm: true },
-    { number: 7, title: 'part 1', url: 'https://github.com/o/r/pull/7', head: HEAD, owner: true, can_merge: true, merge_needs_admin: true }] }
+const top = realpathSync.native(mkdtempSync(join(tmpdir(), 'apex-worker-'))).replaceAll('\\', '/')
+after(() => rmSync(top, { recursive: true, force: true, maxRetries: 5 }))
+process.env.CLAUDE_CONFIG_DIR = `${top}/claude` // never the real transcripts
 
-type Call = { cwd: string; tool: string; args: string[] }
-function runner(calls: Call[], answers: (c: Call) => Result | undefined = () => undefined) {
-  return async (cwd: string, tool: 'apex' | 'gh', args: string[]): Promise<Result> => {
-    const c = { cwd, tool, args }
-    calls.push(c)
-    const a = answers(c)
-    if (a) return a
-    if (tool === 'apex' && args.join(' ') === 'panel') return { code: 0, stdout: JSON.stringify(DATA), stderr: '' }
-    if (tool === 'apex' && args[0] === 'panel') return { code: 0, stdout: JSON.stringify(SLOW), stderr: '' }
-    return { code: 0, stdout: '', stderr: '' }
+function write(path: string, content: string) {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, content)
+}
+
+// A project with a phase of two subphases, each with a run of its own that has a T1, and a phase closed long ago.
+const HOME = `${top}/shop`
+write(`${HOME}/.git/HEAD`, 'ref: refs/heads/apex/v1-07-x\n')
+write(`${HOME}/.git/config`, '[remote "origin"]\n\turl = https://github.com/example/shop.git\n')
+const PHASE = `${HOME}/.apex/milestones/v1/phases/07-checkout`
+const audit = (stage: string) => `date\tkind\tdetail\trc\n1970-01-01T00:05:00Z\tstage\t${stage}\t\n`
+write(`${PHASE}/audit.tsv`, audit('executing'))
+write(`${PHASE}/07.1-cart/audit.tsv`, audit('executing'))
+write(`${PHASE}/07.2-pay/audit.tsv`, audit('executing'))
+write(`${HOME}/.apex/milestones/v1/phases/06-old/audit.tsv`, audit('closed'))
+write(`${top}/plain/.git/HEAD`, 'ref: refs/heads/master\n') // a repository without Apex
+
+const worktree = (name: string) => `${top}/wt/${name}`
+const worker = (unit: string, part: string, more: object = {}) =>
+  ({ unit, role: 'executor', agent: 'claude', model: 'sonnet', state: null, released: false, started: 1001, attempt: 1, worktree: worktree(`${part}-${unit}`), ...more })
+const done = (report?: string) => ({ released: true, state: 'succeeded', line: 'done r.json commits=1', report })
+function runState(id: string, part: string, folder: string, started: number, workers: ReturnType<typeof worker>[]) {
+  write(`${HOME}/.git/apex/runs/${id}/state.json`, JSON.stringify({
+    branch: 'apex/v1-07-x', part_dir: `${PHASE}/${folder}`, state: 'active', step: 'wave 1', started,
+    flags: { orchestrator: 'orca_session_id:chat-1' }, args: { waves: [{ n: 1, tasks: workers.map((w) => ({ id: w.unit })) }] },
+    workers: Object.fromEntries(workers.map((w) => [`${w.unit}/1`, w])),
+  }))
+}
+const REPORT = `${HOME}/.git/apex/runs/a/reports/T3/report.json`
+write(REPORT, '{}')
+runState('a', '07.1', '07.1-cart', 1000, [
+  worker('T1', '07.1'), worker('T2', '07.1', { asking: 1500, ask_since: 1500 }), worker('T3', '07.1', done(REPORT)), worker('T4', '07.1', done()),
+])
+runState('b', '07.2', '07.2-pay', 2000, [worker('T1', '07.2'), worker('T2', '07.2', done())])
+
+const ITEM = 'shop:v1/phase/07'
+const PR = 'https://github.com/example/shop/pull/12'
+const merged = [{ number: 12, title: 'cart', url: PR, headRefName: 'apex/v1-07-x', state: 'MERGED', mergedAt: '1970-01-01T00:30:00Z', isCrossRepository: false }]
+
+type Call = { cwd: string; line: string }
+/** The answers of the programs; a command line that they would refuse is refused. */
+function runner(calls: Call[] = [], gone: string[] = []): Runner {
+  return async (cwd, tool, args): Promise<Result> => {
+    const line = `${tool} ${args.join(' ')}`
+    calls.push({ cwd, line })
+    const said = (value: unknown) => ({ code: 0, stdout: JSON.stringify(value), stderr: '' })
+    const refused = { code: 1, stdout: '', stderr: `refused: ${line}` }
+    if (gone.includes(tool)) return refused
+    if (line === 'orca agent list --json') {
+      return said({ result: { agents: [{ orcaSessionId: 'orca_session_id:chat-1', state: 'done', updatedAt: Date.now(), worktreeId: 'ws-main' }] } })
+    }
+    if (line === 'orca agent read orca_session_id:chat-1 --limit 1 --json') return said({ result: { state: 'done' } })
+    if (line === `orca file open ${REPORT} --worktree path:${HOME} --focus --json`) return said({ ok: true })
+    if (line === 'apex wave list --json') return said({ runs: [{ run: 'a', alive: true }, { run: 'b', alive: true }] })
+    if (/^gh api graphql /.test(line)) return said({ data: { repository: { pullRequests: { nodes: [] } } } })
+    if (line.startsWith('gh pr list --state all ')) return said(merged)
+    return refused
   }
 }
 
-type Agents = { terminalId: string; title: null; agent: string; state: string; stateStartedAt: number }[]
-const host = (focused: string | null = 'ws-root', agents: Agents = []) =>
-  mockHost({
-    capabilities: ['workspace:read', 'workspace:write', 'agent:read'],
-    results: {
-      'workspace.readContext': focused ? { workspaceId: focused, branch: 'apex/v1-01-a', displayName: 'a', terminals: [] } : null,
-      'workspace.list': { workspaces: [
-        { id: 'ws-root', kind: 'worktree', name: 'a', path: ROOT, branch: 'apex/v1-01-a', hostId: null },
-        { id: 'ws-T1', kind: 'worktree', name: 'T1', path: 'c:/ws/apex/01-T1', branch: 'apex-wt/x-T1', hostId: null }
-      ], truncated: false },
-      'statusBar.update': { ok: true },
-      'agents.list': { agents },
-      'terminal.list': { terminals: [{ id: 'term-T1' }], truncated: false },
-      'terminal.focus': { focused: true },
-      'workspace.open': { opened: true }
-    }
-  })
+type Given = { view?: string; broken?: () => boolean; terminal?: string | null; editor?: boolean }
+const WORKSPACES = [['ws-main', HOME], ['ws-plain', `${top}/plain`], ['ws-071', worktree('07.1-T1')], ['ws-072', worktree('07.2-T1')]]
+  .map(([id, path]) => ({ id, kind: 'worktree', name: id, path, branch: null, hostId: null }))
+const host = (given: Given = {}) => mockHost({
+  results: {
+    'workspace.readContext': () => ({ workspaceId: given.view ?? 'ws-main', branch: 'x', displayName: 'x', terminals: [] }),
+    'workspace.list': () => {
+      if (given.broken?.()) throw new Error('Orca does not answer')
+      return { workspaces: WORKSPACES, truncated: false }
+    },
+    'project.list': { projects: [{ id: 'p', name: 'shop', kind: 'git', hostId: 'local', path: HOME }], truncated: false },
+    'statusBar.update': { ok: true },
+    'agents.list': { agents: given.terminal ? [{ terminalId: given.terminal, title: null, agent: 'claude', state: 'working', stateStartedAt: 1 }] : [] },
+    'terminal.focus': { focused: true },
+    'workspace.open': { opened: true },
+    'editor.open': () => {
+      if (given.editor === false) throw new Error('no editor for this file')
+      return { opened: true }
+    },
+  },
+})
 
 type Mounted = Awaited<ReturnType<typeof mountWorker>>
-/** Mounts the worker on `h` and stops it whatever `body` does, so a failed assertion cannot leave its poll running. */
 async function withWorker(h: ReturnType<typeof host>, body: (w: Mounted) => Promise<void>): Promise<void> {
   const w = await mountWorker(main, { host: h, events: ['workspace.changed', 'agent.status.changed'], hooks: ['agent.tool.after'] })
   try {
     await body(w)
+    assert.deepEqual(w.refusals, [])
   } finally {
     await w.deactivate()
   }
 }
 
-const settle = () => new Promise((r) => setTimeout(r, 30))
-type Posted = { view: { run: { workers: { unit: string; state: string; tool: { summary: string } | null; usd: number | null }[] } | null; prs: unknown[] | null } | null }
-const lastView = (w: { posts: readonly { event: string; payload?: unknown }[] }) =>
-  (w.posts.filter((p) => p.event === 'sidebar.changed').at(-1)?.payload as Posted | undefined)?.view ?? null
+const settle = () => new Promise((r) => setImmediate(r))
+const posted = (w: Mounted) => w.posts.filter((p) => p.event === 'sidebar.changed').at(-1)?.payload as Sidebar | undefined
+/** Reads until the answers of the programs that the first reading started are in the picture. */
+async function read(w: Mounted): Promise<Sidebar> {
+  for (let i = 0; i < 2; i++) {
+    await w.request('sidebar.get')
+    await settle()
+  }
+  await w.request('sidebar.get')
+  return posted(w)!
+}
+const chip = (h: ReturnType<typeof host>) => (h.callsOf('statusBar.update') as { visible: boolean; text?: string; tone?: string }[]).at(-1)!
 
-test('the workspace in view: apex panel runs there, the chip and the panel show its phase, the slow read follows', async () => {
+test('the last picture stays with its age when a reading fails', async () => {
+  main.setRunner(runner())
+  const real = Date.now
+  let broken = false
+  try {
+    Date.now = () => 9_000_000
+    await withWorker(host({ broken: () => broken }), async (w) => {
+      await read(w)
+      broken = true
+      Date.now = () => 9_040_000
+      await w.request('sidebar.get')
+      const last = posted(w)
+      const got = last?.picture ?? null
+      assert.ok(got, `picture after a failed reading = ${JSON.stringify(got)}, want the last one, 40 s old`)
+      assert.equal(Date.now() / 1000 - last!.since!, 40)
+    })
+  } finally {
+    Date.now = real
+  }
+})
+
+test('one silent source takes only what rests on it: the page still says who waits', async () => {
+  main.setRunner(runner([], ['gh']))
+  await withWorker(host(), async (w) => {
+    const s = await read(w)
+    const lead = s?.picture?.items[ITEM]?.lead.state
+    const says = !s?.picture || s.since !== null ? 'no news' : lead === 'waiting' ? 'waits for you' : String(lead)
+    assert.equal(says, 'waits for you', `page while GitHub is silent = ${says}, want waits for you`)
+    assert.ok(s.picture!.silent.github, 'GitHub is not named as silent')
+    assert.equal(s.none, false)
+  })
+})
+
+test('every program refusing is not a workspace without Apex', async () => {
+  main.setRunner(runner([], ['orca', 'apex', 'gh', 'git']))
+  await withWorker(host(), async (w) => {
+    const s = await read(w)
+    assert.equal(s.none, false)
+    assert.ok(s.picture!.items[ITEM])
+  })
+})
+
+test('a click on an agent leads to its own tab, else to its workspace, never that of another run', async () => {
+  main.setRunner(runner())
+  for (const terminal of [null, 'term-1']) {
+    const h = host({ terminal })
+    await withWorker(h, async (w) => {
+      await read(w)
+      await w.request('sidebar.open', { item: ITEM, agent: '07.1/T1' }).catch(() => null)
+      if (terminal) return assert.deepEqual(h.callsOf('terminal.focus'), [{ terminalId: 'term-1' }])
+      const opened = (h.callsOf('workspace.open') as { workspaceId: string }[])[0]?.workspaceId
+      const name = opened === 'ws-071' ? '07.1-T1' : opened === 'ws-072' ? '07.2-T1' : String(opened)
+      assert.equal(name, '07.1-T1', `a click on T1 of 07.1 opened ${name}, want 07.1-T1`)
+      await w.request('sidebar.open', { item: ITEM })
+      assert.deepEqual(h.callsOf('workspace.open').at(-1), { workspaceId: 'ws-main' }, 'the lead: the workspace of its chat')
+    })
+  }
+})
+
+test('a finished agent: its report in an editor tab, else by the CLI, else the pull request, else a line', async () => {
   const calls: Call[] = []
   main.setRunner(runner(calls))
   const h = host()
   await withWorker(h, async (w) => {
-    await w.request('sidebar.get')
-    await settle()
-    await w.request('sidebar.get')
-    assert.ok(calls.some((c) => c.cwd === ROOT && c.args.join(' ') === 'panel'))
-    assert.ok(calls.some((c) => c.cwd === ROOT && c.args.join(' ') === 'panel --cost --prs'))
-    const chip = (h.callsOf('statusBar.update') as Record<string, unknown>[]).at(-1)!
-    assert.equal(chip.text, 'apex · 01-a · executing · 1 running · 1 need you')
-    const v = lastView(w)!
-    assert.equal(v.run!.workers.find((x) => x.unit === 'T1')!.usd, 0.5)
-    assert.equal(v.prs!.length, 2)
-    assert.deepEqual(w.refusals, [])
+    await read(w)
+    assert.deepEqual(await w.request('sidebar.open', { item: ITEM, agent: '07.1/T3' }), { ok: true, message: '' })
+    assert.deepEqual(h.callsOf('editor.open'), [{ workspaceId: 'ws-main', path: '.git/apex/runs/a/reports/T3/report.json' }])
+    assert.deepEqual(h.callsOf('workspace.open'), [{ workspaceId: 'ws-main' }], 'the tab opens out of sight')
+    assert.deepEqual(await w.request('sidebar.open', { item: ITEM, agent: '07.1/T4' }), { ok: true, message: '', url: PR })
+    assert.deepEqual(await w.request('sidebar.open', { item: ITEM, agent: '07.2/T2' }), { ok: false, message: 'there is nothing to open' })
+  })
+  await withWorker(host({ editor: false }), async (w) => {
+    await read(w)
+    assert.deepEqual(await w.request('sidebar.open', { item: ITEM, agent: '07.1/T3' }), { ok: true, message: '' })
+    assert.ok(calls.some((c) => c.line.startsWith('orca file open ')))
   })
 })
 
-test("a worker's live state and last tool call come from Orca, matched to its worktree by path", async () => {
-  main.setRunner(runner([]))
-  await withWorker(host(), async (w) => {
-    await w.emit('agent.status.changed', { workspaceId: 'ws-T1', workspaceListId: 'ws-T1', paneKey: 'p', terminalId: 'term-T1', state: 'waiting', receivedAt: 5 })
-    await w.hooks.fire('agent.tool.after', { agent: 'claude', workspaceId: null, terminalId: 'term-T1', tool: 'Bash', input: { command: 'python3 tests/test_a.py' } })
-    await w.request('sidebar.get')
-    const t1 = lastView(w)!.run!.workers.find((x) => x.unit === 'T1')!
-    assert.equal(t1.state, 'waiting')
-    assert.equal(t1.tool?.summary, 'python3 tests/test_a.py')
-  })
-})
-
-test("opening a worker focuses its workspace's agent terminal", async () => {
-  main.setRunner(runner([]))
-  const h = host()
+test('the chip says apex, the phase, how many work and that something waits; hidden without a project', async () => {
+  main.setRunner(runner())
+  let broken = false
+  const given: Given = { broken: () => broken }
+  const h = host(given)
   await withWorker(h, async (w) => {
+    await read(w)
+    assert.deepEqual([chip(h).text, chip(h).tone], ['apex · phase 07 · 2 working · waits for you', 'warning'])
+    broken = true
     await w.request('sidebar.get')
-    const r = (await w.request('sidebar.focus', { unit: 'T1' })) as { ok: boolean }
-    assert.equal(r.ok, true)
-    assert.deepEqual(h.callsOf('terminal.focus'), [{ terminalId: 'term-T1' }])
-    const none = (await w.request('sidebar.focus', { unit: 'fix-1' })) as { ok: boolean; message: string }
-    assert.equal(none.ok, false)
+    assert.equal(chip(h).text, 'apex · phase 07 · no news')
+    broken = false
+    given.view = 'ws-plain'
+    await w.request('sidebar.get')
+    assert.equal(chip(h).visible, false)
+    assert.deepEqual(posted(w), { picture: null, none: true, since: null, live: {} })
   })
 })
 
-test('a worker started again opens its newest attempt', async () => {
-  const [, t1] = DATA.run!.workers
-  const run = { ...DATA.run!, workers: [{ ...t1, state: 'stopped', released: true, worktree: 'C:/ws/apex/gone' }, { ...t1, started: 1030 }] }
-  main.setRunner(runner([], (c) => c.args[0] === 'panel' ? { code: 0, stdout: JSON.stringify({ ...DATA, run }), stderr: '' } : undefined))
-  await withWorker(host(), async (w) => {
-    await w.request('sidebar.get')
-    assert.equal(((await w.request('sidebar.focus', { unit: 'T1' })) as { ok: boolean }).ok, true)
-  })
-})
-
-test('the PR actions: arm runs apex tags arm, merge runs gh pr merge pinned to the head, --admin only on the PR the gate holds', async () => {
+test('another row is sent once it is asked for, and refresh asks the programs again', async () => {
   const calls: Call[] = []
   main.setRunner(runner(calls))
-  const ran = () => calls.filter((c) => c.tool === 'gh' || c.args[0] === 'tags').map((c) => `${c.tool} ${c.args.join(' ')}`)
   await withWorker(host(), async (w) => {
-    await w.request('sidebar.get')
-    await settle()
-    const press = async (input: { kind: 'arm' | 'merge'; pr: number; head: string; admin: boolean }) => (await w.request('sidebar.action', input)) as { ok: boolean; message: string }
-    assert.equal((await press({ kind: 'arm', pr: 8, head: 'b'.repeat(40), admin: false })).ok, true)
-    assert.equal((await press({ kind: 'merge', pr: 7, head: HEAD, admin: true })).ok, true)
-    assert.deepEqual(ran(), ['apex tags arm --pr 8', `gh pr merge 7 --merge --match-head-commit ${HEAD} --admin`])
-    // Review round 1, F8 and F14: what the owner pressed must still be what the last read says. Seen red before the fix: each of these ran.
-    for (const stale of [
-      { kind: 'merge', pr: 7, head: 'c'.repeat(40), admin: true }, // a push came after the card was drawn
-      { kind: 'merge', pr: 7, head: HEAD, admin: false }, // the button did not say admin
-      { kind: 'merge', pr: 8, head: 'b'.repeat(40), admin: true }, // not a PR he may merge
-      { kind: 'arm', pr: 7, head: HEAD, admin: false },
-      { kind: 'arm', pr: 99, head: HEAD, admin: false }, // another project's PR
-      { kind: 'merge', pr: -7, head: HEAD, admin: true }
-    ] as const) assert.equal((await press(stale)).ok, false, JSON.stringify(stale))
-    assert.equal(ran().length, 2, ran().join(' | '))
+    const old = 'shop:v1/phase/06'
+    assert.equal((await read(w)).picture!.items[old], undefined)
+    const s = (await w.request('sidebar.item', { id: old })) as Sidebar
+    assert.ok(s.picture!.items[old])
+    const lists = () => calls.filter((c) => c.line.startsWith('gh pr list ')).length
+    const before = lists()
+    await w.request('sidebar.refresh')
+    assert.equal(lists(), before + 1)
   })
 })
 
-// Review round 1, F5. Seen red before the fix: 'working' !== 'waiting'
-test('a worker already waiting when the plugin loads is seen waiting, before any status event', async () => {
-  main.setRunner(runner([]))
-  const h = host('ws-root', [{ terminalId: 'term-T1', title: null, agent: 'claude', state: 'waiting', stateStartedAt: 5 }])
-  await withWorker(h, async (w) => {
-    await w.request('sidebar.get')
-    await settle()
-    assert.equal(lastView(w)!.run!.workers.find((x) => x.unit === 'T1')!.state, 'waiting')
-    await w.request('sidebar.get')
-    assert.deepEqual(h.callsOf('agents.list'), [{ workspaceId: 'ws-T1' }], 'asked once, only for a live worker')
-  })
-})
-
-test('re-check reruns the Review gate run of the head', async () => {
-  const calls: Call[] = []
-  main.setRunner(runner(calls, (c) => c.tool === 'gh' && c.args[1] === 'list' ? { code: 0, stdout: '[{"databaseId": 42}]', stderr: '' } : undefined))
+test("an agent's last calls go beside the picture, by item and agent", async () => {
+  main.setRunner(runner())
   await withWorker(host(), async (w) => {
-    await w.request('sidebar.get')
-    await settle()
-    const r = (await w.request('sidebar.action', { kind: 'recheck', pr: 7, head: HEAD, admin: false })) as { ok: boolean }
-    assert.equal(r.ok, true)
-    assert.ok(calls.some((c) => c.tool === 'gh' && c.args.join(' ') === 'run rerun 42'))
-  })
-})
-
-test('the PRs and the cost of the phase before are not shown under the next one of the same checkout', async () => {
-  const phase = { ...DATA.phase!, name: '02-b', dir: '/r/.apex/milestones/v1/phases/02-b' }
-  let next = false
-  main.setRunner(runner([], (c) => !next || c.args[0] !== 'panel' ? undefined
-    : { code: 0, stdout: JSON.stringify({ ...DATA, phase, prs: c.args.includes('--prs') ? [] : null }), stderr: '' }))
-  await withWorker(host(), async (w) => {
-    await w.request('sidebar.get')
-    await settle()
-    assert.equal(lastView(w)!.prs!.length, 2)
-    next = true
-    assert.notEqual(((await w.request('sidebar.get')) as Posted).view!.prs?.length, 2)
-    await settle()
-    assert.deepEqual(lastView(w)!.prs, []) // read again at once, not in 30 s
-  })
-})
-
-test('a refresh asked for while a slow read runs reads again after it, so the older answer does not stay', async () => {
-  const answers: ((r: Result) => void)[] = []
-  const slowRead = (prs: unknown[]) => ({ code: 0, stdout: JSON.stringify({ ...SLOW, prs }), stderr: '' })
-  main.setRunner(async (_cwd, _tool, args) => args.includes('--prs') ? new Promise((r) => answers.push(r)) : { code: 0, stdout: JSON.stringify(DATA), stderr: '' })
-  await withWorker(host(), async (w) => {
-    await w.request('sidebar.get')
-    await settle()
-    assert.equal(answers.length, 1)
-    const asked = w.request('sidebar.refresh')
-    await settle()
-    assert.equal(answers.length, 1)
-    answers[0](slowRead(SLOW.prs))
-    await settle()
-    assert.equal(answers.length, 2)
-    answers[1](slowRead([]))
-    await asked
-    assert.deepEqual(lastView(w)!.prs, [])
-  })
-})
-
-test('an action that fails without a word gives its exit code', async () => {
-  main.setRunner(runner([], (c) => c.args[0] === 'tags' ? { code: 3, stdout: '', stderr: '' } : undefined))
-  await withWorker(host(), async (w) => {
-    await w.request('sidebar.get')
-    await settle()
-    assert.deepEqual(await w.request('sidebar.action', { kind: 'arm', pr: 8, head: 'b'.repeat(40), admin: false }), { ok: false, message: 'exit 3' })
-  })
-})
-
-test('no workspace in view, or apex printing no JSON: the chip hides and the panel gets null', async () => {
-  main.setRunner(runner([], () => ({ code: 2, stdout: '', stderr: 'apex: unknown command' })))
-  const h = host(null)
-  await withWorker(h, async (w) => {
-    await w.request('sidebar.get')
-    assert.equal((h.callsOf('statusBar.update') as Record<string, unknown>[]).at(-1)!.visible, false)
-    assert.equal(lastView(w), null)
+    await read(w)
+    await w.emit('agent.status.changed', { workspaceId: 'x', workspaceListId: 'ws-071', paneKey: 'p', terminalId: 'term-1', state: 'working', receivedAt: 5 })
+    await w.hooks.fire('agent.tool.after', { agent: 'claude', workspaceId: null, terminalId: 'term-1', tool: 'Edit', input: { file_path: '/a/thread.ts' } })
+    const s = (await w.request('sidebar.get')) as Sidebar
+    assert.deepEqual(s.live[ITEM]?.['07.1/T1']?.steps.map(([, words]) => words), ['Editing thread.ts'])
+    assert.equal(s.live[ITEM]['07.2/T1'], undefined)
   })
 })

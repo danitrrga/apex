@@ -34,10 +34,14 @@ test('a gh, python or git lying in the workspace never runs, not even with `.` o
     for (const path of [before.PATH, `.${delimiter}${before.PATH}`]) {
       process.env.PATH = path
       await runTool(ws, 'gh', ['pr', 'list'], 20000)
+      const git = await runTool(ws, 'git', ['status', '--porcelain'], 20000)
       const r = await runTool(ws, 'apex', ['panel'], 20000)
       assert.equal(ran(), '')
+      assert.equal(git.code, 0, git.stderr)
       assert.equal(r.code, 0, r.stderr) // and the real ones were found
     }
+    // Orca's CLI is the one beside the running program, and here there is none: never one of PATH or of the workspace
+    assert.match((await runTool(ws, 'orca', ['agent', 'list'], 20000)).stderr, /no Orca CLI in /)
   } finally {
     for (const [k, v] of Object.entries(before)) if (v === undefined) delete process.env[k]; else process.env[k] = v
     rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
