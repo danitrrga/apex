@@ -40,7 +40,7 @@ function status(text: string) {
   const line = after.slice(0, end < 0 ? after.length : end).find((l) => l.startsWith('Pull requests:'))
   const listed = line?.slice(line.indexOf(':') + 1).split(',') ?? []
   const prs = listed.flatMap((entry) => {
-    const m = entry.trim().match(/^(?:([\w.-]+\/[\w.-]+)#)?(\d+)$/)
+    const m = entry.trim().match(/^(?:([\w.-]+\/[\w.-]+)#)?(\d{1,9})$/)
     return m ? [{ repo: m[1] ?? null, number: Number(m[2]) }] : []
   })
   return { ...title(text), closed: closed ? seconds(`${closed[1]}T12:00:00Z`) : null, prs }
