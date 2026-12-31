@@ -8,6 +8,7 @@
   "tasks": [
     {
       "id": "T1",
+      "title": "<what the task gives, in at most six words>",
       "part": 1,
       "subphase": "<NN.M>-<slug>",
       "type": "bug|refactor|feature",

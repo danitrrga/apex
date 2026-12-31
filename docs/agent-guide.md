@@ -647,6 +647,9 @@ a task lists at most 12 files (warning), 15 (error unless `## Size` says why), 2
 <premortem|plan|postmortem> [--head]` prints the brief the step's agent runs; `--head` prints the
 `launch` line. `apex plan status <dir> <step>` is the status line of a step once it ran; `<dir>` alone says where the whole chain stands.
 
+A task of `plan.md` may carry a `title`, a non-empty text that only the sidebar reads. An Apex from before this key refuses a plan that
+has one (`unknown field`), so give a plan titles only when everybody who checks it has a version that knows the key.
+
 ### apex tags
 
 `apex tags list [--base REF] [--json]` prints the catalogue in force and where it came from. `apex tags check [--base REF] [--phase DIR]
