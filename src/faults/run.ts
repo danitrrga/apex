@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join, relative, resolve, sep } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { writeWhole } from '../system/files.ts';
 import { findProgram, run, type Output } from '../system/programs.ts';
@@ -125,10 +125,13 @@ function runTest(copy: Copy, test: string): Promise<Output> {
   return run(process.execPath, [test], options);
 }
 
+// a name in a home folder is personal, and the results are committed; a test prints its paths with one or two backslashes
+const HOME = /(?:[A-Za-z]:|\/[A-Za-z](?=[\\/]))?[\\/]+(?:Users|home)[\\/]+[^\\/'"\s]+/g;
+
 /** The line that shows why a test was red. */
 function saw({ stdout, stderr }: Output): string {
   const lines = `${stdout}\n${stderr}`.split('\n').map((line) => line.trim()).filter(Boolean);
-  return (lines.find((line) => /^(FAIL|[\w.]*(Error|Exception):)/.test(line)) ?? lines.at(-1) ?? '').slice(0, 300);
+  return (lines.find((line) => /^(FAIL|[\w.]*(Error|Exception):)/.test(line)) ?? lines.at(-1) ?? '').replace(HOME, '~').slice(0, 300);
 }
 
 /** Puts the fault into the copy. A plant that does not fit, or leaves a file nothing can read, would judge nothing. */
