@@ -30,14 +30,15 @@ import { syncBuiltinESMExports } from 'node:module';
 const whole = fs.promises.writeFile;
 fs.promises.writeFile = async (path, data, options) => {
   await whole(path, '', options);
-  process.kill(process.pid, 'SIGKILL');
+  // an exit and not a signal: run() throws on a signalled program, and Windows alone reports one as an exit code
+  process.exit(9);
 };
 syncBuiltinESMExports();
 `,
   );
   writeFileSync(script, `import { writeWhole } from ${FILES};\nawait writeWhole(process.argv[2], JSON.stringify({ new: 'x'.repeat(100) }));\n`);
   const ran = await run(process.execPath, ['--import', pathToFileURL(cut).href, script, file]);
-  assert.notEqual(ran.code, 0, 'the write was not cut');
+  assert.equal(ran.code, 9, ran.stderr);
   try {
     assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { old: true });
   } catch (error) {
