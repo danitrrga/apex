@@ -83,7 +83,7 @@ RUNS = os.path.join(repo, ".git", "apex", "runs")
 
 def plan(folder, tasks, subphase=None):
     """`tasks` is [(id, wave, title)]."""
-    rows = [dict({"id": i, "part": 1, "type": "feature", "wave": w, "files": [i], "depends_on": [], "tests": [], "size": "small", "ui": False, "title": t},
+    rows = [dict({"id": i, "part": 1, "type": "feature", "wave": w, "files": [i], "depends_on": [], "tests": [], "size": "small", "ui": True, "title": t},
                  **({"subphase": subphase} if subphase else {})) for i, w, t in tasks]
     head = {"size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": [{"id": "C%d" % n, "text": "t", "measure": "m"} for n in (1, 2)],
             "tasks": rows, "not_built": [], "later": []}
