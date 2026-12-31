@@ -1,0 +1,60 @@
+{
+  "recorded": "gh 2.106.0, `gh pr list -R example/toy --head <branch> --state <state> --json number,url,state,isDraft,headRefName,headRefOid,baseRefName`; names, numbers and commits replaced",
+  "pr list": [
+    {
+      "branch": "apex/open",
+      "state": "open",
+      "answer": [
+        {
+          "baseRefName": "master",
+          "headRefName": "apex/open",
+          "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "isDraft": true,
+          "number": 7,
+          "state": "OPEN",
+          "url": "https://github.com/example/toy/pull/7"
+        }
+      ]
+    },
+    {
+      "branch": "apex/open",
+      "state": "all",
+      "answer": [
+        {
+          "baseRefName": "master",
+          "headRefName": "apex/open",
+          "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "isDraft": true,
+          "number": 7,
+          "state": "OPEN",
+          "url": "https://github.com/example/toy/pull/7"
+        }
+      ]
+    },
+    {
+      "branch": "apex/merged",
+      "state": "open",
+      "answer": []
+    },
+    {
+      "branch": "apex/merged",
+      "state": "all",
+      "answer": [
+        {
+          "baseRefName": "master",
+          "headRefName": "apex/merged",
+          "headRefOid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "isDraft": false,
+          "number": 6,
+          "state": "MERGED",
+          "url": "https://github.com/example/toy/pull/6"
+        }
+      ]
+    },
+    {
+      "branch": "no-such-branch",
+      "state": "open",
+      "answer": []
+    }
+  ]
+}
