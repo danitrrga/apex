@@ -1,8 +1,14 @@
 // A worker's place: made, prepared and removed without losing work, and the shared git setup that no worker may change. By the
 // numbers of the table "Rules learnt about Orca and Windows" (research/ts-1). Git is real, since git is the point. A rule
 // without a case is a failure.
+//
+// Controls, each seen red with the rule broken in src/build/:
+//   the removal forced (`branch -D`, no look at what is merged): `the commit only this branch had is gone`
+//   no exclude line: `git status in the worktree = ?? .claude/settings.local.json, want empty`
+//   the settings of a thread's agent left out: `GH_TOKEN in its workspace = unset, want none`
+//   the shared git setup not compared: `changes told = 0, want core.hooksPath`
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -179,7 +185,6 @@ const CASES: [rules: number[], name: string, check: (t: TestContext) => Promise<
     const exclude = readFileSync(join(repo, '.git', 'info', 'exclude'), 'utf8').split('\n');
     assert.equal(exclude.filter((line) => line === '.claude/settings.local.json').length, 1);
     if (process.platform !== 'win32') {
-      const { statSync } = await import('node:fs');
       assert.equal(statSync(join(worktree, '.claude', 'settings.local.json')).mode & 0o777, 0o600);
     }
   }],
@@ -215,7 +220,7 @@ const CASES: [rules: number[], name: string, check: (t: TestContext) => Promise<
   [[37], "a thread's agent is prepared without the owner's GitHub login", async (t) => {
     const { repo, make } = await made(t);
     mkdirSync(join(repo, '.claude'));
-    writeFileSync(join(repo, '.claude', 'settings.local.json'), JSON.stringify({ env: { GH_TOKEN: 'the-owners', TOKEN: 'kept' } }));
+    writeFileSync(join(repo, '.claude', 'settings.local.json'), JSON.stringify({ env: { TOKEN: 'kept' } }));
     const worktree = (await make()).path!;
     await prepareWorktree({ mainCheckout: repo, worktree, role: 'executor', run: 'r', unit: 'T1', thread: true });
     const { env } = JSON.parse(readFileSync(join(worktree, '.claude', 'settings.local.json'), 'utf8'));
@@ -230,6 +235,10 @@ const CASES: [rules: number[], name: string, check: (t: TestContext) => Promise<
     await git(repo, 'config', 'credential.helper', '!f() { echo username=u; echo password=p; }; f');
     const fill = await run('git', ['-C', worktree, 'credential', 'fill'], { env: { ...process.env, ...env }, input: 'protocol=https\nhost=example.com\n\n' });
     assert.notEqual(fill.code, 0, 'git still found a login');
+    // a login that the settings bring themselves goes too
+    writeFileSync(join(repo, '.claude', 'settings.local.json'), JSON.stringify({ env: { GH_TOKEN: 'the-owners' } }));
+    await prepareWorktree({ mainCheckout: repo, worktree, role: 'executor', run: 'r', unit: 'T1', thread: true });
+    assert.equal(JSON.parse(readFileSync(join(worktree, '.claude', 'settings.local.json'), 'utf8')).env.GH_TOKEN, 'none');
   }],
   [[47], 'what a reading seat left behind: a moved HEAD and a changed file, not a mode alone', async (t) => {
     const { repo } = await world(t);
@@ -265,7 +274,7 @@ const CASES: [rules: number[], name: string, check: (t: TestContext) => Promise<
 
     const moved = await snap();
     await git(repo, 'commit', '-q', '--allow-empty', '-m', 'on main');
-    await git(repo, 'branch', '-f', 'phase', 'HEAD');
+    await git(repo, 'update-ref', 'refs/heads/phase', 'HEAD');
     // main went forward, which is no worker's doing; the phase branch may not move at all
     assert.match((await compare(repo, moved)).join(), /^the phase ref refs\/heads\/phase moved from/);
 
