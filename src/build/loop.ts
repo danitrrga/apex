@@ -543,8 +543,14 @@ export function loop({
       const kept: unknown[] = [];
       const removed: unknown[] = [];
       const paths = [job.repo, job.mainCheckout, ...state.worktrees.map((w) => w.path), ...all().map((w) => w.worktree)];
+      // one that could not be released may still be writing in its worktree
+      const held = new Set(all().filter((w) => w.dispatch && !w.released).map((w) => w.worktree));
       for (const record of [...state.worktrees]) {
         if (!record.path) continue;
+        if (held.has(record.path)) {
+          kept.push({ worktree: record.path, branch: record.branch, why: 'its worker could not be released, so it may still be using it' });
+          continue;
+        }
         const got = await removeWorktree(host, record, job.repo);
         if (got.removed) {
           removed.push({ worktree: record.path, branch: record.branch });

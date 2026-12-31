@@ -6,6 +6,7 @@
 //   a cut merge left as it is: `exit of the next merge = 2, want 0`
 //   no limit of rounds: `fix rounds = 9, want stopped at 3`
 //   the names of the workers left out of state.json: `apex wave list --json names 0 workers, want 3`
+//   the worktree of an unreleased worker removed: `worktrees of a worker that may still run = 0, want 1`
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
