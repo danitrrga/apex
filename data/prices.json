@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "per": 1000000,
+  "read": "November 2026",
+  "models": {
+    "opus": {"input": 4.0, "output": 20.0, "cache_read": 0.20},
+    "sonnet": {"input": 2.0, "output": 10.0, "cache_read": 0.10},
+    "haiku": {"input": 0.10, "output": 0.50, "cache_read": 0.01},
+    "fable": {"input": 8.0, "output": 40.0, "cache_read": 0.20}
+  },
+  "write_5m": 1.25,
+  "write_1h": 2.0
+}
