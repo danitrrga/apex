@@ -6,6 +6,7 @@
 // test catches is a result and not an error.
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -142,11 +143,22 @@ async function plantInto(copy: Copy, { file, text, new: next }: Plant): Promise<
   const source = readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
   const places = source.split(text).length - 1;
   if (places !== 1) throw new Error(`${file} holds the text to replace ${places} times, want once`);
-  writeFileSync(path, source.replace(text, () => next));
+  const planted = source.replace(text, () => next);
+  writeFileSync(path, planted);
+  const unreadable = (why: string) => new Error(`with the plant, ${file} cannot be read: ${why}`);
+  // `node --check` does not strip types, so it reads no TypeScript
+  if (file.endsWith('.ts')) {
+    try {
+      stripTypeScriptTypes(planted);
+    } catch (error) {
+      throw unreadable((error as Error).message.split('\n')[0]!);
+    }
+    return;
+  }
   const check = file.endsWith('.py')
     ? await run(python(), ['-c', 'import sys; compile(open(sys.argv[1], "rb").read(), sys.argv[1], "exec")', file], { cwd: copy.tree })
-    : /\.(mjs|js|ts)$/.test(file) ? await run(process.execPath, ['--check', file], { cwd: copy.tree }) : undefined;
-  if (check && check.code !== 0) throw new Error(`with the plant, ${file} cannot be read: ${saw(check)}`);
+    : /\.(mjs|js)$/.test(file) ? await run(process.execPath, ['--check', file], { cwd: copy.tree }) : undefined;
+  if (check && check.code !== 0) throw unreadable(saw(check));
 }
 
 export async function main(argv: string[], print: (line: string) => void = console.log): Promise<number> {
