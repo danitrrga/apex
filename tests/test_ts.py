@@ -18,6 +18,7 @@ import helpers  # noqa: E402
 
 SRC = os.path.join(helpers.ROOT, "src")
 s = helpers.Suite()
+sys.stdout.reconfigure(errors="backslashreplace")  # Node's output holds characters the Windows console's code page lacks
 
 NODE = shutil.which("node")
 with open(os.path.join(SRC, "package.json"), encoding="utf-8") as f:
