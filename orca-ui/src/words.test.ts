@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Agent, Item, Lead, Part, Pr, Step } from '../../orca/src/reader/shape.ts'
-import { agentName, clock, money, orchestrator, over, shortGoal, span } from './words.ts'
+import { agentName, clock, money, orchestrator, over, shortGoal, span, workTone } from './words.ts'
 
 const agent = (role: Agent['role'], state: Agent['state'] = 'done', title = 'r1-x'): Agent => ({
   id: `${role}-${title}`, title, role, harness: null, model: null, state, needs: [], started: null, ended: null, asked: null,
@@ -88,6 +88,12 @@ test('the word on top and the line of the orchestrator', () => {
 test('over: the stage closed, the end set or the lead done, never a cancelled one', () => {
   assert.equal(over(item({ stage: 'premortem', ended: 9, lead: lead('done') })), true, 'a heal that ended is not over')
   assert.equal(over(item({ stage: 'cancelled', ended: 9, lead: lead('done') })), false, 'a cancelled phase is over as if it were done')
+})
+
+// seen failing with the colour read from the word on top: `stopped in a build = n, want b`
+test('the colour of an item: that of the step it stands at, unless it waits', () => {
+  const stopped = item({ lead: lead('stopped'), parts: [part('07.2', step('build', 1, agent('build', 'failed')))] })
+  assert.equal(workTone(stopped), 'b', `stopped in a build = ${workTone(stopped)}, want b`)
 })
 
 test('the name of an agent: its title from the plan, else its role, never its unit', () => {

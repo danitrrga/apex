@@ -82,6 +82,14 @@ function wait(item: Item): string | null {
 export const over = (item: Item): boolean =>
   item.stage !== 'cancelled' && (item.stage === 'closed' || item.ended !== null || item.lead.state === 'done')
 
+/** The colour of another item: that of the kind of step it stands at, also when it stopped there; only a wait for the owner goes first. */
+export function workTone(item: Item): 'w' | 'b' | 'r' | 'f' | 'n' {
+  if (orchestrator(item, false).tone === 'w') return 'w'
+  const agents = agentsOf(item)
+  const at = agents.find((a) => ['asking', 'failed', 'working'].includes(a.agent.state)) ?? agents.find((a) => a.agent.state === 'stopped')
+  return at ? WORKING[at.step.kind][1] : 'n'
+}
+
 /** The word on top and the line of the orchestrator. The first state that holds wins. */
 export function orchestrator(item: Item, stale: boolean): { word: string; tone: Tone; line: string } {
   const now = current(item)

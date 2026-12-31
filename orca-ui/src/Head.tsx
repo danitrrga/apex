@@ -3,13 +3,11 @@
 import type { CSSProperties } from 'react'
 import type { Item, Picture, Time } from '../../orca/src/reader/shape.ts'
 import { Glyph, Icon, Tile } from './parts.tsx'
-import { orchestrator, span, type Tone } from './words.ts'
+import { orchestrator, span, workTone } from './words.ts'
 
 type Props = { picture: Picture; item: Item; stale: boolean; list: boolean; onList(): void; onLoad(id: string): void }
 
 const working = (item: Item) => item.parts.flatMap((p) => p.steps.flatMap((s) => s.agents)).filter((a) => a.state === 'working').length
-/** The colour of work of another item: that of its word, when that is one of work. */
-const workTone = (tone: Tone) => (tone === 'b' || tone === 'r' || tone === 'f' ? tone : 'n')
 
 function Dial({ picture, item, onList, onLoad }: Pick<Props, 'picture' | 'item' | 'onList' | 'onLoad'>) {
   const rows = picture.milestones.find((m) => m.rows.some((r) => r.id === item.id))?.rows.filter((r) => r.kind === 'phase')
@@ -24,12 +22,12 @@ function Dial({ picture, item, onList, onLoad }: Pick<Props, 'picture' | 'item' 
     <span className={`dial ${long ? 'long' : ''}`} style={{ '--dw': `${all.length <= 14 ? 11.5 : 9}px` } as CSSProperties}>
       {all.slice(first, first + SHOWN).map((row) => {
         const other = picture.active.includes(row.id) ? picture.items[row.id] : undefined
-        const state = other && orchestrator(other, false)
+        const colour = other && workTone(other)
         const current = row.id === item.id
-        const says = state ? (state.tone === 'w' ? 'waits for you' : working(other!) ? `${working(other!)} working` : 'at work')
+        const says = colour ? (colour === 'w' ? 'waits for you' : working(other!) ? `${working(other!)} working` : 'at work')
           : row.state === 'done' ? 'done' : 'not started'
         return (
-          <button key={row.id} className={`${state ? (state.tone === 'w' ? 'wait' : `act ${workTone(state.tone)}`) : row.state} ${current ? 'cur' : ''}`}
+          <button key={row.id} className={`${colour ? (colour === 'w' ? 'wait' : `act ${colour}`) : row.state} ${current ? 'cur' : ''}`}
             data-tip={`${row.num} ${row.name}\n${says}`} aria-label={`${row.num} ${row.name}`}
             onClick={current ? onList : other ? () => onLoad(row.id) : undefined}>
             {current && <i>{row.num}</i>}
@@ -43,16 +41,16 @@ function Dial({ picture, item, onList, onLoad }: Pick<Props, 'picture' | 'item' 
 
 function Also({ picture, item, onLoad }: Pick<Props, 'picture' | 'item' | 'onLoad'>) {
   const others = picture.active.filter((id) => id !== item.id && picture.items[id]).map((id) => picture.items[id])
-    .map((other) => ({ other, ...orchestrator(other, false) }))
-    .sort((a, b) => Number(b.tone === 'w') - Number(a.tone === 'w'))
+    .map((other) => ({ other, colour: workTone(other) }))
+    .sort((a, b) => Number(b.colour === 'w') - Number(a.colour === 'w'))
   if (!others.length) return null
   return (
     <div className="also">
-      {others.map(({ other, tone }) => (
-        <button key={other.id} className={tone === 'w' ? 'w' : workTone(tone)} onClick={() => onLoad(other.id)}>
-          <Icon name={tone === 'w' ? 'talk' : 'build'} />
+      {others.map(({ other, colour }) => (
+        <button key={other.id} className={colour} onClick={() => onLoad(other.id)}>
+          <Icon name={colour === 'w' ? 'talk' : 'build'} />
           <span>{other.name}</span>
-          <em>{tone === 'w' ? 'waits' : working(other)}</em>
+          <em>{colour === 'w' ? 'waits' : working(other)}</em>
         </button>
       ))}
     </div>
