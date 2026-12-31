@@ -29,10 +29,20 @@ def count(rows):
     return used
 
 
+def asked_from(folder):
+    """Where the configuration of the plan in `folder` is asked from: `folder`, or None (the checkout the command was started in) when
+    `folder` is in no repository, as the temporary folder of another driver is."""
+    try:
+        config.repo_checkout(folder)
+    except config.NoRepository:
+        return None
+    return folder
+
+
 def cap(cwd=None):
-    """The configured cap, found from `cwd` (a phase folder works: the main checkout is found through git). Raises
+    """The configured cap, found from `cwd` (a phase folder works: the main checkout is found through git; `asked_from`). Raises
     config.ConfigError for a cap that is not a positive integer."""
-    value = config.load(cwd)["rounds"]
+    value = config.load(asked_from(cwd))["rounds"]
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise config.ConfigError("rounds is %r in the configuration: it must be a positive integer (the cap of rounds per phase)"
                                  % (value,))

@@ -2,7 +2,7 @@
 apex wave [new|run|close|cost|list|merge|fix|remove|setup] ..., `apex base`, `apex scratch new`. `apex wave` alone is the summary.
 The steps keep their old names inside: in the run's files (`<n>-<step>.json`), in the `step` of a call, in this file's functions.
 
-`wave new --part-dir D --branch W [--fix F] [--from gate]` validates the part `D` from the integration checkout (the current folder, on branch `W`) and prints
+`wave new --part-dir D --branch W [--fix F] [--from gate|close]` validates the part `D` from the integration checkout (the current folder, on branch `W`) and prints
 the `args` of `execute` as one JSON object (execute/prepare.py says what it checks and what it leaves out). Exit 0, 1 when
 the base fails its own checks (a needs-owner JSON line on stdout, `rounds <used>/<cap>` on stderr, no round spent), 77 when a
 base check ran out of time and none is red (`NOT RUN: ...` on stderr, nothing on stdout, no round spent: the machine was too slow,
@@ -10,6 +10,7 @@ the base is not red; run it again), 2 for anything that must stop the run before
 written. A base that ran green is recorded as an `evidence` row of the part, and a second `wave new` on the same base and checks
 reuses it. `--from gate` is the way back
 into the checks once every task is on the phase branch (the tree's n_C7F loops to n_C7): execute/prepare.py says what it changes.
+`--from close` prints the arguments the close builds for its own review, for a driver that runs it itself (execute/close.py `new_args`).
 
 `wave run` takes the flags of `wave new` (or `--resume R`) and `--orchestrator orca_session_id:<uuid>` (the chat that started it: the run sends it each worker's question
 and escalation, a stall notice and one line at the end, and the chat answers a worker with a reply to the run's message, `orca orchestration reply --id <its id> --body-file -`,
@@ -77,13 +78,14 @@ import re
 import sys
 
 from apex import config, plan, plan_step, routes, state, textopts
+from apex.core import rounds
 from apex.execute import base, cleanup, close, cost, facts, integrate, prepare as prep, relaunch, report, review, run as run_mod, worktree_setup
 
-PREPARE_USAGE = "usage: apex wave new --part-dir D --branch W [--fix F] [--from gate]\n"
+PREPARE_USAGE = "usage: apex wave new --part-dir D --branch W [--fix F] [--from gate|close]\n"
 RUN_USAGE = ("usage: apex wave run --part-dir D --branch W [--fix F] "
              "[--from gate] [--orchestrator orca_session_id:<uuid>]   |   apex wave run --resume R [--orchestrator orca_session_id:<uuid>]\n")
 LIST_USAGE = "usage: apex wave list [--json] [--phase D]   |   apex wave list --open\n"
-CLOSE_USAGE = "usage: apex wave close --phase D [--pr N] [--orchestrator orca_session_id:<uuid>]\n"
+CLOSE_USAGE = "usage: apex wave close --phase D [--pr N] [--reuse] [--no-arm] [--orchestrator orca_session_id:<uuid>]\n"
 COST_USAGE = "usage: apex wave cost --phase D [--json]\n"
 CHECK_USAGE = "usage: apex base <sha> [--worktree P]   (sha: 7 to 40 hex digits)\n"
 SETUP_USAGE = "usage: apex wave setup [--force]\n"
@@ -168,9 +170,20 @@ def do_prepare(argv):
 
     def say(line):
         sys.stderr.write("apex wave new: %s\n" % line)
-    code, args = prepared(parsed[0], say)
-    if code:
-        return code
+    got = parsed[0]
+    if got.get("--from") == "close":  # the close's review, for a driver that runs it itself; `wave run` takes no such start
+        if "--fix" in got:
+            sys.stderr.write(PREPARE_USAGE)
+            return 2
+        try:
+            args = close.new_args(".", got["--part-dir"], got["--branch"])
+        except (base.WaveError, config.ConfigError, state.StateError) as e:
+            say(e)
+            return 2
+    else:
+        code, args = prepared(got, say)
+        if code:
+            return code
     print(json.dumps(args))
     return 0
 
@@ -263,7 +276,7 @@ def do_close(argv):
     refusal, 3 needs-owner (the closing review found something to fix). Prints the `Parcel:` line first, then one line per step, the cost block, and with
     `--orchestrator` (the closing run steers that chat; started outside an Orca terminal it moves into one, as `wave run` does) last the line
     `close <phase> <done|failed|needs-owner>: <the step lines joined by "; ">`, which the chat reads. A live run on the checkout's branch is exit 2 at once."""
-    parsed = _parse(argv, (), ("--phase", "--pr", "--orchestrator"))
+    parsed = _parse(argv, ("--reuse", "--no-arm"), ("--phase", "--pr", "--orchestrator"))
     if parsed is None or parsed[1] or "--phase" not in parsed[0] or ("--pr" in parsed[0] and not re.fullmatch(r"[1-9][0-9]*", parsed[0]["--pr"], re.ASCII)):
         sys.stderr.write(CLOSE_USAGE)
         return 2
@@ -290,7 +303,7 @@ def do_close(argv):
                                      % (live["run"], branch, live.get("pid"), live["run"]))
             if relaunch.wanted(orch, top, {}):
                 return relaunch.run_in_terminal(top, argv, got, "close", branch)
-        code = close.close(os.getcwd(), got["--phase"], got.get("--pr"), say, emit, orch)
+        code = close.close(os.getcwd(), got["--phase"], got.get("--pr"), say, emit, orch, "--reuse" in got, "--no-arm" in got)
     except (base.WaveError, config.ConfigError, state.StateError) as e:
         _tell(sys.stderr, "apex wave close: %s" % e)
         return 2
@@ -310,6 +323,8 @@ def _phase_cost(phase_dir):
 
 def _close_cost(phase_dir):
     """The cost block after a close's own lines, saved to research/cost.json. The reader never changes the close's exit code: any failure is one NOT RUN line."""
+    if rounds.asked_from(phase_dir) is None:  # the cost is read per plan folder of the project: there is none to read for this one
+        return
     try:
         phase, c = _phase_cost(phase_dir)
         lines = cost.block(c)
