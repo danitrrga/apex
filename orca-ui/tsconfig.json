@@ -9,11 +9,16 @@
     "noUncheckedSideEffectImports": false,
     "resolveJsonModule": true,
     "strict": true,
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
     "types": ["node"],
     "typeRoots": ["./node_modules/@types"],
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["../orca/src/reader"]
+  "include": ["../orca/src/reader", "src", "preview"],
+  "exclude": [
+    "src/ActivityView.tsx", "src/App.tsx", "src/PlanView.tsx", "src/PrsView.tsx", "src/WaveView.tsx", "src/bridge.ts", "src/main.tsx",
+    "preview/sample.ts", "preview/stub.ts"
+  ]
 }

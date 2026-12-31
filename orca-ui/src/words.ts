@@ -53,11 +53,14 @@ const agentsOf = (item: Item) =>
 const WORKING = { build: ['Building', 'b'], review: ['Reviewing', 'r'], fix: ['Repairing', 'f'] } as const
 
 /** What the lead's run is at, in words. */
-function doing(at: NonNullable<Item['lead']['doing']>): string {
+function doing(at: NonNullable<Item['lead']['doing']>, parts: Part[]): string {
   const part = at.part === null ? '' : `${at.part} `
-  if (at.step === 'wave') return `${part}wave ${at.n} of ${at.of}`
+  if (at.step === 'wave') return capital(`${part}wave ${at.n} of ${at.of}`)
   if (at.step === 'start') return 'Starts the first wave'
-  return capital(`${part}${{ gate: 'checks', review: 'review', fix: 'repair', update: 'update' }[at.step]}`)
+  // the run says no number for a review: it is that of the last round in the part
+  const rounds = parts.filter((p) => p.num === at.part).flatMap((p) => p.steps).filter((s) => s.kind === at.step)
+  const round = at.step === 'review' && rounds.length > 1 ? ` ${rounds.at(-1)!.n}` : ''
+  return capital(`${part}${{ gate: 'checks', review: 'review', fix: 'repair', update: 'update' }[at.step]}${round}`)
 }
 
 /** Who waits for the owner, the first that fits; null: nobody does. */
@@ -65,7 +68,8 @@ function wait(item: Item): string | null {
   const theirs = item.prs?.find((p) => p.owner_merges)
   if (item.lead.state !== 'waiting' && !theirs) return null
   const asking = agentsOf(item).find((a) => a.agent.state === 'asking')
-  if (asking) return asking.part.num === null ? 'Asks you' : `${asking.part.num} asks`
+  // with one subphase its number says nothing: the line stands after the word Orchestrator
+  if (asking) return item.parts.length > 1 ? `${asking.part.num} asks` : 'asks'
   if (theirs) return `#${theirs.number} is yours`
   if (item.stage === 'postmortem') return 'The plan is ready'
   const reviewed = item.events.find((e) => e.code === 'stage' && e.part !== undefined)
@@ -90,7 +94,7 @@ function current(item: Item): { word: string; tone: Tone; line: string } {
   if (state === 'stopped') return says('Stopped', 'x')
   if (item.stage === 'cancelled') return says('Cancelled', 'n')
   if (state === 'done' || item.stage === 'closed' || item.ended !== null) return says('Finished', '', `Closed the ${item.kind}`)
-  const line = item.lead.doing && doing(item.lead.doing)
+  const line = item.lead.doing && doing(item.lead.doing, item.parts)
   const agents = agentsOf(item)
   const busy = agents.find((a) => a.agent.state === 'working' || a.agent.state === 'asking')
   if (busy) return says(WORKING[busy.step.kind][0], WORKING[busy.step.kind][1], line ?? undefined)

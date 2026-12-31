@@ -25,6 +25,7 @@ const item = (over: Partial<Item> = {}): Item => ({
 
 const building = part('07.2', step('build', 2, agent('build', 'working')))
 const asking = part('07.2', step('build', 2, agent('build', 'asking')))
+const two = [part('07.1'), asking]
 const inReview = { stage: 'phase-review', parts: [part('07.2')], events: [{ at: 9, code: 'stage' as const, part: '07.2', stage: 'phase-review' }] }
 const closed = { stage: 'closed', ended: 9, lead: lead('done') }
 
@@ -57,8 +58,9 @@ test('a goal is short up to its first full stop, colon or ", and"', () => {
 test('the word on top and the line of the orchestrator', () => {
   const rows: [string, Partial<Item>, string, string | null, boolean?][] = [
     // name, item, word, line (null: not looked at), stale
-    ['no news wins over a question', { lead: lead('waiting'), parts: [asking] }, 'No news', '07.2 asks', true],
-    ['an open question', { lead: lead('waiting'), parts: [asking] }, 'Waits for you', '07.2 asks'],
+    ['no news wins over a question', { lead: lead('waiting'), parts: two }, 'No news', '07.2 asks', true],
+    ['an open question', { lead: lead('waiting'), parts: two }, 'Waits for you', '07.2 asks'],
+    ['a question in the only subphase', { lead: lead('waiting'), parts: [asking] }, 'Waits for you', 'asks'],
     ['closed, #143 is yours', { ...closed, prs: [pr(143, true)] }, 'Waits for you', '#143 is yours'],
     ['a part in its review', { lead: lead('waiting'), ...inReview }, 'Waits for you', '07.2 is ready to look at'],
     ['a plan that is ready', { lead: lead('waiting'), stage: 'postmortem' }, 'Waits for you', 'The plan is ready'],
@@ -68,6 +70,8 @@ test('the word on top and the line of the orchestrator', () => {
     ['stopped, no reason known', { lead: lead('stopped'), parts: [building] }, 'Stopped', 'Stopped'],
     ['finished', { ...closed, prs: [pr(143, false)] }, 'Finished', 'Closed the phase'],
     ['building', { lead: lead('working', { step: 'wave', n: 2, of: 3, part: '07.2' }), parts: [building] }, 'Building', '07.2 wave 2 of 3'],
+    ['a phase without subphases', { lead: lead('working', { step: 'wave', n: 2, of: 2, part: null }), parts: [building] }, 'Building', 'Wave 2 of 2'],
+    ['a second round of review', { lead: lead('working', { step: 'review', n: null, of: null, part: '07.2' }), parts: [part('07.2', step('review', 1, agent('review')), step('review', 2, agent('review', 'working')))] }, 'Reviewing', '07.2 review 2'],
     ['reviewing', { parts: [part('07.2', step('review', 1, agent('review', 'working')))] }, 'Reviewing', null],
     ['repairing', { parts: [part('07.2', step('fix', 1, agent('fix', 'working')))] }, 'Repairing', null],
     ['failed, nothing works', { parts: [part('07.2', step('build', 1, agent('build', 'failed')))] }, 'Failed', null],
