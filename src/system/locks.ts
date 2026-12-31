@@ -15,7 +15,11 @@ function take(path: string, waitMs = 0): Lock | undefined {
   const db = new DatabaseSync(path, { timeout: waitMs });
   try {
     db.exec('BEGIN EXCLUSIVE');
-    return db;
+    return {
+      close: () => {
+        if (db.isOpen) db.close();
+      },
+    };
   } catch (error) {
     db.close();
     if (((error as { errcode?: number }).errcode ?? 0) % 256 !== 5) throw error;

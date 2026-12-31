@@ -134,6 +134,13 @@ test('a program past its time limit is ended and is an error', async () => {
   await assert.rejects(run(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { timeoutMs: 200 }), /did not end within/);
 });
 
+// Seen red: node did not end within Infinity ms
+test('a time limit that is not finite, or longer than a timer of Node, does not cut the run', async () => {
+  for (const timeoutMs of [Infinity, 2 ** 32]) {
+    assert.equal((await run(process.execPath, ['-e', ''], { timeoutMs })).code, 0, String(timeoutMs));
+  }
+});
+
 test('trial 4: .ts runs from a folder behind a link, and a move of the link leaves a running program alone', async (t) => {
   const dir = toy(t);
   const go = join(dir, 'go');

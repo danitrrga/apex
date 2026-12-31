@@ -40,6 +40,13 @@ test('a held lock is busy to everybody else until it is closed', async (t) => {
   assert.equal(isHeld(path), false);
 });
 
+// Seen red: ERR_INVALID_STATE: database is not open
+test('a second close of a lock does nothing', async (t) => {
+  const lock = await hold(join(toy(t), 'a.db'), 0);
+  lock.close();
+  lock.close();
+});
+
 test('a lock that cannot be asked is an error, never free', async (t) => {
   const path = join(toy(t), 'not-a-database');
   writeFileSync(path, 'x'.repeat(4096));

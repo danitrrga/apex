@@ -91,12 +91,14 @@ export async function run(program: string, args: string[], options: RunOptions =
         else reject(error);
       },
     );
-    const timer = setTimeout(() => {
+    const cut = () => {
       late = true;
       child.stdout?.destroy();
       child.stderr?.destroy();
       child.kill('SIGKILL');
-    }, timeoutMs);
+    };
+    // Node's timer takes 32 bits and makes anything longer 1 ms
+    const timer = Number.isFinite(timeoutMs) ? setTimeout(cut, Math.min(timeoutMs, 2 ** 31 - 1)) : undefined;
     // a program that ends without reading its input is answered by its exit code
     child.stdin?.on('error', () => {});
     child.stdin?.end(input);
