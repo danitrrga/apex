@@ -111,7 +111,9 @@ function cap(wave) {
   if (wave.fold) {
     let at = 0
     const rows = wave.fold.map(n => wave.agents.slice(at, at += n))
-    return el("span", "fo", el("span", "q", strip(rows, "big")))
+    // a stack has room for five; the ones that ask or failed are among them
+    const five = row => [...row].sort((a, b) => /asking|failed/.test(b.state) - /asking|failed/.test(a.state)).slice(0, 5)
+    return el("span", "fo", el("span", "q", strip(rows.map(five), "big")))
   }
   const all = wave.agents, shown = all.length > 4 ? all.slice(0, 3) : all
   return el("span", all.every(a => a.state === "todo") ? "cap todo" : "cap", ...shown.map(tile),
