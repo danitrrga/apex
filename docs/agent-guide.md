@@ -558,6 +558,21 @@ plugin has no such file, 2 for an absolute path or one that leaves the folder.
 it, writing one row of `audit.tsv`. A refusal is exit 1 and a row never written. For work finished outside the steps, and only at the
 word of the owner, `closed --why "<where the result lives>"` (or `--why-file`) is taken on a phase folder (never a part nested in it) from any stage that is not an end.
 
+**Which chat leads a phase.** After a change that was taken, in a chat of Orca, `apex stage` writes
+`<Apex's folder>/leads/<key>.json`. Apex's folder is `<git common dir>/apex` of the repository that holds the phase's documents,
+also when the command is typed in another one.
+
+```json
+{ "schema": 1, "phase": "milestones/v1/phases/02-name", "orca": "<ORCA_AGENT_SESSION_ID>",
+  "claude": "<CLAUDE_CODE_SESSION_ID>", "at": 1800000000 }
+```
+
+`phase` is the folder of the phase from `.apex/` on, with `/` (a subproject's begins `subprojects/<name>/`); for a part it is the
+phase that owns it. `<key>` is `phase` with every `/` as `--`. `claude` is null without that variable, and `at` is whole seconds,
+UTC. There is one file for a phase: the newest chat replaces the one before. Without `ORCA_AGENT_SESSION_ID` nothing is written
+and an older note stays. A note that cannot be written is one line on stderr and never fails the stage. The only writer is
+`apex stage`; the reader is the Orca sidebar's (`orca/src/reader/`).
+
 ### apex verify
 
 `apex verify [--json] [--pr N]` runs the project's checks on a clean tree at the exact commit and records the evidence row.
