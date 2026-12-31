@@ -537,6 +537,11 @@ exit 2 and one line `apex <old>: now 'apex <new>'`; `apex decision`, `apex state
 `apex project state`, `apex wave revert` and `apex linear` are gone and refused with the line that says where their job went (`apex linear`: issues are in the
 project's own tracker, read and written with its own tool, `gh issue` where that is GitHub).
 
+**The door to TypeScript.** A command whose name is in `routes.TYPESCRIPT` is in `src/main.ts` and not in `lib/apex/commands/`: its row
+stays as the others, and `bin/apex` finds `node` on `PATH` and starts `src/door.mjs` with the same arguments, input, output and exit
+code. Without a Node of the version `src/package.json` asks for (24.12 or newer), that command says so in one line and exits 1; every
+other command works as before. No command has moved yet.
+
 ### apex model
 
 `apex model <role> <size>` prints the model for a role and size from `.claude/apex.json` of the main checkout, or the seed. Exit 2 on an
@@ -724,9 +729,11 @@ and so does each `apex verify --pr`.
 ### apex wave
 
 `apex wave --run R [--part-dir D]` says whether a run's gate passed (`--part-dir D --facts` says what a finished part left). `wave new
---part-dir D --branch W` only validates and checks the base, printing the part's args. `wave run` runs a
-whole part (section 6). `wave close --phase D [--pr N] [--orchestrator ID]` is the one review of a phase and its record,
-then labels, post and arm; with `--orchestrator` it moves into an `apex close <phase>` terminal and sends that chat one status,
+--part-dir D --branch W` only validates and checks the base, printing the part's args; with `--from close` (no `--fix`) it prints the
+args the close builds for its own review, for a driver that runs that review itself. `wave run` runs a
+whole part (section 6). `wave close --phase D [--pr N] [--reuse] [--no-arm] [--orchestrator ID]` is the one review of a phase and its
+record, then labels, post and arm: `--reuse` starts no agent, using a finished review of that head or exiting 1, and `--no-arm` leaves
+out the automatic merge. For a plan folder in no repository the close prints no cost block. With `--orchestrator` it moves into an `apex close <phase>` terminal and sends that chat one status,
 `[<phase>] close <done|failed|needs-owner>`. `wave cost --phase D [--json]` prints what a phase cost per role for both budgets (the
 orchestrator's chat and subagents, the workers, the Gemini seats counted and never priced, the council fallbacks) in at most 8
 `cost:` lines, which `wave close` also ends with, saved in the phase's `research/cost.json`; exit 2 with no run of the phase, 77 when no

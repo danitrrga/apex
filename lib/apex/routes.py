@@ -79,6 +79,10 @@ ROWS = [
     ("scratch new", "wave scratch", "wave", ["scratch"], "the folder an agent writes its report and its TMPDIR in: <run> <unit>"),
 ]
 
+# The names (first item of a row) of the commands that are in TypeScript: bin/apex starts src/door.mjs for them, and src/main.ts has
+# each one. Their rows keep the form of the others.
+TYPESCRIPT = set()
+
 # A command that is gone with no new name: the words that name it, and the one line that says where its job went. Refused like an old
 # name (exit 2, one line, `apex <words>: <text>`), so an agent that still calls it learns what to do instead.
 _DECISIONS_NOW = "gone: a phase's decisions are lines of `## Decisions` in its context.md, and an ADR is a file in .apex/adr/"
