@@ -149,7 +149,6 @@ function itemOf(key, v) {
       checks: gate.checks && !merged && part === (open?.num ?? null) ? { passed: gate.checks - (gate.bad ?? 0), failed: gate.bad ?? 0, total: gate.checks } : null,
     }
   })
-  const total = Object.values(v.price).reduce((a, b) => a + b, 0)
   return {
     id: `sample/${v.milestone}/${v.num}`, project: 'sample', kind: 'phase', num: v.num, name: free(v.name), stage: STAGE[v.stage], started: v.started,
     ended: v.ended ?? null,

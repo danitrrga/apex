@@ -4,13 +4,12 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { Row, Time } from '../../orca/src/reader/shape.ts'
 import type { Block } from './Page.tsx'
 import { Icon } from './parts.tsx'
-import { money } from './words.ts'
+import { mergedCount, money, plural } from './words.ts'
 
 const DAY = 86400
 const midnight = (at: Time) => new Date(at * 1000).setHours(0, 0, 0, 0) / 1000
 /** A day as the list says it: "12 Jul". */
 export const day = (at: Time) => `${new Date(at * 1000).getDate()} ${new Date(at * 1000).toLocaleDateString('en-US', { month: 'short' })}`
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 function Line({ heal, from, to, width }: { heal: Row; from: Time; to: Time; width: number }) {
   const x = (t: Time) => ((t - from) / (to - from)) * width
@@ -32,7 +31,7 @@ function Line({ heal, from, to, width }: { heal: Row; from: Time; to: Time; widt
   )
 }
 
-export function Heals({ rows, silent, open, set, host, onLoad }: Block & { rows: Row[]; silent: boolean; onLoad(id: string): void }) {
+export function Heals({ rows, open, set, host, onLoad }: Block & { rows: Row[]; onLoad(id: string): void }) {
   const box = useRef<HTMLElement>(null)
   const [width, setWidth] = useState(0)
   const find = open.search.toLowerCase()
@@ -57,11 +56,12 @@ export function Heals({ rows, silent, open, set, host, onLoad }: Block & { rows:
   const from = times.length ? midnight(Math.min(...times)) : 0
   const to = times.length ? midnight(Math.max(...times)) + DAY : DAY
   const running = heals.filter((h) => h.closed === null).length
+  const count = mergedCount(heals)
 
   return (
     <section className="hc" ref={box}>
       <div className="n2">
-        <div><b>{merged.length}</b><span>{merged.length === 1 ? 'repair' : 'repairs'} merged</span></div>
+        {count !== null && <div><b>{count}</b><span>{count === 1 ? 'repair' : 'repairs'} merged</span></div>}
         <div className="of"><b>{heals.length}</b><span>{heals.length === 1 ? 'heal' : 'heals'}, {running ? `${running} open` : 'all closed'}</span></div>
       </div>
       <div className="hx">{times.length > 0 && <><span>{day(from)}</span><span>{day(to - DAY)}</span></>}</div>
@@ -82,7 +82,7 @@ export function Heals({ rows, silent, open, set, host, onLoad }: Block & { rows:
               <div className="hp">
                 {h.pieces > 0 && <button className="hop" onClick={() => onLoad(h.id)}><b>Its {plural(h.pieces, 'piece')}</b><Icon name="go" /></button>}
                 {shown.map((p) => <button key={p.url} onClick={() => host.openLink(p.url)}><span>#{p.number}</span><b>{p.title}</b></button>)}
-                {!prs.length && !silent && <p>Its record names no pull request.</p>}
+                {h.prs !== null && !prs.length && <p>Its record names no pull request.</p>}
                 {prs.length > shown.length && <button className="mo" onClick={() => set({ more: [...open.more, more] })}>{prs.length - shown.length} earlier</button>}
                 <div className="hfo"><span>{h.closed === null ? 'open' : `closed ${day(h.closed)}`}</span><span>{h.usd === null ? '' : money(h.usd)}</span></div>
               </div>

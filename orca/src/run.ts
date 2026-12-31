@@ -101,7 +101,7 @@ export const runTool: Runner = (cwd, tool, args, timeoutMs) => {
 }
 
 /** Orca's launcher in the folder `bin`: `orca.exe` on Windows, `orca-ide` on Linux, `orca` on a Mac. */
-export function orcaCli(bin: string, exists: (p: string) => boolean): string | undefined {
+function orcaCli(bin: string, exists: (p: string) => boolean): string | undefined {
   return ['orca.exe', 'orca-ide', 'orca'].map((x) => join(bin, x)).find(exists)
 }
 

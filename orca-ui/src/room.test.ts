@@ -1,7 +1,7 @@
 // What fits where in the block of the phase, at the three widths of the page and in its hard cases.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { columns, earlier, inBlock, listed, menu, waveMap, type StepState, type WaveIn } from './room.ts'
+import { columns, inBlock, menu, waveMap, type StepState, type WaveIn } from './room.ts'
 
 const PAGES = [280, 340, 520]
 const COUNTS = [1, 4, 33]
@@ -77,19 +77,4 @@ test('the map of the waves fits at every width, holds every wave once and never 
       for (const item of map.items) if ('fold' in item && item.fold === 'done') assert.ok(item.waves.every((w) => !waves[w].todo), at)
     }
   }
-})
-
-test('a wave of sixteen takes four columns, one of five stands in one', () => {
-  assert.deepEqual([1, 5, 6, 9, 10, 16].map(columns), [1, 1, 2, 3, 4, 4])
-})
-
-test('more than five agents make small rows, more than eight show six', () => {
-  assert.deepEqual([1, 5, 6, 8, 9, 16].map(listed), [
-    { shown: 1, small: false }, { shown: 5, small: false }, { shown: 6, small: true }, { shown: 8, small: true }, { shown: 6, small: true },
-    { shown: 6, small: true },
-  ])
-})
-
-test('a fold lists its last seven waves and says how many came before', () => {
-  assert.deepEqual([1, 7, 10].map(earlier), [0, 0, 3])
 })

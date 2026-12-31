@@ -104,6 +104,15 @@ function onGithub(memory: Memory, repo: string): boolean {
   return kept(memory, `${checkout(repo)?.git}/config`, (text) => text.includes('github.com')) ?? false
 }
 
+/** What the page shows when nothing is at work, so that it always has its head and its list; null: there is no row at all. */
+function lastAtWork(docs: Doc[], runs: Run[]): string | null {
+  const latest = (list: Doc[], at: (d: Doc) => Time) => list.reduce<Doc | undefined>((best, d) => (best && at(best) > at(d) ? best : d), undefined)
+  const closed = docs.filter((d) => d.closed !== null)
+  const open = docs.filter((d) => d.state === 'todo' || d.state === 'active')
+  // `runs` are newest first
+  return runs[0]?.item ?? (latest(closed, (d) => d.closed!) ?? latest(open, (d) => d.first ?? 0) ?? docs.at(-1))?.id ?? null
+}
+
 function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
   const { now, memory } = input
   const homes = homesOf(input.homes)
@@ -186,7 +195,8 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
 
   const here = input.at ? checkout(input.at) : null
   const hereRepo = here && (roots.find((r) => fold(r) === fold(here.main)) ?? here.main)
-  const view = (here?.branch ? whose(hereRepo!, here.branch)?.item : null) ?? (active.length === 1 ? active[0] : null)
+  const view = (here?.branch ? whose(hereRepo!, here.branch)?.item : null) ??
+    (active.length === 1 ? active[0] : active.length ? null : lastAtWork(docs, runs))
 
   const items: Picture['items'] = {}
   const places: Reading['places'] = {}
@@ -243,6 +253,7 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
     const nums = new Set(runsOf.get(d.id)!.map((r) => r.part))
     // where the parts have numbers, a run of the whole phase is none of them; else the phase is its one part
     if (d.parts.some((p) => p.num !== null) || [...nums].some((n) => n !== null)) nums.delete(null)
+    for (const num of d.dropped) nums.delete(num)
     const { id, project, kind, num, name, state, closed, usd } = d
     return { id, project, kind, num, name, state, closed, usd, pieces: nums.size, prs: fresh.rows.get(id) ?? null }
   }

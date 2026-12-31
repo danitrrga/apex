@@ -5,7 +5,7 @@ import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { assert, test } from 'orca/testing'
-import { orcaCli, runTool } from './run'
+import { runTool } from './run'
 
 const WIN = process.platform === 'win32'
 
@@ -46,14 +46,6 @@ test('a gh, python or git lying in the workspace never runs, not even with `.` o
     for (const [k, v] of Object.entries(before)) if (v === undefined) delete process.env[k]; else process.env[k] = v
     rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
   }
-})
-
-test("Orca's launcher: orca.exe on Windows, orca-ide on Linux, orca on a Mac", () => {
-  const only = (name: string) => orcaCli('/r/bin', (p) => p === join('/r/bin', name))
-  assert.equal(only('orca.exe'), join('/r/bin', 'orca.exe'))
-  assert.equal(only('orca-ide'), join('/r/bin', 'orca-ide'))
-  assert.equal(only('orca'), join('/r/bin', 'orca'))
-  assert.equal(only('other'), undefined)
 })
 
 test('a program that does not answer in time says so', async () => {

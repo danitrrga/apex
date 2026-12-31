@@ -12,7 +12,7 @@ import type { Lead, Pr } from './shape.ts'
 const doc: Doc = {
   id: 'shop:v1/phase/07', project: 'shop', kind: 'phase', num: '07', name: 'Checkout', state: 'active', closed: null, usd: null,
   milestone: 'shop:v1', home: { id: 'shop', name: 'shop', main: '/r/shop' }, folder: '.apex/milestones/v1/phases/07-checkout',
-  stage: 'executing', stageAt: 100, first: 50, goals: [], parts: [], events: [], prs: [], note: null, sessions: [],
+  stage: 'executing', stageAt: 100, first: 50, goals: [], parts: [], dropped: [], events: [], prs: [], note: null, sessions: [],
 }
 const run: Run = {
   id: 'r', repo: '/r/shop', branch: 'apex/v1-07', item: doc.id, part: null,
@@ -59,6 +59,8 @@ test('which facts make the line say waits, idle, stopped, working or nothing', (
       { num: '07.1', name: 'a', folder: 'a', stage: 'closed', stageAt: 150, waves: [] },
       { num: '07.2', name: 'b', folder: 'b', stage: 'phase-review', stageAt: 350, waves: [] },
     ] }, runs: [dead] }, 'waiting', 350],
+    // seen red with the cancelled part's run still asked: `a failed run of a part that was cancelled = stopped, want idle`
+    ['a failed run of a part that was cancelled', { doc: { ...doc, dropped: ['07.1'] }, runs: [{ ...dead, part: '07.1', bad: true }] }, 'idle', 500],
     ['a part in its review that is not the newest', { doc: { ...doc, parts: [
       { num: '07.1', name: 'a', folder: 'a', stage: 'phase-review', stageAt: 150, waves: [] },
       { num: '07.2', name: 'b', folder: 'b', stage: 'executing', stageAt: 160, waves: [] },

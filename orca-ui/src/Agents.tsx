@@ -53,9 +53,10 @@ function Row({ agent: a, part, live, now, small, open, onToggle, onOpen }: RowPr
   }
   return (
     <div className={`ar ${COLOR[a.role]} ${a.state} ${shown ? 'on' : ''} ${small ? 'sm' : ''}`}>
-      <div className="rw" role="button" tabIndex={0} data-id={a.id} onClick={onOpen} onKeyDown={press}>
+      {/* the row takes the pointer, its title takes the keys: a button may hold no other button */}
+      <div className="rw" data-id={a.id} onClick={onOpen}>
         <Tile role={a.role} state={a.state} model={a.model} id={a.id} />
-        <b>{agentName(a, part)}</b>
+        <b role="button" tabIndex={0} aria-label={`${agentName(a, part)}, ${STATE[a.state]}`} onKeyDown={press}>{agentName(a, part)}</b>
         <span className="a">
           {word ? <em>{word}</em> : a.state === 'working' ? <Glyph state="working" seed={a.id} /> : a.state === 'done' && <Check className="i" aria-hidden="true" />}
           {took(a, now)}

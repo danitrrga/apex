@@ -3,29 +3,25 @@
 import { Search } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Item, Part, Picture, Row } from '../../orca/src/reader/shape.ts'
-import { day, Heals, plural } from './Heals.tsx'
+import { day, Heals } from './Heals.tsx'
 import type { Block } from './Page.tsx'
-import { COLOR, money, workTone } from './words.ts'
+import { COLOR, money, orchestrator, partName, partNum, partSays, ROW_WORD, stepState, workTone } from './words.ts'
 import './list.css'
 
 const SHOWN = 6
 const agentsOf = (part: Part) => part.steps.flatMap((s) => s.agents)
 const byNum = (a: { num: string }, b: { num: string }) => a.num.localeCompare(b.num, 'en', { numeric: true })
 
+/** What waits or failed stands on top. */
+const RANK = { waits: 0, failed: 1, live: 2, todo: 3, done: 4 }
+const MARK = { waits: 'wait', failed: 'bad', todo: 'todo', done: 'done' }
+
 function subphase(part: Part, item: Item) {
   const agents = agentsOf(part)
-  const count = (state: string) => agents.filter((a) => a.state === state).length
-  const live = agents.find((a) => a.state === 'working' || a.state === 'asking' || a.state === 'failed')
+  const state = stepState(part)
   const usd = agents.reduce((sum, a) => sum + (a.usd ?? 0), 0)
-  const price = usd ? money(usd) : ''
-  // `rank` puts what waits or failed on top
-  if (count('asking')) return { rank: 0, mark: 'wait', word: 'waits', price }
-  if (count('failed')) return { rank: 1, mark: 'bad', word: `${count('failed')} failed`, price }
-  if (live) return { rank: 2, mark: `act ${COLOR[live.role]}`, word: `${count('working')} working`, price }
-  if (count('done') < agents.length || !agents.length) return { rank: 3, mark: 'todo', word: plural(agents.length, 'task'), price }
-  const pr = item.prs?.find((p) => p.part === part.num)
-  const word = pr && (pr.owner_merges || pr.state === 'merged') ? `#${pr.number} ${pr.owner_merges ? 'is yours' : 'merged'}` : 'done'
-  return { rank: 4, mark: 'done', word, price }
+  const mark = state === 'live' ? `act ${COLOR[agents.find((a) => a.state === 'working')!.role]}` : MARK[state]
+  return { rank: RANK[state], mark, word: partSays(part, item), price: usd ? money(usd) : '' }
 }
 
 /** One group: its head with a count, and six rows until the owner asks for all or searches. */
@@ -57,7 +53,7 @@ function Phases({ picture, rows, inside, onLoad, ...block }: Block & { picture: 
 
   const own = inside && item.parts.length > 1
   const parts = own ? item.parts.map((part, at) => ({ part, at, ...subphase(part, item) })) : []
-  const found = parts.filter((p) => hit(p.part.num, p.part.name))
+  const found = parts.filter((p) => hit(partNum(p.part, item), partName(p.part, item)))
   if (parts.length > SHOWN) found.sort((a, b) => a.rank - b.rank || b.at - a.at)
 
   // the item in view has its subphases on top, so it has no row of its own
@@ -75,7 +71,7 @@ function Phases({ picture, rows, inside, onLoad, ...block }: Block & { picture: 
       <b>{r.name}</b>
       <span className="m">{r.usd === null ? '' : money(r.usd)}</span>
       <span className="z">
-        {r.state === 'todo' ? 'not started' : r.state === 'cancelled' ? 'cancelled' : r.closed === null ? '' : day(r.closed)}
+        {r.state !== 'done' ? ROW_WORD[r.state] : r.closed === null ? '' : day(r.closed)}
       </span>
     </button>
   )
@@ -85,12 +81,12 @@ function Phases({ picture, rows, inside, onLoad, ...block }: Block & { picture: 
       <Group title={`In ${item.name}`} total={`${parts.filter((p) => p.mark === 'done').length} of ${parts.length}`} rows={found}
         name="inside" of="pa sb" open={open} set={set}
         draw={({ part, mark, word, price }) => (
-          <button key={part.num} onClick={() => {
-            set({ sub: part.num, wave: null, agent: null })
+          <button key={partNum(part, item)} onClick={() => {
+            set({ sub: partNum(part, item), wave: null, agent: null })
             onLoad(item.id)
           }}>
-            <span className={`nt ${mark}`}>{part.num?.startsWith(item.num) ? part.num.slice(item.num.length) : part.num}</span>
-            <b>{part.name}</b>
+            <span className={`nt ${mark}`}>{partNum(part, item).replace(`${item.num}.`, '')}</span>
+            <b>{partName(part, item)}</b>
             <span className="s">{word}</span>
             <span className="mi">
               {part.steps.map((step, i) => (
@@ -110,12 +106,13 @@ function Phases({ picture, rows, inside, onLoad, ...block }: Block & { picture: 
               const waits = colour === 'w'
               const agents = other.parts.flatMap(agentsOf)
               const failed = agents.filter((a) => a.state === 'failed').length
+              const working = agents.filter((a) => a.state === 'working').length
               return (
                 <button key={r.id} onClick={() => onLoad(r.id)}>
                   <span className={`nt ${waits ? 'wait' : `act ${colour}`}`}>{r.num}</span>
                   <b>{r.name}</b>
                   <span className="s">
-                    {waits ? 'waits for you' : failed ? `${failed} failed` : `${agents.filter((a) => a.state === 'working').length} working`}
+                    {waits ? 'waits for you' : failed ? `${failed} failed` : working ? `${working} working` : orchestrator(other, false).word.toLowerCase()}
                   </span>
                   <span className={`mini ${agents.length > 14 ? 'tiny' : ''}`}>
                     {other.parts.flatMap((p) => p.steps).map((step, i) => (
@@ -190,7 +187,7 @@ export function List({ onLoad, ...block }: Block & { onLoad(id: string): void })
         <input placeholder={find} aria-label={find} value={open.search} onChange={(e) => set({ search: e.target.value })} />
       </label>
       {healing
-        ? <Heals {...block} rows={heals} silent={picture.silent.github !== undefined} onLoad={onLoad} />
+        ? <Heals {...block} rows={heals} onLoad={onLoad} />
         : <Phases {...block} picture={picture} rows={phases} inside={cur === home} onLoad={onLoad} />}
     </div>
   )

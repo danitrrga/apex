@@ -114,6 +114,7 @@ code { font-family: var(--mono); font-size: .92em; }
 .tl.working::after, .tl.asking::after { content: ''; position: absolute; inset: -3px; border-radius: calc(var(--s) * .28 + 3px); border: 1.5px solid var(--c); animation: hb 2.2s ease-out infinite; }
 .tl.asking::after { border-color: var(--wait); }
 .tl.hl { outline: 1.5px solid var(--fg); outline-offset: 2px; }
+.tk1.hl > rect { stroke: var(--fg); stroke-width: 1; }
 .oc .tl::after { display: none; }
 .oc .tl.working { background: var(--card2); color: var(--fg); }
 .oc .tl.done { background: var(--card2); color: var(--mfg); }
@@ -125,20 +126,10 @@ code { font-family: var(--mono); font-size: .92em; }
 .bd { position: absolute; right: -5px; bottom: -5px; width: 15px; height: 15px; border-radius: 50%; background: var(--card); display: grid; place-items: center; box-shadow: 0 0 0 1px var(--border); }
 .mk { width: 9px; height: 9px; flex: none; fill: currentColor; color: var(--mfg); }
 
-/* the ticks, the moving sign */
-.tk { display: flex; gap: 2px; margin-top: 6px; }
-.tk u { flex: 1; height: 8px; border-radius: 2px; background: var(--muted); }
-.tk u.on { background: var(--c); }
+/* the moving dots */
 .gl { width: 13px; height: 13px; flex: none; color: inherit; }
 .gl rect { fill: var(--c, currentColor); opacity: .18; }
 .gl .a { opacity: 1; }
-.sg { display: inline-flex; align-items: center; gap: 6px; border-radius: 99px; background: var(--muted); padding: 2px 9px 2px 7px; font-size: 12px; line-height: 17px; color: var(--fg); white-space: nowrap; }
-.sg.working .gl .a { animation: gl 1.6s steps(1) infinite; animation-delay: calc(var(--n) * -.13s); }
-.sg.asking { background: color-mix(in oklab, var(--wait) 20%, var(--card)); color: var(--wait); --c: var(--wait); }
-.sg.failed { background: color-mix(in oklab, var(--bad) 18%, var(--card)); color: var(--bad); --c: var(--bad); }
-.sg.still { color: var(--wait); --c: var(--wait); }
-.sg.done { color: var(--mfg); }
-.sg.todo { background: none; color: var(--dim); padding-right: 0; }
 
 /* the tab that runs into its panel */
 .flow { position: relative; }

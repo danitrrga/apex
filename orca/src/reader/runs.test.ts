@@ -46,7 +46,7 @@ const part = (folder: string, num: string | null, stage: string | null, waves: s
 })
 const doc = (kind: 'phase' | 'heal', num: string, folder: string, state: Doc['state'], parts: DocPart[]): Doc => ({
   id: `shop:v1/${kind}/${num}`, project: 'shop', kind, num, name: num, state, closed: null, usd: null, milestone: 'shop:v1', home: homes[0],
-  folder, stage: null, stageAt: null, first: null, parts, events: [], prs: [], note: null, sessions: [],
+  folder, stage: null, stageAt: null, first: null, parts, dropped: [], events: [], prs: [], note: null, sessions: [],
   goals: ['C1', 'C2', 'C3'].map((id) => ({ id, text: id, met: null })),
 })
 
@@ -319,6 +319,14 @@ test('a phase without subphases has one part, named by the number of the phase i
   const got = readItem(single, again.runs, 9000, memory)
   assert.deepEqual(got.parts.map((p) => [p.num, p.name, p.state]), [[null, null, 'active']])
   assert.deepEqual(got.parts[0].steps[0].agents.map((x) => x.id), ['08/T1'])
+})
+
+// Seen red with the runs of a cancelled part drawn: `parts = 07.1,07.2,07.3,07.4, want no 07.2`.
+test('a subphase that was cancelled is no part, and what it cost is still counted', () => {
+  const got = readItem({ ...checkout, dropped: ['07.2'] }, found.runs.filter((r) => r.item === checkout.id), 9000, memory)
+  const nums = got.parts.map((p) => p.num).filter((n) => n !== null)
+  assert.ok(!nums.includes('07.2'), `parts = ${nums}, want no 07.2`)
+  assert.ok(got.work.some((w) => w.agent === '07.2/T1'))
 })
 
 // Seen red with every unfinished agent of a part that is over shown as done: `planned, never ran, cancelled = done, want todo`.

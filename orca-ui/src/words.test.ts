@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Agent, Item, Lead, Part, Pr, Step } from '../../orca/src/reader/shape.ts'
-import { agentName, clock, money, orchestrator, over, shortGoal, span, workTone } from './words.ts'
+import { openPart } from './part.ts'
+import { agentName, atRest, begun, clock, mergedCount, money, orchestrator, over, shortGoal, span, workTone } from './words.ts'
 
 const agent = (role: Agent['role'], state: Agent['state'] = 'done', title = 'r1-x'): Agent => ({
   id: `${role}-${title}`, title, role, harness: null, model: null, state, needs: [], started: null, ended: null, asked: null,
@@ -61,6 +62,8 @@ test('the word on top and the line of the orchestrator', () => {
     ['an open question', { lead: lead('waiting'), parts: two }, 'Waits for you', '07.2 asks'],
     ['a question in the only subphase', { lead: lead('waiting'), parts: [asking] }, 'Waits for you', 'asks'],
     ['closed, #143 is yours', { ...closed, prs: [pr(143, true)] }, 'Waits for you', '#143 is yours'],
+    // seen failing with the question looked at first: `the wait is that of the pull request = 07.2 asks, want #143 is yours`
+    ['the wait is that of the pull request', { lead: { ...lead('waiting'), since: 1 }, parts: two, prs: [pr(143, true)] }, 'Waits for you', '#143 is yours'],
     ['a part in its review', { lead: lead('waiting'), ...inReview }, 'Waits for you', '07.2 is ready to look at'],
     ['a plan that is ready', { lead: lead('waiting'), stage: 'postmortem' }, 'Waits for you', 'The plan is ready'],
     ['a prompt', { lead: lead('waiting') }, 'Waits for you', 'Asks you in the chat'],
@@ -76,12 +79,57 @@ test('the word on top and the line of the orchestrator', () => {
     ['failed, nothing works', { parts: [part('07.2', step('build', 1, agent('build', 'failed')))] }, 'Failed', null],
     ['nothing has started', {}, 'Starting', null],
     ['in discussion', { stage: 'discuss' }, 'In discussion', null],
+    // seen failing before the words came from what is known: `never begun = In discussion, want Not started`
+    ['never begun', { stage: null, lead: lead(null) }, 'Not started', 'Not started'],
+    ['its chat unknown, nothing at work', { lead: lead(null) }, '', ''],
   ]
   for (const [name, over, word, line, stale] of rows) {
     const got = orchestrator(item(over), stale ?? false)
     assert.equal(got.word, word, `${name} = ${got.word}, want ${word}`)
     if (line !== null) assert.equal(got.line, line, `${name} = ${got.line || 'nothing'}, want ${line}`)
   }
+})
+
+// seen failing with every idle lead read as not started: `resting with work done = not started, want nothing`
+test('beside the count, with nobody at work: only what is known', () => {
+  const done = [part('07.1', step('build', 1, agent('build', 'done'), agent('build', 'todo')))]
+  const rows: [string, Partial<Item>, string][] = [
+    ['resting with work done', { lead: lead('idle'), parts: done }, ''],
+    ['resting before any work', { lead: lead('idle') }, 'not started'],
+    ['its chat unknown', { lead: lead(null), parts: done }, ''],
+    // seen failing with these three left to the last line: `cancelled = nothing, want cancelled`
+    ['cancelled', { stage: 'cancelled', ended: 9, lead: lead('done') }, 'cancelled'],
+    ['paused', { lead: lead('paused') }, 'paused'],
+    ['at a prompt', { lead: lead('waiting') }, 'waits'],
+  ]
+  for (const [name, over, want] of rows) {
+    const got = atRest(item(over))
+    assert.equal(got, want, `${name} = ${got || 'nothing'}, want ${want || 'nothing'}`)
+  }
+})
+
+// seen failing with no answer counted as none: `GitHub has not answered = 0, want no count`
+test('merged repairs are counted once GitHub has said them', () => {
+  const unknown = mergedCount([{ prs: null }])
+  assert.equal(unknown, null, `GitHub has not answered = ${unknown}, want no count`)
+  assert.equal(mergedCount([{ prs: null }, { prs: [] }]), 0)
+})
+
+// seen failing with the price asked instead: `closed, never run here: begun = false, want true`
+test('the merge block waits only for an item that has not begun', () => {
+  const got = begun(item(closed))
+  assert.equal(got, true, `closed, never run here: begun = ${got}, want true`)
+  assert.equal(begun(item({ parts: [part(null, step('build', 1, agent('build', 'todo')))] })), false)
+})
+
+// seen failing with the part chosen by its own num: `the closing step was chosen, open = 0, want 1`
+test('the step of a run over the whole phase has the number of the phase, and opens', () => {
+  const parts = [part('07.1', step('build', 1, agent('build', 'working'))), part(null, step('review', 1, agent('review', 'asking')))]
+  const closing = item({ lead: lead('waiting'), parts })
+  const line = orchestrator(closing, false).line
+  assert.equal(line, '07 asks', `a closing reviewer asks = ${line}, want 07 asks`)
+  const got = openPart(item({ parts: [parts[0], part(null)] }), '07')
+  assert.equal(got, 1, `the closing step was chosen, open = ${got}, want 1`)
 })
 
 // seen failing with only the stage looked at: `a heal that ended is not over`

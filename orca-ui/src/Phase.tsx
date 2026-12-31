@@ -9,7 +9,7 @@ import { Flow, Icon } from './parts.tsx'
 import { inBlock, waveMap } from './room.ts'
 import { Steps } from './Steps.tsx'
 import { FOLD, measured, nowWave, Waves, wavesOf } from './Waves.tsx'
-import { COLOR, money, over, span } from './words.ts'
+import { atRest, COLOR, money, partNum, span } from './words.ts'
 import './phase.css'
 
 const PRICE: [By, string, string][] = [
@@ -28,11 +28,8 @@ function counts(item: Item, agents: Agent[]) {
   if (lines.length) {
     return lines.map(([n, word, tone]) => <span key={word} className={String(tone)} data-tip={`${n} ${word}`}><i />{n}<em>{word}</em></span>)
   }
-  const why = over(item) ? 'all done'
-    : item.lead.state === 'stopped' ? 'stopped'
-    : item.prs?.some((p) => p.owner_merges) ? 'waits for the merge'
-    : item.lead.state === 'idle' ? 'not started' : 'starting'
-  return <span>{why}</span>
+  const why = atRest(item)
+  return why && <span>{why}</span>
 }
 
 function Numbers({ item, now, open, set }: Pick<Block, 'item' | 'now' | 'open' | 'set'>) {
@@ -120,7 +117,7 @@ function Drawn({ sidebar, item, now, open, set, openAgent }: Block) {
       <Numbers item={item} now={now} open={open} set={set} />
       {panel && (several
         ? (
-          <Steps item={item} open={index} width={width} onOpen={(i) => set({ sub: item.parts[i].num, wave: null, agent: null, more: without })}>
+          <Steps item={item} open={index} width={width} onOpen={(i) => set({ sub: partNum(item.parts[i], item), wave: null, agent: null, more: without })}>
             {panel}
           </Steps>
         )

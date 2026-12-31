@@ -146,11 +146,12 @@ function item(memory: Memory, project: Project, milestone: string, kind: Doc['ki
   const own = history(memory, path, null)
 
   const names = folders(path, kind === 'heal' ? NUMBERED : SUBPHASE)
-  const subs = names.map((name) => {
+  const all = names.map((name) => {
     const at = `${path}/${name}`
     const num = name.slice(0, name.indexOf('-'))
     return { name, at, num, ...history(memory, at, num) }
-  }).filter((p) => p.stage !== 'cancelled')
+  })
+  const subs = all.filter((p) => p.stage !== 'cancelled')
   const parts: DocPart[] = subs.map((p) => ({
     num: p.num, name: named(p.name, kept(memory, `${p.at}/context.md`, title)?.title ?? null), folder: `${folder}/${p.name}`,
     stage: p.stage, stageAt: p.stageAt, waves: waves(memory, p.at, p.num, who),
@@ -176,7 +177,7 @@ function item(memory: Memory, project: Project, milestone: string, kind: Doc['ki
     closed: kind === 'heal' ? (heal?.closed ?? null) : ended ? own.stageAt : null, usd,
     milestone, home, folder, stage: own.stage, stageAt: own.stageAt, first: own.first,
     goals: kind === 'phase' ? (kept(memory, `${path}/plan.md`, plan)?.criteria ?? []) : [],
-    parts,
+    parts, dropped: all.filter((p) => p.stage === 'cancelled').map((p) => p.num),
     events: [own, ...subs].flatMap((h) => h.events).sort((a, b) => b.at - a.at),
     prs: heal?.prs ?? [],
     note: noted,
