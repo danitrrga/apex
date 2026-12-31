@@ -1,5 +1,7 @@
 // Seen red with every idle chat taken as waiting: `an idle chat with nothing open = waiting, want idle`.
 // Seen red with a chat that is not in the list taken as stopped: `a chat Orca does not list = stopped, want nothing`.
+// Seen red with only the newest run asked: `a newer run that is over beside an older one at work: doing null`, and
+// `a stopped run of one part, older than a good run of another = idle, want stopped`.
 // Seen red with the closed phase asked first: `a closed phase with #143 open for the owner = done, want waiting`.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -10,7 +12,7 @@ import type { Lead, Pr } from './shape.ts'
 const doc: Doc = {
   id: 'shop:v1/phase/07', project: 'shop', kind: 'phase', num: '07', name: 'Checkout', state: 'active', closed: null, usd: null,
   milestone: 'shop:v1', home: { id: 'shop', name: 'shop', main: '/r/shop' }, folder: '.apex/milestones/v1/phases/07-checkout',
-  stage: 'executing', stageAt: 100, first: 50, goals: [], parts: [], events: [], prs: [], note: null, sessions: [],
+  stage: 'executing', stageAt: 100, first: 50, goals: [], parts: [], dropped: [], events: [], prs: [], note: null, sessions: [],
 }
 const run: Run = {
   id: 'r', repo: '/r/shop', branch: 'apex/v1-07', item: doc.id, part: null,
@@ -28,7 +30,8 @@ const facts: Facts = { doc, runs: [run], asked: null, prs: [], chats: [chat('don
 const word = (state: Lead['state']) => state ?? 'nothing'
 
 test('which facts make the line say waits, idle, stopped, working or nothing', () => {
-  const rows: [string, Partial<Facts>, Lead['state'], number | null][] = [
+  const over: Run = { ...dead, part: '07.2', started: 250 }
+  const rows: [string, Partial<Facts>, Lead['state'], number | null, Lead['doing']?][] = [
     ['an idle chat with nothing open', {}, 'idle', 500],
     ['an open question and a turn that ended', { asked: 450, turn: 'done' }, 'waiting', 450],
     ['an open question and a turn at work', { asked: 450, turn: 'working', chats: [chat('working')] }, 'working', null],
@@ -44,6 +47,11 @@ test('which facts make the line say waits, idle, stopped, working or nothing', (
     ['a chat at work beside a failed run', { chats: [chat('working')], runs: [{ ...dead, bad: true }] }, 'working', null],
     ['an idle chat with a failed or cut run', { runs: [{ ...dead, bad: true }] }, 'stopped', 300],
     ['an idle chat after a run that ended well', { runs: [dead] }, 'idle', 500],
+    ['a newer run that is over beside an older one at work', { chats: [chat('working')], runs: [over, { ...run, part: '07.1' }] }, 'working', null,
+      run.doing],
+    ['a stopped run of one part, older than a good run of another', { runs: [over, { ...dead, part: '07.1', bad: true, last: 280 }] }, 'stopped', 280],
+    ['a stopped run of a part that is closed', { doc: { ...doc, parts: [{ num: '07.1', name: 'a', folder: 'a', stage: 'closed', stageAt: 150, waves: [] }] },
+      runs: [over, { ...dead, part: '07.1', bad: true }] }, 'idle', 500],
     ['the checks before the building done', { doc: { ...doc, stage: 'postmortem', note: { orca: 'lead', claude: null, at: 90 } }, runs: [] },
       'waiting', 100],
     ['a phase without subphases in its review', { doc: { ...doc, stage: 'phase-review' }, runs: [dead] }, 'waiting', 100],
@@ -51,6 +59,8 @@ test('which facts make the line say waits, idle, stopped, working or nothing', (
       { num: '07.1', name: 'a', folder: 'a', stage: 'closed', stageAt: 150, waves: [] },
       { num: '07.2', name: 'b', folder: 'b', stage: 'phase-review', stageAt: 350, waves: [] },
     ] }, runs: [dead] }, 'waiting', 350],
+    // seen red with the cancelled part's run still asked: `a failed run of a part that was cancelled = stopped, want idle`
+    ['a failed run of a part that was cancelled', { doc: { ...doc, dropped: ['07.1'] }, runs: [{ ...dead, part: '07.1', bad: true }] }, 'idle', 500],
     ['a part in its review that is not the newest', { doc: { ...doc, parts: [
       { num: '07.1', name: 'a', folder: 'a', stage: 'phase-review', stageAt: 150, waves: [] },
       { num: '07.2', name: 'b', folder: 'b', stage: 'executing', stageAt: 160, waves: [] },
@@ -58,14 +68,15 @@ test('which facts make the line say waits, idle, stopped, working or nothing', (
     ['a review while a run lives', { doc: { ...doc, stage: 'postmortem' } }, 'idle', 500],
     ['a review while nobody has said whether the run lives', { doc: { ...doc, stage: 'postmortem' }, runs: [{ ...run, live: null }] }, 'idle', 500],
   ]
-  for (const [name, change, state, since] of rows) {
+  for (const [name, change, state, since, doing] of rows) {
     const got = lead({ ...facts, ...change })
     assert.equal(word(got.state), word(state), `${name} = ${word(got.state)}, want ${word(state)}`)
     assert.equal(got.since, since, `${name}: since ${got.since}, want ${since}`)
+    if (doing !== undefined) assert.deepEqual(got.doing, doing, `${name}: doing ${JSON.stringify(got.doing)}`)
   }
 })
 
-test('the line names the chat, its model and what the newest run does', () => {
+test('the line names the chat, its model and what a run does', () => {
   assert.deepEqual(lead(facts), { session: 'lead', model: 'opus', state: 'idle', since: 500, doing: run.doing })
 })
 

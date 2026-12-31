@@ -1,0 +1,113 @@
+/* The list of phases and the history of the heals: the values of the settled page. Everything is held under .lst, since the other blocks
+   use some of the same short names. */
+.lst { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+
+.lst .ms { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(98px, 1fr); gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.lst .ms button { padding: 9px 11px 10px; border-radius: 12px; background: var(--card); }
+.lst .ms button:hover { background: var(--card2); }
+.lst .ms button[aria-pressed=true] { background: var(--card2); }
+.lst .ms b { font-weight: 500; display: flex; }
+.lst .ms b i { font-style: normal; margin-left: auto; color: var(--dim); font-weight: 400; font-size: 12px; }
+.lst .ms span { display: block; color: var(--mfg); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lst .ms .t5 { display: flex; gap: 1.5px; margin-top: 9px; height: 9px; }
+.lst .ms .t5 u { flex: 1; border-radius: 1.5px; background: var(--muted); max-width: 7px; }
+.lst .ms .t5 u.done { background: var(--dim); }
+.lst .ms .t5 u.act { background: var(--c); }
+.lst .ms .t5 u.wait { background: var(--wait); }
+.lst .ms button[aria-pressed=true] .t5 u.done { background: var(--mfg); }
+
+.lst .sd { display: grid; grid-template-columns: 1fr 1fr; background: var(--card); border-radius: 11px; padding: 3px; }
+.lst .sd button { text-align: center; padding: 5px 0; border-radius: 8px; color: var(--mfg); }
+.lst .sd [aria-pressed=true] { background: var(--lift); color: var(--fg); }
+.light .lst .sd { background: var(--well); }
+.lst .sd i { font-style: normal; color: var(--dim); margin-left: 6px; font-size: 12px; }
+
+.lst .fd { display: flex; align-items: center; gap: 8px; border-radius: 10px; padding: 0 10px; color: var(--dim); background: var(--card); }
+.lst .fd:focus-within { outline: 1.5px solid var(--ring); }
+.lst .fd input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--fg); font: inherit; padding: 6px 0; }
+.lst .fd input::placeholder { color: var(--dim); }
+
+.lst .h { font-size: 12px; color: var(--dim); padding: 8px 12px 6px; display: flex; }
+.lst .h span:last-child:not(:first-child) { margin-left: auto; }
+
+/* a row's number, with the small mark of its state */
+.lst .nt { width: 26px; height: 26px; border-radius: 7.5px; display: grid; place-items: center; flex: none; font-size: 11.5px; font-weight: 500;
+  font-variant-numeric: tabular-nums; background: var(--card2); color: var(--mfg); }
+.lst .nt.todo { background: none; border: 1px dashed var(--off); color: var(--dim); }
+.lst .nt.bad, .lst .nt.wait, .lst .nt.act { color: var(--fg); position: relative; }
+.lst .nt.bad::after, .lst .nt.wait::after, .lst .nt.act::after { content: ''; position: absolute; top: -2px; right: -2px; width: 7px; height: 7px;
+  border-radius: 50%; background: var(--c, var(--build)); box-shadow: 0 0 0 2px var(--card); }
+.lst .nt.wait::after { background: var(--wait); }
+.lst .nt.bad::after { background: var(--bad); border-radius: 1.5px; transform: rotate(45deg); }
+
+/* at work, and the subphases of the phase in view */
+.lst .pa { border-radius: 16px; background: var(--card); }
+.lst .pa > button { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 0 12px; width: 100%; padding: 10px 12px;
+  align-items: center; border-radius: 13px; }
+.lst .pa > button:hover { background: var(--card2); }
+.lst .pa b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lst .pa .s { font-size: 12px; color: var(--mfg); white-space: nowrap; }
+.lst .pa .nt { grid-row: 1 / 3; }
+.lst .pa .z { font-size: 12px; color: var(--dim); text-align: right; margin-top: 5px; font-variant-numeric: tabular-nums; }
+.lst .pa .mini { grid-column: 2; display: flex; gap: 5px; margin-top: 6px; align-items: center; min-width: 0; overflow: hidden; }
+.lst .pa .mini span { display: flex; gap: 1.5px; }
+.lst .pa .mini u { width: 7px; height: 7px; border-radius: 2.5px; background: color-mix(in oklab, var(--c) 45%, var(--card)); }
+.lst .pa .mini.tiny { gap: 3.5px; }
+.lst .pa .mini.tiny span { gap: 1px; }
+.lst .pa .mini.tiny u { width: 6px; height: 6px; border-radius: 2px; }
+.lst .pa.sb > button { padding: 7px 12px; grid-template-columns: 28px minmax(0, 1fr) auto; }
+.lst .pa.sb .z { margin: 0; }
+.lst .mi { grid-column: 2; display: inline-flex; gap: 2px; align-items: center; height: 20px; min-width: 0; overflow: hidden; }
+.lst .mi > span { display: grid; gap: 1.5px; }
+.lst .mi > span:has(u:nth-child(5)) { grid-template-columns: 4px 4px; }
+.lst .mi u { width: 5px; height: 4px; border-radius: 1.4px; background: color-mix(in oklab, var(--c) 48%, var(--card)); }
+.lst .mini u.todo { background: var(--muted); }
+.lst .mi u.todo { background: var(--off); opacity: .75; }
+.lst .mini u.working, .lst .mi u.working { background: var(--c); }
+.lst .mini u.asking { background: var(--wait); }
+.lst .mini u.failed { background: var(--bad); }
+
+/* open and done */
+.lst .pl { display: grid; margin: 0 -2px; }
+.lst .pl > button:not(.more) { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto auto; gap: 0 12px; align-items: center;
+  padding: 5px 14px; border-radius: 9px; width: 100%; }
+.lst .pl > button:hover { background: var(--card); }
+.lst .pl b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lst .pl .done b { color: var(--mfg); }
+.lst .pl .z { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; text-align: right; min-width: 44px; }
+.lst .pl .m { font-size: 12px; color: var(--mfg); font-variant-numeric: tabular-nums; }
+.lst .more { display: block; width: 100%; color: var(--mfg); font-size: 12.5px; text-align: left; padding: 7px 14px 8px 52px; }
+
+/* the heals */
+.lst .hc { background: var(--card); border-radius: 18px; box-shadow: inset 0 1px 0 var(--hi); padding-bottom: 6px; }
+.light .lst .hc { box-shadow: 0 0 0 1px var(--border); }
+.lst .n2 { display: flex; padding: 13px 14px 0; align-items: flex-start; }
+.lst .n2 > div { display: grid; }
+.lst .n2 > .of { margin-left: auto; text-align: right; }
+.lst .n2 b { font-size: 23px; font-weight: 500; letter-spacing: -.04em; line-height: 30px; font-variant-numeric: tabular-nums; }
+.lst .n2 span { font-size: 12px; color: var(--mfg); line-height: 18px; }
+.lst .hx { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); padding: 14px 14px 3px 60px; font-variant-numeric: tabular-nums; }
+.lst .hr { margin: 0 6px; border-radius: 12px; }
+.lst .hr.on { background: var(--well); }
+.lst .hr > button { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 1px 14px; width: 100%; padding: 7px 8px 6px 6px;
+  align-items: center; border-radius: 12px; }
+.lst .hr:not(.on) > button:hover { background: var(--card2); }
+.lst .nu { grid-row: 1 / 3; font-size: 11.5px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 20px; border-radius: 7px;
+  text-align: center; color: var(--mfg); background: var(--card2); }
+.lst .nu.live { color: var(--fg); }
+.lst .hr b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lst .hr:not(.on) b { font-weight: 400; }
+.lst .hr .d { font-size: 12px; color: var(--mfg); white-space: nowrap; }
+.lst .hl1 { grid-column: 2 / 4; max-width: 100%; overflow: visible; display: block; }
+.lst .hp { margin: 0 5px; padding: 3px 0 0; background: var(--lift); border-radius: 9px; border-bottom: 5px solid var(--well); }
+.lst .hp > button:not(.mo) { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 0 12px; width: 100%; padding: 5px 10px;
+  font-size: 12.5px; border-radius: 9px; }
+.lst .hp > button:hover { background: color-mix(in oklab, var(--fg) 4%, transparent); }
+.lst .hp button span { color: var(--dim); font-variant-numeric: tabular-nums; }
+.lst .hp button b { font-weight: 400; }
+.lst .hp > button.hop { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.lst .hop .i { color: var(--mfg); }
+.lst .mo { display: block; width: 100%; padding: 5px 10px 5px 56px; color: var(--mfg); font-size: 12.5px; }
+.lst .mo:hover { color: var(--fg); }
+.lst .hp p { margin: 0; padding: 8px 10px; color: var(--mfg); font-size: 12.5px; }
+.lst .hfo { display: flex; justify-content: space-between; padding: 6px 10px 8px 56px; font-size: 12px; color: var(--dim); }
