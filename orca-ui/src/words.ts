@@ -1,5 +1,6 @@
 // Every word of the sidebar that is worked out from the picture, in one place, so that two blocks never say one thing two ways.
 import type { Agent, Item, Part, Row, Step, Time } from '../../orca/src/reader/shape.ts'
+import type { StepState } from './room.ts'
 
 /** The colour of a state: waiting, bad, quiet, finished, or the kind of work. */
 export type Tone = 'w' | 'x' | 'n' | '' | 'b' | 'r' | 'f'
@@ -36,6 +37,31 @@ const ORDER = ['First', 'Second', 'Third', 'Fourth', 'Fifth']
 // The step of a run over the whole phase has no number or name of its own: it goes by those of the phase.
 export const partNum = (part: Part, item: Item): string => part.num ?? item.num
 export const partName = (part: Part, item: Item): string => part.name ?? item.name
+
+export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
+
+export function stepState(part: Part): StepState {
+  const agents = part.steps.flatMap((s) => s.agents)
+  if (agents.some((a) => a.state === 'asking')) return 'waits'
+  if (agents.some((a) => a.state === 'failed')) return 'failed'
+  if (agents.some((a) => a.state === 'working')) return 'live'
+  if (agents.length ? agents.every((a) => a.state === 'done') : part.state === 'done') return 'done'
+  return 'todo'
+}
+
+/** How a subphase stands, in words. */
+export function partSays(part: Part, item: Item): string {
+  const agents = part.steps.flatMap((s) => s.agents)
+  const count = (state: string) => agents.filter((a) => a.state === state).length
+  const state = stepState(part)
+  if (state === 'waits') return 'waits'
+  if (state === 'failed') return `${count('failed')} failed`
+  if (state === 'live') return `${count('working')} working`
+  if (state === 'todo') return plural(agents.length, 'task')
+  const pr = item.prs?.findLast((p) => p.part === part.num)
+  if (!pr) return 'done'
+  return `#${pr.number} ${pr.owner_merges ? 'is yours' : pr.state === 'merged' ? 'merged' : 'open'}`
+}
 
 /** An agent of the plan has its title. A review or a repair has only the name of its unit, which is never shown. */
 export function agentName(agent: Agent, part: Part): string {

@@ -3,29 +3,25 @@
 import { Search } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Item, Part, Picture, Row } from '../../orca/src/reader/shape.ts'
-import { day, Heals, plural } from './Heals.tsx'
+import { day, Heals } from './Heals.tsx'
 import type { Block } from './Page.tsx'
-import { COLOR, money, orchestrator, partName, partNum, ROW_WORD, workTone } from './words.ts'
+import { COLOR, money, orchestrator, partName, partNum, partSays, ROW_WORD, stepState, workTone } from './words.ts'
 import './list.css'
 
 const SHOWN = 6
 const agentsOf = (part: Part) => part.steps.flatMap((s) => s.agents)
 const byNum = (a: { num: string }, b: { num: string }) => a.num.localeCompare(b.num, 'en', { numeric: true })
 
+/** What waits or failed stands on top. */
+const RANK = { waits: 0, failed: 1, live: 2, todo: 3, done: 4 }
+const MARK = { waits: 'wait', failed: 'bad', todo: 'todo', done: 'done' }
+
 function subphase(part: Part, item: Item) {
   const agents = agentsOf(part)
-  const count = (state: string) => agents.filter((a) => a.state === state).length
-  const live = agents.find((a) => a.state === 'working' || a.state === 'asking' || a.state === 'failed')
+  const state = stepState(part)
   const usd = agents.reduce((sum, a) => sum + (a.usd ?? 0), 0)
-  const price = usd ? money(usd) : ''
-  // `rank` puts what waits or failed on top
-  if (count('asking')) return { rank: 0, mark: 'wait', word: 'waits', price }
-  if (count('failed')) return { rank: 1, mark: 'bad', word: `${count('failed')} failed`, price }
-  if (live) return { rank: 2, mark: `act ${COLOR[live.role]}`, word: `${count('working')} working`, price }
-  if (count('done') < agents.length || !agents.length) return { rank: 3, mark: 'todo', word: plural(agents.length, 'task'), price }
-  const pr = item.prs?.find((p) => p.part === part.num)
-  const word = pr && (pr.owner_merges || pr.state === 'merged') ? `#${pr.number} ${pr.owner_merges ? 'is yours' : 'merged'}` : 'done'
-  return { rank: 4, mark: 'done', word, price }
+  const mark = state === 'live' ? `act ${COLOR[agents.find((a) => a.state === 'working')!.role]}` : MARK[state]
+  return { rank: RANK[state], mark, word: partSays(part, item), price: usd ? money(usd) : '' }
 }
 
 /** One group: its head with a count, and six rows until the owner asks for all or searches. */

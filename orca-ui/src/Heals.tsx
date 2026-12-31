@@ -4,13 +4,12 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { Row, Time } from '../../orca/src/reader/shape.ts'
 import type { Block } from './Page.tsx'
 import { Icon } from './parts.tsx'
-import { mergedCount, money } from './words.ts'
+import { mergedCount, money, plural } from './words.ts'
 
 const DAY = 86400
 const midnight = (at: Time) => new Date(at * 1000).setHours(0, 0, 0, 0) / 1000
 /** A day as the list says it: "12 Jul". */
 export const day = (at: Time) => `${new Date(at * 1000).getDate()} ${new Date(at * 1000).toLocaleDateString('en-US', { month: 'short' })}`
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 function Line({ heal, from, to, width }: { heal: Row; from: Time; to: Time; width: number }) {
   const x = (t: Time) => ((t - from) / (to - from)) * width

@@ -85,8 +85,8 @@ function Clock({ part, item, now, width }: { part: Part; item: Item; now: Time; 
     const still = a.state === 'asking' || quietFor(a, now) !== null
     const xe = Math.max(last, Math.min(x(end), right))
     return (
-      <g key={a.id} className={COLOR[a.role]} data-id={a.id} data-tip={`${tipOf(a, part, item, now)}\n${beatsOf(a).length} steps`}>
-        <rect x={x0 - 3} y={y - lineHeight / 2} width={xe - x0 + 6} height={lineHeight} fill="transparent" />
+      <g key={a.id} className={`tk1 ${COLOR[a.role]}`} data-id={a.id} data-tip={`${tipOf(a, part, item, now)}\n${beatsOf(a).length} steps`}>
+        <rect x={x0 - 3} y={y - lineHeight / 2} width={xe - x0 + 6} height={lineHeight} rx="2" fill="transparent" />
         <path d={`M${x0} ${y}H${still ? last : xe}`} stroke="var(--line)" strokeWidth=".8" />
         {still && right - last > 6 && <path d={`M${last + 4} ${y}H${right}`} stroke="var(--wait)" strokeWidth="1.2" strokeDasharray="1.5 3" strokeLinecap="round" />}
         {[...dots].map(([k, n]) => (

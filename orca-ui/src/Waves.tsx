@@ -5,7 +5,7 @@ import { Fragment, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import type { Agent, Item, Part, Time } from '../../orca/src/reader/shape.ts'
 import { Icon, Tile, tipOf, type IconName } from './parts.tsx'
 import { columns, waveMap, type WaveIn } from './room.ts'
-import { COLOR } from './words.ts'
+import { COLOR, plural } from './words.ts'
 
 /** A column of the map: a wave of agents, or a step of the whole phase that has none of its own (the plan, the last review, the merge). */
 export type Wave = {
@@ -77,7 +77,6 @@ const waveState = (w: Wave) => {
   return w.agents.every((a) => a.state === 'todo') ? 'todo' : 'done'
 }
 const all = (w: Wave, state: Agent['state']) => w.agents.length > 1 && w.agents.every((a) => a.state === state)
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 type Props = { waves: Wave[]; width: number; open: number; item: Item; part: Part; now: Time; onOpen(wave: number): void }
 

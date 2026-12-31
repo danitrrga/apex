@@ -5,32 +5,9 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import type { Item, Part } from '../../orca/src/reader/shape.ts'
 import { Flow } from './parts.tsx'
 import { blocks, menu, narrow, type End, type StepState } from './room.ts'
-import { COLOR, money, partName, partNum } from './words.ts'
+import { COLOR, money, partName, partNum, partSays, stepState } from './words.ts'
 
 const agentsOf = (part: Part) => part.steps.flatMap((s) => s.agents)
-
-export function stepState(part: Part): StepState {
-  const agents = agentsOf(part)
-  if (agents.some((a) => a.state === 'asking')) return 'waits'
-  if (agents.some((a) => a.state === 'failed')) return 'failed'
-  if (agents.some((a) => a.state === 'working')) return 'live'
-  if (agents.length ? agents.every((a) => a.state === 'done') : part.state === 'done') return 'done'
-  return 'todo'
-}
-
-/** How a subphase stands, in words. */
-export function partSays(part: Part, item: Item): string {
-  const agents = agentsOf(part)
-  const count = (state: string) => agents.filter((a) => a.state === state).length
-  const state = stepState(part)
-  if (state === 'waits') return 'waits'
-  if (state === 'failed') return `${count('failed')} failed`
-  if (state === 'live') return `${count('working')} working`
-  if (state === 'todo') return `${agents.length} task${agents.length === 1 ? '' : 's'}`
-  const pr = item.prs?.findLast((p) => p.part === part.num)
-  if (!pr) return 'done'
-  return `#${pr.number} ${pr.owner_merges ? 'is yours' : pr.state === 'merged' ? 'merged' : 'open'}`
-}
 
 /** The number of a step: what its own adds to that of the phase. */
 const short = (part: Part, item: Item) => partNum(part, item).replace(`${item.num}.`, '').replace(/^0/, '')

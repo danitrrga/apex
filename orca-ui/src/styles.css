@@ -114,6 +114,7 @@ code { font-family: var(--mono); font-size: .92em; }
 .tl.working::after, .tl.asking::after { content: ''; position: absolute; inset: -3px; border-radius: calc(var(--s) * .28 + 3px); border: 1.5px solid var(--c); animation: hb 2.2s ease-out infinite; }
 .tl.asking::after { border-color: var(--wait); }
 .tl.hl { outline: 1.5px solid var(--fg); outline-offset: 2px; }
+.tk1.hl > rect { stroke: var(--fg); stroke-width: 1; }
 .oc .tl::after { display: none; }
 .oc .tl.working { background: var(--card2); color: var(--fg); }
 .oc .tl.done { background: var(--card2); color: var(--mfg); }
