@@ -3,3 +3,4 @@ date	kind	sha	detail	rc
 2026-12-31T15:08:34Z	stage	5fe5781844ad8ccfe9b90881eaadef3dcc9384df	reviewing part 5	
 2026-12-31T15:08:35Z	stage	5fe5781844ad8ccfe9b90881eaadef3dcc9384df	phase-review part 5: the owner looks at the window on the Linux PC later, which does not hold the phase open; the merge is theirs	
 2026-12-31T15:26:58Z	evidence	3072e53caa8dde82a2f7122bbdd017d8d4ee5b44	{"sha": "3072e53caa8dde82a2f7122bbdd017d8d4ee5b44", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-52989625222", "rc": 0}], "rc": 0}	0
+2026-12-31T17:39:59Z	stage	a87c2ffed90ee48efeceaf4bb064ae8769c4c689	closed PR https://github.com/danitrrga/plasma/pull/649; private: 4	
