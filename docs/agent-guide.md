@@ -630,7 +630,10 @@ remove <dir>` deletes a phase whose discuss was cancelled and nothing else (it r
 documents only, no stage. In a project with no `.apex/` or no milestone it makes them first, `project.md` and v1, as `apex phase new` does;
 a `--milestone` that does not exist is refused. A heal fixes problems (fixes, deletions, refactors, tests, docs and the small features
 that fix the problem); anything that would grow the system leaves as a phase or a milestone. `Closed: <date>` (YYYY-MM-DD) directly under the title of
-`status.md` closes it; `apex phase list` shows which are open (`heals` in its `--json`).
+`status.md` closes it; `apex phase list` shows which are open (`heals` in its `--json`). Under it comes one line of what was done, and
+directly under that `Pull requests: 554, 555, example/other#71`: every merged pull request of the heal (a number alone is of the
+project's own repository), left out when there is none. The Orca sidebar's reader takes a heal's pull requests from this line and from
+the names of branches.
 
 ### apex subphase
 
