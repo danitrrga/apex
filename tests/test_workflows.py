@@ -325,4 +325,8 @@ s.eq("negative control: a docker:// ref without a digest is not a pin",
      unpinned("        uses: docker://rhysd/actionlint:1.7.12\n")[0], [(1, "docker://rhysd/actionlint:1.7.12")])
 s.eq("a docker:// ref with a digest is a pin", unpinned("        uses: docker://rhysd/actionlint:1.7.12@sha256:" + "b" * 64 + "\n")[0], [])
 s.eq("a local workflow is not an unpinned ref", unpinned("    uses: ./.github/workflows/checks.yml\n"), ([], 1))
+# tests/test_ts.py runs every TypeScript test, so a job that loops over it starts none of them again. Seen red:
+#   FAIL: portable: the TypeScript tests are started once, by tests/test_ts.py: got (True, True), want (True, False)
+portable = live(jobs(read(os.path.join(WF, "checks.yml")))["portable"])
+s.eq("portable: the TypeScript tests are started once, by tests/test_ts.py", ("test_ts " in portable, "src/test/run.ts" in portable), (True, False))
 s.done()
