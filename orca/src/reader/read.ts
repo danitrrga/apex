@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs'
 import { documents } from './documents.ts'
 import { checkout, homesOf, kept } from './inside.ts'
-import type { Ask, Chat, Doc, Input, Memory, Program, Reading, Run } from './inside.ts'
+import type { Chat, Doc, Input, Memory, Program, Reading, Run } from './inside.ts'
 import { chatOf, chats, lead, turn } from './lead.ts'
 import { money } from './money.ts'
 import { OPEN, named, pulls } from './pulls.ts'
@@ -11,7 +11,7 @@ import { findRuns, readItem } from './runs.ts'
 import { SCHEMA } from './shape.ts'
 import type { Event, Item, Picture, Pr, Row, RowPr, Source, Time } from './shape.ts'
 
-type Answer = Memory['answers'] extends Map<string, infer A> ? A : never
+type Answer = NonNullable<ReturnType<Memory['answers']['get']>>
 /** What the answer is worth, or undefined when it is none. */
 type Parse = (out: string, ok: boolean) => unknown
 type Request = { source: Source; every: number; ms: number; program: Program; args: string[]; folder: string; parse: Parse; key?: string }
@@ -209,7 +209,7 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
       const args = ['rev-list', '--count', '--no-merges', '--ignore-missing', ...branches, '--not', 'refs/remotes/origin/HEAD']
       return good<number>(question({ source: 'git', every: 15, ms: 5000, program: 'git', args, folder, parse: count }), 15) ?? null
     })
-    const commits = counts.includes(null) ? 0 : counts.reduce<number>((sum, n) => sum + n!, 0)
+    const commits = counts.includes(null) ? null : counts.reduce<number>((sum, n) => sum + n!, 0)
 
     const prs: Pr[] | null = fresh.items.get(id) ?? null
     const merged = (prs ?? []).filter((p) => p.state === 'merged').map((p): Event =>
@@ -220,7 +220,8 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
       started: doc.first ?? (own.length ? Math.min(...own.map((r) => r.started)) : null), ended: doc.closed,
       lead: lead({ doc, runs: own, asked, prs, chats: chatsNow, turn: ended, model: spent.model }),
       cost: spent.cost, goals: doc.goals.map((g) => ({ ...g, met: built.met[g.id] ?? g.met })),
-      commits: commits || null, findings: built.findings, prs, parts: built.parts,
+      commits: commits || null, // 0 after the merge says nothing
+      findings: built.findings, prs, parts: built.parts,
       events: [...doc.events, ...built.events, ...merged].sort((a, b) => b.at - a.at).slice(0, 40),
     } satisfies Item
     places[id] = { agents: built.places, lead: chatsNow?.find((c) => c.id === chat)?.worktreeId ?? null }
@@ -254,5 +255,3 @@ export async function read(input: Input): Promise<Reading> {
     await Promise.all(sent)
   }
 }
-
-export type { Ask }
