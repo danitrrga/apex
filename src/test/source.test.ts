@@ -24,7 +24,9 @@ const GIT_WORDS = new Map<string, Does>([['merge', 'merges'], ['push', 'pushes']
 const GIT_LINE = /\b(?:git\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*|gh\s+pr\s+)(merge|push|rebase|reset)\b(?!-)/g;
 const FORCE_LINE = /\bgit\b[^\n]*\s(?:--force[\w-]*|--mirror|-f\b|\+(?:refs\/|HEAD\b|[\w./-]+:))/;
 // as one argument of a call or one element of a list
-const FORCE_ARGUMENT = /^(?:-(?=[a-z]{1,3}$)[a-z]*f[a-z]*|\+(?:refs\/|HEAD\b|[\w./-]+:).*)$/;
+const FORCE_ARGUMENT = /^\+(?:refs\/|HEAD\b|[\w./-]+:)/;
+// the same, in a call of git alone: other programs have an `-f` of their own
+const FORCE_LETTER = /^-(?=[a-z]{1,3}$)[a-z]*f/;
 const FORCE_ANYWHERE = /^(?:--force|--mirror)/;
 
 interface Token {
@@ -87,6 +89,21 @@ function tokens(source: string): Token[] {
   return found;
 }
 
+/** Whether the token at `at` is inside a call of git: `git(…)`, or a call whose first argument is 'git'. */
+function inGitCall(read: Token[], at: number): boolean {
+  let closed = 0;
+  for (let i = at - 1; i >= 0; i--) {
+    const { kind, value } = read[i]!;
+    if (kind !== 'punct') continue;
+    if (value === ')') closed++;
+    else if (value === '(') {
+      if (closed) closed--;
+      else if (read[i - 1]?.value === 'git' || read[i + 1]?.value === 'git') return true;
+    }
+  }
+  return false;
+}
+
 interface Source {
   path: string;
   text: string;
@@ -134,7 +151,8 @@ function broken(files: Source[], table: typeof TABLE): string[] {
       if (token.kind !== 'text') return;
       // `?` and `:`: a condition chooses it
       const argument = /^[([,?:]$/.test(before?.value ?? '');
-      if (FORCE_ANYWHERE.test(token.value) || FORCE_LINE.test(token.value) || (argument && FORCE_ARGUMENT.test(token.value))) {
+      const short = argument && FORCE_LETTER.test(token.value) && inGitCall(read, i);
+      if (FORCE_ANYWHERE.test(token.value) || FORCE_LINE.test(token.value) || (argument && FORCE_ARGUMENT.test(token.value)) || short) {
         say(token.line, 'uses force');
       }
       if (OWN_REPOSITORIES.test(path)) return;
@@ -194,6 +212,12 @@ const CASES: [path: string, text: string, line?: number, rows?: typeof TABLE][] 
   ['build/x.ts', "import y from '../../lib/y.ts';", 1],
   ['build/x.ts', 'await import(name);', 1],
   ['build/x.ts', "const y = require('node:fs');", 1],
+  ['build/x.ts', "git(top, 'clean', '-f')", 1],
+  ['test/x.ts', "run('git', ['checkout', '-f'], { cwd: top })", 1],
+  ['test/x.ts', "git(join(a, b), ...['checkout', '-f'])", 1],
+  // the short letter is another program's own word. Seen red: found src/build/x.ts:1, want nothing
+  ['build/x.ts', "run('gh', ['api', '-f', 'name=value'])"],
+  ['test/x.ts', "git(top, 'fetch'); run('gh', ['api', '-f', 'name=value'])"],
   ['test/x.ts', "git(top, 'merge', 'b')"],
   ['build/x.ts', "// git push\n/* git(top, 'merge') */"],
   ['build/x.ts', "if (outcome === 'merge') list.push(1);"],
