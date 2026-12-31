@@ -328,7 +328,9 @@ export function readItem(doc: Doc, runs: Run[], now: Time, memory: Memory): Buil
     // in a closed item a numbered part that never got to its building was not built
     if (closed && num !== null && !here.length && early) continue
     const state: Part['state'] = closed || plan?.stage === 'closed' ? 'done' : !here.length && early ? 'todo' : 'active'
-    const steps = stepsOf(unitsOf(num ?? doc.num, plan, here, state === 'done'))
+    // what was cancelled is over too, but what never ran in it was not done
+    const cancelled = doc.state === 'cancelled' || plan?.stage === 'cancelled'
+    const steps = stepsOf(unitsOf(num ?? doc.num, plan, here, state === 'done' && !cancelled))
     events.push(...eventsOf(num, steps))
     for (const { agent, kind, tries } of steps.flatMap((s) => s.units)) {
       for (const { run, worker } of tries) {

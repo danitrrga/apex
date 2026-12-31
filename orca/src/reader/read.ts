@@ -16,6 +16,8 @@ type Answer = NonNullable<ReturnType<Memory['answers']['get']>>
 type Parse = (out: string, ok: boolean) => unknown
 type Request = { source: Source; every: number; ms: number; program: Program; args: string[]; folder: string; parse: Parse; key?: string }
 
+const RETRY = 30
+
 const fold = (path: string) => (process.platform === 'win32' ? path.toLowerCase() : path)
 const json = (text: string): any => {
   try {
@@ -60,7 +62,8 @@ function questions(input: Input) {
     if (!answer) memory.answers.set(key, (answer = { asked: -Infinity, open: false, at: null, failed: false, value: undefined }))
     const record = answer
     asked.push({ request, answer: record })
-    if (!record.open && now - record.asked >= every) {
+    // a laptop that wakes has no network for a moment: what failed then is not left out for a whole interval
+    if (!record.open && now - record.asked >= (record.failed ? Math.min(every, RETRY) : every)) {
       record.open = true
       record.asked = now
       sent.push(Promise.resolve().then(() => ask(program, args, folder, ms)).catch(() => ({ ok: false, out: '' })).then(({ ok, out }) => {
@@ -191,7 +194,8 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
     for (const agent of built.parts.flatMap((p) => p.steps).flatMap((s) => s.agents)) {
       agent.usd = spent.usd[agent.id] ?? null
       agent.beats = spent.beats[agent.id] ?? null
-      agent.started = agent.beats?.[0] ?? agent.started
+      // its dots are of Claude alone, so they say when it began only where Claude began it
+      if (built.work.find((w) => w.agent === agent.id)?.harness === 'claude') agent.started = agent.beats?.[0] ?? agent.started
       if (agent.state === 'asking' && agent.asked !== null) asked = Math.min(asked ?? agent.asked, agent.asked)
     }
 
