@@ -240,7 +240,7 @@ def _fresh(top, cfg, phase, data, base, head, say, orchestrator=None):
     branch = _branch(top)
     prepare.need_orca()
     args = _review_args(top, cfg, phase, data, base, branch)
-    lock = run_mod.lock_branch(top, branch)  # held to the end of the process, as `wave run` holds it
+    lock = run_mod.lock_branch(top, branch)  # the run lock `wave run` takes, held until this returns
     try:
         for st in run_mod.all_states(top, phase):  # under the branch lock, an `active` close run of the phase is a paused or a cut one: a second one pays its review again
             theirs = (st.get("args") or {}).get("checkout") or ""
