@@ -235,8 +235,9 @@ def _tasks(p, tasks):
         if not isinstance(t, dict):
             p.add(name, "must be an object")
             continue
-        p.unknown(t, ("id", "part", "subphase", "type", "wave", "files", "depends_on", "tests", "size", "ui", "firefox", "review",
-                      "tags"), name)
+        p.unknown(t, ("id", "title", "part", "subphase", "type", "wave", "files", "depends_on", "tests", "size", "ui", "firefox",
+                      "review", "tags"), name)
+        p.value(t, "title", name, nonblank, "a non-empty string", required=False)
         if p.value(t, "id", name, nonblank, "a non-empty string") is not None:
             if t["id"] in seen:
                 p.add(name + ".id", "duplicate of an earlier task")

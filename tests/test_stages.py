@@ -37,6 +37,7 @@ counts and the lines of older controls from the longer table and its loop over e
 import json
 import os
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
@@ -252,6 +253,84 @@ os.makedirs(part)
 r = helpers.apex(repo, "stage", part, "closed", "--why", "done elsewhere")
 s.eq("a part: closed with a reason is refused as before, no row", (r.returncode, r.stderr, state.last_stage(part)),
      (1, "apex stage: executing -> closed is not in data/stages.json\n", None))
+
+# ---- which chat leads a phase: a note that `apex stage` writes in Apex's folder ------------------------------------------
+# Seen red before the note existed:
+#   FAIL: the chat that leads 01-alpha = none, want orca-1
+# with Apex's folder asked for without the phase's folder:
+#   FAIL: the note is in other/.git/apex, want toy/.git/apex
+# with the note written before the table is asked:
+#   FAIL: the chat after a refused change = orca-2, want orca-1
+
+lead_repo = helpers.toy_repo()
+other_repo = helpers.toy_repo()
+PHASE = "milestones/v1/phases/01-alpha"
+alpha = os.path.join(lead_repo, ".apex", *PHASE.split("/"))
+os.makedirs(os.path.join(alpha, "01.1-a"))
+chat = dict({k: "" for k in helpers.SESSION_VARS}, ORCA_AGENT_SESSION_ID="orca-1", CLAUDE_CODE_SESSION_ID="claude-1")
+
+
+def note(key=PHASE.replace("/", "--"), repository=lead_repo):
+    path = os.path.join(repository, ".git", "apex", "leads", key + ".json")
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def leads(label, want, **kw):
+    got = (note(**kw) or {}).get("orca", "none")
+    s.ok(label, got == want, "%s = %s, want %s" % (label, got, want))
+
+
+# typed in another repository: the note goes with the phase's documents
+before = int(time.time())
+r = helpers.apex(other_repo, "stage", alpha, "premortem", env=chat)
+s.eq("a stage change in a chat of Orca: the output of today", (r.returncode, r.stdout, r.stderr), (0, "discuss -> premortem\n", ""))
+if note() is None and note(repository=other_repo):
+    s.ok("where the note lies", False, "the note is in other/.git/apex, want toy/.git/apex")
+leads("the chat that leads 01-alpha", "orca-1")
+got = note() or {}
+s.eq("the shape of the note", {k: v for k, v in got.items() if k != "at"},
+     {"schema": 1, "phase": PHASE, "orca": "orca-1", "claude": "claude-1"})
+s.ok("at is whole seconds of now", type(got.get("at")) is int and before <= got["at"] <= time.time(), repr(got.get("at")))
+
+r = helpers.apex(lead_repo, "stage", alpha, "closed", env=dict(chat, ORCA_AGENT_SESSION_ID="orca-2"))
+s.eq("premortem -> closed without a reason is refused", r.returncode, 1)
+leads("the chat after a refused change", "orca-1")
+
+r = helpers.apex(lead_repo, "stage", alpha, "planning", env=dict(chat, ORCA_AGENT_SESSION_ID=""))
+s.eq("without Orca's variable: the same output", (r.returncode, r.stdout, r.stderr), (0, "premortem -> planning\n", ""))
+leads("an older note stays without Orca's variable", "orca-1")
+
+# a part's change notes the phase that owns it, and the newest chat replaces the one before
+r = helpers.apex(lead_repo, "stage", os.path.join(alpha, "01.1-a"), "reviewing",
+                 env=dict(chat, ORCA_AGENT_SESSION_ID="orca-3", CLAUDE_CODE_SESSION_ID=""))
+s.eq("a part's stage change: exit 0", (r.returncode, r.stderr), (0, ""))
+leads("the chat after a part's change", "orca-3")
+s.eq("a chat that is not Claude Code's", (note() or {}).get("claude", "absent"), None)
+folder = os.path.join(lead_repo, ".git", "apex", "leads")
+s.eq("one file for a phase, nothing left beside it", os.listdir(folder) if os.path.isdir(folder) else [],
+     ["milestones--v1--phases--01-alpha.json"])
+
+shop = "subprojects/shop/" + PHASE
+os.makedirs(os.path.join(lead_repo, ".apex", *shop.split("/")))
+helpers.apex(lead_repo, "stage", os.path.join(lead_repo, ".apex", *shop.split("/")), "premortem", env=chat)
+s.eq("a subproject's phase", (note(shop.replace("/", "--")) or {}).get("phase"), shop)
+
+silent = os.path.join(lead_repo, ".apex", "milestones", "v1", "phases", "02-silent")
+os.makedirs(silent)
+r = helpers.apex(lead_repo, "stage", silent, "premortem", env=dict(chat, ORCA_AGENT_SESSION_ID=""))
+s.eq("without Orca's variable nothing is written", (r.returncode, note("milestones--v1--phases--02-silent")), (0, None))
+
+# a note that cannot be written never fails the stage
+blocked = helpers.toy_repo()
+helpers.write(blocked, ".git/apex/leads", "a file where the folder goes\n")
+stuck = os.path.join(blocked, ".apex", *PHASE.split("/"))
+os.makedirs(stuck)
+r = helpers.apex(blocked, "stage", stuck, "premortem", env=chat)
+s.eq("a note that cannot be written: the same exit and output", (r.returncode, r.stdout), (0, "discuss -> premortem\n"))
+s.ok("a note that cannot be written: one line on stderr", r.stderr.count("\n") == 1 and r.stderr.startswith("apex stage: "), r.stderr)
 
 # ---- no one else writes the audit file -----------------------------------------------------------------------------
 
