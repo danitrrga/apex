@@ -117,6 +117,24 @@ const CASES: [rules: number[], name: string, check: () => Promise<void>][] = [
     assert.equal(got.kind, 'done', `reply line missing, want done: ${JSON.stringify(got)}`);
     is(early, 'working', 'ended with no line yet');
   }],
+  [[24], 'a last line that is still being written is not taken yet', async () => {
+    const w = await world();
+    const key = await w.started();
+    const whole = w.line(key, 'done', ' commits=2');
+    w.orca.says(w.dispatch(key), whole.slice(0, -' commits=2'.length));
+    w.orca.settles(w.dispatch(key));
+    let reads = 0;
+    // the rest is written after the first look at the text
+    const life = w.driver({ ...w.host, read: async (agent) => {
+      const got = await w.host.read(agent);
+      if (++reads === 1) w.orca.workers.at(-1)!.transcript.at(-1)!.blocks = [{ type: 'text', text: whole }];
+      return got;
+    } });
+    is(await life.look(key), 'working', 'a line that is not whole');
+    const got = await life.look(key);
+    // seen red with the first text taken: line = done .../report.json, want commits=2 behind it
+    assert.ok(got.kind === 'done' && got.line.endsWith('commits=2'), `line = ${JSON.stringify(got)}, want commits=2 behind it`);
+  }],
   [[24], 'a worker that failed with no line is a failure once the line was waited for', async () => {
     const w = await world();
     const key = await w.started();

@@ -12,6 +12,8 @@ const LIMIT_S: Record<string, number> = { executor: 90 * 60, reviewer: 60 * 60, 
 const IDLE_S = 60;
 /** the end can be told before the last line is written */
 const LINE_S = 15;
+/** and while it is being written: a text that has not changed for so long is whole */
+const WHOLE_MS = 2000;
 const STALL_MIN = 15;
 const RELEASE_TRIES = 3;
 const RELEASE_PAUSE_MS = 5_000;
@@ -347,9 +349,16 @@ export function workers({
     const ids = [rec.dispatch, ...rec.earlier];
     const mine = (await host.questions(session()))?.filter((q) => ids.includes(q.agent));
     if (!got.end && !got.exited) return running(rec, got, mine);
-    const read = await host.read(rec.dispatch);
+    let read = await host.read(rec.dispatch);
+    let whole = true;
+    if (read.reply) {
+      const before = read.text;
+      await sleep(WHOLE_MS);
+      read = await host.read(rec.dispatch);
+      whole = read.text === before;
+    }
     const line = read.reply?.line ?? '';
-    if (!line || rec.said.includes(line)) {
+    if (!line || rec.said.includes(line) || !whole) {
       rec.settled_since ??= seconds();
       if (seconds() - rec.settled_since < LINE_S) {
         await save();
