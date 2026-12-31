@@ -183,7 +183,7 @@ export type DocPart = Pick<Part, 'num' | 'name'> & {
 export type Run = {
   id: string; repo: string; branch: string; item: string; part: string | null
   live: boolean | null // null: its file says active, and nobody has said yet whether it lives
-  bad: boolean // its file says failed or needs-owner
+  bad: boolean // its file says failed or needs-owner, or active while it is dead
   orca: string | null // the chat that leads it
   started: Time; last: Time // last: when its state.json was written last
   doing: Lead['doing']
@@ -294,7 +294,7 @@ Done when the test passes, with `python3 tests/test_agent_guide.py`.
 
 - When no rule fits, or the documents have no such folder, or for rule 3 no such number, the run belongs to nobody and is not shown (87 runs of phases whose folders are gone).
 - **The number of the piece always comes from the last folder of `part_dir`**, also when that folder is a temporary one: the runs of piece 15 of the clean-up lie on a branch that is named after piece 10.
-- `live` is false when the file does not say `active`; else what `alive` says for that run, and `null` when it says nothing.
+- `live` is false when the file does not say `active`; else what `alive` says for that run, and `null` when it says nothing. `bad` is true when the file says `failed` or `needs-owner`, and also when it says `active` and `alive` says that it is dead.
 - `orca` is `flags.orchestrator` without `orca_session_id:`. `doing` comes from `step` (`wave 2`: step `wave`, `n` 2, `of` the number of `args.waves`), only of a run that is `active` and not dead.
 - **`whose`**, in this order: a run in that repository has this branch, or it is `apex-wt/<run>-<unit>` of one; in a home's own repository, `fromBranch`, when the documents have it. A branch whose run belongs to nobody here is nobody's: another project's phase may be built in this repository under the same number.
 
@@ -356,7 +356,7 @@ The test is one table: the state of a run in a few lines, and what a person shou
 | 4 | the chat is not known, or Orca has not answered or does not list it | `null`, never "stopped" | `null` |
 | 5 | the list says `blocked` or `waiting` | `waiting` | `updatedAt` |
 | 6 | the list says `working` | `working` | `null` |
-| 7 | the newest run is `bad`, or `active` in its file and dead | `stopped` | its `last` |
+| 7 | the newest run is `bad` | `stopped` | its `last` |
 | 8 | no run lives, and the stage is `postmortem`, or that of the newest part is `phase-review` | `waiting` | `stageAt` |
 | 9 | the list says `done` | `idle` | `updatedAt` |
 
