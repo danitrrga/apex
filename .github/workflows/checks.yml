@@ -169,8 +169,6 @@ jobs:
             echo "== tests/$t.py"
             python "tests/$t.py" || rc=1
           done
-          echo "== src/test/run.ts system"
-          node src/test/run.ts system || rc=1
           exit $rc
 
   # The TypeScript of src/: its types and its tests. It installs all a test may need, so a test passed over here is a failure

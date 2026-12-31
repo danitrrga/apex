@@ -5,6 +5,11 @@ import { delimiter, isAbsolute, join } from 'node:path';
 
 const WINDOWS = process.platform === 'win32';
 
+/** One place whatever the working folder and, on Windows, the current drive: isAbsolute takes `\tools`, on whichever is current. */
+function isWhole(path: string): boolean {
+  return WINDOWS ? /^([a-z]:[\\/]|[\\/]{2}[^\\/])/i.test(path) : isAbsolute(path);
+}
+
 /**
  * The full path of `name` in the absolute folders of `path`. A relative or empty entry would let the working folder supply the
  * program, and on Windows a .cmd or .bat would be read again by cmd.exe, so only .exe and .com count there.
@@ -13,8 +18,7 @@ export function findProgram(name: string, path = process.env.PATH ?? ''): string
   if (/[\\/]/.test(name)) return undefined;
   for (const entry of path.split(delimiter)) {
     const dir = WINDOWS ? entry.trim().replace(/^"+|"+$/g, '') : entry;
-    // isAbsolute takes `\tools`, which is on whatever drive is current
-    if (WINDOWS ? !/^([a-z]:[\\/]|[\\/]{2}[^\\/])/i.test(dir) : !isAbsolute(dir)) continue;
+    if (!isWhole(dir)) continue;
     for (const extension of WINDOWS ? ['.exe', '.com'] : ['']) {
       const file = join(dir, name + extension);
       try {
@@ -29,9 +33,29 @@ export function findProgram(name: string, path = process.env.PATH ?? ''): string
   return undefined;
 }
 
-/** A full path as it is, a bare name through findProgram. Anything else is not found. */
-export function programFile(program: string): string {
-  const file = isAbsolute(program) ? program : findProgram(program);
+/**
+ * The first Python on `path` that runs `code` to exit 0. Windows asks `python` first: its `python3` can be the Store's stub,
+ * which runs nothing.
+ */
+export async function findPython(code = '', path?: string): Promise<string | undefined> {
+  for (const name of WINDOWS ? ['python', 'python3'] : ['python3', 'python']) {
+    const file = findProgram(name, path);
+    if (file && (await run(file, ['-c', code]).then((out) => out.code === 0, () => false))) return file;
+  }
+  return undefined;
+}
+
+/** The PATH a program given `env` would see. */
+function searchPath(env: NodeJS.ProcessEnv): string | undefined {
+  if (!WINDOWS) return env.PATH;
+  // the name in any case; of several, Node hands a child the first in sorted order
+  const key = Object.keys(env).filter((name) => name.toUpperCase() === 'PATH' && env[name] !== undefined).sort()[0];
+  return key === undefined ? undefined : env[key];
+}
+
+/** A whole path as it is, a bare name through findProgram on the PATH of `env`. Anything else is not found. */
+export function programFile(program: string, env = process.env): string {
+  const file = isWhole(program) ? program : findProgram(program, searchPath(env) ?? '');
   if (!file) throw new Error(`program not found on PATH: ${program}`);
   return file;
 }
@@ -52,7 +76,7 @@ export interface RunOptions {
 /** Runs a program to its end. A run cut by the time limit, a signal or the size limit is an error, never a short answer. */
 export async function run(program: string, args: string[], options: RunOptions = {}): Promise<Output> {
   const { input, timeoutMs = 120_000, ...where } = options;
-  const file = programFile(program);
+  const file = programFile(program, where.env);
   return new Promise((resolve, reject) => {
     let late = false;
     const child = execFile(
@@ -67,12 +91,14 @@ export async function run(program: string, args: string[], options: RunOptions =
         else reject(error);
       },
     );
-    const timer = setTimeout(() => {
+    const cut = () => {
       late = true;
       child.stdout?.destroy();
       child.stderr?.destroy();
       child.kill('SIGKILL');
-    }, timeoutMs);
+    };
+    // Node's timer takes 32 bits and makes anything longer 1 ms
+    const timer = Number.isFinite(timeoutMs) ? setTimeout(cut, Math.min(timeoutMs, 2 ** 31 - 1)) : undefined;
     // a program that ends without reading its input is answered by its exit code
     child.stdin?.on('error', () => {});
     child.stdin?.end(input);

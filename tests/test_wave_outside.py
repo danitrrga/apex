@@ -8,11 +8,14 @@ Seen red on the code before it:
 """
 import json
 import os
+import shutil
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
+import test_close_record as cr  # noqa: E402
 import test_wave_prepare as wp  # noqa: E402
+import wave_run_world as wr  # noqa: E402
 
 s = helpers.Suite()
 IDENT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
@@ -86,6 +89,45 @@ def case_outside():
     s.eq("rounds --reset: the count restarts under the checkout's cap", r.stdout.strip(), "rounds 0/5")
 
 
+def case_close_outside():
+    """The close of a change that owes a review, on a phase folder that is in no repository: `wave new --from close`, a closing
+    review, then `wave close --reuse` takes its record from the run, posts it and labels the PR (a fake gh).
+
+    Control, with `_reuse` of execute/close.py passing over a phase outside the checkout:
+      FAIL: close --reuse outside: exit, workers started: got (1, 0), want (0, 0)"""
+    w = cr.two_part(wr)
+    try:
+        part = os.path.join(helpers.mkdtemp_nogit(), "01-alpha")
+        shutil.copytree(w.part, part)
+        w.part = part
+        branch = helpers.git(w.cwd, "symbolic-ref", "--short", "HEAD").strip()
+        r = helpers.apex(w.cwd, "wave", "new", "--part-dir", part, "--branch", branch, "--from", "close", env=w.env())
+        args = json.loads(r.stdout) if r.returncode == 0 else {}
+        s.eq("wave new --from close outside: exit, the folder of the arguments",
+             (r.returncode, os.path.realpath(args.get("part_dir") or "")), (0, os.path.realpath(part)))
+
+        r = cr.close(w)
+        s.eq("close outside: the closing review is finished", (r.returncode, r.stderr.strip()[-300:] if r.returncode else ""), (0, ""))
+
+        helpers.git(w.cwd, "remote", "add", "origin", "https://" + "github" + ".com/o/r.git")
+        head = helpers.git(w.cwd, "rev-parse", "HEAD").strip()
+        helpers.git(w.cwd, "update-ref", "refs/remotes/origin/" + branch, head)
+        gbin, _ = cr.fake_gh(helpers.mkdtemp("apex-gh-"))
+        before = len(w.starts())
+        r = cr.close(w, "--reuse", "--pr", "7", PATH=gbin + os.pathsep + w.env()["PATH"])
+        lines = r.stdout.splitlines()
+        s.eq("close --reuse outside: exit, workers started", (r.returncode, len(w.starts()) - before), (0, 0))
+        s.ok("close --reuse outside: the record comes from the finished review", "reused the closing review" in r.stdout, r.stdout[-400:])
+        record = os.path.join(part, "research", "close-record.json")
+        s.ok("close --reuse outside: the record is written in the folder", "record: valid, written to %s" % os.path.realpath(record) in r.stdout
+             and os.path.isfile(record), r.stdout[-600:])
+        s.ok("close --reuse outside: the record is posted and the PR labelled",
+             "post: record valid; comment created on #7" in lines and any(x.startswith("labels: github: #7 added") for x in lines), r.stdout[-600:])
+    finally:
+        wr._cleanup_world(w)
+
+
 if __name__ == "__main__":
     case_outside()
+    case_close_outside()
     s.done()

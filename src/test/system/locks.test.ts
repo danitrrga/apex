@@ -8,9 +8,10 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import { hold, isHeld } from '../../system/locks.ts';
 import { isAlive, startApart } from '../../system/processes.ts';
-import { findProgram, run } from '../../system/programs.ts';
+import { findPython, run } from '../../system/programs.ts';
 
 async function until(what: string, is: () => boolean): Promise<void> {
   for (let n = 0; !is(); n++) {
@@ -39,6 +40,13 @@ test('a held lock is busy to everybody else until it is closed', async (t) => {
   assert.equal(isHeld(path), false);
 });
 
+// Seen red: ERR_INVALID_STATE: database is not open
+test('a second close of a lock does nothing', async (t) => {
+  const lock = await hold(join(toy(t), 'a.db'), 0);
+  lock.close();
+  lock.close();
+});
+
 test('a lock that cannot be asked is an error, never free', async (t) => {
   const path = join(toy(t), 'not-a-database');
   writeFileSync(path, 'x'.repeat(4096));
@@ -46,10 +54,31 @@ test('a lock that cannot be asked is an error, never free', async (t) => {
   await assert.rejects(hold(path, 0), /not a database/);
 });
 
-async function findPython(): Promise<string | undefined> {
-  const python = findProgram('python3') ?? findProgram('python');
-  return python && (await run(python, ['-c', 'import sqlite3'])).code === 0 ? python : undefined;
-}
+// Another reader, on a thread of its own since isHeld does not give this one back: it takes the lock and lets go 50 ms after
+// the question begins.
+// Seen red: a reader that lets go at once is not a holder: true !== false
+const READER = `const { workerData: [path, asked] } = require('node:worker_threads');
+const { DatabaseSync } = require('node:sqlite');
+const db = new DatabaseSync(path);
+db.exec('BEGIN EXCLUSIVE');
+Atomics.store(asked, 0, 1);
+Atomics.notify(asked, 0);
+Atomics.wait(asked, 0, 1);
+Atomics.wait(asked, 0, 2, 50);
+db.close();
+`;
+
+test('a reader that holds the lock for an instant is not a holder', async (t) => {
+  const path = join(toy(t), 'a.db');
+  const asked = new Int32Array(new SharedArrayBuffer(4));
+  const reader = new Worker(READER, { eval: true, workerData: [path, asked] });
+  const ended = new Promise((resolve, reject) => reader.once('exit', resolve).once('error', reject));
+  assert.notEqual(Atomics.wait(asked, 0, 0, 20_000), 'timed-out', 'the reader never took the lock');
+  Atomics.store(asked, 0, 2);
+  Atomics.notify(asked, 0);
+  assert.equal(isHeld(path), false, 'a reader that lets go at once is not a holder');
+  await ended;
+});
 
 // holds the lock and writes `ready`, or says that it is busy
 const PY_HOLD = `import sqlite3, sys, time
@@ -78,7 +107,7 @@ for n in range(int(sys.argv[3])):
 `;
 
 test('trial 2: Python and Node hold one lock, and it is free when its holder dies', async (t) => {
-  const python = await findPython();
+  const python = await findPython('import sqlite3');
   if (!python) return t.skip('python with sqlite3 is not installed');
   const dir = toy(t);
   const path = join(dir, 'a.db');
@@ -100,7 +129,7 @@ test('trial 2: Python and Node hold one lock, and it is free when its holder die
 });
 
 test('trial 2: two programs of each language add to one number 600 times and get 600', async (t) => {
-  const python = await findPython();
+  const python = await findPython('import sqlite3');
   if (!python) return t.skip('python with sqlite3 is not installed');
   const dir = toy(t);
   const [path, number, script] = [join(dir, 'a.db'), join(dir, 'number'), join(dir, 'add.mjs')];

@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { findProgram, run } from '../../system/programs.ts';
+import { startApart } from '../../system/processes.ts';
+import { findProgram, findPython, run } from '../../system/programs.ts';
 
 const WINDOWS = process.platform === 'win32';
 const EXE = WINDOWS ? '.exe' : '';
@@ -58,6 +59,62 @@ test('row 40: only a real program is found: .exe and .com on Windows, an executa
   }
 });
 
+/** This environment with `path` as its one PATH, under the name `key`. */
+function withPath(path: string, key = WINDOWS ? 'Path' : 'PATH'): NodeJS.ProcessEnv {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH'));
+  return { ...env, [key]: path };
+}
+
+// Seen red: Missing expected rejection: the caller took the program away
+test('row 40: a program is looked for on the PATH the caller gives, not on the one of this process', async (t) => {
+  const path = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = path;
+  });
+  const [here, there] = [toy(t), toy(t)];
+  plant(here);
+  process.env.PATH = here;
+  await assert.rejects(run('apexprobe', ['-v'], { env: withPath('') }), /not found/, 'the caller took the program away');
+  await assert.rejects(startApart('apexprobe', ['-v'], { env: withPath('') }), /not found/);
+  await assert.rejects(run('apexprobe', ['-v'], { env: {} }), /not found/, 'an environment without a PATH');
+  process.env.PATH = there;
+  for (const key of WINDOWS ? ['Path', 'PATH', 'pAtH'] : ['PATH']) {
+    const out = await run('apexprobe', ['-v'], { env: withPath(here, key) });
+    assert.equal(out.stdout.trim(), process.version, key);
+  }
+  assert.ok((await startApart('apexprobe', ['-v'], { env: withPath(here) })) > 0);
+});
+
+// Seen red on Windows: Missing expected rejection. Elsewhere such a path is no path, and is not found either way.
+test('row 40: a path that is not whole is not taken as a full path', async (t) => {
+  const dir = toy(t);
+  plant(dir);
+  // on Windows: the same file without its drive, which would be read on whatever drive is current
+  const partial = WINDOWS ? join(dir, `apexprobe${EXE}`).slice(2) : `apexprobe${EXE}/.`;
+  await assert.rejects(run(partial, ['-v']), /not found/);
+});
+
+// Seen red: the requested module does not provide an export named 'findPython'
+test('the Python taken is the first that answers: `python` first on Windows, `python3` first elsewhere', async (t) => {
+  const dir = toy(t);
+  const [first, second] = (WINDOWS ? ['python', 'python3'] : ['python3', 'python']).map((name) => join(dir, name + EXE)) as [string, string];
+  // a stand-in that answers: a copy of Node, which reads `-c <file>` as "check this file", and a shell script elsewhere
+  const good = join(dir, 'good.js');
+  writeFileSync(good, '');
+  const answers = (file: string) => {
+    if (WINDOWS) copyFileSync(process.execPath, file);
+    else writeFileSync(file, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  };
+  const fails = (file: string) => writeFileSync(file, WINDOWS ? 'no program' : '#!/bin/sh\nexit 9\n', { mode: 0o755 });
+  assert.equal(await findPython(good, dir), undefined, 'none there');
+  fails(first);
+  assert.equal(await findPython(good, dir), undefined, 'one that does not answer');
+  answers(second);
+  assert.equal(await findPython(good, dir), second);
+  answers(first);
+  assert.equal(await findPython(good, dir), first);
+});
+
 test('a run gives the exit code and both outputs, and hands over its input', async () => {
   const script = 'process.stdin.pipe(process.stdout); process.stderr.write("e"); process.exitCode = 3';
   assert.deepEqual(await run(process.execPath, ['-e', script], { input: 'in' }), { code: 3, stdout: 'in', stderr: 'e' });
@@ -75,6 +132,13 @@ test('a large answer comes back whole', async () => {
 
 test('a program past its time limit is ended and is an error', async () => {
   await assert.rejects(run(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { timeoutMs: 200 }), /did not end within/);
+});
+
+// Seen red: node did not end within Infinity ms
+test('a time limit that is not finite, or longer than a timer of Node, does not cut the run', async () => {
+  for (const timeoutMs of [Infinity, 2 ** 32]) {
+    assert.equal((await run(process.execPath, ['-e', ''], { timeoutMs })).code, 0, String(timeoutMs));
+  }
 });
 
 test('trial 4: .ts runs from a folder behind a link, and a move of the link leaves a running program alone', async (t) => {

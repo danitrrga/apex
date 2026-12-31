@@ -1,7 +1,10 @@
 // The runner of the planted faults, on a toy project: what it says of a fault its test catches, of one no test catches, and of
 // one that cannot be planted or judged.
 //
+// The source file of the toy has types, as src/ does.
+//
 // Control, with a plant that no longer fits passed over: fault with no place in the code = passed, want an error
+// Seen red with a `.ts` file checked by `node --check`: ERROR caught: with the plant, app.ts cannot be read
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { main } from '../faults/run.ts';
 
-const APP = 'export const add = (a, b) => a + b;\nexport const sub = (a, b) => a - b;\n';
+const APP = 'export const add = (a: number, b: number): number => a + b;\nexport const sub = (a: number, b: number): number => a - b;\n';
 
 interface Plant {
   file: string;
@@ -33,14 +36,19 @@ function toy(plants: Record<string, Plant>, tests: Record<string, string> = {}) 
     writeFileSync(join(root, path), text);
   };
   const check = `import { appendFileSync } from 'node:fs';
-import { add } from '../app.mjs';
+import { add } from '../app.ts';
 appendFileSync(${JSON.stringify(calls)}, 'run\\n');
 if (add(2, 3) !== 5) { console.log('FAIL: add(2, 3) is not 5'); process.exit(1); }
 `;
-  put('app.mjs', APP);
+  put('app.ts', APP);
   for (const [name, text] of Object.entries({ 'check.mjs': check, ...tests })) put(`tests/${name}`, text);
   put('src/faults/faults.json', JSON.stringify({ faults: Object.keys(plants).map((id) => ({ id, group: 'gate', what: id })) }));
   put('src/faults/plants-python.json', JSON.stringify(plants));
+  // a test file that is red without a fault, and counted too
+  put('tests/red.mjs', `import { appendFileSync } from 'node:fs';
+appendFileSync(${JSON.stringify(calls)}, 'run\\n');
+process.exit(1);
+`);
   const run = async (...args: string[]) => {
     const said: string[] = [];
     const code = await main(['--side', 'python', '--root', root, ...args], (line) => said.push(line));
@@ -56,7 +64,7 @@ if (add(2, 3) !== 5) { console.log('FAIL: add(2, 3) is not 5'); process.exit(1);
   };
 }
 
-const plant = (text: string, next: string, tests = ['tests/check.mjs']): Plant => ({ file: 'app.mjs', text, new: next, tests });
+const plant = (text: string, next: string, tests = ['tests/check.mjs']): Plant => ({ file: 'app.ts', text, new: next, tests });
 const CAUGHT = plant('a + b', 'a * b');
 const MISSED = plant('a - b', 'a + b');
 
@@ -67,12 +75,12 @@ test('a fault that is caught, one that is not, and one whose place in the code i
     const faults = t.saved().sides.python.faults;
     assert.equal(faults.gone, undefined, 'fault with no place in the code = passed, want an error');
     assert.equal(code, 1, `fault with no place in the code = passed, want an error\n${said}`);
-    assert.match(said, /ERROR gone: .*app\.mjs/);
+    assert.match(said, /ERROR gone: .*app\.ts/);
     assert.deepEqual(faults.caught?.caught_by, [{ test: 'tests/check.mjs', saw: 'FAIL: add(2, 3) is not 5' }]);
     assert.deepEqual(faults.missed?.caught_by, [], said);
     assert.match(said, /caught .*tests\/check\.mjs/);
     assert.match(said, /NOT CAUGHT missed/);
-    assert.equal(readFileSync(join(t.root, 'app.mjs'), 'utf8'), APP, 'the fault was planted in the project itself');
+    assert.equal(readFileSync(join(t.root, 'app.ts'), 'utf8'), APP, 'the fault was planted in the project itself');
   } finally {
     t.remove();
   }
@@ -97,11 +105,23 @@ test('a run goes on where it was, and starts again when the tree has changed', a
   }
 });
 
+// Seen red with only a green result remembered: 5 !== 4
+test('a test file that is red without a fault is tried once, not for every fault', async () => {
+  const tests = ['tests/check.mjs', 'tests/red.mjs'];
+  const t = toy({ caught: plant('a + b', 'a * b', tests), missed: plant('a - b', 'a + b', tests) });
+  try {
+    assert.equal((await t.run()).code, 0);
+    assert.equal(t.calls(), 4, 'each test file once without a fault, then the green one with each fault');
+  } finally {
+    t.remove();
+  }
+});
+
 // Each is a fault that would count as caught, or as missed, without anything having judged it.
 const UNJUDGED: [label: string, plants: Record<string, Plant>, tests: Record<string, string>][] = [
   ['a plant that breaks the syntax', { x: plant('a + b', 'a +') }, {}],
   ['a place that is there twice', { x: plant('export const', 'const') }, {}],
-  ['a test that is red without a fault', { x: plant('a + b', 'a * b', ['tests/red.mjs']) }, { 'red.mjs': 'process.exit(1);\n' }],
+  ['a test that is red without a fault', { x: plant('a + b', 'a * b', ['tests/red.mjs']) }, {}],
   ['a test that did not run', { x: plant('a + b', 'a * b', ['tests/skip.mjs']) }, { 'skip.mjs': 'process.exit(77);\n' }],
   ['a test that is not there', { x: plant('a + b', 'a * b', ['tests/none.mjs']) }, {}],
   ['no fault at all', {}, {}],
@@ -137,7 +157,7 @@ test('what is written down holds no path of the home folder', async () => {
   // put together here: a written-out home path is what this repository refuses to hold
   const printed = `FAIL: kept ${['C:', 'Users', 'someone', 'x'].join('\\')} and ${['', 'home', 'someone', 'y'].join('/')}`;
   const say = `console.log(${JSON.stringify(printed)}); process.exit(1);`;
-  const loud = `import { add } from '../app.mjs';\nif (add(2, 3) !== 5) { ${say} }\n`;
+  const loud = `import { add } from '../app.ts';\nif (add(2, 3) !== 5) { ${say} }\n`;
   const t = toy({ x: plant('a + b', 'a * b', ['tests/loud.mjs']) }, { 'loud.mjs': loud });
   try {
     assert.equal((await t.run()).code, 0);
