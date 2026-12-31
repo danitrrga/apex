@@ -1,3 +1,5 @@
 date	kind	sha	detail	rc
 2026-12-31T21:15:58Z	evidence	5964ef11454f6adf2080fc04a3f859adb31d8030	{"sha": "5964ef11454f6adf2080fc04a3f859adb31d8030", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-53038703579", "rc": 0}], "rc": 0}	0
 2026-12-31T21:18:27Z	stage	c9f9436c0d4d08d789763b13dae042d68bd9a1cb	reviewing part 5; one task, no repair; a dry run without a group is the same byte for byte, one with the coming group changes three files; filed: none	
+2026-12-31T21:36:08Z	stage	975054a24d4e2c03b0ad14a6467b7f0b526c9238	phase-review part 5; the close is through, high, no hold	
+2026-12-31T21:36:09Z	stage	975054a24d4e2c03b0ad14a6467b7f0b526c9238	closed PR https://github.com/danitrrga/plasma/pull/653; 0285e2f1; filed: 654	
