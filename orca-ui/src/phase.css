@@ -21,6 +21,8 @@
 .vD .ct i { width: 6px; height: 6px; border-radius: 2px; background: var(--c); }
 .vD .ct .w1 { --c: var(--wait); }
 .vD .ct .x1 { --c: var(--bad); }
+.vD .ct .w1 i { border-radius: 50%; }
+.vD .ct .x1 i { border-radius: 1.5px; transform: rotate(45deg); }
 .vD .pr { padding: 12px 14px 2px; }
 .vD .pr .bar { display: flex; gap: 2px; height: 6px; }
 .vD .pr .bar u { min-width: 3px; border-radius: 3px; background: var(--c); }
@@ -157,6 +159,8 @@
   .vD .n2 > div b { font-size: 23px; }
   .vD .ct { gap: 8px; }
   .vD .ct > span { gap: 4px; }
+  /* with three counts only what waits or failed keeps its word */
+  .vD .ct:has(span:nth-child(3)) > span:not(.w1, .x1) em { display: none; }
   .vD .pr ul { grid-template-columns: 1fr; }
 }
 @keyframes br { 50% { background: color-mix(in oklab, var(--c) 62%, var(--card)); } }

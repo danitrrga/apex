@@ -1,5 +1,6 @@
 // The agents of the open wave: title, what it does, state, time, price, its signs of life and, when open, its last steps. And, behind a
 // fold, the waves that the map has no room for.
+import { Check } from 'lucide-react'
 import type { KeyboardEvent } from 'react'
 import type { Live } from '../../orca/src/live.ts'
 import type { Agent, Part, Time } from '../../orca/src/reader/shape.ts'
@@ -55,7 +56,7 @@ function Row({ agent: a, part, live, now, small, open, onToggle, onOpen }: RowPr
         <Tile role={a.role} state={a.state} model={a.model} id={a.id} />
         <b>{agentName(a, part)}</b>
         <span className="a">
-          {word ? <em>{word}</em> : a.state === 'working' ? <Glyph state="working" seed={a.id} /> : a.state === 'done' && <Icon name="check" />}
+          {word ? <em>{word}</em> : a.state === 'working' ? <Glyph state="working" seed={a.id} /> : a.state === 'done' && <Check className="i" aria-hidden="true" />}
           {took(a, now)}
         </span>
         {!small && (

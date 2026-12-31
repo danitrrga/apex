@@ -1,8 +1,9 @@
 // The menu of the subphases: a row of equal steps, each with its number, how many agents are done and the agents by wave. It runs as a tab
 // into the panel under it, whose first line names the open step, or the one pointed at.
+import { Check } from 'lucide-react'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import type { Item, Part } from '../../orca/src/reader/shape.ts'
-import { Icon, Flow } from './parts.tsx'
+import { Flow } from './parts.tsx'
 import { blocks, menu, narrow, type End, type StepState } from './room.ts'
 import { COLOR, money } from './words.ts'
 
@@ -95,7 +96,7 @@ export function Steps({ item, open, width, onOpen, children }: Props) {
               <span className="h13">
                 <b>{short(part, item)}</b>
                 {agents.length > 0 && done === agents.length
-                  ? <span className="fr ok"><Icon name="check" /></span>
+                  ? <span className="fr ok"><Check className="i" aria-hidden="true" /></span>
                   : <span className="fr">{done}<i>/{agents.length}</i></span>}
                 <Mark state={state} />
               </span>
