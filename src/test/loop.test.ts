@@ -186,7 +186,8 @@ describe('with a real repository', { concurrency: true }, () => {
       }
       return w.steps.command(words, files);
     };
-    await assert.rejects(w.driver({ command }).build(w.job()), Cut);
+    const first = await w.driver({ command }).build(w.job()).catch((error: Error) => error);
+    assert.ok(first instanceof Cut, `the driver that is cut = ${first instanceof Error ? first.stack : JSON.stringify(first)}, want cut`);
     const got = await w.driver({ command }).build(w.job());
     assert.equal(got.kind, 'done', `exit of the next merge = 2, want 0: ${JSON.stringify(got)}`);
   });
