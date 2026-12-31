@@ -21,6 +21,7 @@
       "review": "blocking"
     }
   ],
+  "security_review": false,
   "not_built": [
     {"what": "Fewer mails, or none", "why": "The mail is what wakes the chat. Orca's row cannot be taken away by Apex."}
   ],

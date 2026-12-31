@@ -83,6 +83,7 @@
       "review": "blocking"
     }
   ],
+  "security_review": false,
   "not_built": [
     {"what": "Buttons to arm, check again or merge a pull request", "why": "The owner's decision. A click opens the pull request."},
     {"what": "The text of a question, and an answer button", "why": "The owner's decision: the chat is beside it."},

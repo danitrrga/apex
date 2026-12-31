@@ -90,6 +90,7 @@
       "review": "blocking"
     }
   ],
+  "security_review": true,
   "not_built": [
     {"what": "The price over time, codes for why something stopped, and accepted goals", "why": "Nobody writes them today. The shape has a place for them, and the new loop of the factory phase brings them."},
     {"what": "A type check of the plugin's worker in the checks", "why": "It needs the types that Orca writes itself, and no runner has Orca. Orca's types in a package would bring it. Until then the lead runs it on this PC."},

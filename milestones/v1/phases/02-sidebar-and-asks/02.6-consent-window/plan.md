@@ -35,6 +35,7 @@
       "review": "blocking"
     }
   ],
+  "security_review": true,
   "not_built": [
     {"what": "A window for Windows or macOS", "why": "Not part of this phase, by the assumptions of `context.md`."},
     {"what": "How long an undo takes", "why": "Nobody can know it."},
