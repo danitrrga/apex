@@ -20,6 +20,7 @@ ROWS = [
     ("verify", None, "verify", [], "run the project's checks on a clean tree at the exact commit and record the evidence: [--json] [--pr N]"),
     ("discuss", "discuss start", "discuss", ["start"], "what the discuss opens with, as one JSON: [--json] [--phase PHASE]"),
     ("panel", None, "panel", [], "this workspace's phase and its newest run, as one JSON: [--cost] [--prs]"),
+    ("card", None, "card", [], "write a card of the chat as a page and print the line that shows it: KIND FOLDER [--words-file PATH|-] [--limit] [--pr N]"),
     # an agent as an Orca worker, for a session that has no `Agent` tool (Codex, agy)
     ("agent start", None, "agent", ["start"], "start a role's agent as an Orca worker with the brief in a file: <role> --brief FILE [--size S] [--agent A --model M] [--worktree P] [--title T]"),
     ("agent wait", None, "agent", ["wait"], "return once that worker settled, exit 0 when it succeeded, 3 when it asks, 124 past the timeout: <dispatch> [--timeout S]"),
@@ -106,7 +107,7 @@ OWN_HELP = "state"
 
 # The modules whose commands read or make plans, but for the ones of `wave` that only serve a worktree or a run: `bin/apex` starts none of
 # them while the documents still have the folder's former name.
-PLANS = ("state", "discuss", "plan", "rounds", "stage", "wave", "docs_branch")
+PLANS = ("state", "discuss", "plan", "rounds", "stage", "wave", "docs_branch", "card")
 NO_PLANS = {"wave": ("list", "cleanup", "setup", "check-base", "scratch")}
 
 
