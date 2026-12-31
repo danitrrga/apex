@@ -72,8 +72,8 @@ test('a folder that Orca gave to two runs: each counts the calls of its own time
   write('-w-twice/first.jsonl', line('m', 100, 960_000))
   write('-w-twice/second.jsonl', line('n', 2100, 480_000))
   const got = money([agent('a', '/w/twice'), agent('b', '/w/twice', { by: 'fix', from: START + 2000, to: START + 3000 })], nobody, START + 3000, fresh())
-  is('dollars of the first run', got.usd.a, 19.2)
   is('dollars of the second run', got.usd.b, 9.6)
+  is('dollars of the first run', got.usd.a, 19.2)
   is('dollars in all', got.cost.usd, 28.8)
   assert.deepEqual(got.beats, { a: [START + 100], b: [START + 2100] })
 })
@@ -127,10 +127,11 @@ test('the chat that leads, what its subagents cost, and its model', () => {
   assert.equal(got.model, 'opus')
   is('dollars of the chat, until now', money([], { ...talk, to: null }, START + 1000, fresh()).cost.by.lead, 21.2)
 
-  for (const [what, nothing] of [
+  const none: [string, Talk][] = [
     ['no session', { ...talk, sessions: [] }], ['no start', { ...talk, from: null }],
     ['a session without a transcript', { ...talk, sessions: ['chat', 'lost'] }],
-  ] as const) {
+  ]
+  for (const [what, nothing] of none) {
     const { cost } = money([], nothing, START + 1000, fresh())
     assert.deepEqual([cost.by.lead, cost.by.plan, cost.usd], [null, null, null], what)
   }
