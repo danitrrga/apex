@@ -121,7 +121,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     })()
     return running
   }
-  const now = async () => {
+  const current = async () => {
     await refresh()
     return shown
   }
@@ -183,16 +183,16 @@ export default function activate(orca: OrcaWorkerApi): void {
     const r = await openPanel()
     if (r.code !== 0) orca.log(`opening the panel failed: ${r.stderr.trim() || `exit ${r.code}`}`)
   })
-  orca.panels.handle('sidebar.get', now)
+  orca.panels.handle('sidebar.get', current)
   orca.panels.handle('sidebar.item', (input) => {
     wanted = (input as { id: string }).id
-    return now()
+    return current()
   })
   orca.panels.handle('sidebar.refresh', async () => {
     for (const answer of memory.answers.values()) answer.asked = -Infinity
     await refresh()
     await Promise.allSettled(out)
-    return now()
+    return current()
   })
   orca.panels.handle('sidebar.open', (input) => {
     const { item, agent, report } = input as { item: string; agent?: string; report?: boolean }
