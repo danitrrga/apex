@@ -89,7 +89,7 @@ function Phases({ picture, rows, inside, onLoad, ...block }: Block & { picture: 
             set({ sub: partNum(part, item), wave: null, agent: null })
             onLoad(item.id)
           }}>
-            <span className={`nt ${mark}`}>{part.num?.startsWith(item.num) ? part.num.slice(item.num.length) : partNum(part, item)}</span>
+            <span className={`nt ${mark}`}>{partNum(part, item).replace(`${item.num}.`, '')}</span>
             <b>{partName(part, item)}</b>
             <span className="s">{word}</span>
             <span className="mi">
