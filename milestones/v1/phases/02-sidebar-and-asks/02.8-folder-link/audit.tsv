@@ -1,0 +1,6 @@
+date	kind	sha	detail	rc
+2026-12-31T20:52:30Z	evidence	6d88bc2e4f97466a6cb05b0df22b532357562b90	{"sha": "6d88bc2e4f97466a6cb05b0df22b532357562b90", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-53036043975", "rc": 0}], "rc": 0}	0
+2026-12-31T20:57:30Z	stage	c9f9436c0d4d08d789763b13dae042d68bd9a1cb	reviewing part 3; one task, no repair; drawn with the real data of both projects as a bot's folder would show them; filed: none	
+2026-12-31T21:14:32Z	evidence	7ecacf0f7f888840a14a5a6bb888d8286f4561d7	{"sha": "7ecacf0f7f888840a14a5a6bb888d8286f4561d7", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-53038818389", "rc": 0}], "rc": 0}	0
+2026-12-31T21:18:54Z	stage	c9f9436c0d4d08d789763b13dae042d68bd9a1cb	phase-review part 3; the close is through, medium, no hold	
+2026-12-31T21:18:58Z	stage	c9f9436c0d4d08d789763b13dae042d68bd9a1cb	closed PR https://github.com/danitrrga/apex/pull/149; c88b3f26	
