@@ -1,4 +1,6 @@
 // Row 43 of the map, and starting a process apart from its parent.
+//
+// Control, with every error of signal 0 read as dead: row 43: false !== true
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

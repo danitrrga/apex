@@ -21,14 +21,15 @@ test('a file is whole after a write that was cut', async (t) => {
   const dir = toy(t);
   const [file, script, cut] = [join(dir, 'state.json'), join(dir, 'write.mjs'), join(dir, 'cut.mjs')];
   writeFileSync(file, '{"old": true}');
-  // every write through node:fs/promises stops half way and takes the process with it
+  // every write through node:fs/promises stops once the file is open and empty, and takes the process with it.
+  // Control, with the file written in place: file after a cut write: Unexpected end of JSON input
   writeFileSync(
     cut,
     `import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 const whole = fs.promises.writeFile;
 fs.promises.writeFile = async (path, data, options) => {
-  await whole(path, data.slice(0, data.length >> 1), options);
+  await whole(path, '', options);
   process.kill(process.pid, 'SIGKILL');
 };
 syncBuiltinESMExports();
@@ -80,6 +81,7 @@ test('row 45: a refused replace or read is tried five times in all, any other er
   }
 });
 
+// Control, with the line and its LF added in two writes: 199 !== 800
 test('lines added by several programs at once are each whole', async (t) => {
   const dir = toy(t);
   const [file, script] = [join(dir, 'log'), join(dir, 'add.mjs')];
@@ -104,6 +106,7 @@ async function system32(name: string, args: string[]): Promise<string> {
   return ran.stdout;
 }
 
+// Control, with Node's mode 0600 alone on Windows: entries of the private file = 3, want 1
 test('a private file can be read by its user alone', async (t) => {
   const dir = toy(t);
   const file = join(dir, 'secret');

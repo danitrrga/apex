@@ -1,0 +1,80 @@
+// referent: apex lib/apex/sysutil.py (find_program): the rules, rewritten.
+import { execFile } from 'node:child_process';
+import { accessSync, constants, statSync } from 'node:fs';
+import { delimiter, isAbsolute, join } from 'node:path';
+
+const WINDOWS = process.platform === 'win32';
+
+/**
+ * The full path of `name` in the absolute folders of `path`. A relative or empty entry would let the working folder supply the
+ * program, and on Windows a .cmd or .bat would be read again by cmd.exe, so only .exe and .com count there.
+ */
+export function findProgram(name: string, path = process.env.PATH ?? ''): string | undefined {
+  if (/[\\/]/.test(name)) return undefined;
+  for (const entry of path.split(delimiter)) {
+    const dir = WINDOWS ? entry.trim().replace(/^"+|"+$/g, '') : entry;
+    // isAbsolute takes `\tools`, which is on whatever drive is current
+    if (WINDOWS ? !/^([a-z]:[\\/]|[\\/]{2}[^\\/])/i.test(dir) : !isAbsolute(dir)) continue;
+    for (const extension of WINDOWS ? ['.exe', '.com'] : ['']) {
+      const file = join(dir, name + extension);
+      try {
+        if (!statSync(file).isFile()) continue;
+        if (!WINDOWS) accessSync(file, constants.X_OK);
+        return file;
+      } catch {
+        // not here, or not to be run: the next folder
+      }
+    }
+  }
+  return undefined;
+}
+
+/** A full path as it is, a bare name through findProgram. Anything else is not found. */
+export function programFile(program: string): string {
+  const file = isAbsolute(program) ? program : findProgram(program);
+  if (!file) throw new Error(`program not found on PATH: ${program}`);
+  return file;
+}
+
+export interface Output {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+export interface RunOptions {
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
+  input?: string;
+  timeoutMs?: number;
+}
+
+/** Runs a program to its end. A run cut by the time limit, a signal or the size limit is an error, never a short answer. */
+export async function run(program: string, args: string[], options: RunOptions = {}): Promise<Output> {
+  const { input, timeoutMs = 120_000, ...where } = options;
+  const file = programFile(program);
+  return new Promise((resolve, reject) => {
+    let late = false;
+    const child = execFile(
+      file,
+      args,
+      { ...where, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true },
+      (error, stdout, stderr) => {
+        clearTimeout(timer);
+        if (late) reject(new Error(`${program} did not end within ${timeoutMs} ms`));
+        else if (!error) resolve({ code: 0, stdout, stderr });
+        else if (typeof error.code === 'number') resolve({ code: error.code, stdout, stderr });
+        else reject(error);
+      },
+    );
+    const timer = setTimeout(() => {
+      late = true;
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      child.kill('SIGKILL');
+    }, timeoutMs);
+    // a program that ends without reading its input is answered by its exit code
+    child.stdin?.on('error', () => {});
+    child.stdin?.end(input);
+  });
+}

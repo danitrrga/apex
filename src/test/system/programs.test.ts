@@ -1,4 +1,7 @@
 // Rows 40 and 49 of the map, and trial 4 of the plan.
+//
+// Controls, each with one rule of programs.ts broken: every PATH entry taken: + 'apexprobe.exe' - undefined; .cmd taken: a;
+// latin1 output: + 'Ã± ÿ ok'; no maxBuffer: ERR_CHILD_PROCESS_STDIO_MAXBUFFER
 import assert from 'node:assert/strict';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -24,13 +27,14 @@ function plant(dir: string): void {
 }
 
 test('row 40: a program in the working folder is never started', async (t) => {
-  const dir = toy(t);
-  plant(dir);
   const [cwd, path] = [process.cwd(), process.env.PATH];
+  // before toy(), so that the folder is left before it is removed
   t.after(() => {
     process.chdir(cwd);
     process.env.PATH = path;
   });
+  const dir = toy(t);
+  plant(dir);
   process.chdir(dir);
   process.env.PATH = ['', '.', `.${WINDOWS ? '\\' : '/'}`, path].join(delimiter);
   assert.equal(findProgram('apexprobe'), undefined);

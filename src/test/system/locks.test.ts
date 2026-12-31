@@ -1,4 +1,6 @@
 // The lock that Python takes too (trial 2 of the plan): a small SQLite file held by BEGIN EXCLUSIVE.
+//
+// Controls: with a plain BEGIN: '306' !== '600'; with every error read as busy: Missing expected exception
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
