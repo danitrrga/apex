@@ -135,6 +135,9 @@ Every top-level key of `DEFAULTS`, with what it changes:
   are not counted; the older keys `on`, `ram_min_free_gb` and `ram_per_agent_mb` are ignored.
 - `rounds` (default `3`): the cap of rounds a phase may use; `apex rounds <dir>` counts against it.
 - `paths` (default `{}`): where a project's own tools are; `paths.verdict` is the verdict tool `apex discuss` reports to the demo agent.
+- `shows` (no default): absolute paths of the main checkouts of other projects, whose phases and heals the Orca sidebar shows in this
+  folder, after those of its own project; for a worktree the file of the main checkout counts. A path counts only when Orca lists it as
+  a local git project, and the file of a shown project is not followed further. Only the sidebar reads it (section 6).
 
 The `project` table:
 
@@ -516,7 +519,9 @@ they are plain git worktrees under `<main checkout>/.claude/worktrees/`. A revie
 that writes starts with `apex base <sha>` and `apex scratch new <run> <unit>` and keeps its report and `TMPDIR` in that folder.
 
 **Orca plugin.** `orca/` is an Orca plugin (Orca 1.4.291 or later): a status bar chip and the "apex" sidebar panel for the workspace in
-view, both fed by the reader in `orca/src/reader/` (section 7, under `apex panel`). The sidebar shows the whole phase at once: who is
+view, both fed by the reader in `orca/src/reader/` (section 7, under `apex panel`). In a folder whose `.claude/apex.json` names other
+projects under `shows` (section 3), both show those projects too, also when the folder has no documents of its own.
+The sidebar shows the whole phase at once: who is
 asked for (the orchestrator's line), the agents done and the price, the subphases, a map of the waves with the agents of the open one,
 the goals, checks, findings and pull requests before the merge, and what happened. Its name opens the list of the milestones, their
 phases and the history of the heals. It has no buttons that change anything: a click opens an agent's tab or workspace, its report once

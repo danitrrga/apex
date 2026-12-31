@@ -175,3 +175,19 @@ test('the name of an agent: its title from the plan, else its role, never its un
   const repairs = part('07.1', step('fix', 1, agent('fix', 'done', 'fix-1')), step('fix', 2, agent('fix', 'done', 'fix-2')))
   assert.deepEqual(repairs.steps.map((s) => agentName(s.agents[0], repairs)), ['Repair', 'Repair 2'])
 })
+
+// seen failing with the first that is not done taken: `three parts built, none closed: open = 07.1, want 07.3`
+test('at rest the subphase that is open is the one worked on last, not the first that is not closed', () => {
+  const at = (num: string, started: number | null, ended: number | null = null) =>
+    part(num, step('build', 1, { ...agent('build'), started, ended }))
+  const rows: [string, Part[], string][] = [
+    ['three parts built, none closed', [at('07.1', 100, 900), at('07.2', 200), at('07.3', 300)], '07.3'],
+    ['only an end is known', [at('07.1', null, 100), at('07.2', null, 200)], '07.2'],
+    ['a part that is done does not count', [at('07.1', 100), at('07.2', 200), { ...at('07.3', 300), state: 'done' }], '07.2'],
+    ['nobody has begun', [{ ...at('07.1', null), state: 'done' }, at('07.2', null), at('07.3', null)], '07.2'],
+  ]
+  for (const [name, parts, want] of rows) {
+    const got = parts[openPart(item({ lead: lead('idle'), parts }), null)].num
+    assert.equal(got, want, `${name}: open = ${got}, want ${want}`)
+  }
+})
