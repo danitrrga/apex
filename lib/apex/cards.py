@@ -146,19 +146,24 @@ def _tasks(folder):
     return plan.load_plan(state.phase_paths(folder)["plan"], "plan.md")["tasks"]
 
 
+def _named(text):
+    """A name taken from a heading, a title or a folder, as it stands on a card."""
+    text = text.replace("`", "")
+    return text[:1].upper() + text[1:]
+
+
 def _heading(folder):
     """(what a title calls the folder, the line under it): a part is its number with its name under it, a phase its name."""
     folder = os.path.normpath(folder)
     base, parent = os.path.basename(folder), os.path.dirname(folder)
-    slug = re.sub(r"^\d+(\.\d+)*-", "", base).replace("-", " ")
-    name = slug[:1].upper() + slug[1:]
+    name = _named(re.sub(r"^\d+(\.\d+)*-", "", base).replace("-", " "))
     if os.path.basename(parent) == "phases":
         return name, None
     try:
         tasks = _tasks(parent)
     except plan.PlanError:
         tasks = []  # the name of the folder says it
-    return base.split("-", 1)[0], next((t["title"] for t in tasks if t.get("subphase") == base and t.get("title")), name)
+    return base.split("-", 1)[0], next((_named(t["title"]) for t in tasks if t.get("subphase") == base and t.get("title")), name)
 
 
 def _name(folder):
@@ -213,7 +218,7 @@ class _Part:
         done = set((self.newest.get("args") or {}).get("done") or [])
         self.build = []
         for t in self.tasks:
-            title = t.get("title") or self.headings.get(t["id"]) or t["id"]
+            title = _named(t.get("title") or self.headings.get(t["id"]) or t["id"])
             got = tries.get(("build", None, t["id"]))
             if got:
                 agent = self._agent("build", title, got)

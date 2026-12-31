@@ -18,6 +18,7 @@ Seen red on variants of cards.py:
   the chats of where the command is typed:         FAIL: price of the phase = $4.00, want $10.00
   a chat that cannot be read left out of the sum:  FAIL: price of the phase with one chat unread = $10.00, want none
   only the runs that name the clean-up's folder:   FAIL: pieces = 1, want 2
+  a name as it was written:                        FAIL: names of the agents = ['the facts of a `card`, and the price', ...], want ['The facts of a card, and the price', ...]
 """
 import datetime
 import json
@@ -193,6 +194,21 @@ eq("ask", (facts["title"], facts["sub"], facts["nums"], facts["mark"], facts.get
 s.ok("no text of a question is in the card", QUESTION not in json.dumps([facts, about]) and "secret" not in json.dumps([facts, about]))
 s.ok("about names the open question alone", "s1" in about and "s2" not in about and "s3" not in about, about)
 eq("a question of under a minute", card("ask", ask, now=27.5)[0].get("nums"), None)
+
+# ---- a name from a heading or a title --------------------------------------------------------------------------------------
+NAMES = os.path.join(repo, ".apex", "milestones", "v4", "phases", "01-words")
+plan(NAMES, [("P1", 1, "the `part` of names")], subphase="01.1-named")
+named = os.path.join(NAMES, "01.1-named")
+plan(named, [("T1", 1, None), ("T3", 1, "`apex` runs"), ("T2", 2, "the `door` stays")], "### T1: the facts of a `card`, and the price\n")
+at_door = worker("T2", 2, released=False, asking=m(29), ask_since=m(27))
+run("named-aaa-1", named, [worker("T1", 0, 1), worker("T3", 0, 1), at_door], state="active", relay={"s1": question(at_door[0]["dispatch"])})
+facts = card("waves", named)[0]
+eq("names of the agents", [a["title"] for w in facts["waves"] for a in w["agents"]], ["The facts of a card, and the price", "Apex runs", "The door stays"])
+eq("names of the waves", [w["name"] for w in facts["waves"]], ["The facts of a card, and the price, Apex runs", "The door stays"])
+eq("name of the part", facts.get("sub"), "The part of names")
+eq("subject of a question", card("ask", named)[0].get("sub"), "The door stays")
+own = {"1": {"name": "the `lead` says", "did": "so."}}
+eq("the words of the lead stay as given", card("waves", named, words=own)[0]["waves"][0]["name"], "the `lead` says")
 
 # ---- a part that does not get finished ---------------------------------------------------------------------------------
 fail = os.path.join(PHASE, "01.4-red")
