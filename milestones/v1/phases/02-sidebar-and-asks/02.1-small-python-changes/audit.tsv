@@ -1,1 +1,4 @@
 date	kind	sha	detail	rc
+2026-12-31T14:03:49Z	evidence	78552e444436bcd9a4ce6a1b5868e3f08232c8ce	{"sha": "78552e444436bcd9a4ce6a1b5868e3f08232c8ce", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-52977534336", "rc": 0}], "rc": 0}	0
+2026-12-31T14:04:55Z	stage	312aae2ce39c915176e281a2b6542ded1a76ffb5	reviewing part 1; filed: tests/helpers.py:34 - #142	
+2026-12-31T14:04:55Z	stage	312aae2ce39c915176e281a2b6542ded1a76ffb5	phase-review part 1; filed: tests/helpers.py:34 - #142	

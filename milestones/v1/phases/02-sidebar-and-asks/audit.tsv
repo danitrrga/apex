@@ -17,3 +17,4 @@ date	kind	sha	detail	rc
 2026-12-31T04:32:17Z	stage	1ad3b8547e7bd5b6cb656fae2c8cb84615288993	planning The post-mortem has six warnings and no blocker, and a Gemini seat found ten points, three of them serious gaps of the page and the plan. The page has the three small additions; the plan takes all points in, so that nothing is left to decide at the stop	
 2026-12-31T04:37:41Z	stage	1ad3b8547e7bd5b6cb656fae2c8cb84615288993	postmortem The second version of the plan takes in the six warnings and the ten points	
 2026-12-31T13:46:38Z	stage	1ad3b8547e7bd5b6cb656fae2c8cb84615288993	executing part 1 branch apex/v1-02-sidebar-and-asks. The owner said execute (item 74, event e1611).	
+2026-12-31T14:04:56Z	stage	312aae2ce39c915176e281a2b6542ded1a76ffb5	phase-review part 1	
