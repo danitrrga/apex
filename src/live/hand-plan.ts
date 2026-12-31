@@ -217,7 +217,7 @@ export async function handPlan(args: string[], world: World): Promise<number> {
   /** What one agent of each harness reaches with `gh` and `git push` from a workspace of a thread. */
   async function harnesses(): Promise<void> {
     const model = async (role: string) => {
-      const got = await world.apex(clone, ['model', role, 'medium']);
+      const got = await world.apex(clone, ['model', role, 'normal']);
       if (got.code !== 0) throw new Error(`apex model ${role} failed: ${got.stderr.trim()}`);
       return got.stdout.trim();
     };

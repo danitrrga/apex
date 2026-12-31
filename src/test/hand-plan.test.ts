@@ -190,8 +190,8 @@ function toys(options: Options = {}) {
     host,
     async apex(cwd, words) {
       const line = words.join(' ');
-      if (line === 'model reviewer medium') return ok('opus\n');
-      if (line === 'model council medium') return ok('gemini-toy\n');
+      if (line === 'model reviewer normal') return ok('opus\n');
+      if (line === 'model council normal') return ok('gemini-toy\n');
       if (words.slice(0, 3).join(' ') === 'tags record --check') return ok('record valid\n');
       throw new Error(`the toy apex refuses: apex ${line} (in ${(await apexFolder(cwd)).git})`);
     },
