@@ -12,7 +12,11 @@ const SRC = join(import.meta.dirname, '..');
 type Does = 'starts programs' | 'merges' | 'pushes' | 'rebases' | 'resets';
 
 /** Who may do what, by path under src/. Only places that exist: a row whose place no longer does it is red. */
-const TABLE: { file: string; does: Does }[] = [{ file: 'test/run.ts', does: 'starts programs' }];
+const TABLE: { file: string; does: Does }[] = [
+  { file: 'test/run.ts', does: 'starts programs' },
+  { file: 'system/programs.ts', does: 'starts programs' },
+  { file: 'system/processes.ts', does: 'starts programs' },
+];
 
 // These work in repositories of their own, so the git rows are not asked of them. Force is.
 const OWN_REPOSITORIES = /^(test|faults|live)\//;
