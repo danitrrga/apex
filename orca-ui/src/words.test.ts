@@ -95,6 +95,10 @@ test('beside the count, with nobody at work: only what is known', () => {
     ['resting with work done', { lead: lead('idle'), parts: done }, ''],
     ['resting before any work', { lead: lead('idle') }, 'not started'],
     ['its chat unknown', { lead: lead(null), parts: done }, ''],
+    // seen failing with these three left to the last line: `cancelled = nothing, want cancelled`
+    ['cancelled', { stage: 'cancelled', ended: 9, lead: lead('done') }, 'cancelled'],
+    ['paused', { lead: lead('paused') }, 'paused'],
+    ['at a prompt', { lead: lead('waiting') }, 'waits'],
   ]
   for (const [name, over, want] of rows) {
     const got = atRest(item(over))

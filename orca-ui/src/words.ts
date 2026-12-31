@@ -1,5 +1,5 @@
 // Every word of the sidebar that is worked out from the picture, in one place, so that two blocks never say one thing two ways.
-import type { Agent, Item, Part, Step, Time } from '../../orca/src/reader/shape.ts'
+import type { Agent, Item, Part, Row, Step, Time } from '../../orca/src/reader/shape.ts'
 
 /** The colour of a state: waiting, bad, quiet, finished, or the kind of work. */
 export type Tone = 'w' | 'x' | 'n' | '' | 'b' | 'r' | 'f'
@@ -100,11 +100,17 @@ export const ran = (item: Item): boolean => agentsOf(item).some((a) => a.agent.s
 /** What stands beside the count with nobody at work, waiting or failed; empty: nothing is known. */
 export function atRest(item: Item): string {
   if (over(item)) return 'all done'
+  if (item.stage === 'cancelled') return 'cancelled'
+  if (item.lead.state === 'paused') return 'paused'
   if (item.lead.state === 'stopped') return 'stopped'
   if (item.prs?.some((p) => p.owner_merges)) return 'waits for the merge'
+  if (item.lead.state === 'waiting') return 'waits'
   if (!ran(item) && (item.stage === null || item.lead.state === 'idle')) return 'not started'
   return item.lead.state === 'working' ? 'starting' : ''
 }
+
+/** The word of a row of which only its state is read: one that began and did not end has none. */
+export const ROW_WORD: Record<Row['state'], string> = { todo: 'not started', active: '', done: 'done', cancelled: 'cancelled' }
 
 /** The word on top and the line of the orchestrator. The first state that holds wins. */
 export function orchestrator(item: Item, stale: boolean): { word: string; tone: Tone; line: string } {

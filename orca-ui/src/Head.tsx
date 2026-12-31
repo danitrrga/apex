@@ -3,7 +3,7 @@
 import type { CSSProperties } from 'react'
 import type { Item, Picture, Time } from '../../orca/src/reader/shape.ts'
 import { Glyph, Icon, Tile } from './parts.tsx'
-import { orchestrator, span, workTone } from './words.ts'
+import { orchestrator, ROW_WORD, span, workTone } from './words.ts'
 
 type Props = { picture: Picture; item: Item; stale: boolean; list: boolean; onList(): void; onLoad(id: string): void }
 
@@ -24,11 +24,12 @@ function Dial({ picture, item, onList, onLoad }: Pick<Props, 'picture' | 'item' 
         const other = picture.active.includes(row.id) ? picture.items[row.id] : undefined
         const colour = other && workTone(other)
         const current = row.id === item.id
-        const says = colour ? (colour === 'w' ? 'waits for you' : working(other!) ? `${working(other!)} working` : 'at work')
-          : row.state === 'done' ? 'done' : 'not started'
+        const says = colour
+          ? (colour === 'w' ? 'waits for you' : working(other!) ? `${working(other!)} working` : orchestrator(other!, false).word.toLowerCase())
+          : ROW_WORD[row.state]
         return (
           <button key={row.id} className={`${colour ? (colour === 'w' ? 'wait' : `act ${colour}`) : row.state} ${current ? 'cur' : ''}`}
-            data-tip={`${row.num} ${row.name}\n${says}`} aria-label={`${row.num} ${row.name}`}
+            data-tip={[`${row.num} ${row.name}`, says].filter(Boolean).join('\n')} aria-label={`${row.num} ${row.name}`}
             onClick={current ? onList : other ? () => onLoad(row.id) : undefined}>
             {current && <i>{row.num}</i>}
             <u />
@@ -50,7 +51,7 @@ function Also({ picture, item, onLoad }: Pick<Props, 'picture' | 'item' | 'onLoa
         <button key={other.id} className={colour} onClick={() => onLoad(other.id)}>
           <Icon name={colour === 'w' ? 'talk' : 'build'} />
           <span>{other.name}</span>
-          <em>{colour === 'w' ? 'waits' : working(other)}</em>
+          <em>{colour === 'w' ? 'waits' : working(other) || orchestrator(other, false).word.toLowerCase()}</em>
         </button>
       ))}
     </div>

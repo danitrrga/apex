@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Item, Part, Picture, Row } from '../../orca/src/reader/shape.ts'
 import { day, Heals, plural } from './Heals.tsx'
 import type { Block } from './Page.tsx'
-import { COLOR, money, partName, partNum, workTone } from './words.ts'
+import { COLOR, money, orchestrator, partName, partNum, ROW_WORD, workTone } from './words.ts'
 import './list.css'
 
 const SHOWN = 6
@@ -75,7 +75,7 @@ function Phases({ picture, rows, inside, onLoad, ...block }: Block & { picture: 
       <b>{r.name}</b>
       <span className="m">{r.usd === null ? '' : money(r.usd)}</span>
       <span className="z">
-        {r.state === 'todo' ? 'not started' : r.state === 'cancelled' ? 'cancelled' : r.closed === null ? '' : day(r.closed)}
+        {r.state !== 'done' ? ROW_WORD[r.state] : r.closed === null ? '' : day(r.closed)}
       </span>
     </button>
   )
@@ -110,12 +110,13 @@ function Phases({ picture, rows, inside, onLoad, ...block }: Block & { picture: 
               const waits = colour === 'w'
               const agents = other.parts.flatMap(agentsOf)
               const failed = agents.filter((a) => a.state === 'failed').length
+              const working = agents.filter((a) => a.state === 'working').length
               return (
                 <button key={r.id} onClick={() => onLoad(r.id)}>
                   <span className={`nt ${waits ? 'wait' : `act ${colour}`}`}>{r.num}</span>
                   <b>{r.name}</b>
                   <span className="s">
-                    {waits ? 'waits for you' : failed ? `${failed} failed` : `${agents.filter((a) => a.state === 'working').length} working`}
+                    {waits ? 'waits for you' : failed ? `${failed} failed` : working ? `${working} working` : orchestrator(other, false).word.toLowerCase()}
                   </span>
                   <span className={`mini ${agents.length > 14 ? 'tiny' : ''}`}>
                     {other.parts.flatMap((p) => p.steps).map((step, i) => (
