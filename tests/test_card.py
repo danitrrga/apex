@@ -12,6 +12,12 @@ Seen red on variants of cards.py:
   an open question alone taken as asking:          FAIL: an agent that went on by itself = asking, want working
   a live run taken as stopped:                     FAIL: stop, on a run that lives = a card, want none
   the folder's name as the title of a phase:       FAIL: title = 01-alpha is built, want Alpha is built
+  the words of the gate alone as a waiting merge:  FAIL: merge, for #7 with no review yet = a card, want none
+  goals that nobody judged counted:                FAIL: finished = 0 of 5 goals are met, want 5 goals
+  a change that nobody had to read:                FAIL: merged = #7, read by 0 reviewers, want #7
+  the chats of where the command is typed:         FAIL: price of the phase = $4.00, want $10.00
+  a chat that cannot be read left out of the sum:  FAIL: price of the phase with one chat unread = $10.00, want none
+  only the runs that name the clean-up's folder:   FAIL: pieces = 1, want 2
 """
 import datetime
 import json
@@ -286,9 +292,14 @@ def pull(number, state="OPEN", said=None):
 tools = helpers.mkdtemp("apex-card-gh-")
 helpers.stub(tools, "gh", FAKE_GH)
 os.environ["PATH"] = tools + os.pathsep + os.environ["PATH"]
-os.environ["FAKE_GH"] = helpers.write(tools, "pulls.json", json.dumps({
-    "7": pull(7, "MERGED"), "8": pull(8, said="critical [area:gate]: owner merges"),
-    "9": pull(9, said="critical [area:gate]: review record valid at abc1234; owner merges")}))
+
+
+def github(**pulls):
+    """What the fake gh knows from now on: `n7=pull(...)` is the pull request 7."""
+    os.environ["FAKE_GH"] = helpers.write(tools, "pulls.json", json.dumps({k[1:]: v for k, v in pulls.items()}))
+
+
+github(n7=pull(7, said="critical [area:gate]: owner merges"), n9=pull(9, said="critical [area:gate]: review record valid at abc1234; owner merges"))
 code = helpers.toy_repo()
 helpers.git(code, "remote", "add", "origin", "https://github" + ".com/example/toy.git")
 os.chdir(code)
@@ -328,7 +339,7 @@ audit(dropped, (0, "cancelled not wanted"))
 
 facts = got("plan", FACTORY)
 eq("plan", (facts.get("title"), facts.get("sub"), facts.get("nums"), facts.get("mark")), ("The plan is ready", "Factory", ["2 parts", "3 tasks"], "waits"))
-eq("its parts", rows(facts), [("1", "Reader", "2 tasks", 1), ("2", "Loop", "1 task", 1)])
+eq("its parts", rows(facts), [("1", "The reader of the files", "2 tasks", 1), ("2", "Loop", "1 task", 1)])
 eq("every agent of a plan is still to come", {b["state"] for p in facts.get("parts", []) for r in p["strip"] for b in r}, {"todo"})
 facts = got("plan", ALPHA)
 eq("plan without subphases", (facts.get("nums"), facts.get("parts")), (["1 task"], None))
@@ -342,18 +353,25 @@ run("gate-close-aaa-1", GATE, [seat("r1"), seat("r1-review", agent="antigravity"
 found = [{"id": "r1-F%d" % n, "severity": "medium"} for n in (1, 2, 3)]
 step(CODE_RUNS, "gate-close-aaa-1", 1, "findings", {"items": found, "routes": {"r1-F1": "fix", "r1-F2": "fix", "r1-F3": "dismissed"}})
 step(CODE_RUNS, "gate-close-aaa-1", 2, "integrate", {"ok": True}, args={"findings": ["r1-F1", "r1-F2"]})
-facts = got("merged", GATE, pr=7)
-eq("merged", (facts.get("title"), facts.get("sub"), facts.get("nums")), ("Gate is merged", "#7, read by two reviewers and Gemini", ["2 of 3 findings repaired"]))
-facts = got("merged", loop, pr=7)
-eq("merged, a change that nobody had to read", (facts.get("title"), facts.get("sub"), facts.get("nums")), ("01.2 is merged", "#7", None))
-for what, kind, number in (("merged, on an open pull request", "merged", 9), ("merged, on no pull request", "merged", None),
-                           ("merged, on a number GitHub does not know", "merged", 4), ("merge, for #8 with no review yet", "merge", 8),
-                           ("merge, on a merged pull request", "merge", 7)):
+def no_card(what, kind, number):
     try:
         card(kind, GATE, pr=number)
         s.ok("%s = a card, want none" % what, False)
     except cards.NotTrue:
         s.ok(what, True)
+
+
+no_card("merge, for #7 with no review yet", "merge", 7)
+no_card("merged, on an open pull request", "merged", 9)
+no_card("merged, with no pull request", "merged", None)
+no_card("merged, on a number GitHub does not know", "merged", 4)
+github(n7=pull(7, "MERGED"), n9=pull(9, said="critical [area:gate]: review record valid at abc1234; owner merges"))
+no_card("merge, on a merged pull request", "merge", 7)
+facts = got("merged", GATE, pr=7)
+eq("merged by two reviewers", (facts.get("title"), facts.get("sub"), facts.get("nums")), ("Gate is merged", "#7, read by two reviewers and Gemini", ["2 of 3 findings repaired"]))
+facts = got("merged", loop, pr=7)
+eq("merged", facts.get("sub"), "#7")  # nobody had to read this change
+eq("its title and findings", (facts.get("title"), facts.get("nums")), ("01.2 is merged", None))
 facts = got("merge", reader, pr=9)
 eq("merge", (facts.get("title"), facts.get("sub"), facts.get("nums"), facts.get("ticks"), facts.get("mark")),
    ("#9 waits for your merge", "The reader of the files", ["2 checks passed"], {"count": 2, "tone": "plain"}, "waits"))
@@ -385,20 +403,21 @@ def chat(home, sid, cost=None):
         helpers.write(os.environ["CLAUDE_CONFIG_DIR"], "projects/lead/%s.jsonl" % sid, json.dumps(row) + "\n")
 
 
+chat(code, "typing", cost=0)  # a chat of the repository where the command is typed says nothing of the lead's
 facts = got("finished", FACTORY)
 eq("price of the phase with no chat bound to it", facts.get("price"), None)
 chat(repo, "lead", cost=6)
 facts = got("finished", FACTORY)
 eq("finished", (facts.get("title"), facts.get("sub"), facts.get("nums")), ("Factory is finished", "4 of 5 goals are met", ["4 agents", "13m"]))
 eq("price of the phase", facts.get("price"), "$10.00")
-eq("its parts", rows(facts), [("1", "Reader", "#7  $2.00", 1), ("2", "Loop", "$1.00", 1)])
+eq("its parts", rows(facts), [("1", "The reader of the files", "#7  $2.00", 1), ("2", "Loop", "$1.00", 1)])
 chat(repo, "gone")
 eq("price of the phase with one chat unread", got("finished", FACTORY).get("price"), None)
 os.remove(os.path.join(repo, ".git", "apex", "sessions", "gone.json"))
 step(RUNS, "factory-close-aaa-1", 1, "findings", {"criteria": [dict(c, met="yes") for c in judged]})
 eq("all goals met", got("finished", FACTORY).get("sub"), "All 5 goals are met")
 os.remove(os.path.join(RUNS, "factory-close-aaa-1", "1-findings.json"))
-eq("goals that nobody judged", got("finished", FACTORY).get("sub"), "5 goals")
+eq("finished", got("finished", FACTORY).get("sub"), "5 goals")  # nobody judged them
 plan(os.path.join(FACTORY, "01.4-unbuilt"), [("T5", 1, "Later")])
 facts = got("finished", FACTORY)
 eq("a part with no run here", (facts.get("price"), facts.get("nums"), rows(facts)[-1:]), (None, None, [("4", "Unbuilt", None, 0)]))
@@ -408,11 +427,15 @@ HEAL = os.path.join(repo, ".apex", "milestones", "v2", "heal", "07-clean-up")
 status = "# Status: 07-clean-up\n%s\nDone.\nPull requests: 611, 612, example/other#71\n"
 helpers.write(HEAL, "status.md", status % "Open")
 run("pin-aaa-1", os.path.join(HEAL, "01-pin"), [], branch="apex/v2-heal-07-01-pin")
+run("theirs-ddd-1", os.path.join(helpers.mkdtemp("apex-card-tmp-"), "05-theirs"), [], branch="apex/v2-heal-07-05-theirs")  # a heal of the same number of another repository
+os.chdir(repo)
 run("ask-bbb-1", os.path.join(helpers.mkdtemp("apex-card-tmp-"), "09-consent"), [], branch="apex/v2-heal-07-09-consent")
 run("other-ccc-1", os.path.join(helpers.mkdtemp("apex-card-tmp-"), "03-else"), [], branch="apex/v2-heal-070-03-else")
+os.chdir(code)
 refused("heal, while it is open", "heal", HEAL, cards.NotTrue)
 helpers.write(HEAL, "status.md", status % ("Closed: %04d-01-01" % 2000))
 facts = got("heal", HEAL)
+eq("pieces", (facts.get("ticks") or {}).get("count"), 2)
 eq("heal", (facts.get("title"), facts.get("sub"), facts.get("nums"), facts.get("ticks")),
    ("The clean-up is finished", "Heal 07", ["2 pieces", "3 repairs"], {"count": 2, "tone": "good"}))
 helpers.write(HEAL, "status.md", "# Status: 07-clean-up\nClosed: %04d-01-01\n" % 2000)
