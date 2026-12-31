@@ -17,7 +17,7 @@ html,body{margin:0}*{box-sizing:border-box}button{font:inherit;color:inherit;bac
 .cap{align-self:center;justify-self:start;display:flex;gap:3px;padding:3px;border-radius:8px;background:var(--c1);position:relative;z-index:1}.cap.todo{background:none}.fo .q{display:flex;align-items:flex-end;height:26px;padding-left:3px}
 .more{font-size:11px;font-weight:500;color:var(--mf);padding:0 5px 0 3px;line-height:20px;font-variant-numeric:tabular-nums}
 .ln{position:absolute;top:13px;left:0;right:0;height:1px;background:var(--bo)}.col:last-child .ln{display:none}
-.tl{--s:20px;width:var(--s);height:var(--s);border-radius:5.5px;display:grid;place-items:center;position:relative;background:color-mix(in oklab,var(--k) var(--tint),var(--c1));color:color-mix(in oklab,var(--k) 78%,var(--fg))}.tl .i{width:11px;height:11px}.build{--k:var(--build)}.fix{--k:var(--fix)}.review{--k:var(--rv)}
+.tl{--s:20px;width:var(--s);height:var(--s);border-radius:5.5px;display:grid;place-items:center;position:relative;background:color-mix(in oklab,var(--k) var(--tint),var(--c1));color:color-mix(in oklab,var(--k) 78%,var(--fg))}.tl .i{width:11px;height:11px}.build{--k:var(--build)}.fix{--k:var(--fix)}.st .rv{--k:var(--rv)}
 .tl.todo{background:none;box-shadow:inset 0 0 0 1px var(--of);color:var(--of)}.tl.work{background:var(--k);color:#0a0a0a}.tl.asking{background:var(--wt);color:#0a0a0a}.tl.failed{background:var(--bd);color:#0a0a0a}.tl.stopped{background:color-mix(in oklab,var(--k) 24%,var(--c1))}
 .tx{padding:5px 8px 3px 3px;display:grid;align-content:start}.tx b{font-weight:500;font-size:12.5px;line-height:17px}.tx p{margin:0;color:var(--di);font-size:12px;line-height:16px}.tx b,.tx p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .col:hover .cap{background:var(--c2)}.col:hover p{color:var(--mf)}.col:focus-visible{outline:2px solid var(--mf);outline-offset:-2px}
@@ -48,14 +48,16 @@ const probe = document.getElementById("probe"), canvas = document.createElement(
 canvas.width = canvas.height = 1
 const ctx = canvas.getContext("2d", { willReadFrequently: true })
 function shade() {
+  // as the transition runs the colour is still the old one: without the transition it is the new one, with no frame to wait for
+  probe.style.transition = "none"
   ctx.clearRect(0, 0, 1, 1)
   ctx.fillStyle = getComputedStyle(probe).color
   ctx.fillRect(0, 0, 1, 1)
+  probe.style.transition = ""
   const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
   root.classList.toggle("light", 0.2126 * r + 0.7152 * g + 0.0722 * b < 128)
 }
-// at the run of the transition the colour is still the old one, at its end it is the new one
-for (const event of ["transitionrun", "transitionend"]) probe.addEventListener(event, shade)
+probe.addEventListener("transitionrun", shade)
 shade()
 
 const ICONS = {
