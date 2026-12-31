@@ -4,7 +4,7 @@ What was tried in the real Orca 1.4.316, by the lead, and what was seen. The lis
 
 | Trial | When | Seen |
 |---|---|---|
-| One card in a real chat, made by a few lines of Python that put facts into the drawn page | 2026-12-31 | The page is made (148 KB, with both fonts inside) from the run file of 07.1 and the headings of its plan, and looks as drawn in Chrome at 720 px. Shown in the lead's chat; whether it stands there right is for the owner to say |
+| One card in a real chat, made by a few lines of Python that put facts into the drawn page | 2026-12-31 | The page is made (148 KB, with both fonts inside) from the run file of 07.1 and the headings of its plan, and looks as drawn in Chrome at 720 px. Shown in the lead's chat: **it works**, the owner sent a picture of it. It stood there in white although the chat is dark: the system's light setting is not the chat's. The card has to read the colour of `--foreground` |
 
 ## What 02.4 takes from the first one
 
