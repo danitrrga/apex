@@ -1,1 +1,4 @@
 date	kind	sha	detail	rc
+2026-12-31T15:08:05Z	evidence	fbe30d2f1a672b10b2f44d37b2e27a9101d57f4f	{"sha": "fbe30d2f1a672b10b2f44d37b2e27a9101d57f4f", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-52986662212", "rc": 0}], "rc": 0}	0
+2026-12-31T15:08:34Z	stage	5fe5781844ad8ccfe9b90881eaadef3dcc9384df	reviewing part 5	
+2026-12-31T15:08:35Z	stage	5fe5781844ad8ccfe9b90881eaadef3dcc9384df	phase-review part 5: the owner looks at the window on the Linux PC later, which does not hold the phase open; the merge is theirs	
