@@ -1,0 +1,59 @@
+// referent: apex lib/apex/config.py (_repo, _home, apex_dir): the rules, rewritten.
+import { realpathSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
+import { run } from '../system/programs.ts';
+
+async function git(args: string[]): Promise<string> {
+  const ran = await run('git', args);
+  return ran.code === 0 ? ran.stdout.trim() : '';
+}
+
+/** The main working tree and the common git folder of the repository `cwd` is in. */
+async function repository(cwd: string): Promise<{ main: string; common: string }> {
+  const answer = await git(['-C', cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir']);
+  if (!answer) throw new Error(`not in a git repository: ${cwd}`);
+  const common = resolve(answer);
+  const worktree = await git(['config', '--file', join(common, 'config'), '--get', 'core.worktree']);
+  if (worktree) return { main: resolve(common, worktree), common };
+  if (basename(common) === '.git') return { main: dirname(common), common };
+  throw new Error(`cannot find the main checkout: the git dir ${common} is not a .git folder and names no work tree`);
+}
+
+/** The configuration of a project in `folder`, or undefined when it has none. */
+async function configuration(folder: string): Promise<{ project?: { repos?: Record<string, { path: string }> } } | undefined> {
+  try {
+    return JSON.parse(await readFile(join(folder, '.claude', 'apex.json'), 'utf8'));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+/** The common git folder of the workspace that declares the repository at `main`, when it has no configuration of its own. */
+async function workspaceOf(main: string): Promise<string | undefined> {
+  if (await configuration(main)) return undefined;
+  for (let here = dirname(main); ; here = dirname(here)) {
+    const found = await configuration(here);
+    if (found) {
+      const declared = Object.values(found.project?.repos ?? {}).some(({ path }) => {
+        try {
+          return realpathSync.native(join(here, path)) === realpathSync.native(main);
+        } catch {
+          return false; // a declared folder that is not there is not this repository
+        }
+      });
+      return declared ? (await repository(here)).common : undefined;
+    }
+    if (dirname(here) === here) return undefined;
+  }
+}
+
+/**
+ * `apex`: the one folder where Apex keeps its runs, `apex/` in the git folder of the project, the same from every worktree and
+ * every nested repository of a workspace. `git`: the common git folder of the repository `cwd` itself is in.
+ */
+export async function apexFolder(cwd: string): Promise<{ apex: string; git: string }> {
+  const { main, common } = await repository(cwd);
+  return { apex: join((await workspaceOf(main)) ?? common, 'apex'), git: common };
+}

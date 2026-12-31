@@ -2,6 +2,8 @@
 // start programs, merge, push, rebase or reset, which imports are allowed, and that no force is ever used.
 //
 // Control, with the force rule switched off: found nothing, want src/build/x.ts:1
+// Control, with no word excused: found src/build/x.ts:1: merges without a row in the table, want nothing, for ['wave', 'merge']
+// Control, with every word before it taken as an excuse: gh pr merge = found nothing, want src/build/x.ts:1
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, posix, sep } from 'node:path';
@@ -9,19 +11,20 @@ import { test } from 'node:test';
 
 const SRC = join(import.meta.dirname, '..');
 
-type Does = 'starts programs' | 'merges' | 'pushes' | 'rebases' | 'resets';
+type Does = 'starts programs' | 'merges' | 'pushes' | 'rebases' | 'resets' | 'asks where .git is';
 
 /** Who may do what, by path under src/. Only places that exist: a row whose place no longer does it is red. */
 const TABLE: { file: string; does: Does }[] = [
   { file: 'test/run.ts', does: 'starts programs' },
   { file: 'system/programs.ts', does: 'starts programs' },
   { file: 'system/processes.ts', does: 'starts programs' },
+  { file: 'core/apex-folder.ts', does: 'asks where .git is' },
 ];
 
 // These work in repositories of their own, so the git rows are not asked of them. Force is.
 const OWN_REPOSITORIES = /^(test|faults|live)\//;
 const GIT_WORDS = new Map<string, Does>([['merge', 'merges'], ['push', 'pushes'], ['rebase', 'rebases'], ['reset', 'resets']]);
-const GIT_LINE = /\b(?:git\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*|gh\s+pr\s+)(merge|push|rebase|reset)\b(?!-)/g;
+const GIT_LINE = /\b(?:git\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*|gh\s+pr\s+)(merge|push|rebase|reset)\b(?!-)(?!(?<=merge)\s+--abort\b)/g;
 const FORCE_LINE = /\bgit\b[^\n]*\s(?:--force[\w-]*|--mirror|-f\b|\+(?:refs\/|HEAD\b|[\w./-]+:))/;
 // as one argument of a call or one element of a list
 const FORCE_ARGUMENT = /^\+(?:refs\/|HEAD\b|[\w./-]+:)/;
@@ -121,6 +124,27 @@ function ofCondition(read: Token[], at: number): boolean {
   return false;
 }
 
+/**
+ * Whether the word at `at` is not one for git: the first text of its list says that it is a word of `apex wave` or of
+ * `git remote`, or it is a merge that `--abort` only ends.
+ */
+function notForGit(read: Token[], at: number): boolean {
+  if (read[at]!.value === 'merge' && read[at + 2]?.value === '--abort') return true;
+  let closed = 0;
+  let first: string | undefined;
+  for (let i = at - 1; i >= 0; i--) {
+    const { kind, value } = read[i]!;
+    if (kind === 'text' && !closed) first = value;
+    if (kind !== 'punct') continue;
+    if (/^[)\]}]$/.test(value)) closed++;
+    else if (/^[([{]$/.test(value)) {
+      if (!closed) break;
+      closed--;
+    }
+  }
+  return first === 'wave' || first === 'remote';
+}
+
 interface Source {
   path: string;
   text: string;
@@ -173,8 +197,9 @@ function broken(files: Source[], table: typeof TABLE): string[] {
         say(token.line, 'uses force');
       }
       if (OWN_REPOSITORIES.test(path)) return;
+      if (token.value.includes('--git-common-dir')) act(token.line, 'asks where .git is');
       const word = argument ? GIT_WORDS.get(token.value) : undefined;
-      if (word) act(token.line, word);
+      if (word && !notForGit(read, i)) act(token.line, word);
       for (const match of token.value.matchAll(GIT_LINE)) act(token.line, GIT_WORDS.get(match[1]!)!);
     });
   }
@@ -245,16 +270,30 @@ const CASES: [path: string, text: string, line?: number, rows?: typeof TABLE][] 
   ['build/x.ts', "// git push\n/* git(top, 'merge') */"],
   ['build/x.ts', "if (outcome === 'merge') list.push(1);"],
   ['build/x.ts', "git(top, 'merge-base', 'a', 'b'); run('git merge-tree a b');"],
+  // a word of an apex command or of `git remote` is not git's own, and neither is the end of a cut merge
+  ['build/x.ts', "apex(['wave', 'merge', '--final']);"],
+  ['build/x.ts', "git(top, 'remote', 'show', 'push');"],
+  ['build/x.ts', "git(top, 'merge', '--abort'); run('git merge --abort');"],
+  ['build/x.ts', "git(top, 'merge', 'b', '--abort');", 1],
+  ['build/x.ts', "git(top, 'rebase', '--abort');", 1],
+  ['build/x.ts', "apex(['wave', 'x']); git(top, 'merge', 'b');", 1],
+  ['build/x.ts', "git(top, 'rev-parse', '--git-common-dir');", 1],
   ['build/x.ts', "import type { ChildProcess } from 'node:child_process';"],
   ['build/x.ts', "import { join } from 'node:path';\nimport y from './y.ts';\nconst z = Array.from('ab');"],
 ];
 
 test('each rule names the file and the line', () => {
   for (const [path, text, line, rows = []] of CASES) {
-    const got = broken([{ path, text }], rows).map((message) => message.split(': ')[0]);
+    const found = broken([{ path, text }], rows);
+    const got = found.map((message) => message.split(': ')[0]);
     const want = line === undefined ? [] : [`src/${path}:${line}`];
-    assert.deepEqual([...new Set(got)], want, `found ${got.join(', ') || 'nothing'}, want ${want[0] ?? 'nothing'}, in: ${text}`);
+    assert.deepEqual([...new Set(got)], want, `found ${found.join(', ') || 'nothing'}, want ${want[0] ?? 'nothing'}, in: ${text}`);
   }
+});
+
+test('gh merges a pull request, whatever word stands before', () => {
+  const found = broken([{ path: 'build/x.ts', text: "gh(['pr', 'merge', '1']);" }], []);
+  assert.deepEqual(found, ['src/build/x.ts:1: merges without a row in the table'], `gh pr merge = found ${found.join(', ') || 'nothing'}, want src/build/x.ts:1`);
 });
 
 test('a row whose place is gone, or no longer does it, is red', () => {
