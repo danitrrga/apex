@@ -226,6 +226,8 @@ and these functions, each a few lines:
 | `agentId(part, unit, run?)` | by the rule of the ids |
 | `kept(memory, path, parse)` | what `parse(text)` gave. It is read again only when its size or time has changed. A file that cannot be read or parsed right now keeps its last value, one that is gone is `null` |
 
+**How a repository is written.** `repo`, `main`, `homes`, `roots` and the keys of `open` and `all` are always the text that `checkout(folder).main` gives: the full path, with `/` only. Orca gives paths with `/`, and Node's path functions on Windows give `\`. `read` passes `homes` and `roots` through it first and keeps each once, on Windows without regard to large and small letters. A row in the test of `inside.ts`: the same folder with `/` and with `\` is one repository.
+
 **A reading never waits for a program,** the first one included. It takes the files as they are now and the answers that are there, and starts what is due. What an answer changes is in the next picture. With `wait` it goes on until nothing is due.
 
 | Program | How often | Limit | What rests on it |
@@ -376,7 +378,7 @@ The gate writes "owner merges" on every critical pull request from its first min
 
 ### T6: one picture, and a command that prints it
 - `read(input)` gives a `Reading`, by the two tables of the approach. `alive` is `run` and `alive` of each row of `{"runs": [...]}`. Repositories run side by side.
-- `active` holds every item with a run that is `active` and not dead, with a pull request that is the owner's, and each open one whose leading chat is in Orca's list, also when that chat works in the main checkout (issue 135). It goes over all homes.
+- `active` holds every item with a run that is `active` and not dead, with a pull request that is the owner's, and each open one whose leading chat is in Orca's list, also when that chat works in the main checkout (issue 135). It goes over all homes. Which items are in `active` is decided with the last answer that came, however old it is; only the values that rest on it go away. A row in the test: Orca answers once and never again, and the item is still there, with `lead.state` `null` and `orca` in `silent`.
 - `view`: `whose` of the repository and branch of `at`, else the only item of `active`, else `null`.
 - `items` are those of `active`, `view` and `want`. Only for these `readItem` and `money` are called. `talk` runs from `first` to `closed`.
 - What is joined here: `usd` and `beats` of each agent; its `started`, the first of its beats, else that of the run; `met` into the goals; the events of the documents and the runs with a `merged` for each pull request, the newest 40; `started` of the item, `first` or its first run; `pieces` of a row, the number of parts that its runs name; `places`.

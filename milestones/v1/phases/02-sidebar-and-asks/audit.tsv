@@ -26,3 +26,4 @@ date	kind	sha	detail	rc
 2026-12-31T15:30:54Z	stage	cba1a4810fc4794cfde4e7aaeb5a785cf8dc21ac	phase-review the plan of 02.2 owes its post-mortem before the run; nothing was built	
 2026-12-31T15:30:55Z	stage	cba1a4810fc4794cfde4e7aaeb5a785cf8dc21ac	planning the plans of 02.2 and 02.4 as amended; no change	
 2026-12-31T15:30:55Z	stage	cba1a4810fc4794cfde4e7aaeb5a785cf8dc21ac	postmortem the plan of 02.2 is checked before its run	
+2026-12-31T15:34:46Z	stage	eef6fdfd471c023154740f76b0aa95a93add84c4	executing part 1 goes on with 02.2, branch apex/v1-02-sidebar-and-asks; the two warnings of round 5 are in the plan	

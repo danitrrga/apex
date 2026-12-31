@@ -1,66 +1,61 @@
 ---
-{"verdict": "objections", "security_review": true, "round": 3}
+{"verdict": "objections", "security_review": true, "round": 5}
 ---
 ## Verdict
-objections: 02.4 builds the eleven cards that the owner approved, small and with no turn of their own. Three rules about numbers would show a wrong value or none on real runs, and its first task is too large. Nothing blocks. This round judged only `02.4-chat-cards/plan.md` and the lines about it in `plan.md`; the other parts were judged in rounds 1 and 2.
+objections: the reader of 02.2 gives the picture that `context.md` asks for, but for two points. Each is one sentence in its plan, and no blocker stands. When both sentences are in, the building can start without another round.
+
+This round judged only `02.2-reader/plan.md` as amended, with `research/panel-shape.md`, `research/panel-sample.json` and `research/reader-input.md`, and whether the four warnings of round 3 about 02.4 are settled.
 
 ## Findings
-- warning 02.4 T1 does not say how long an agent has worked that is still at work, so the card `waves` has no time or a guessed one / evidence: "Its time runs from `started` to the time of that report file", and "A time is left out in the same way" when something in it cannot be read. An agent at work has no report file. In the run of 07.2 that was open during this review, `T2` works and has none, so the time of its wave and of the part falls away by the rule. The approved card says "51m" with a wave at work, and `waves` nearly always has one. The same holds for an agent that failed or stopped without a report (`fix-1` of plasma v2/23, `T1` of piece 32 of the clean-up) / owner: planner / hint: one sentence: an agent that works or asks counts until now, a stopped one until the time of the run file, a failed one without a report has no time. Say whether that last one hides the time of its part. One row in the table of the test
-- warning 02.4 T1 prices a worktree by its whole folder, and Orca gives the same path again to later work, so a card can show the money of another piece / evidence: 21 of the 608 worktrees of Claude agents on this PC were used by two different parts. `23-T1` served phase v2/23 and piece 23 of the clean-up: the folder says $4.73, and by time it is $2.09 and $2.64. `25-T1` says $6.04 for $3.09. A phase with the number of an earlier piece meets this again. C2 cannot catch it, because `apex wave cost` has the same fault / owner: planner / hint: count only the calls between the start of the part's first run and the end of its last; `cost._calls(path, since, main_only, until)` does it, and nothing in `execute/` changes. Not from the `started` of the agent, which moves on while it waits for an answer. Say in C2 what counts where the two differ, and file the fault of `apex wave cost` as an issue
-- warning 02.4 T2 does not say whose chats are counted in the price of a finished phase, and the wrong choice gives a wrong number with no sign of it / evidence: the plan names both repositories for the runs, and none for the sessions. For the factory phase, built in Apex with its documents in Plasma, `cost.phase_cost` with the sessions of Plasma gives $94.19 for Apex's runs. With the sessions of Apex, and one of the two chats of that phase asking, it gives $12.52 and an empty `unread`, so the rule "left out when `unread` names anything" does not help. `apex wave cost` takes the sessions of the repository where it is typed (`commands/wave.py:307`), so the measure of C2 has the same trap / owner: planner / hint: "the sessions are those of the repository that holds the documents", one row in the test, and in C2 where `apex wave cost` is typed
-- warning 02.4 T1 is two tasks / evidence: it holds the command with its four exits, the reading of agents, waves, times and prices, six cards, the words of the lead, the shape of the facts, the page, 16 samples, a test with eight reds, the guide and the website. An executor is stopped after 90 minutes (`LIMIT_S`). Of the 58 finished tasks on this PC the middle one took 13 minutes and the longest 61; the first tasks of pieces 32 and 33 of the clean-up ran past 90 and were stopped, with nothing handed in. T2 and T3 both wait for T1 / owner: planner / hint: cut where the plan already has a seam. First the facts: agents, waves, times, prices, words, `KINDS`, the six functions, the samples and the table of the test. Then the command: exits, the hash, `show`, `--words-file`, `--pages`, the plain page, the escapes, the guide and the website. T3 needs only the samples and `card.page`. Five tasks stay inside the band
-- info the card `merge` can come too early and then never / evidence: the gate reads a review record 32 s (number 141) and 42 s (number 130) after it was posted. Until then a critical pull request says `no review record; owner merges`: asked with that text, `pr.decide` gives 3, so `apex pr wait` ends at once, and `can_merge` is false, so `apex card merge` ends with 1. Writing the body lies between and often covers the gap / owner: planner / hint: in `closing.md`, when `apex card merge` says that the gate has not run again, run it once more after step 5, as that text already does for `apex tags arm`
-- info "A hidden element" in 02.4 T3 must not be `hidden` or `display:none` / evidence: tried in Chrome with the rule of the plan. An element with `hidden` got no `transitionrun` when `--foreground` changed; one with no size, and one with `visibility: hidden`, got one / owner: planner / hint: "an element with no size, never `display: none`"
-- info an agent can count as asking after it went on by itself / evidence: the run clears `asking` and `ask_since` of a worker that works again (`run.py:1089-1101`), but its entry in `relay` stays without an answer; `T5` of plasma v2/23 ended `done` with such an entry / owner: planner / hint: `asking` needs both, the open entry and `asking` of the worker
-- info `file` in the line for Orca is the bare name of the page, never a path / evidence: Orca's own text for these pages says so, and every line that worked has it. The plan writes `file="..."` / owner: planner / hint: write the line once with a sample name
-- info the texts of T4 do not say where the command is typed / evidence: T1 says "where `apex wave run` is", but the lead's chat often stands in the main checkout of the other repository, where 07.1 and 02.6 have no run, and the command ends with 1 / owner: planner / hint: "from the part's worktree" in the rule of `executing.md`
-- info "0 of 6 findings repaired" is true and reads like a fault / evidence: `findings_cost` gives 6 found and 0 fixed for 02.1, because all six were only worth a thought, and 1 of 32 for plasma v2/25, five of them dismissed as wrong / owner: planner / hint: leave the number out when nothing was repaired, or do not count dismissed ones; the look shows the owner which
+- warning 02.2 `inside.ts` does not say how a repository is written, and T1, T3, T5 and T6 all meet at that text / evidence: tried on this PC, for the same repository: Orca's list of repositories (the `roots`) gives it with `/`, and Node's `path.dirname` on the git files of a worktree (what `checkout` works from, so the `homes` and `at`) gives it with `\`. "The homes count as roots too", so as two different texts the same repository is read twice, and each of its runs, with its price, can count twice. `whose(repo, branch)` then finds no run for the worktree in view. The rule "`/` and `\` alike" stands only for `part_dir`. The tests of T2 to T5 write their facts by hand and stay green / owner: planner / hint: under the table of functions in "The meeting place": "A repository (`repo`, `main`, `homes`, `roots`, the keys of `open` and `all`) is always the text that `checkout(folder).main` gives: the full path, with `/` only. `read` passes `homes` and `roots` through it first and keeps each once, without regard to large and small letters on Windows." One row in `inside.test.ts`: the same folder with `/` and with `\` is one repository
+- warning 02.2 T6 loses the phase at work when Orca does not answer, seen from the main checkout / evidence: an answer is good for twice its interval, 10 s for Orca's list. A phase between two runs is in `active` only through that list. This phase is such a case today: of all runs on this PC only one of 07.2 is `active`. From the main checkout `view` is "the only item of `active`", so it becomes `null`, the item falls out of the picture, and the page has nothing to write "no news" on. Success line 5 says "never as an empty panel", and 02.3 does not say what it draws without a `view` / owner: planner / hint: in T6, at `active`: "Which items are in `active` is decided with the last answer that came, however old it is. Only the values that rest on it go away." One row in `read.test.ts`: Orca answers once and then never again, and the item is still there with `lead.state` `null` and `orca` in `silent`
+- info 02.2 `commits` makes up a number in a repository without `refs/remotes/origin/HEAD` / evidence: tried in an empty repository: with it the command says 0, without it 2, because `--ignore-missing` passes over the missing end too and counts everything. Both repositories here have it; one made with `git init` has not / owner: planner / hint: "`null` when `refs/remotes/origin/HEAD` is not there"
+- info 02.2 T6 will meet faults of T2 to T5 on the four real items, in files that are not its own / evidence: its `files` name only `read.ts`, its test, `main.ts` and the guide, and "print a picture without an error" does not say what to do with a wrong value / owner: planner / hint: "A wrong value from a file of T2 to T5 goes into the report, with the item and the rule. It is not repaired and not worked around here"
+- info the page is to say "07.2 is ready to look at", and the shape has the stage of the phase but none of a part / evidence: `Part` has only `state`; 02.6 is in `phase-review` today while the phase is in `postmortem`. The newest `stage` event with a `part` does say it / owner: planner / hint: one line in `panel-shape.md` that the page takes it from there
 
 ## Criteria
-- 02.4 C1: 16 states at three widths by eye, two of them in light, and the eleven in the real chat. It can come out false.
-- 02.4 C2: cards, turns, agents, states, prices and checks of a real run against its files. It can come out false, but its two prices are measured with a command that has the same two faults: see the findings.
-- 02.4 C3: the owner says that they understand each wave without opening a file. It can come out false.
-- 02.4 C4: three tests by exit code and a diff that must not name `lib/apex/execute/`. It can come out false.
-- C1 of the phase now says eleven cards, as the decision does. The other criteria of the phase and of the other parts are as judged in round 2.
+- 02.2 C1: four real items beside the commands of today, price within a cent. It can come out false.
+- 02.2 C2: a time with a limit, and a program that never comes back. It can come out false.
+- 02.2 C3: the job, and a name that no test has gives exit 1. It can come out false.
+- 02.2 C4: a diff and one test. It can come out false.
+- 02.2 C5: the test reads the line that the four texts give. It can come out false.
 
-If all four pass, the owner has the cards they approved. What could still be wrong is a price, as said above.
+All five could pass with both warnings open: C1 meets the first only if the lead gives `main.ts` its folders in two forms, and no criterion has Orca silent after it has answered.
 
 ## Checked
-**Rounds 1 and 2, in short.** Round 1 had six warnings: a module that Windows lacks in the consent window, the folder for the note of the leading chat, the text of chats in `orca agent list`, texts about the old sidebar, the review of 02.7, the time of a reading. All were closed in the second version. Round 2 had two: "owner merges" is on a critical pull request from its first minute, and the clean-up has 24 pieces, not 33. Both are in the plan now: 02.4 uses `can_merge`, and its rule for the clean-up gives 24.
+**Earlier rounds, in one line each.**
+- Round 1: six warnings (a module that Windows lacks, the folder of the note, chat texts in `orca agent list`, texts about the old sidebar, the review of 02.7, the time of a reading). All closed.
+- Round 2: two warnings (the gate says "owner merges" from the first minute; the clean-up has 24 pieces, not 33). Both closed.
+- Round 3: four warnings, all about 02.4, see below.
+- No file of a round 4 was there: this one takes the place of round 3.
 
-**Rules of 02.4 tried on real runs of both repositories** (201 run folders):
+**The four warnings of round 3, in the present `02.4-chat-cards/plan.md`.**
+- The time of an agent at work: settled. It counts until now, a stopped one until the run file, a failed one without a report has none and hides that of its wave and part. A red names it.
+- A folder that Orca gave twice: settled. T1 repairs `cost.py` with a window of time, and C5 has the amounts.
+- Whose chats count in a finished phase: settled. Those of the repository of the documents, in T3, its red and C2.
+- T1 was two tasks: settled. The facts are T1, the command and the page T2. T1 took in the repair of `cost.py` and stays large.
 
-| Rule | Result |
+**Three rules on real files.**
+
+| Rule of 02.2 | Result |
 |---|---|
-| Agents of a part, repairs once for each run, closes left out | 07.1: 7 tasks and 4 repairs, "Four repairs", as drawn. Right |
-| The end of an agent is the time of its report file | 07.1: 5.5, 13.2, 11.4, 7.2, 4.3, 28.9 and 16.1 minutes, as drawn. Right |
-| Time without counting twice | 07.1: 140 minutes, against 157 added up. Right |
-| Repairs in one worktree priced once | 07.1: three in one folder, $2.91 together; the part $12.52, the same as the workers of `apex wave cost`. Right |
-| A worktree belongs to one part | Wrong for 21 of 608 |
-| An agent's time when it has no report | Not said; 07.2 and others |
-| "The checks are still red after ... repairs", "Its repairs are used up" | All 10 runs with these endings begin with the two texts, and the last `integrate` step has no conflict. Right. The limit is two today, so the card will often say two and not three |
-| Who read | All newest closes give one or two Claude seats, and Gemini where it ended well; a Gemini seat that was stopped is not named. Right |
-| Pieces of a clean-up by folder or branch | 24. Right; 23 repairs, as `research/heal-pull-requests.md` has |
-| The pull request in the row `closed` | Right for the rows `PR <address>`; others give no number, as the plan wants |
-| The price of a finished phase | Right with the sessions of the documents' repository: $103.07 with both repositories, the drawing has $103.02. Wrong with the others |
+| A repository is found again by its path | Not safe: two spellings, see the first warning |
+| Line 8 of the lead: no run lives and the stage is `postmortem`, or the newest part is in `phase-review` | Right on both open phases. The factory phase stood in `postmortem` for eight hours with 07.1 built, and it did wait for the owner's word |
+| Each try of an agent is priced over the whole time of its run | Right. 44 agents had more than one try, none in the same worktree, and no worktree served two agents of one run. Nothing counts twice |
 
-Also ran: `can_merge` and `pr.decide` on both texts of the gate; the times of record and gate for numbers 130 and 141; the change of `--foreground` in Chrome; the text of each state of the settled page against the tables of T1 and T2. Read: Orca's rules for pages in a chat, and the places in the skills that T4 changes. The table `ROWS` is read by the test of the guide, which T1 names.
+**T6 is one task.** It joins what is finished and adds the timing of the programs. The longest of the 58 finished tasks that round 3 measured took 61 minutes, and the limit is 90. It is the largest of this part. If it has to be cut, the seam is the asking of the programs (interval, limit, `silent`): it needs only T1 and could run beside T2 to T5.
 
 `unproven`, with how far I got:
-- That the lead puts the line alone in its reply, and takes no turn for a card (said so by the text of T4). C2 looks at it in the first real run.
-- That Sonnet writes `did` in words the owner understands (said so). C3 looks at it.
-- How Orca itself changes `--foreground` when the theme changes (read: Orca says that it updates the names live). Tried only with a change made by a script.
+- That T6 stays under 90 minutes (said so, from the times of other tasks).
+- That a second reading of the clean-up takes under a second (read: the measures in the plan). C2 measures it.
 
 ## Needs from the owner before executing
 None.
 
 ## Not found wrong
-- Intent: both decisions about the cards are kept. Eleven kinds, one line for the ones that need the owner, only the plan with its parts, a click only on `waves` and `built`, the words and the numbers in the places of the settled page.
-- No turn of its own: each place in T4 is a turn that comes anyway, and the second call for the words of a wave is in the same turn.
-- Never twice: the name of the page with its hash works without a new file of state. A call without words prints nothing the second time, so other words cannot show the same waves again.
-- The answers of the code to `research/cards-input.md` hold: `report.py` passes over a key it does not know, `apex wave cost` gives sums by role, and no run file says "usage limit".
-- Nothing to cut. Two rows for more than eight parts, folded waves and the light look come from the settled page or from a real phase (the factory has ten parts). `not_built` leaves out what nobody asked for.
-- One function knows the host, and nothing is built for another one.
-- No text of a question reaches a card, and titles go in as text and not as markup.
-- The lines about 02.4 in `plan.md` agree with its plan: eleven cards, four tasks with one large, the look as the only step of the owner, the files. With a fifth task the row of the costs changes.
-- `security_review` stays true for the phase because of 02.2 and 02.6. 02.4 touches none of these paths.
+- The leading chat: the newer of run and note, "Idle" kept apart from "Waits for you", a chat that is not in the list is "not known", and a closed phase with a pull request of the owner's still waits. As decided.
+- The same wherever the owner is: the ids name their project, `homes` is a list, and one more home changes nothing in the shape. The link itself is a later part, as decided.
+- What cannot be known is `null`, and a source that has not answered yet is not called silent.
+- T2 to T5 share no file and no path in `kept`. Agent ids, parts, `work`, `talk` and the facts of the lead are typed on both sides. Only the spelling of a repository is open.
+- No text of a chat or a question leaves T5, and T6 has a red for it.
+- Nothing to cut.
