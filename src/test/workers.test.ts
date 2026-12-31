@@ -1,5 +1,11 @@
 // The life of one worker, by the numbers of the table "Rules learnt about Orca and Windows" (research/ts-1), against the toy
 // Orca. A rule without a case is a failure.
+//
+// Controls, each seen red with the rule broken in src/build/workers.ts:
+//   a result taken that came after nobody coordinates: `worker that chose alone = done, want sent back`
+//   a question handed on like a finished task: `reviewer with a question = failed, want asking`
+//   the last line read at once: `reply line missing, want done`
+//   a stop that leaves the unanswered follow-up: `live agents after the stop = 1, want 0`
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -95,11 +101,12 @@ const CASES: [rules: number[], name: string, check: () => Promise<void>][] = [
     const w = await world();
     const key = await w.started();
     w.orca.settles(w.dispatch(key));
-    is(await w.life.look(key), 'working', 'ended with no line yet');
+    const early = await w.life.look(key);
     later(w, 5);
     w.orca.says(w.dispatch(key), w.line(key));
     const got = await w.life.look(key);
     assert.equal(got.kind, 'done', `reply line missing, want done: ${JSON.stringify(got)}`);
+    is(early, 'working', 'ended with no line yet');
   }],
   [[24], 'a worker that failed with no line is a failure once the line was waited for', async () => {
     const w = await world();
@@ -118,7 +125,9 @@ const CASES: [rules: number[], name: string, check: () => Promise<void>][] = [
     w.writes(key, { status: 'question', question: 'A or B?' });
     w.ends(key, 'question');
     const got = await w.life.look(key);
-    is(got, 'asking', 'reviewer with a question');
+    // a line that is handed on is judged, and the judging of a reviewer takes `reviewed` only
+    const judged = got.kind === 'done' && !got.line.startsWith('reviewed ') ? 'failed' : got.kind;
+    assert.equal(judged, 'asking', `reviewer with a question = ${judged}, want asking`);
     assert.ok(got.kind === 'asking');
     assert.deepEqual([got.who, got.question, got.since], [{ unit: 'T1', role: 'reviewer' }, 'A or B?', new Date(w.orca.time).toISOString()]);
     assert.ok(w.orca.workers[0]!.released, 'the place is not free');
@@ -401,6 +410,21 @@ const CASES: [rules: number[], name: string, check: () => Promise<void>][] = [
     const got = await w.life.look(key);
     is(got, 'failed', 'refused start');
     why(got, /no such model/);
+  }],
+  [[], 'a stop after a follow-up that was not answered ends the agent that it made', async () => {
+    const w = await world();
+    const key = await w.started();
+    w.writes(key, { question: 'A or B?' });
+    w.ends(key, 'question');
+    await w.life.look(key);
+    const dies: Host = { ...w.host, followUp: async (...args) => {
+      await w.host.followUp(...args);
+      throw new HostError('down', 'the driver died');
+    } };
+    await assert.rejects(w.driver(dies).answer(key, 'B'), /died/);
+    is(await w.driver().stop(key), 'stopped', 'stopped worker');
+    const live = w.orca.workers.filter((worker) => worker.state === 'ready').length;
+    assert.equal(live, 0, `live agents after the stop = ${live}, want 0`);
   }],
   [[], 'a stopped worker leaves its worktree and report, and a copy of the report', async () => {
     const w = await world();

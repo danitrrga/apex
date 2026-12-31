@@ -149,7 +149,7 @@ export function workers({
   }
 
   /** Stops it unless it is settled, and frees its place. `stuck` when the host refuses. */
-  async function release(rec: Worker, once = false): Promise<Outcome | undefined> {
+  async function release(rec: Worker, once = false): Promise<Extract<Outcome, { kind: 'stuck' }> | undefined> {
     if (rec.released || !rec.dispatch) return undefined;
     let why = '';
     for (let tries = 0; tries < RELEASE_TRIES; tries++) {
@@ -251,7 +251,8 @@ export function workers({
     if (!asks && choseAlone(rec, read, mine)) {
       if (rec.sentBack) return failed(rec, 'twice gave a result after it was told that nobody coordinates');
       const stuck = await release(rec);
-      if (stuck) return stuck;
+      // the outcome is kept, so that nobody starts beside it
+      if (stuck) return failed(rec, stuck.why);
       rec.line = line || null;
       rec.sentBack = true;
       await prepare(rec, 'Take back what you chose', TAKE_IT_BACK);
@@ -373,7 +374,7 @@ export function workers({
         for (const other of all()) {
           if (!other.outcome || other.released || !other.dispatch) continue;
           const stuck = await release(other);
-          if (stuck?.kind === 'stuck') throw new Error(`nobody starts beside ${other.unit}: ${stuck.why}`);
+          if (stuck) throw new Error(`nobody starts beside ${other.unit}: ${stuck.why}`);
         }
         const { unit, role, attempt, worktree, agent, model, title, brief, stopAtLimit = false } = want;
         rec = {
@@ -393,7 +394,7 @@ export function workers({
       const rec = get(key);
       if (rec.outcome?.kind !== 'asking') throw new Error(`the worker ${key} has asked nothing`);
       const stuck = await release(rec);
-      if (stuck) return undefined;
+      if (stuck) throw new Error(stuck.why);
       await prepare(rec, 'The answer to your question', `You asked:\n${rec.outcome.question}\n\nThe answer:\n${text}\n\nCarry on, and end as before.`);
       return send(rec);
     },
@@ -401,7 +402,8 @@ export function workers({
     /** Ends the agent at once. Its worktree and what it wrote stay. */
     async stop(key: string): Promise<Outcome> {
       const rec = get(key);
-      // a start that was not answered may have made an agent
+      // a follow-up or a start that was not answered may have made an agent
+      if (rec.send) await send(rec);
       if (!rec.dispatch && !rec.outcome) rec.dispatch = (await find(rec)) ?? null;
       return finish(rec, { kind: 'stopped' }, rec.line ?? 'failed: stopped', true);
     },
