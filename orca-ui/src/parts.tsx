@@ -1,5 +1,5 @@
-// The pieces that more than one block draws: the tile of an agent, its mark and model, the tab that runs into its panel, the ticks, the
-// moving sign and the small text on pointing. The look and its values are those of the settled page of the sidebar.
+// The pieces that more than one block draws: the tile of an agent and its model, the tab that runs into its panel, the moving dots and
+// the small text on pointing. The look and its values are those of the settled page of the sidebar.
 import {
   ArrowUpRight, BadgeCheck, ChevronDown, Eye, GitMerge, Hammer, ListChecks, MessageCircle, Shield, Unplug, Waypoints, Wrench,
 } from 'lucide-react'
@@ -25,9 +25,6 @@ export function Badge({ model }: { model: string | null }) {
   const maker = /gemini/i.test(model) ? 'gemini' : 'claude'
   return <span className="bd"><svg className={`mk ${maker[0]}`} viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: MARKS[maker] }} /></span>
 }
-
-/** The small mark of a state: a yellow dot for waiting, a red diamond for failed. */
-export const Mark = ({ kind }: { kind: 'wait' | 'bad' }) => <i className={kind === 'bad' ? 'mk1 x' : 'mk1'} />
 
 type TileProps = { role: Agent['role'] | 'lead'; state: Agent['state'] | ''; size?: number; model?: string | null; id?: string; tip?: string }
 
@@ -67,27 +64,6 @@ export function Glyph({ state, seed = '' }: { state: Agent['state']; seed?: stri
 export function quietFor(agent: Agent, now: Time): number | null {
   const last = agent.beats?.at(-1)
   return agent.state === 'working' && last !== undefined && now - last > 900 ? now - last : null
-}
-
-const SIGN: Record<Agent['state'], string> = { working: 'Working', done: 'Done', failed: 'Failed', todo: 'Next', asking: 'Waits', stopped: 'Stopped' }
-
-export function Sign({ agent, now }: { agent: Agent; now: Time }) {
-  const silent = quietFor(agent, now) !== null
-  return (
-    <span className={`sg ${agent.state} ${silent ? 'still' : ''} ${COLOR[agent.role]}`}>
-      <Glyph state={agent.state} seed={agent.id} />{silent ? 'Silent' : SIGN[agent.state]}
-    </span>
-  )
-}
-
-/** The last five minutes in 44 ticks; each lit one is a moment it did something. */
-export function Ticks({ beats, now }: { beats: Time[]; now: Time }) {
-  const lit = new Set(beats.map((t) => 43 - Math.floor((now - t) / (300 / 44))))
-  return (
-    <span className="tk" data-tip={'Its last five minutes\nEach lit tick is a moment it did something'}>
-      {Array.from({ length: 44 }, (_, i) => <u key={i} className={lit.has(i) ? 'on' : ''} />)}
-    </span>
-  )
 }
 
 /** The small text of an agent: title, kind and model, state with its times, result, price, and what it waits for. */
