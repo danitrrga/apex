@@ -3,7 +3,7 @@
 //   <home>/<project>/threads/<id>/thread.json, events.jsonl   kept
 //   <home>/<project>/plans/<id>/                              removed when the thread ends
 import { createHash } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { appendLine, readText, writeWhole } from '../system/files.ts';
@@ -31,6 +31,20 @@ export function threadFolder(home: string, main: string, id: string): string {
 
 export function planFolder(home: string, main: string, id: string): string {
   return inProject(home, main, 'plans', id);
+}
+
+/** The folder of every thread of every project. */
+export async function threadFolders(home: string): Promise<string[]> {
+  const names = (folder: string) =>
+    readdir(folder).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return [] as string[];
+      throw error;
+    });
+  const found: string[] = [];
+  for (const project of await names(home)) {
+    for (const id of await names(join(home, project, 'threads'))) found.push(join(home, project, 'threads', id));
+  }
+  return found;
 }
 
 async function readIfThere(path: string): Promise<string | undefined> {
