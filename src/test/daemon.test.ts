@@ -1,5 +1,12 @@
 // The daemon and its drivers against the toy Orca, GitHub and steps over a real git repository. Rounds and drivers run in
 // memory; only the case that kills the daemon starts real processes: this file again, as daemon or driver by ROLE.
+//
+// Controls, each seen red with the rule broken in src/daemon/:
+//   a driver that waits for a held lock: `thread led again after its end = 1, want 0`
+//   a driver not started apart, the daemon ended with all that it started: `thread after the daemon was killed = stopped, want running`
+//   the request removed before its event is written: `requests after the cut = 0, want 1`
+//   an answer not handed on: `thread after its answer = waiting, want running`
+//   the same wait after each failure: `drivers a minute after the second failure = 1, want 0`
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -286,17 +293,28 @@ function tests(): void {
     assert.equal(await shown(folder, await w.thread('t1')), 'done');
   });
 
-  test('a driver that fails says why and is not started again at once', async () => {
+  test('a driver that fails says why, and each time waits longer for the next', async () => {
     const w = await world();
     const folder = await w.asked('t1');
     await takeRequests(w.home);
-    await drive(w.home, folder, async () => {
+    const fails = () => drive(w.home, folder, async () => {
       throw new Error('no python');
     });
+    /** how many drivers a round starts when the last failure is `seconds` old */
+    async function startedAfter(seconds: number): Promise<number> {
+      const thread = await w.thread('t1');
+      await writeThread(folder, { ...thread, fault: { ...thread.fault!, at: Date.now() - seconds * 1000 } });
+      let starts = 0;
+      await round(w.home, new Map(), async () => (starts++, process.pid));
+      return starts;
+    }
+    await fails();
     assert.equal((await w.thread('t1')).fault!.why, 'no python');
-    const starts: string[] = [];
-    await round(w.home, new Map(), async (at) => (starts.push(at), process.pid));
-    assert.deepEqual(starts, []);
+    assert.deepEqual([await startedAfter(0), await startedAfter(61)], [0, 1]);
+    await fails();
+    const early = await startedAfter(61);
+    assert.equal(early, 0, `drivers a minute after the second failure = ${early}, want 0`);
+    assert.equal(await startedAfter(121), 1);
   });
 
   test('a driver lives on when the daemon is killed with all that it started', async () => {
