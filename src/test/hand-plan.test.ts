@@ -116,6 +116,9 @@ function toys(options: Options = {}) {
 
   const turns: Record<string, number> = {};
   let held = true;
+  /** the script has listed the tab that is no agent's */
+  let listed = false;
+  let unseen = 0;
   async function act(worker: ToyWorker): Promise<void> {
     const harness = /[\\/]gh-([a-z]+)\.md$/.exec(worker.brief)?.[1];
     if (harness) {
@@ -124,7 +127,12 @@ function toys(options: Options = {}) {
     }
     const unit = /[\\/]([^\\/]+)-\d+\.md$/.exec(worker.brief)![1]!;
     const tree = worker.workspace;
-    if (options.tab && unit === 'T1') orca.terminals.set('term_mine', { title: 'mine', worktree: tree, open: true });
+    if (options.tab && unit === 'T1' && !listed) {
+      orca.terminals.set('term_mine', { title: 'mine', worktree: tree, open: true });
+      // at work until the script has seen the tab, since the driver takes the workspace away once it has merged.
+      // Not for ever: a script that never looks has to end red, not hang.
+      if (++unseen < 500) return;
+    }
     // the other thread's builders are still at work when Orca restarts
     if (unit.startsWith('T') && held) return;
     const run = (await memory.branch(tree)).replace(/^apex-wt\//, '').replace(new RegExp(`-${unit}(-a\\d+)?$`), '');
@@ -193,7 +201,15 @@ function toys(options: Options = {}) {
 
   const world: World = {
     gh,
-    host,
+    // the script's own looks, not the drivers'
+    host: {
+      ...host,
+      async terminals(workspace) {
+        const got = await host.terminals(workspace);
+        listed ||= got.some(({ id }) => id === 'term_mine');
+        return got;
+      },
+    },
     async apex(cwd, words) {
       const line = words.join(' ');
       if (line === 'model reviewer normal') return ok('opus\n');
