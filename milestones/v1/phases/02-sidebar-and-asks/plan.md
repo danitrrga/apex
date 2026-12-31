@@ -31,9 +31,9 @@
       "size": "big", "ui": true, "review": "blocking"
     },
     {
-      "id": "T4", "part": 3, "subphase": "02.4-chat-cards", "type": "feature", "wave": 3,
+      "id": "T4", "part": 3, "subphase": "02.4-chat-cards", "type": "feature", "wave": 4,
       "files": ["lib/apex/cards.py", "lib/apex/commands/card.py", "lib/apex/execute/cost.py", "lib/apex/routes.py", "templates/card.html", "agents/executor.md", "skills/", "docs/agent-guide.md", "NOTICE", "apps/webpage/src/content/docs/apex/", "tests/"],
-      "depends_on": ["T2"],
+      "depends_on": ["T3"],
       "tests": [],
       "size": "normal", "ui": true, "review": "blocking"
     },
@@ -137,7 +137,7 @@ Five pieces for the owner to review, in seven folders. Two of the pieces have a 
 
 In commands and stage rows, "part 3" is the folder 02.3.
 
-**Order.** 02.1, 02.2, 02.3, 02.4 and 02.7 are in Apex, one after the other on one branch. 02.5 and 02.6 are in two other repositories and start beside 02.1, one at a time. While 02.2 waits for the owner's merge, the lead already builds 02.3 on top of it; only the pull request of 02.3 waits.
+**Order.** 02.1, 02.2, 02.3, 02.4 and 02.7 are in Apex, one after the other on one branch. 02.5 and 02.6 are in two other repositories and start beside 02.1, one at a time. While 02.2 waits for the owner's merge, the lead already builds 02.3 on top of it; only the pull request of 02.3 waits. 02.4 is built beside 02.3 since 2026-12-31, on a branch of its own from the head of 02.2, because the owner asked for the cards; the texts that both change are joined by whoever merges second.
 
 **To try first, before anything is built on it.** The lead's own work, written into `research/trials.md` with what was seen.
 
