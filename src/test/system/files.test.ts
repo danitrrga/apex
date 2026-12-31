@@ -57,12 +57,12 @@ test('row 46: a file is written with the line ends it was given, on every system
   await assert.rejects(readText(join(dir, 'none')), { code: 'ENOENT' });
 });
 
-test('row 45: a refused replace or read is tried five times in all, any other error once', async () => {
+test('row 45: a refused replace or read is tried eight times in all, any other error once', async () => {
   const cases: [code: string, fails: number, calls: number, ok: boolean][] = [
-    ['EPERM', 4, 5, true],
+    ['EPERM', 7, 8, true],
     ['EACCES', 1, 2, true],
     ['EBUSY', 1, 2, true],
-    ['EPERM', 5, 5, false],
+    ['EPERM', 8, 8, false],
     ['ENOENT', 1, 1, false],
   ];
   for (const [code, fails, calls, ok] of cases) {
@@ -78,7 +78,7 @@ test('row 45: a refused replace or read is tried five times in all, any other er
     if (ok) assert.equal(await answer, 'done');
     else await assert.rejects(answer, { code });
     assert.equal(made, calls, `${code} ${fails}`);
-    assert.deepEqual(pauses, [50, 100, 200, 400].slice(0, calls - 1));
+    assert.deepEqual(pauses, [50, 100, 200, 400, 800, 1600, 3200].slice(0, calls - 1));
   }
 });
 

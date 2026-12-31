@@ -39,6 +39,8 @@ export interface World {
   end(): Promise<void>;
   now(): number;
   say(line: string): void;
+  /** what one thread of these plans may start at most, and how many minutes all of it may take before it is cleaned up */
+  limits: { agents: number; minutes: number };
 }
 
 const MINUTE = 60_000;
@@ -128,7 +130,7 @@ interface Thread {
 }
 
 export async function handPlan(args: string[], world: World): Promise<number> {
-  const { gh, host, say, now } = world;
+  const { gh, host, say, now, limits } = world;
   const restart = args.includes('--restart');
   const codex = args.includes('--codex') ? args[args.indexOf('--codex') + 1] : undefined;
   if (args.length !== Number(restart) + (codex ? 2 : 0)) {
@@ -149,6 +151,8 @@ export async function handPlan(args: string[], world: World): Promise<number> {
   let repository = '';
   let login = '';
   let began = false;
+  const latest = now() + limits.minutes * MINUTE;
+  let cleaning = false;
 
   const stateOf = async (thread: Thread) => (await readThread(thread.folder)) as unknown as Led | undefined;
   /** asked of git once, since every look needs it */
@@ -167,7 +171,9 @@ export async function handPlan(args: string[], world: World): Promise<number> {
     for (const thread of threads) {
       const led = await stateOf(thread);
       if (!led) continue;
-      const paths = [led.tree?.path, ...(await runsOf(led)).flatMap((r) => Object.values(r.workers).map((w) => w.worktree))];
+      const agents = (await runsOf(led)).flatMap((r) => Object.values(r.workers));
+      if (!cleaning && agents.length > limits.agents) throw new Error(`${thread.name} has started ${agents.length} agents, at most ${limits.agents} may be`);
+      const paths = [led.tree?.path, ...agents.map((w) => w.worktree)];
       try {
         for (const path of new Set(paths)) {
           if (!path || !existsSync(path)) continue;
@@ -190,6 +196,7 @@ export async function handPlan(args: string[], world: World): Promise<number> {
       await look();
       if (await holds()) return;
       if (now() > end) throw new Error(`not within ${minutes} minutes: ${what}`);
+      if (!cleaning && now() > latest) throw new Error(`not within ${limits.minutes} minutes in all: ${what}`);
     }
   }
 
@@ -366,6 +373,7 @@ export async function handPlan(args: string[], world: World): Promise<number> {
 
   /** Removes all that was made. What cannot be removed is named. */
   async function clean(): Promise<void> {
+    cleaning = true;
     const left = async (what: string, work: () => Promise<unknown>) => {
       try {
         await work();
@@ -401,8 +409,8 @@ export async function handPlan(args: string[], world: World): Promise<number> {
       });
     }
     // the name is written down before the repository is made, so it is here also when making it failed half way
-    const written = await readText(join(folder, 'repository')).catch(() => undefined);
-    if (written) await left(`the repository ${written}`, () => deleteRepository(folder, written, gh));
+    const written = (await readText(join(folder, 'repository')).catch(() => '')).split('\n')[0];
+    if (written) await left(`the repository ${written}`, () => deleteRepository(folder, gh));
     if (clone) say('the clone stays in the list of projects of Orca until `plasma prune`');
     // with something left, the folder says what and where
     if ([...failures].some((failure) => failure.startsWith('left behind'))) say(`kept for a look: ${folder}`);
@@ -457,6 +465,7 @@ async function realWorld(): Promise<World> {
     end: async () => void (await daemon(['stop'])),
     now: Date.now,
     say: (line) => console.log(line),
+    limits: { agents: 12, minutes: 100 },
   };
 }
 

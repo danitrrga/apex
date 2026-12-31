@@ -5,9 +5,9 @@ import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { run } from './programs.ts';
 
-/** `call`, tried five times in all with a growing pause while Windows refuses it: another process has the file open. */
+/** `call`, tried again with a growing pause, for six seconds in all, while Windows refuses it: another process has the file open. */
 export async function retried<T>(call: () => Promise<T>, pause: (ms: number) => Promise<unknown> = sleep): Promise<T> {
-  for (let ms = 50; ms <= 400; ms *= 2) {
+  for (let ms = 50; ms <= 3200; ms *= 2) {
     try {
       return await call();
     } catch (error) {

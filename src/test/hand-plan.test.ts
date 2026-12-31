@@ -79,9 +79,13 @@ function toys(options: Options = {}) {
     const words = args.join(' ');
     if (words === 'api user --jq .login') return ok('toy-account\n');
     const [group, verb, name] = args;
-    if (group === 'repo' && verb === 'create' && words === `repo create ${name} --private --add-readme`) {
-      repositories.add(name!);
-      return ok();
+    if (group === 'api' && verb === 'user/repos' && words.endsWith(' -F private=true -F auto_init=true')) {
+      const made = `toy-account/${args[3]!.replace('name=', '')}`;
+      repositories.add(made);
+      return ok(JSON.stringify({ id: 4711, full_name: made, private: true }));
+    }
+    if (group === 'api' && args.length === 2 && repositories.has(verb!.replace(/^repos\//, ''))) {
+      return ok(JSON.stringify({ id: 4711, full_name: verb!.replace(/^repos\//, '') }));
     }
     if (group === 'repo' && verb === 'clone' && args.length === 4 && repositories.has(name!)) {
       const bare = join(dir, 'origin.git');
@@ -235,6 +239,7 @@ function toys(options: Options = {}) {
         orca.fail('status', 'restarting', 'restarting');
       }
     },
+    limits: { agents: 12, minutes: 100 },
   };
   /** without `--restart` nothing holds the builders back */
   const release = () => (held = false);
@@ -287,4 +292,18 @@ test('what was made is removed also when the script fails', async () => {
   assert.equal(code, 1, w.text());
   assert.match(w.text(), /FAIL: the checks of the pull request of two-tasks are not green/);
   assert.equal(w.repositories.size, 0, `repositories left = ${w.repositories.size}, want 0`);
+});
+
+test('more agents or more time than allowed ends the script, and nothing is left', async () => {
+  for (const [limits, why] of [
+    [{ agents: 1, minutes: 100 }, /FAIL: two-tasks has started 2 agents, at most 1 may be/],
+    [{ agents: 12, minutes: 0 }, /FAIL: not within 0 minutes in all/],
+  ] as const) {
+    const w = toys();
+    const code = await handPlan([], { ...w.world, limits });
+    assert.equal(code, 1, w.text());
+    assert.match(w.text(), why);
+    assert.equal(w.repositories.size, 0, `repositories left = ${w.repositories.size}, want 0`);
+    assert.ok(w.orca.workers.every((worker) => worker.state !== 'ready'), 'an agent is still at work');
+  }
 });
