@@ -95,7 +95,8 @@ function doing(at: NonNullable<Item['lead']['doing']>, parts: Part[]): string {
 
 /** Who waits for the owner, the first that fits; null: nobody does. */
 function wait(item: Item): string | null {
-  const theirs = item.prs?.find((p) => p.owner_merges)
+  const mine = item.prs?.filter((p) => p.owner_merges) ?? []
+  const theirs = mine.find((p) => p.since === item.lead.since) ?? mine[0]
   if (item.lead.state !== 'waiting' && !theirs) return null
   const asking = agentsOf(item).find((a) => a.agent.state === 'asking')
   // with one subphase its number says nothing: the line stands after the word Orchestrator
