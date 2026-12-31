@@ -446,6 +446,37 @@ def case_lock_probes():
     s.eq("probe: a file that is not there is no lock", sysutil.held(path + ".none"), None)
 
 
+def case_run_is_alive_by_process_and_lock():
+    """A run is alive only with a live process and a held branch lock. A run that was killed left its lock file behind, and its pid may now be another
+    process's (this one stands for it); a lock that cannot be read (a folder in the file's place) says nothing, so that run counts as alive.
+    Seen red: with every lock file counted as held: FAIL: a run whose process is dead = alive, want dead
+      with an unreadable lock counted as free: FAIL: a run whose lock cannot be read = dead, want alive"""
+    from apex.execute import cleanup, run
+    repo = helpers.toy_repo()
+    st = {"state": "active", "branch": "phase", "pid": os.getpid()}
+
+    def seen():
+        return "alive" if cleanup.running(repo, st) else "dead"
+
+    code = "import sys\nsys.path.insert(0, %r)\nfrom apex.execute import run\nlock = run.lock_branch(%r, 'phase')\nprint('LOCKED', flush=True)\nsys.stdin.read()\n"
+    holder = subprocess.Popen([PY, "-c", code % (os.path.join(ROOT, "lib"), repo)], cwd=repo, env=helpers.clean_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        s.eq("the run holds its lock", holder.stdout.readline().strip(), "LOCKED")
+        got = seen()
+        s.ok("a run whose process lives and holds its lock = %s, want alive" % got, got == "alive")
+    finally:
+        holder.kill()
+        holder.wait(timeout=30)
+    path = run.lock_path(repo, "phase")
+    s.ok("the killed run left its lock file", os.path.isfile(path))
+    got = seen()
+    s.ok("a run whose process is dead = %s, want dead" % got, got == "dead")
+    os.remove(path)
+    os.mkdir(path)
+    got = seen()
+    s.ok("a run whose lock cannot be read = %s, want alive" % got, got == "alive")
+
+
 def case_record_with_no_path():
     """A worktree record with no path (a start cut inside `worktree create`) is one `kept` line naming its branch, from `wave remove` and from a run's end that could not clean up.
     Seen red: FAIL: no path: wave remove keeps one line naming the branch -> []
@@ -633,6 +664,7 @@ case_dead_run_retired()
 case_retire_asks_once()
 case_retire_unanswered()
 case_lock_probes()
+case_run_is_alive_by_process_and_lock()
 case_listed_command_lines()
 case_record_with_no_path()
 case_unreadable_state()
