@@ -31,9 +31,9 @@
       "size": "big", "ui": true, "review": "blocking"
     },
     {
-      "id": "T4", "part": 3, "subphase": "02.4-chat-cards", "type": "feature", "wave": 4,
+      "id": "T4", "part": 3, "subphase": "02.4-chat-cards", "type": "feature", "wave": 3,
       "files": ["lib/apex/cards.py", "lib/apex/commands/card.py", "lib/apex/execute/cost.py", "lib/apex/routes.py", "templates/card.html", "agents/executor.md", "skills/", "docs/agent-guide.md", "NOTICE", "apps/webpage/src/content/docs/apex/", "tests/"],
-      "depends_on": ["T3"],
+      "depends_on": ["T2"],
       "tests": [],
       "size": "normal", "ui": true, "review": "blocking"
     },

@@ -40,9 +40,9 @@
       "id": "T3",
       "part": 3,
       "type": "feature",
-      "wave": 2,
+      "wave": 3,
       "files": ["lib/apex/cards.py", "tests/test_card.py"],
-      "depends_on": ["T1"],
+      "depends_on": ["T1", "T2"],
       "tests": [
         {"run": "python3 tests/test_card.py", "measures": "what a person reads on the cards of a plan, a pull request, a finished phase and a finished clean-up", "red": "with the words of the gate alone: `merge, for #7 with no review yet = a card, want none`; with goals that nobody judged counted: `finished = 0 of 5 goals are met, want 5 goals`; with a change that nobody had to read: `merged = #7, read by 0 reviewers, want #7`; with the chats of the repository where the command is typed: `price of the phase = $4.00, want $10.00`; with a chat that cannot be read left out of the sum: `price of the phase = $4.00, want none`; with only the runs that name the folder of the clean-up: `pieces = 1, want 2`"}
       ],
@@ -53,7 +53,7 @@
       "id": "T4",
       "part": 3,
       "type": "feature",
-      "wave": 3,
+      "wave": 4,
       "files": ["templates/card.html", "NOTICE"],
       "depends_on": ["T2"],
       "tests": [],
@@ -65,9 +65,9 @@
       "id": "T5",
       "part": 3,
       "type": "feature",
-      "wave": 3,
+      "wave": 5,
       "files": ["agents/executor.md", "skills/execute/references/executing.md", "skills/execute/references/phase-review.md", "skills/execute/references/closing.md", "skills/premortem/references/stop.md", "skills/heal/SKILL.md", "tests/test_skill_descriptions.py"],
-      "depends_on": ["T2", "T3"],
+      "depends_on": ["T2", "T3", "T4"],
       "tests": [
         {"run": "python3 tests/test_skill_descriptions.py", "measures": "that every card a skill asks for is one the command has, and that every card of the command is asked for somewhere, so that none is never seen", "red": "with a card that the command does not have: `executing.md asks for apex card done, the command has no such card`; with a card left out of the texts: `no skill asks for apex card heal`"}
       ],
@@ -299,3 +299,4 @@ Done when the test passes, with `tests/test_harness_neutral.py`, `tests/test_age
 
 ## Size
 Normal, five tasks in three waves. T1 fixes the shape that the others rest on. T2 and T3 share no file, and neither do T4 and T5, so each pair runs side by side. The part has no owner step but the look.
+The five tasks run one after the other, although T2 and T3, and T4 and T5, share no file: the page (02.3) and the factory phase build at the same time, and no more than three builders may run on this PC. The part is built on a branch of its own, `apex/v1-02-chat-cards`, from the head of 02.2, because the owner wants to see the cards soon.
