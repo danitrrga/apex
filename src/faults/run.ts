@@ -200,7 +200,7 @@ export async function main(argv: string[], print: (line: string) => void = conso
 
   /** The test files of `tests` that are green without a fault: only those can tell that a fault is there. */
   const judging = async (tests: string[]): Promise<string[]> => {
-    const unrun = tests.filter((test) => state.clean[test] !== 0);
+    const unrun = tests.filter((test) => !Object.hasOwn(state.clean, test));
     if (unrun.length) {
       const copy = await copyTree(root);
       try {

@@ -44,6 +44,11 @@ if (add(2, 3) !== 5) { console.log('FAIL: add(2, 3) is not 5'); process.exit(1);
   for (const [name, text] of Object.entries({ 'check.mjs': check, ...tests })) put(`tests/${name}`, text);
   put('src/faults/faults.json', JSON.stringify({ faults: Object.keys(plants).map((id) => ({ id, group: 'gate', what: id })) }));
   put('src/faults/plants-python.json', JSON.stringify(plants));
+  // a test file that is red without a fault, and counted too
+  put('tests/red.mjs', `import { appendFileSync } from 'node:fs';
+appendFileSync(${JSON.stringify(calls)}, 'run\\n');
+process.exit(1);
+`);
   const run = async (...args: string[]) => {
     const said: string[] = [];
     const code = await main(['--side', 'python', '--root', root, ...args], (line) => said.push(line));
@@ -100,11 +105,23 @@ test('a run goes on where it was, and starts again when the tree has changed', a
   }
 });
 
+// Seen red with only a green result remembered: 5 !== 4
+test('a test file that is red without a fault is tried once, not for every fault', async () => {
+  const tests = ['tests/check.mjs', 'tests/red.mjs'];
+  const t = toy({ caught: plant('a + b', 'a * b', tests), missed: plant('a - b', 'a + b', tests) });
+  try {
+    assert.equal((await t.run()).code, 0);
+    assert.equal(t.calls(), 4, 'each test file once without a fault, then the green one with each fault');
+  } finally {
+    t.remove();
+  }
+});
+
 // Each is a fault that would count as caught, or as missed, without anything having judged it.
 const UNJUDGED: [label: string, plants: Record<string, Plant>, tests: Record<string, string>][] = [
   ['a plant that breaks the syntax', { x: plant('a + b', 'a +') }, {}],
   ['a place that is there twice', { x: plant('export const', 'const') }, {}],
-  ['a test that is red without a fault', { x: plant('a + b', 'a * b', ['tests/red.mjs']) }, { 'red.mjs': 'process.exit(1);\n' }],
+  ['a test that is red without a fault', { x: plant('a + b', 'a * b', ['tests/red.mjs']) }, {}],
   ['a test that did not run', { x: plant('a + b', 'a * b', ['tests/skip.mjs']) }, { 'skip.mjs': 'process.exit(77);\n' }],
   ['a test that is not there', { x: plant('a + b', 'a * b', ['tests/none.mjs']) }, {}],
   ['no fault at all', {}, {}],
