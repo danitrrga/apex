@@ -23,7 +23,7 @@ type State = {
 type StepFile = {
   step?: string; args?: { findings?: string[] }
   result?: {
-    ok?: boolean; locked?: unknown; findings_check?: { ok?: boolean; open?: string[] }
+    ok?: boolean; locked?: unknown[]; findings_check?: { ok?: boolean; open?: string[] }
     criteria?: { id: string; met: string }[]; items?: { id: string }[]; routes?: Record<string, string>
   }
 }
@@ -282,7 +282,7 @@ function counted(memory: Memory, runs: Ran[]): Built['findings'] {
       if (result.ok === true) {
         for (const id of [...ids, ...carried]) merged.add(id)
         carried = []
-      } else if (result.findings_check?.ok !== false && !result.locked) carried.push(...ids)
+      } else if (result.findings_check?.ok !== false && !result.locked?.length) carried.push(...ids)
     }
     found += routes.size
     fixed += [...routes].filter(([id, route]) => route === 'fix' && merged.has(id)).length
