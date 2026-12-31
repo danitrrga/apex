@@ -32,7 +32,7 @@ function isZombie(pid: number): boolean {
 
 /** Starts a program that goes on after this one ends, with nothing to read or write, and gives its pid. */
 export async function startApart(program: string, args: string[], where: Pick<RunOptions, 'cwd' | 'env'> = {}): Promise<number> {
-  const child = spawn(programFile(program), args, { ...where, detached: true, stdio: 'ignore', windowsHide: true });
+  const child = spawn(programFile(program, where.env), args, { ...where, detached: true, stdio: 'ignore', windowsHide: true });
   await once(child, 'spawn');
   child.unref();
   return child.pid!;

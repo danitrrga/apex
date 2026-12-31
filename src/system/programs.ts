@@ -5,6 +5,11 @@ import { delimiter, isAbsolute, join } from 'node:path';
 
 const WINDOWS = process.platform === 'win32';
 
+/** One place whatever the working folder and, on Windows, the current drive: isAbsolute takes `\tools`, on whichever is current. */
+function isWhole(path: string): boolean {
+  return WINDOWS ? /^([a-z]:[\\/]|[\\/]{2}[^\\/])/i.test(path) : isAbsolute(path);
+}
+
 /**
  * The full path of `name` in the absolute folders of `path`. A relative or empty entry would let the working folder supply the
  * program, and on Windows a .cmd or .bat would be read again by cmd.exe, so only .exe and .com count there.
@@ -13,8 +18,7 @@ export function findProgram(name: string, path = process.env.PATH ?? ''): string
   if (/[\\/]/.test(name)) return undefined;
   for (const entry of path.split(delimiter)) {
     const dir = WINDOWS ? entry.trim().replace(/^"+|"+$/g, '') : entry;
-    // isAbsolute takes `\tools`, which is on whatever drive is current
-    if (WINDOWS ? !/^([a-z]:[\\/]|[\\/]{2}[^\\/])/i.test(dir) : !isAbsolute(dir)) continue;
+    if (!isWhole(dir)) continue;
     for (const extension of WINDOWS ? ['.exe', '.com'] : ['']) {
       const file = join(dir, name + extension);
       try {
@@ -29,9 +33,17 @@ export function findProgram(name: string, path = process.env.PATH ?? ''): string
   return undefined;
 }
 
-/** A full path as it is, a bare name through findProgram. Anything else is not found. */
-export function programFile(program: string): string {
-  const file = isAbsolute(program) ? program : findProgram(program);
+/** The PATH a program given `env` would see. */
+function searchPath(env: NodeJS.ProcessEnv): string | undefined {
+  if (!WINDOWS) return env.PATH;
+  // the name in any case; of several, Node hands a child the first in sorted order
+  const key = Object.keys(env).filter((name) => name.toUpperCase() === 'PATH' && env[name] !== undefined).sort()[0];
+  return key === undefined ? undefined : env[key];
+}
+
+/** A whole path as it is, a bare name through findProgram on the PATH of `env`. Anything else is not found. */
+export function programFile(program: string, env = process.env): string {
+  const file = isWhole(program) ? program : findProgram(program, searchPath(env) ?? '');
   if (!file) throw new Error(`program not found on PATH: ${program}`);
   return file;
 }
@@ -52,7 +64,7 @@ export interface RunOptions {
 /** Runs a program to its end. A run cut by the time limit, a signal or the size limit is an error, never a short answer. */
 export async function run(program: string, args: string[], options: RunOptions = {}): Promise<Output> {
   const { input, timeoutMs = 120_000, ...where } = options;
-  const file = programFile(program);
+  const file = programFile(program, where.env);
   return new Promise((resolve, reject) => {
     let late = false;
     const child = execFile(

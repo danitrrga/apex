@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
+import { startApart } from '../../system/processes.ts';
 import { findProgram, run } from '../../system/programs.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -56,6 +57,41 @@ test('row 40: only a real program is found: .exe and .com on Windows, an executa
     assert.equal(findProgram('e', `"${dir}"`), join(dir, 'e.com'));
     assert.equal(findProgram('e', dir.slice(2)), undefined, 'a folder without a drive');
   }
+});
+
+/** This environment with `path` as its one PATH, under the name `key`. */
+function withPath(path: string, key = WINDOWS ? 'Path' : 'PATH'): NodeJS.ProcessEnv {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH'));
+  return { ...env, [key]: path };
+}
+
+// Seen red: Missing expected rejection: the caller took the program away
+test('row 40: a program is looked for on the PATH the caller gives, not on the one of this process', async (t) => {
+  const path = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = path;
+  });
+  const [here, there] = [toy(t), toy(t)];
+  plant(here);
+  process.env.PATH = here;
+  await assert.rejects(run('apexprobe', ['-v'], { env: withPath('') }), /not found/, 'the caller took the program away');
+  await assert.rejects(startApart('apexprobe', ['-v'], { env: withPath('') }), /not found/);
+  await assert.rejects(run('apexprobe', ['-v'], { env: {} }), /not found/, 'an environment without a PATH');
+  process.env.PATH = there;
+  for (const key of WINDOWS ? ['Path', 'PATH', 'pAtH'] : ['PATH']) {
+    const out = await run('apexprobe', ['-v'], { env: withPath(here, key) });
+    assert.equal(out.stdout.trim(), process.version, key);
+  }
+  assert.ok((await startApart('apexprobe', ['-v'], { env: withPath(here) })) > 0);
+});
+
+// Seen red on Windows: Missing expected rejection. Elsewhere such a path is no path, and is not found either way.
+test('row 40: a path that is not whole is not taken as a full path', async (t) => {
+  const dir = toy(t);
+  plant(dir);
+  // on Windows: the same file without its drive, which would be read on whatever drive is current
+  const partial = WINDOWS ? join(dir, `apexprobe${EXE}`).slice(2) : `apexprobe${EXE}/.`;
+  await assert.rejects(run(partial, ['-v']), /not found/);
 });
 
 test('a run gives the exit code and both outputs, and hands over its input', async () => {
