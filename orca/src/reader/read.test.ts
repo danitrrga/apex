@@ -254,3 +254,14 @@ test('a pull request that a heal names later is asked for at once', async () => 
   assert.deepEqual(got, [7, 71, 72], `pull requests of the heal = [${got}], want 7, 71, 72`)
   assert.equal(given.memory.answers.size, records, 'the record of the list before stayed')
 })
+
+// Seen red with the view left empty: `view of a project at rest = null, want rest:v1/phase/01`.
+test('at rest the view is the item that was at work last, not the newest open one', async () => {
+  const rest = `${top}/rest`
+  write(`${rest}/.git/HEAD`, 'ref: refs/heads/master\n')
+  write(`${rest}/.apex/milestones/v1/phases/01-done/audit.tsv`, audit([100, 'closed']))
+  write(`${rest}/.apex/milestones/v1/phases/02-next/context.md`, '# Phase: Next\n')
+  const r = await read(input({ homes: [rest], roots: [rest], at: rest, wait: true }))
+  assert.equal(r.picture.view, 'rest:v1/phase/01', `view of a project at rest = ${r.picture.view}, want rest:v1/phase/01`)
+  assert.ok(r.picture.items['rest:v1/phase/01'])
+})
