@@ -1,0 +1,102 @@
+// What a person reads in the sidebar: one table. The expected words come from the plan of the page, not from a run of the code.
+// Seen failing, each with the code broken on purpose: `188000 seconds = 52h 13m, want 2d 4h` (a day counted in hours),
+// `closed, #143 is yours = Finished, want Waits for you` (a closed phase looked at first), `a part in its review = nothing, want
+// 07.2 is ready to look at` (the waits for a plan and for a review left without words).
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Agent, Item, Lead, Part, Pr, Step } from '../../orca/src/reader/shape.ts'
+import { agentName, clock, money, orchestrator, shortGoal, span } from './words.ts'
+
+const agent = (role: Agent['role'], state: Agent['state'] = 'done', title = 'r1-x'): Agent => ({
+  id: `${role}-${title}`, title, role, harness: null, model: null, state, needs: [], started: null, ended: null, asked: null,
+  usd: null, result: null, beats: null,
+})
+const step = (kind: Step['kind'], n: number, ...agents: Agent[]): Step => ({ kind, n, agents })
+const part = (num: string | null, ...steps: Step[]): Part => ({ num, name: null, state: 'active', steps })
+const pr = (number: number, owner_merges: boolean): Pr => ({
+  number, title: 't', url: 'https://example.com', state: 'open', part: null, merged_at: null, owner_merges, since: owner_merges ? 1 : null, checks: null,
+})
+const lead = (state: Lead['state'], doing: Lead['doing'] = null): Lead => ({ session: null, model: null, state, since: null, doing })
+const item = (over: Partial<Item> = {}): Item => ({
+  id: 'p/07', project: 'p', kind: 'phase', num: '07', name: 'Factory', stage: 'executing', started: null, ended: null,
+  lead: lead('working'), cost: { usd: null, by: { plan: null, lead: null, build: null, review: null, fix: null }, unpriced: [] },
+  goals: [], commits: null, findings: null, prs: null, parts: [], events: [], ...over,
+})
+
+const building = part('07.2', step('build', 2, agent('build', 'working')))
+const asking = part('07.2', step('build', 2, agent('build', 'asking')))
+const two = [part('07.1'), asking]
+const inReview = { stage: 'phase-review', parts: [part('07.2')], events: [{ at: 9, code: 'stage' as const, part: '07.2', stage: 'phase-review' }] }
+const closed = { stage: 'closed', ended: 9, lead: lead('done') }
+
+test('times', () => {
+  const rows: [number, string][] = [[20, '20s'], [200, '3m'], [21780, '6h 3m'], [90000, '25h 0m'], [188000, '2d 4h']]
+  for (const [seconds, want] of rows) assert.equal(span(seconds), want, `${seconds} seconds = ${span(seconds)}, want ${want}`)
+})
+
+test('the time of the day is that of this computer', () => {
+  assert.equal(clock(new Date(2026, 0, 1, 20, 5).getTime() / 1000), '20:05')
+})
+
+test('money', () => {
+  assert.equal(money(0), '$0.00')
+  assert.equal(money(59.970000000000006), '$59.97')
+  assert.equal(money(1234.4), '$1,234')
+  assert.equal(money(null), '—')
+})
+
+test('a goal is short up to its first full stop, colon or ", and"', () => {
+  const rows: [string, string][] = [
+    ['Threads end merged. At least one holds several.', 'Threads end merged'],
+    ['It runs alone: no step by hand.', 'It runs alone'],
+    ['The tests protect as much, and in less time.', 'The tests protect as much'],
+    ['words.test.ts is one table', 'words.test.ts is one table'],
+  ]
+  for (const [text, want] of rows) assert.equal(shortGoal(text), want)
+})
+
+test('the word on top and the line of the orchestrator', () => {
+  const rows: [string, Partial<Item>, string, string | null, boolean?][] = [
+    // name, item, word, line (null: not looked at), stale
+    ['no news wins over a question', { lead: lead('waiting'), parts: two }, 'No news', '07.2 asks', true],
+    ['an open question', { lead: lead('waiting'), parts: two }, 'Waits for you', '07.2 asks'],
+    ['a question in the only subphase', { lead: lead('waiting'), parts: [asking] }, 'Waits for you', 'asks'],
+    ['closed, #143 is yours', { ...closed, prs: [pr(143, true)] }, 'Waits for you', '#143 is yours'],
+    ['a part in its review', { lead: lead('waiting'), ...inReview }, 'Waits for you', '07.2 is ready to look at'],
+    ['a plan that is ready', { lead: lead('waiting'), stage: 'postmortem' }, 'Waits for you', 'The plan is ready'],
+    ['a prompt', { lead: lead('waiting') }, 'Waits for you', 'Asks you in the chat'],
+    ['paused', { lead: lead('paused'), parts: [building] }, 'Paused', 'Paused'],
+    ['idle', { lead: lead('idle') }, 'Idle', 'Idle'],
+    ['stopped, no reason known', { lead: lead('stopped'), parts: [building] }, 'Stopped', 'Stopped'],
+    ['finished', { ...closed, prs: [pr(143, false)] }, 'Finished', 'Closed the phase'],
+    ['building', { lead: lead('working', { step: 'wave', n: 2, of: 3, part: '07.2' }), parts: [building] }, 'Building', '07.2 wave 2 of 3'],
+    ['a phase without subphases', { lead: lead('working', { step: 'wave', n: 2, of: 2, part: null }), parts: [building] }, 'Building', 'Wave 2 of 2'],
+    ['a second round of review', { lead: lead('working', { step: 'review', n: null, of: null, part: '07.2' }), parts: [part('07.2', step('review', 1, agent('review')), step('review', 2, agent('review', 'working')))] }, 'Reviewing', '07.2 review 2'],
+    ['reviewing', { parts: [part('07.2', step('review', 1, agent('review', 'working')))] }, 'Reviewing', null],
+    ['repairing', { parts: [part('07.2', step('fix', 1, agent('fix', 'working')))] }, 'Repairing', null],
+    ['failed, nothing works', { parts: [part('07.2', step('build', 1, agent('build', 'failed')))] }, 'Failed', null],
+    ['nothing has started', {}, 'Starting', null],
+    ['in discussion', { stage: 'discuss' }, 'In discussion', null],
+  ]
+  for (const [name, over, word, line, stale] of rows) {
+    const got = orchestrator(item(over), stale ?? false)
+    assert.equal(got.word, word, `${name} = ${got.word}, want ${word}`)
+    if (line !== null) assert.equal(got.line, line, `${name} = ${got.line || 'nothing'}, want ${line}`)
+  }
+})
+
+test('the name of an agent: its title from the plan, else its role, never its unit', () => {
+  const review = step('review', 1, agent('review'))
+  const one = part('07.1', step('build', 1, agent('build', 'done', 'the folder on disk')), review, step('fix', 1, agent('fix')))
+  assert.equal(agentName(one.steps[0].agents[0], one), 'The folder on disk')
+  assert.equal(agentName(review.agents[0], one), 'Review')
+  assert.equal(agentName(one.steps[2].agents[0], one), 'Fix the findings')
+
+  const two = step('review', 2, agent('review', 'done', 'r1-a'), agent('review', 'done', 'r1-b'), agent('security', 'done', 'r1-sec'), agent('check', 'done', 'r1-v'))
+  const many = part('07.1', step('review', 1, agent('review')), two)
+  assert.deepEqual(two.agents.map((a) => agentName(a, many)), ['First review 2', 'Second review 2', 'Security review 2', 'Check the findings 2'])
+  assert.equal(agentName(many.steps[0].agents[0], many), 'Review')
+
+  const repairs = part('07.1', step('fix', 1, agent('fix', 'done', 'fix-1')), step('fix', 2, agent('fix', 'done', 'fix-2')))
+  assert.deepEqual(repairs.steps.map((s) => agentName(s.agents[0], repairs)), ['Repair', 'Repair 2'])
+})
