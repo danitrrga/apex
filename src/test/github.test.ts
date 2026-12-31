@@ -1,4 +1,7 @@
 // The open pull request of a branch, and which repository the live scripts may delete. No call reaches GitHub.
+//
+// Control, with closed ones counted too: pull request of the branch = the closed one, want the open one
+// Control, with the name not compared with the one that was made: delete of another repository = sent, want refused
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
