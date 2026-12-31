@@ -18,10 +18,13 @@ test('a tool call in words', () => {
 test('the last three calls, oldest first, and the ticks of the last five minutes, at most one in 5 s', () => {
   const h = hearing()
   h.tie('term', 'ws')
-  for (const [at, file] of [[1000, 'a'], [1100, 'b'], [1102, 'c'], [1400, 'd']] as const) {
-    h.call({ workspaceId: null, terminalId: 'term', tool: 'Read', input: { file_path: file } }, at)
-  }
-  assert.deepEqual(h.of('ws', 1401), { steps: [[1100, 'Reading b'], [1102, 'Reading c'], [1400, 'Reading d']], ticks: [1400] })
-  assert.deepEqual(h.of('ws', 1399)?.ticks, [1100, 1400])
+  const call = (at: number, file: string) => h.call({ workspaceId: null, terminalId: 'term', tool: 'Read', input: { file_path: file } }, at)
+  call(1000, 'a')
+  call(1100, 'b')
+  call(1102, 'c')
+  assert.deepEqual(h.of('ws', 1103)?.ticks, [1000, 1100])
+  call(1350, 'd')
+  assert.deepEqual(h.of('ws', 1351), { steps: [[1100, 'Reading b'], [1102, 'Reading c'], [1350, 'Reading d']], ticks: [1100, 1350] })
+  assert.deepEqual(h.of('ws', 1700)?.ticks, [])
   assert.equal(h.of('other', 1401), null)
 })
