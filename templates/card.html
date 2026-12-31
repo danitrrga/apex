@@ -18,7 +18,7 @@ html,body{margin:0}*{box-sizing:border-box}button{font:inherit;color:inherit;bac
 .more{font-size:11px;font-weight:500;color:var(--mf);padding:0 5px 0 3px;line-height:20px;font-variant-numeric:tabular-nums}
 .ln{position:absolute;top:13px;left:0;right:0;height:1px;background:var(--bo)}.col:last-child .ln{display:none}
 .tl{--s:20px;width:var(--s);height:var(--s);border-radius:5.5px;display:grid;place-items:center;position:relative;background:color-mix(in oklab,var(--k) var(--tint),var(--c1));color:color-mix(in oklab,var(--k) 78%,var(--fg))}.tl .i{width:11px;height:11px}.build{--k:var(--build)}.fix{--k:var(--fix)}.st .rv{--k:var(--rv)}
-.tl.todo{background:none;box-shadow:inset 0 0 0 1px var(--of);color:var(--of)}.tl.work{background:var(--k);color:#0a0a0a}.tl.asking{background:var(--wt);color:#0a0a0a}.tl.failed{background:var(--bd);color:#0a0a0a}.tl.stopped{background:color-mix(in oklab,var(--k) 24%,var(--c1))}
+.tl.todo{background:none;box-shadow:inset 0 0 0 1px var(--of);color:var(--of)}.tl.work{background:var(--k);color:#0a0a0a}.tl.failed{box-shadow:inset 0 0 0 1px var(--k)}.col:hover .mk{box-shadow:0 0 0 2px var(--c2)}.tl.stopped{background:color-mix(in oklab,var(--k) 24%,var(--c1))}
 .tx{padding:5px 8px 3px 3px;display:grid;align-content:start}.tx b{font-weight:500;font-size:12.5px;line-height:17px}.tx p{margin:0;color:var(--di);font-size:12px;line-height:16px}.tx b,.tx p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .col:hover .cap{background:var(--c2)}.col:hover p{color:var(--mf)}.col:focus-visible{outline:2px solid var(--mf);outline-offset:-2px}
 .on .cap{background:var(--c2);border-radius:8px 8px 0 0}.on .cap::after{content:'';position:absolute;left:0;right:0;top:100%;height:var(--t,30px);background:var(--c2)}
@@ -94,7 +94,8 @@ function icon(name) {
 const blocks = (n, state) => Array.from({ length: n }, () => el("u", state))
 const strip = (rows, cls) => el("span", "st " + cls, ...rows.map(row =>
   el("span", row[0] && (row[0].role === "review" ? "rv" : row[0].role), ...row.map(a => el("u", BLOCK[a.state])))))
-const tile = a => el("span", "tl " + a.role + " " + TILE[a.state], icon(a.role === "fix" ? "fix" : "build"))
+const MARK = { asking: "mk", failed: "mk x" }
+const tile = a => el("span", "tl " + a.role + " " + TILE[a.state], icon(a.role === "fix" ? "fix" : "build"), MARK[a.state] && el("i", MARK[a.state]))
 
 function head(solo) {
   const round = el("span", GOOD.includes(F.kind) ? "ok" : "ok n", icon(ROUND[F.kind]), F.mark && el("i", F.mark === "failed" ? "mk x" : "mk"))
