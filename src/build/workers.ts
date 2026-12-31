@@ -104,14 +104,6 @@ function same(a: string, b: string): boolean {
   return whole(a) === whole(b);
 }
 
-/** The reply line as the agent wrote it, with all its counts: the host names its word and path only. */
-function lineOf({ reply, text }: Transcript): string {
-  if (!reply) return '';
-  const head = `${reply.word} ${reply.path}`;
-  const written = text?.split('\n').map((line) => line.trim()).findLast((line) => line === head || line.startsWith(`${head} `));
-  return written ?? (reply.commits === undefined ? head : `${head} commits=${reply.commits}`);
-}
-
 export function workers({
   host, session, records, save, folder, run, permissions = 'deny', now = Date.now,
   sleep = (ms: number) => new Promise((done) => setTimeout(done, ms)),
@@ -320,7 +312,7 @@ export function workers({
       rec.idle_since ??= at;
       if (at - rec.idle_since >= IDLE_S) {
         const read = await host.read(rec.dispatch!);
-        const line = lineOf(read);
+        const line = read.reply?.line ?? '';
         if (rec.looked || (line && !rec.said.includes(line))) return judge(rec, read, line, mine);
         rec.looked = true;
         rec.idle_since = at;
@@ -356,7 +348,7 @@ export function workers({
     const mine = (await host.questions(session()))?.filter((q) => ids.includes(q.agent));
     if (!got.end && !got.exited) return running(rec, got, mine);
     const read = await host.read(rec.dispatch);
-    const line = lineOf(read);
+    const line = read.reply?.line ?? '';
     if (!line || rec.said.includes(line)) {
       rec.settled_since ??= seconds();
       if (seconds() - rec.settled_since < LINE_S) {

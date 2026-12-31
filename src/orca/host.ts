@@ -63,6 +63,8 @@ export interface Reply {
   word: string;
   path: string;
   commits?: number;
+  /** the whole line: a judging step reads the other counts too */
+  line: string;
 }
 
 export interface Transcript {
