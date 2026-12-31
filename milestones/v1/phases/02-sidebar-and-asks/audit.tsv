@@ -27,3 +27,5 @@ date	kind	sha	detail	rc
 2026-12-31T15:30:55Z	stage	cba1a4810fc4794cfde4e7aaeb5a785cf8dc21ac	planning the plans of 02.2 and 02.4 as amended; no change	
 2026-12-31T15:30:55Z	stage	cba1a4810fc4794cfde4e7aaeb5a785cf8dc21ac	postmortem the plan of 02.2 is checked before its run	
 2026-12-31T15:34:46Z	stage	eef6fdfd471c023154740f76b0aa95a93add84c4	executing part 1 goes on with 02.2, branch apex/v1-02-sidebar-and-asks; the two warnings of round 5 are in the plan	
+2026-12-31T16:42:16Z	stage	f726f8f01f25f13d545fbbe6d65a68a003a05b6a	phase-review part 2 starts, branch apex/v1-02-new-page on top of 02.2, whose pull request 144 waits for the merge of the owner	
+2026-12-31T16:42:16Z	stage	f726f8f01f25f13d545fbbe6d65a68a003a05b6a	executing part 2 branch apex/v1-02-new-page	

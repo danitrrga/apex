@@ -178,6 +178,7 @@ This part carries out the decisions on the look, the menu of the subphases, the 
 - `tsconfig.json`: the names of the old files go.
 - `skills/heal/SKILL.md`, step 8, one half sentence more, from the security review of 02.2: a merged pull request of a repository that is not public is not named in that line, because the documents may be public; the text says how many there were. The template and the guide say the same.
 - `orca/src/reader/main.ts` takes the filter of the `PATH` and the lookup of a program from `orca/src/run.ts` instead of its own copy, so that a rule about safety stands in one place.
+- Three small points of the reader, from its review, each with one row in its test: a program that failed is due again after 30 seconds, whatever its interval is (a laptop that wakes has no network for a moment, and pull requests would be gone for ten minutes); in a phase or part that was cancelled, a planned agent that never ran is not shown as done; an agent whose first try was another program's keeps the dots of its Claude try.
 - With data of the hard cases, and then with the real picture of two phases through `main.ts`, look at the page in Orca (`orca plugin shot`).
 
 Done when all states match, `npm run check` says that the bundle is fresh, `npm test`, `npm run types` and `orca plugin test orca` pass, and `pnpm docs-check` of the website is left to the checks.
