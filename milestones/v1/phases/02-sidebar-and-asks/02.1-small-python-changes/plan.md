@@ -24,9 +24,9 @@
       "id": "T2",
       "part": 1,
       "type": "feature",
-      "wave": 1,
+      "wave": 2,
       "files": ["lib/apex/plan.py", "templates/phase/plan.md", "agents/planner.md", "docs/agent-guide.md", "tests/test_plan.py"],
-      "depends_on": [],
+      "depends_on": ["T1"],
       "tests": [
         {"run": "python3 tests/test_plan.py", "measures": "that a task with a title is accepted, one without is accepted too, and an empty one is refused by name", "red": "on today's code: `tasks[T1].title: unknown field`"}
       ],
@@ -37,7 +37,7 @@
       "id": "T3",
       "part": 1,
       "type": "feature",
-      "wave": 2,
+      "wave": 3,
       "files": ["lib/apex/commands/stage.py", "docs/agent-guide.md", "tests/test_stages.py"],
       "depends_on": ["T2"],
       "tests": [
@@ -91,4 +91,4 @@ Done when the test passes, with `tests/test_state_cli.py`, `tests/test_apex_dir.
 **An owner step follows this part:** the approval in Orca (`../plan.md`, "For the owner"). That is why this task has a blocking review. The lead shows the list of rights that Orca prints. They are the same as today's.
 
 ## Size
-Small, three tasks. The guide is written by two of them, so they are in two waves.
+Small, three tasks. The guide is written by two of them, so they are in two waves. T2 needs nothing from T1: it waits for it only because the factory phase has two builders at work and no more than three may run on this PC at once.
