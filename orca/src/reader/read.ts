@@ -253,6 +253,7 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
     const nums = new Set(runsOf.get(d.id)!.map((r) => r.part))
     // where the parts have numbers, a run of the whole phase is none of them; else the phase is its one part
     if (d.parts.some((p) => p.num !== null) || [...nums].some((n) => n !== null)) nums.delete(null)
+    for (const num of d.dropped) nums.delete(num)
     const { id, project, kind, num, name, state, closed, usd } = d
     return { id, project, kind, num, name, state, closed, usd, pieces: nums.size, prs: fresh.rows.get(id) ?? null }
   }

@@ -333,7 +333,9 @@ export function readItem(doc: Doc, runs: Run[], now: Time, memory: Memory): Buil
     // what was cancelled is over too, but what never ran in it was not done
     const cancelled = doc.state === 'cancelled' || plan?.stage === 'cancelled'
     const steps = stepsOf(unitsOf(num ?? doc.num, plan, here, state === 'done' && !cancelled))
-    events.push(...eventsOf(num, steps))
+    // a cancelled subphase is not drawn; what its agents did is still paid for
+    const dropped = num !== null && doc.dropped.includes(num)
+    if (!dropped) events.push(...eventsOf(num, steps))
     for (const { agent, kind, tries } of steps.flatMap((s) => s.units)) {
       for (const { run, worker } of tries) {
         work.push({
@@ -348,6 +350,7 @@ export function readItem(doc: Doc, runs: Run[], now: Time, memory: Memory): Buil
         report: reportOf(last)?.path ?? null,
       }
     }
+    if (dropped) continue
     // a numbered part with no folder among the documents is named after the folder its runs worked in
     const folder = num === null || plan ? null : basename(slashed(here[0].state.part_dir))
     parts.push({

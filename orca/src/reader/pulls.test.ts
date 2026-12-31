@@ -12,7 +12,7 @@ const home = { id: 'shop', name: 'shop', main: shop }
 const phase: Doc = {
   id: 'shop:v1/phase/01', project: 'shop', kind: 'phase', num: '01', name: 'Alpha', state: 'active', closed: null, usd: null,
   milestone: 'shop:v1', home, folder: '.apex/milestones/v1/phases/01-alpha',
-  stage: 'executing', stageAt: 100, first: 50, goals: [], parts: [], events: [], prs: [], note: null, sessions: [],
+  stage: 'executing', stageAt: 100, first: 50, goals: [], parts: [], dropped: [], events: [], prs: [], note: null, sessions: [],
 }
 const heal: Doc = { ...phase, id: 'shop:v1/heal/02', kind: 'heal', num: '02', folder: '.apex/milestones/v1/heal/02-simpler' }
 

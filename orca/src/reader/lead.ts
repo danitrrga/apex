@@ -55,7 +55,7 @@ export function lead({ doc, runs, asked, prs, chats, turn, model }: Facts): Lead
   if (chat.state === 'blocked' || chat.state === 'waiting') return says('waiting', chat.updatedAt)
   if (chat.state === 'working') return says('working', null)
   // parts run side by side: each speaks through its newest run, so a good one of one part does not speak for another
-  const open = (r: Run) => (doc.parts.find((p) => p.num === r.part)?.stage ?? (r.part === null ? doc.stage : null)) !== 'closed'
+  const open = (r: Run) => !doc.dropped.includes(r.part ?? '') && (doc.parts.find((p) => p.num === r.part)?.stage ?? (r.part === null ? doc.stage : null)) !== 'closed'
   const failed = runs.filter((r, i) => runs.findIndex((o) => o.part === r.part) === i && r.bad && open(r))
   if (failed.length) return says('stopped', Math.max(...failed.map((r) => r.last)))
   if (runs.every((r) => r.live === false)) {
