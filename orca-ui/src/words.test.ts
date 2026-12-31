@@ -84,6 +84,8 @@ test('the word on top and the line of the orchestrator', () => {
     // seen failing before the words came from what is known: `never begun = In discussion, want Not started`
     ['never begun', { stage: null, lead: lead(null) }, 'Not started', 'Not started'],
     ['its chat unknown, nothing at work', { lead: lead(null) }, '', ''],
+    // seen failing with a heal read as a phase: `an open heal without a run = Not started, want `
+    ['an open heal without a run', { kind: 'heal', stage: null, lead: lead(null) }, '', ''],
   ]
   for (const [name, over, word, line, stale] of rows) {
     const got = orchestrator(item(over), stale ?? false)
@@ -105,6 +107,8 @@ test('beside the count, with nobody at work: only what is known', () => {
     ['at a prompt', { lead: lead('waiting') }, 'waits'],
     // seen failing the same way: `between two steps = starting, want working`
     ['between two steps', { parts: done }, 'working'],
+    // seen failing the same way: `an open heal without a run = not started, want nothing`
+    ['an open heal without a run', { kind: 'heal', stage: null, lead: lead(null) }, ''],
   ]
   for (const [name, over, want] of rows) {
     const got = atRest(item(over))

@@ -135,7 +135,8 @@ export function atRest(item: Item): string {
   if (item.lead.state === 'stopped') return 'stopped'
   if (item.prs?.some((p) => p.owner_merges)) return 'waits for the merge'
   if (item.lead.state === 'waiting') return 'waits'
-  if (!ran(item) && (item.stage === null || item.lead.state === 'idle')) return 'not started'
+  // a heal has no stage, so not started is a word for a phase
+  if (item.kind === 'phase' && !ran(item) && (item.stage === null || item.lead.state === 'idle')) return 'not started'
   return item.lead.state === 'working' ? (ran(item) ? 'working' : 'starting') : ''
 }
 
@@ -168,7 +169,7 @@ function current(item: Item): { word: string; tone: Tone; line: string } {
   if (busy) return says(WORKING[busy.step.kind][0], WORKING[busy.step.kind][1], line ?? undefined)
   if (agents.some((a) => a.agent.state === 'failed')) return says('Failed', 'x', line ?? undefined)
   if (!agents.length && item.stage === 'discuss') return says('In discussion', 'n', line ?? undefined)
-  if (item.stage === null && !ran(item)) return says('Not started', 'n', line ?? undefined)
+  if (item.kind === 'phase' && item.stage === null && !ran(item)) return says('Not started', 'n', line ?? undefined)
   if (state === null) return says('', 'n', line ?? '')
   // between two steps; starting only before the first agent has run
   return says(ran(item) ? 'Working' : 'Starting', 'n', line ?? undefined)
