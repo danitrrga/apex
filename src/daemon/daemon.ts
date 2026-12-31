@@ -24,7 +24,7 @@ export async function round(home: string, started: Map<string, number>, start: S
   for (const folder of await threadFolders(home)) {
     try {
       const pid = started.get(folder);
-      if ((pid && isAlive(pid)) || isHeld(lockOf(folder))) continue;
+      if ((pid && isAlive(pid)) || isHeld(lockOf(folder), 0)) continue;
       const thread = (await readThread(folder)) as Led | undefined;
       if (thread && movable(thread, await readEvents(folder))) started.set(folder, await start(folder, thread));
     } catch (error) {

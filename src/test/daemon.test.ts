@@ -190,8 +190,15 @@ function tests(): void {
     assert.deepEqual(starts.sort(), folders.sort(), 'one start for each thread');
     // a daemon that comes back knows no number: the lock says that the driver lives
     const locks = await Promise.all(folders.map((folder) => hold(lockOf(folder))));
+    let at = performance.now();
     await round(w.home, new Map(), start);
+    const rounded = performance.now() - at;
+    // two runs compared: a probe that waits for a holder takes its whole wait, and the round waits for none
+    at = performance.now();
+    for (const folder of folders) assert.equal(isHeld(lockOf(folder)), true);
+    const waited = performance.now() - at;
     locks.forEach((lock) => lock.close());
+    assert.ok(rounded < waited / 2, `a round over two held threads = ${Math.round(rounded)} ms, two waiting probes = ${Math.round(waited)} ms`);
     assert.equal(starts.length, 2, `drivers started beside a living one = ${starts.length - 2}, want 0`);
     // one that cannot be read is left
     writeFileSync(join(folders[0]!, 'thread.json'), 'not json');
