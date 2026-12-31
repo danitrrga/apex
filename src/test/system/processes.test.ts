@@ -9,7 +9,7 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { isAlive, startApart } from '../../system/processes.ts';
-import { findProgram, run } from '../../system/programs.ts';
+import { findPython, run } from '../../system/programs.ts';
 
 async function until(what: string, is: () => boolean): Promise<void> {
   for (let n = 0; !is(); n++) {
@@ -56,8 +56,8 @@ test('a program that cannot be started is an error', async () => {
 });
 
 test('row 43: an ended process that its parent has not reaped is not alive', async (t) => {
-  const python = findProgram('python3') ?? findProgram('python');
-  if (!python || (await run(python, ['-c', ''])).code !== 0) return t.skip('python is not installed');
+  const python = await findPython();
+  if (!python) return t.skip('python is not installed');
   const dir = toy(t);
   const pidFile = join(dir, 'pid');
   const script = `import os, subprocess, sys, time

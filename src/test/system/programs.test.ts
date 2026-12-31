@@ -9,7 +9,7 @@ import { delimiter, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { startApart } from '../../system/processes.ts';
-import { findProgram, run } from '../../system/programs.ts';
+import { findProgram, findPython, run } from '../../system/programs.ts';
 
 const WINDOWS = process.platform === 'win32';
 const EXE = WINDOWS ? '.exe' : '';
@@ -92,6 +92,27 @@ test('row 40: a path that is not whole is not taken as a full path', async (t) =
   // on Windows: the same file without its drive, which would be read on whatever drive is current
   const partial = WINDOWS ? join(dir, `apexprobe${EXE}`).slice(2) : `apexprobe${EXE}/.`;
   await assert.rejects(run(partial, ['-v']), /not found/);
+});
+
+// Seen red: the requested module does not provide an export named 'findPython'
+test('the Python taken is the first that answers: `python` first on Windows, `python3` first elsewhere', async (t) => {
+  const dir = toy(t);
+  const [first, second] = (WINDOWS ? ['python', 'python3'] : ['python3', 'python']).map((name) => join(dir, name + EXE)) as [string, string];
+  // a stand-in that answers: a copy of Node, which reads `-c <file>` as "check this file", and a shell script elsewhere
+  const good = join(dir, 'good.js');
+  writeFileSync(good, '');
+  const answers = (file: string) => {
+    if (WINDOWS) copyFileSync(process.execPath, file);
+    else writeFileSync(file, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  };
+  const fails = (file: string) => writeFileSync(file, WINDOWS ? 'no program' : '#!/bin/sh\nexit 9\n', { mode: 0o755 });
+  assert.equal(await findPython(good, dir), undefined, 'none there');
+  fails(first);
+  assert.equal(await findPython(good, dir), undefined, 'one that does not answer');
+  answers(second);
+  assert.equal(await findPython(good, dir), second);
+  answers(first);
+  assert.equal(await findPython(good, dir), first);
 });
 
 test('a run gives the exit code and both outputs, and hands over its input', async () => {

@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { hold, isHeld } from '../../system/locks.ts';
 import { isAlive, startApart } from '../../system/processes.ts';
-import { findProgram, run } from '../../system/programs.ts';
+import { findPython, run } from '../../system/programs.ts';
 
 async function until(what: string, is: () => boolean): Promise<void> {
   for (let n = 0; !is(); n++) {
@@ -73,11 +73,6 @@ test('a reader that holds the lock for an instant is not a holder', async (t) =>
   await ended;
 });
 
-async function findPython(): Promise<string | undefined> {
-  const python = findProgram('python3') ?? findProgram('python');
-  return python && (await run(python, ['-c', 'import sqlite3'])).code === 0 ? python : undefined;
-}
-
 // holds the lock and writes `ready`, or says that it is busy
 const PY_HOLD = `import sqlite3, sys, time
 con = sqlite3.connect(sys.argv[1], timeout=0)
@@ -105,7 +100,7 @@ for n in range(int(sys.argv[3])):
 `;
 
 test('trial 2: Python and Node hold one lock, and it is free when its holder dies', async (t) => {
-  const python = await findPython();
+  const python = await findPython('import sqlite3');
   if (!python) return t.skip('python with sqlite3 is not installed');
   const dir = toy(t);
   const path = join(dir, 'a.db');
@@ -127,7 +122,7 @@ test('trial 2: Python and Node hold one lock, and it is free when its holder die
 });
 
 test('trial 2: two programs of each language add to one number 600 times and get 600', async (t) => {
-  const python = await findPython();
+  const python = await findPython('import sqlite3');
   if (!python) return t.skip('python with sqlite3 is not installed');
   const dir = toy(t);
   const [path, number, script] = [join(dir, 'a.db'), join(dir, 'number'), join(dir, 'add.mjs')];

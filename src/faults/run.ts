@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { writeWhole } from '../system/files.ts';
-import { findProgram, run, type Output } from '../system/programs.ts';
+import { findPython, run, type Output } from '../system/programs.ts';
 
 interface Plant {
   file: string;
@@ -111,16 +111,15 @@ async function copyTree(root: string): Promise<Copy> {
   return { tree, env, remove };
 }
 
-function python(): string {
-  const names = process.platform === 'win32' ? ['python', 'python3'] : ['python3', 'python'];
-  const found = names.find((name) => findProgram(name));
+async function python(): Promise<string> {
+  const found = await findPython();
   if (!found) throw new Error('no python on PATH');
   return found;
 }
 
-function runTest(copy: Copy, test: string): Promise<Output> {
+async function runTest(copy: Copy, test: string): Promise<Output> {
   const options = { cwd: copy.tree, env: copy.env, timeoutMs: TEST_LIMIT_MS };
-  if (test.endsWith('.py')) return run(python(), [test], options);
+  if (test.endsWith('.py')) return run(await python(), [test], options);
   // src/test/run.ts counts what ran: Node itself passes a file without a test
   if (test.endsWith('.test.ts')) return run(process.execPath, ['src/test/run.ts', basename(test, '.test.ts')], options);
   return run(process.execPath, [test], options);
@@ -156,7 +155,7 @@ async function plantInto(copy: Copy, { file, text, new: next }: Plant): Promise<
     return;
   }
   const check = file.endsWith('.py')
-    ? await run(python(), ['-c', 'import sys; compile(open(sys.argv[1], "rb").read(), sys.argv[1], "exec")', file], { cwd: copy.tree })
+    ? await run(await python(), ['-c', 'import sys; compile(open(sys.argv[1], "rb").read(), sys.argv[1], "exec")', file], { cwd: copy.tree })
     : /\.(mjs|js)$/.test(file) ? await run(process.execPath, ['--check', file], { cwd: copy.tree }) : undefined;
   if (check && check.code !== 0) throw unreadable(saw(check));
 }

@@ -33,6 +33,18 @@ export function findProgram(name: string, path = process.env.PATH ?? ''): string
   return undefined;
 }
 
+/**
+ * The first Python on `path` that runs `code` to exit 0. Windows asks `python` first: its `python3` can be the Store's stub,
+ * which runs nothing.
+ */
+export async function findPython(code = '', path?: string): Promise<string | undefined> {
+  for (const name of WINDOWS ? ['python', 'python3'] : ['python3', 'python']) {
+    const file = findProgram(name, path);
+    if (file && (await run(file, ['-c', code]).then((out) => out.code === 0, () => false))) return file;
+  }
+  return undefined;
+}
+
 /** The PATH a program given `env` would see. */
 function searchPath(env: NodeJS.ProcessEnv): string | undefined {
   if (!WINDOWS) return env.PATH;
