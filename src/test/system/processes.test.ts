@@ -1,6 +1,7 @@
 // Row 43 of the map, and starting a process apart from its parent.
 //
 // Control, with every error of signal 0 read as dead: row 43: false !== true
+// Control, with the step started by `run`: output after its parent was killed = nothing, want its last line
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -64,7 +65,7 @@ test('a step started with files gives its number, then its exit code and what it
   const step = await startWithFiles(process.execPath, ['-e', code], files, { cwd: dir });
   assert.ok(step.pid > 0);
   assert.equal(await step.ended, 3);
-  assert.equal(readFileSync(files.stdout, 'utf8').trim(), realpathSync(dir));
+  assert.equal(realpathSync.native(readFileSync(files.stdout, 'utf8').trim()), realpathSync.native(dir));
   assert.equal(readFileSync(files.stderr, 'utf8'), 'wrong');
 });
 

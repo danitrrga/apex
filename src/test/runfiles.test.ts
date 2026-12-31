@@ -1,5 +1,7 @@
 // The run files of the new loop are the ones today's commands read. Python is asked: `apex wave list`, and config.apex_dir.
 //
+// Control, with the lock of the branch not taken: apex wave list = dead, want alive
+// Control, with `fallback` left out of a new run: keys not written: fallback
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -44,6 +46,8 @@ function toy(t: TestContext): Toy {
   });
   writeFileSync(join(dir, 'gitconfig'), '');
   const env = { ...process.env, HOME: dir, USERPROFILE: dir, CLAUDE_CONFIG_DIR: dir, GIT_CONFIG_GLOBAL: join(dir, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1' };
+  // apexFolder runs git in this process
+  Object.assign(process.env, { GIT_CONFIG_GLOBAL: env.GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM: '1' });
   return { dir, env, open };
 }
 

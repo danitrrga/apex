@@ -2,6 +2,8 @@
 // start programs, merge, push, rebase or reset, which imports are allowed, and that no force is ever used.
 //
 // Control, with the force rule switched off: found nothing, want src/build/x.ts:1
+// Control, with no word excused: found src/build/x.ts:1: merges without a row in the table, want nothing, for ['wave', 'merge']
+// Control, with every word before it taken as an excuse: gh pr merge = found nothing, want src/build/x.ts:1
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, posix, sep } from 'node:path';

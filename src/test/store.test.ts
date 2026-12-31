@@ -1,5 +1,6 @@
 // What the daemon keeps of a thread: where it is, the thread's file, and the events that are only ever added to.
 //
+// Control, with no key compared on an event: events = 2, want 1
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -38,14 +39,15 @@ test('the file of a thread holds what was written last, with its schema', async 
 test('an event has the fields of Marshal Factory, and one whose key is there is not added again', async (t) => {
   const folder = join(toy(t), 't1');
   const event = { type: 'answered', version: 1, source: 'daemon', idempotency_key: 'request-1', payload: { text: 'yes' } };
-  assert.equal(await addEvent(folder, event), true);
-  assert.equal(await addEvent(folder, event), false);
+  const first = await addEvent(folder, event);
+  const second = await addEvent(folder, event);
   let events = await readEvents(folder);
   assert.equal(events.length, 1, `events = ${events.length}, want 1`);
+  assert.deepEqual([first, second], [true, false]);
   await addEvent(folder, { ...event, idempotency_key: 'request-2' });
   events = await readEvents(folder);
-  const { created_at, ...second } = events[1]!;
-  assert.deepEqual(second, { ...event, idempotency_key: 'request-2', seq: 2, stream: 't1', stream_version: 2 });
+  const { created_at, ...last } = events[1]!;
+  assert.deepEqual(last, { ...event, idempotency_key: 'request-2', seq: 2, stream: 't1', stream_version: 2 });
   assert.equal(new Date(created_at).toISOString(), created_at);
   assert.equal(readFileSync(join(folder, 'events.jsonl'), 'utf8').split('\n').length, 3, 'one line each, ended');
 });
