@@ -29,7 +29,7 @@ export type Call = { at: Time; model: string; side: boolean; tokens: Record<'inp
 
 export type Home = { id: string; name: string; main: string }
 export type Where = { item: string; part: string | null } // part: the num of the shape
-export type Whose = (repo: string, branch: string) => Where | null
+export type Whose = (repo: string, branch: string, by?: Time) => Where | null // by: when it was merged
 
 // T2: documents(homes, memory): Documents
 export type Documents = { milestones: Omit<Milestone, 'rows'>[]; docs: Doc[] }

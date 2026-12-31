@@ -110,7 +110,8 @@ function folderCalls(memory: Memory, projects: string, worktree: string): Call[]
 /** The chat that leads, between `from` and `to`: its own calls and those of its subagents. Null when a session cannot be read. */
 function chat(memory: Memory, projects: string, talk: Talk, now: Time): { lead: Call[]; plan: Call[] } | null {
   const { from, to, sessions } = talk
-  if (from === null || !sessions.length) return null
+  // work that was closed without ever being run here ends where it starts
+  if (from === null || (to !== null && to <= from) || !sessions.length) return null
   const during = (c: Call) => c.at >= from && c.at <= (to ?? now)
   let folders: string[]
   try {
@@ -130,7 +131,9 @@ function chat(memory: Memory, projects: string, talk: Talk, now: Time): { lead: 
     }
   })
   const found = read.filter((r) => r !== null)
-  return found.length < read.length ? null : { lead: found.flatMap((r) => r.lead), plan: found.flatMap((r) => r.plan) }
+  // with no call at all the window says nothing about the price, which is not the same as a price of 0
+  if (found.length < read.length || found.every((r) => !r.lead.length && !r.plan.length)) return null
+  return { lead: found.flatMap((r) => r.lead), plan: found.flatMap((r) => r.plan) }
 }
 
 /** More than 48 calls: their time in 48 equal steps, the first call of each. */
@@ -163,7 +166,7 @@ export function money(work: Work[], talk: Talk, now: Time, memory: Memory): Mone
   const beats: Money['beats'] = {}
   for (const agent of new Set(work.map((w) => w.agent))) {
     const calls = together(tries.filter((t) => t.agent === agent))
-    usd[agent] = calls && calls.every((c) => price(c) !== null) ? dollars(calls) : null
+    usd[agent] = calls?.length && calls.every((c) => price(c) !== null) ? dollars(calls) : null
     beats[agent] = calls && dots(calls)
   }
 
@@ -178,7 +181,8 @@ export function money(work: Work[], talk: Talk, now: Time, memory: Memory): Mone
     const all = tries.filter((t) => t.by === by)
     if (!all.length) return 0
     const claude = all.filter((t) => t.harness === 'claude')
-    return claude.length ? figure(together(claude)) : null // another program's price is not known
+    const calls = together(claude) // empty also when all are another program's, whose price is not known
+    return calls?.length ? figure(calls) : null
   }
   const by = { plan: figure(led && led.plan), lead: figure(led && led.lead), build: kind('build'), review: kind('review'), fix: kind('fix') }
   const last = led?.lead.reduce<Call | null>((a, c) => (a && a.at > c.at ? a : c), null)

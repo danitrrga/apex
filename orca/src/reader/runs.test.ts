@@ -6,12 +6,14 @@
 // Seen red with `locked: []` taken as locked: actual { found: 4, fixed: 1 }, expected { found: 4, fixed: 2 }.
 // Seen red with a part without a folder named by its bare slug: actual 'fix-that', expected 'Fix that'.
 // Seen red with an agent of a done part left open: `planned, never had a worker`, actual 'todo', expected 'done'.
+// Seen red with a merged pull request given the newest run of its branch: actual [[1, '07.2'], …], expected [[1, '07.1'], …].
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import type { Doc, DocPart, Memory } from './inside.ts'
+import { pulls } from './pulls.ts'
 import { findRuns, readItem } from './runs.ts'
 import type { Agent, Part } from './shape.ts'
 
@@ -291,6 +293,23 @@ test('a closed item shows what was built, and a part without a folder has its sl
   assert.deepEqual(read(old).parts.map((p) => [p.num, p.state]), [['03.1', 'done']])
   assert.deepEqual(agents(read(old).parts, '03.1').map((x) => [x.state, x.started, x.ended, x.result]), [['done', null, null, null]], 'planned, never had a worker')
   assert.deepEqual(read(cleanup).parts.map((p) => [p.num, p.name, p.state]), [['05', 'name of 05', 'done'], ['15', 'Fix that', 'done']])
+})
+
+test('two parts built on one branch: a merged pull request is that of the run that had begun by its merge', () => {
+  const branch = 'apex/v1-07-shared'
+  run('first', { dir: `${shop}/${PHASE}/07.1-cart`, branch, started: 7000 })
+  run('second', { dir: `${shop}/${PHASE}/07.2-pay`, branch, started: 8000 })
+  const { whose } = findRuns(homes, [shop, lib], docs, new Map(), memory)
+  const merged = (number: number, at: number) => ({
+    number, title: 't', url: `https://github.com/example/shop/pull/${number}`, headRefName: branch, state: 'MERGED',
+    mergedAt: new Date(at * 1000).toISOString(), isCrossRepository: false,
+  })
+  const got = pulls({
+    docs: [checkout], whose, repos: [shop], named: new Map(), open: new Map([[shop, {}]]),
+    all: new Map([[shop, [merged(1, 7500), merged(2, 8500)]]]),
+  })
+  assert.deepEqual(got.items.get(checkout.id)!.map((p) => [p.number, p.part]), [[1, '07.1'], [2, '07.2']])
+  assert.equal(whose(shop, branch)?.part, '07.2', 'asked without a time, as for an open one: the newest')
 })
 
 test('a phase without subphases has one part, named by the number of the phase in its ids', () => {
