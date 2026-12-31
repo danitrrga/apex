@@ -276,11 +276,12 @@ def case_close_closed(root, S):
     from apex.commands import wave as cmd
     from apex.execute import close as close_mod
     from apex.execute import run as run_mod
-    top = helpers.mkdtemp("apex-close-")
+    top = helpers.toy_repo()  # a close reads no cost for a folder in no repository, wherever the machine's temp folder is
     parcel = {"severity": "medium", "tags": [], "why": "src/a.py matches no tag"}
     common = [(cmd.base, "require_top", lambda cwd: top), (cmd.base, "out", lambda top, *a: "b"), (run_mod, "holder", lambda top, branch: None)]
     for code, arm_rc, reuse, end in ((0, 0, ({"head": "b"}, "r-1"), "done"), (1, 2, ({"head": "b"}, "r-1"), "failed"), (3, 0, None, "needs-owner")):
         phase, steps = os.path.join(top, str(code), "01-alpha"), []
+        os.makedirs(phase)
 
         def apex(top, *words, arm_rc=arm_rc, steps=steps):
             steps.append(words[1])
