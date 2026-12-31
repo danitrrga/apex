@@ -10,7 +10,7 @@ import { List } from './List.tsx'
 import { Merge } from './Merge.tsx'
 import { Icon, Tip } from './parts.tsx'
 import { Phase } from './Phase.tsx'
-import { span } from './words.ts'
+import { over, span } from './words.ts'
 
 /** What the owner has opened on one item. */
 export type Open = {
@@ -94,7 +94,7 @@ export function Page({ host, initial, at }: { host: Host; initial?: Initial; at?
     setChosen(next)
     if (!picture.items[next]) void host.load(next).then(setSidebar)
   }
-  const finished = item.stage === 'closed'
+  const finished = over(item)
 
   return (
     <div className="p">

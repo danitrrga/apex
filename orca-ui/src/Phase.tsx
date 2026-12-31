@@ -9,7 +9,7 @@ import { Flow, Icon } from './parts.tsx'
 import { inBlock, waveMap } from './room.ts'
 import { Steps } from './Steps.tsx'
 import { FOLD, measured, nowWave, Waves, wavesOf } from './Waves.tsx'
-import { COLOR, money, span } from './words.ts'
+import { COLOR, money, over, span } from './words.ts'
 import './phase.css'
 
 const PRICE: [By, string, string][] = [
@@ -28,7 +28,7 @@ function counts(item: Item, agents: Agent[]) {
   if (lines.length) {
     return lines.map(([n, word, tone]) => <span key={word} className={String(tone)} data-tip={`${n} ${word}`}><i />{n}<em>{word}</em></span>)
   }
-  const why = item.stage === 'closed' ? 'all done'
+  const why = over(item) ? 'all done'
     : item.lead.state === 'stopped' ? 'stopped'
     : item.prs?.some((p) => p.owner_merges) ? 'waits for the merge'
     : item.lead.state === 'idle' ? 'not started' : 'starting'

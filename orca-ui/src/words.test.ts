@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Agent, Item, Lead, Part, Pr, Step } from '../../orca/src/reader/shape.ts'
-import { agentName, clock, money, orchestrator, shortGoal, span } from './words.ts'
+import { agentName, clock, money, orchestrator, over, shortGoal, span } from './words.ts'
 
 const agent = (role: Agent['role'], state: Agent['state'] = 'done', title = 'r1-x'): Agent => ({
   id: `${role}-${title}`, title, role, harness: null, model: null, state, needs: [], started: null, ended: null, asked: null,
@@ -82,6 +82,12 @@ test('the word on top and the line of the orchestrator', () => {
     assert.equal(got.word, word, `${name} = ${got.word}, want ${word}`)
     if (line !== null) assert.equal(got.line, line, `${name} = ${got.line || 'nothing'}, want ${line}`)
   }
+})
+
+// seen failing with only the stage looked at: `a heal that ended is not over`
+test('over: the stage closed, the end set or the lead done, never a cancelled one', () => {
+  assert.equal(over(item({ stage: 'premortem', ended: 9, lead: lead('done') })), true, 'a heal that ended is not over')
+  assert.equal(over(item({ stage: 'cancelled', ended: 9, lead: lead('done') })), false, 'a cancelled phase is over as if it were done')
 })
 
 test('the name of an agent: its title from the plan, else its role, never its unit', () => {
