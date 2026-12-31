@@ -192,6 +192,20 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      # The search for secrets (src/build/admit.ts) is tried with the real program, which no runner has. The version of
+      # ci.yml's `gitleaks` job; the sums are those of its release's checksums file.
+      - name: install gitleaks
+        shell: bash
+        env:
+          FILE: gitleaks_8.30.1_${{ matrix.os == 'windows-latest' && 'windows_x64.zip' || 'linux_x64.tar.gz' }}
+          SHA256: ${{ matrix.os == 'windows-latest' && 'd29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e' || '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb' }}
+        run: |
+          mkdir "$RUNNER_TEMP/gitleaks"
+          cd "$RUNNER_TEMP/gitleaks"
+          curl -sSfL --retry 3 -O "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$FILE"
+          echo "$SHA256  $FILE" | sha256sum -c -
+          case "$FILE" in *.zip) unzip -q "$FILE" ;; *) tar -xzf "$FILE" ;; esac
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
       - run: npm ci --ignore-scripts
       - run: node node_modules/typescript/bin/tsc -p .
       - run: node test/run.ts
