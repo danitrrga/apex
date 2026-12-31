@@ -49,6 +49,7 @@ ROWS = [
     ("tags label", None, "tags", ["label"], "put the parcel of base...HEAD on its PR as labels, a severity only raised: --pr N [--base REF] [--phase DIR]"),
     ("tags arm", None, "tags", ["arm"], "arm GitHub's auto-merge on a PR as the owner when the review gate would let it merge, else say why not: --pr N"),
     ("tags record", None, "tags", ["record"], "check a review record, or post it on the PR: (--check FILE | --post --pr N FILE) [--head SHA] [--base REF]"),
+    ("tags judge", None, "tags", ["judge"], "for another program, in JSON: the severity and tags of paths, what patterns cover, a catalogue checked: --ask FILE"),
     # the UI walk
     ("walk start", None, "walk", ["start"], "start the app and a headless browser for a part's walk, and arm the run: --dir D --part N --round K [--repo P]"),
     ("walk stop", None, "walk", ["stop"], "close a run's browser sessions, remove its login and profiles and stop the app: --run R | --dir D"),
