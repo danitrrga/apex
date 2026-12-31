@@ -49,10 +49,11 @@ function Numbers({ item, now, open, set }: Pick<Block, 'item' | 'now' | 'open' |
             <span className="ct">{counts(item, agents)}</span>
           </div>
         )}
-        <button aria-expanded={expanded} aria-label="Show what the price is made of" onClick={() => set({ price: !open.price })}>
+        <button disabled={usd === null} aria-expanded={usd === null ? undefined : expanded}
+          aria-label={usd === null ? undefined : 'Show what the price is made of'} onClick={() => set({ price: !open.price })}>
           {/* a price nobody knows is left out with its place */}
           {usd !== null && <b>{usd ? money(usd) : '$0'}</b>}
-          <span>{item.started !== null && span((item.ended ?? now) - item.started)}<Icon name="chevron" /></span>
+          <span>{item.started !== null && span((item.ended ?? now) - item.started)}{usd !== null && <Icon name="chevron" />}</span>
         </button>
       </div>
       {expanded && (
@@ -68,7 +69,11 @@ function Numbers({ item, now, open, set }: Pick<Block, 'item' | 'now' | 'open' |
   )
 }
 
-export function Phase({ sidebar, item, now, open, set, openAgent }: Block) {
+/** A phase made without runs, of which no price is known either, has nothing to draw. */
+export const Phase = (block: Block) =>
+  agentsOf(block.item.parts).length || block.item.cost.usd !== null ? <Drawn {...block} /> : null
+
+function Drawn({ sidebar, item, now, open, set, openAgent }: Block) {
   const box = useRef<HTMLElement>(null)
   const [width, setWidth] = useState(inBlock(340))
   useLayoutEffect(() => {
