@@ -16,6 +16,9 @@ const byNum = (a: { num: string }, b: { num: string }) => a.num.localeCompare(b.
 const RANK = { waits: 0, failed: 1, live: 2, todo: 3, done: 4 }
 const MARK = { waits: 'wait', failed: 'bad', todo: 'todo', done: 'done' }
 
+// what the piece's number adds to the item's, with its dot; a heal's pieces are numbered without it
+const badge = (part: Part, item: Item) => (part.num === null ? item.num : `.${part.num.replace(`${item.num}.`, '')}`)
+
 function subphase(part: Part, item: Item) {
   const agents = agentsOf(part)
   const state = stepState(part)
@@ -85,7 +88,7 @@ function Phases({ picture, rows, inside, onLoad, ...block }: Block & { picture: 
             set({ sub: partNum(part, item), wave: null, agent: null })
             onLoad(item.id)
           }}>
-            <span className={`nt ${mark}`}>{partNum(part, item).replace(`${item.num}.`, '')}</span>
+            <span className={`nt ${mark}`}>{badge(part, item)}</span>
             <b>{partName(part, item)}</b>
             <span className="s">{word}</span>
             <span className="mi">
