@@ -25,3 +25,7 @@ What was tried in the real Orca 1.4.316, by the lead, and what was seen. The lis
 - A wave without a known price keeps an empty column on the right. The card must close it.
 - The drawn titles are short. The headings of a real plan are longer and are cut with dots after about 45 letters at 720 px. A task's `title` (02.1) repairs that for new plans.
 - A run keeps when a worker started, not when it ended. The time of its report file is the nearest known moment.
+
+## How Orca shows the title of a mail
+
+Read on 2026-12-31 in the code of the installed Orca, not tried on the screen: a mail in a chat becomes one text of its title and then its body, in that order. A readable title is therefore the first thing in the row, and 02.7 is built.
