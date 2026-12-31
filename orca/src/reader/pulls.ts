@@ -132,7 +132,7 @@ export function pulls({ docs, whose, open, all, repos, named }: Given): Pulls {
   for (const [repo, list] of all) {
     for (const p of list as any[]) {
       byUrl.set(p.url.toLowerCase(), p)
-      const where = p.state === 'MERGED' && !p.isCrossRepository ? whose(repo, p.headRefName) : null
+      const where = p.state === 'MERGED' && !p.isCrossRepository ? whose(repo, p.headRefName, seconds(p.mergedAt)) : null
       if (where) add(where.item, fromList(p, where.part))
     }
   }

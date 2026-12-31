@@ -109,10 +109,11 @@ export function findRuns(homes: Home[], roots: string[], docs: Doc[], alive: Ali
   }
   runs.sort((a, b) => b.started - a.started)
   branches.sort((a, b) => b.started - a.started)
-  const whose: Whose = (repo, branch) => {
+  const whose: Whose = (repo, branch, by) => {
     const here = branches.filter((r) => r.repo === repo)
-    // the longest id: one run's name may begin another's
-    const run = here.find((r) => r.branch === branch) ??
+    // all parts of a phase share its branch, so a merge is not of a run that began after it; the longest id: one run's name may
+    // begin another's
+    const run = here.find((r) => r.branch === branch && (by === undefined || r.started <= by)) ??
       here.filter((r) => branch.startsWith(`apex-wt/${r.id}-`)).sort((a, b) => b.id.length - a.id.length)[0]
     if (run) return run.where
     const home = homes.find((h) => h.main === repo)
