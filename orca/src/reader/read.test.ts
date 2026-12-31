@@ -272,14 +272,26 @@ test('at rest the view is the item that was at work last, not the newest open on
     branch: 'apex/v1-01-r', part_dir: `${rest}/.apex/milestones/v1/phases/01-done`, state: 'done', step: 'start', started: 90,
     flags: {}, args: { waves: [], done: [] }, workers: {},
   })
-  const rows: [string, number, string][] = [
+  // a second project, whose one phase was at work before both until its run is written again
+  const other = `${top}/other`
+  write(`${other}/.git/HEAD`, 'ref: refs/heads/master\n')
+  write(`${other}/.apex/milestones/v1/phases/01-there/audit.tsv`, audit([80, 'closed']))
+  const there = `${other}/.git/apex/runs/s/state.json`
+  json(there, {
+    branch: 'apex/v1-01-s', part_dir: `${other}/.apex/milestones/v1/phases/01-there`, state: 'done', step: 'start', started: 80,
+    flags: {}, args: { waves: [], done: [] }, workers: {},
+  })
+  utimesSync(there, 90, 90)
+  const rows: [string, number, string, number?][] = [
     // seen failing with any run taken first: `a heal closed after the last run = rest:v1/phase/01, want rest:v1/heal/01`
     ['a heal closed after the last run', 200, 'rest:v1/heal/01'],
     ['a run after the heal closed', 200_000, 'rest:v1/phase/01'],
+    ['a run of the other project after that', 200_000, 'other:v1/phase/01', 300_000],
   ]
-  for (const [name, last, want] of rows) {
+  for (const [name, last, want, late] of rows) {
     utimesSync(file, last, last)
-    const got = (await read(input({ homes: [rest], roots: [rest], at: rest, wait: true }))).picture.view
+    if (late) utimesSync(there, late, late)
+    const got = (await read(input({ homes: [rest, other], roots: [rest, other], at: rest, wait: true }))).picture.view
     assert.equal(got, want, `${name} = ${got}, want ${want}`)
   }
 })
