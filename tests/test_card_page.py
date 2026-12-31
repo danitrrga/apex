@@ -4,6 +4,13 @@ and without a chat of Orca nothing happens.
 
 A toy repository holds the plans and the run files, and a folder of its own stands for the chat.
 
+Seen red before the command: FAIL: the waves that need words are said on stderr: 'apex: unknown command: card...'
+Seen red on variants of commands/card.py:
+  nothing remembered:                              FAIL: a second call with no new wave = a card, want nothing
+  a title put into the page as it is:              FAIL: a title with </script> ends the page's data
+  the whole path in the line for Orca:             FAIL: file = <folder>/apex-01.1-built-7eb2926c.html, want the bare name
+  the missing folder taken as a fault:             FAIL: without a chat of Orca: exit 1, want 0
+
 `python3 tests/test_card_page.py --pages <folder>` writes the page of each sample of tests/card_samples.json there instead, to look at.
 """
 import html.parser
