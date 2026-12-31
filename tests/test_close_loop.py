@@ -320,10 +320,11 @@ def case_update_pushed(S):
 
 
 def case_end_mail(S):
-    """The close inside a live Orca terminal with `--orchestrator` sends one status, `[<phase>] close <status>`, from its own terminal, after its last step; its body is the
+    """The close inside a live Orca terminal with `--orchestrator` sends one status, `<phase> is reviewed` or `the review of <phase> failed`, from its own terminal, after its last step; its body is the
     close's last line. The closing run's own `finish()` sends no `run <R> ...` mail, a part run still does. Two closes: one with a closing review (the toy's reviewers
     read too little for a medium parcel, so it ends failed: the mail says so) and a low parcel, which ends after the SKIP lines with no GitHub.
-    Red before: FAIL: one end mail after the arm: got ['[01-alpha] run ... done'], want ['[01-alpha] close done']"""
+    Red before: FAIL: one end mail after the arm: got ['[01-alpha] run ... done'], want ['[01-alpha] close done']
+    and while the title held the folder: FAIL: one end mail after the arm (low): the subjects: got ['[01-alpha] close done'], want ['Alpha is reviewed']"""
     docs = {"tasks": [wp.task("T1", 1, ["README.md"])], "files": {"T1": {"README.md": "docs\n"}}}
     for label, units, extra in (("reviewed", {"r1": {"mode": "ok", "findings": [FINDING]}, "fix-1": fixing(1)}, {}), ("low", {}, docs)):
         w = close_world(units=units, **extra)
@@ -338,7 +339,7 @@ def case_end_mail(S):
             last = [x for x in r.stdout.splitlines() if x.strip()][-1] if r.stdout.strip() else ""
             word = last.split(" ")[2].rstrip(":") if last.startswith("close %s " % phase) else None
             S.ok("one end mail after the arm (%s): the close ends with its last line" % label, word in ("done", "failed"), repr(last))
-            S.eq("one end mail after the arm (%s): the subjects" % label, [m["subject"] for m in got], ["[%s] close %s" % (phase, word)])
+            S.eq("one end mail after the arm (%s): the subjects" % label, [m["subject"] for m in got], [{"done": "Alpha is reviewed", "failed": "the review of Alpha failed"}.get(word)])
             S.ok("one end mail after the arm (%s): its body is the close's last line, from its own terminal" % label,
                  len(got) == 1 and got[0]["sender"] == "term_ext" and got[0]["body"].strip() == last, "%r / %r" % (got, last))
             if label == "low":
