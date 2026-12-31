@@ -14,7 +14,7 @@
     {
       "id": "C3",
       "text": "With nothing at work the sidebar shows the phase or heal that was at work last, with its list, and not an empty page.",
-      "measure": "One case in `read.test.ts`. The lead looks at a bot's folder while no run is open."
+      "measure": "The case of `read.test.ts` for the view at rest, with a second project. The lead looks at a bot's folder while no run is open."
     },
     {
       "id": "C2",
@@ -32,7 +32,6 @@
         "orca/src/worker.ts",
         "orca/src/worker.test.ts",
         "orca/src/reader/inside.ts",
-        "orca/src/reader/read.ts",
         "orca/src/reader/read.test.ts",
         "docs/agent-guide.md"
       ],
@@ -80,10 +79,10 @@ Read `## Rules for every task` in `../plan.md` first. This part carries out the 
 - One small function in `reader/inside.ts` beside `homesOf`, which reads the same file: the folders that `shows` names. A file that is missing, half written or of another shape names none, as there.
 - In `readOnce` of `worker.ts`, the homes are the folder's own project first, then those that `shows` of the same folder names, in that order, each once. For a worktree that folder is the main checkout. The file of a shown project is not asked again: a link is not followed twice.
 - **A named folder counts only when it is a local git project in the list Orca gives** (`project.list`, `kind` git and `hostId` local, as `roots` today). That one rule keeps out an address of another computer and a place the owner never opened, since a repository of somebody else can carry this file. Today `readOnce` calls `homesOf` before it reads the list; the list comes first now, because `homesOf` already touches the disk. A name is compared with `same` against the path Orca gives and against the real path of that one (Plasma writes real paths). Only Orca's path is resolved and handed on, never the text of the file.
-- **With nothing at work there is a view all the same.** Today `view` in `read.ts` is empty then, no item is in the picture, and the page says "No open phase" with no way to the list. In a bot's folder that is the usual case, and in a main checkout too. When neither the branch nor a single item at work gives a view and nothing is at work, it is the item that was at work last: the one with the newest run, else the one closed last. The page needs no change.
+- With nothing at work the reader gives the item that was at work last as the view. 02.3 brought that; here it only has to hold for two projects together, whichever of them it was.
 - No project left: the page says what it says today.
 - What stands on top is as it is: the item of the branch in view, else the only one at work, else what the page takes.
-- One case in `worker.test.ts`, seen red both ways named above, and one in `read.test.ts` for the view with nothing at work. No new test file.
+- One case in `worker.test.ts`, seen red both ways named above, and one more project in the case of `read.test.ts` for the view at rest. No new test file.
 - `docs/agent-guide.md`: the key in section 3 with the other keys of the file, and one sentence at the sidebar.
 - Two projects can both have a `v2`. Their cards are told apart by the names of the milestones, which both have here; nothing is added to the card.
 
