@@ -94,6 +94,18 @@ export function workTone(item: Item): 'w' | 'b' | 'r' | 'f' | 'n' {
   return at ? WORKING[at.step.kind][1] : 'n'
 }
 
+/** Whether an agent of the item ever ran. */
+export const ran = (item: Item): boolean => agentsOf(item).some((a) => a.agent.state !== 'todo')
+
+/** What stands beside the count with nobody at work, waiting or failed; empty: nothing is known. */
+export function atRest(item: Item): string {
+  if (over(item)) return 'all done'
+  if (item.lead.state === 'stopped') return 'stopped'
+  if (item.prs?.some((p) => p.owner_merges)) return 'waits for the merge'
+  if (!ran(item) && (item.stage === null || item.lead.state === 'idle')) return 'not started'
+  return item.lead.state === 'working' ? 'starting' : ''
+}
+
 /** The word on top and the line of the orchestrator. The first state that holds wins. */
 export function orchestrator(item: Item, stale: boolean): { word: string; tone: Tone; line: string } {
   const now = current(item)
@@ -115,6 +127,8 @@ function current(item: Item): { word: string; tone: Tone; line: string } {
   const busy = agents.find((a) => a.agent.state === 'working' || a.agent.state === 'asking')
   if (busy) return says(WORKING[busy.step.kind][0], WORKING[busy.step.kind][1], line ?? undefined)
   if (agents.some((a) => a.agent.state === 'failed')) return says('Failed', 'x', line ?? undefined)
-  const talking = !agents.length && (item.stage === null || item.stage === 'discuss')
-  return says(talking ? 'In discussion' : 'Starting', 'n', line ?? undefined)
+  if (!agents.length && item.stage === 'discuss') return says('In discussion', 'n', line ?? undefined)
+  if (item.stage === null && !ran(item)) return says('Not started', 'n', line ?? undefined)
+  if (state === null) return says('', 'n', line ?? '')
+  return says('Starting', 'n', line ?? undefined)
 }

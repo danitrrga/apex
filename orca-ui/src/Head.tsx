@@ -68,7 +68,7 @@ export function Head({ picture, item, stale, list, onList, onLoad }: Props) {
           ? <button className="ml" data-tip={`Milestone ${milestone.num}\nClick for the other milestones`} onClick={onList}>{milestone.num}</button>
           : <span />}
         <Dial picture={picture} item={item} onList={onList} onLoad={onLoad} />
-        <span className={`pl1 ${tone}`}>{moving ? <Glyph state="working" seed="w3" /> : <i />}{word}</span>
+        {word ? <span className={`pl1 ${tone}`}>{moving ? <Glyph state="working" seed="w3" /> : <i />}{word}</span> : <span />}
       </div>
       <button className="hd3 h10" aria-expanded={list} onClick={onList}>
         <h2 data-tip={`${item.num} ${item.name}`}>{item.name}</h2>

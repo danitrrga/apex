@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Agent, Item, Lead, Part, Pr, Step } from '../../orca/src/reader/shape.ts'
 import { openPart } from './part.ts'
-import { agentName, clock, money, orchestrator, over, shortGoal, span, workTone } from './words.ts'
+import { agentName, atRest, clock, money, orchestrator, over, shortGoal, span, workTone } from './words.ts'
 
 const agent = (role: Agent['role'], state: Agent['state'] = 'done', title = 'r1-x'): Agent => ({
   id: `${role}-${title}`, title, role, harness: null, model: null, state, needs: [], started: null, ended: null, asked: null,
@@ -77,11 +77,28 @@ test('the word on top and the line of the orchestrator', () => {
     ['failed, nothing works', { parts: [part('07.2', step('build', 1, agent('build', 'failed')))] }, 'Failed', null],
     ['nothing has started', {}, 'Starting', null],
     ['in discussion', { stage: 'discuss' }, 'In discussion', null],
+    // seen failing before the words came from what is known: `never begun = In discussion, want Not started`
+    ['never begun', { stage: null, lead: lead(null) }, 'Not started', 'Not started'],
+    ['its chat unknown, nothing at work', { lead: lead(null) }, '', ''],
   ]
   for (const [name, over, word, line, stale] of rows) {
     const got = orchestrator(item(over), stale ?? false)
     assert.equal(got.word, word, `${name} = ${got.word}, want ${word}`)
     if (line !== null) assert.equal(got.line, line, `${name} = ${got.line || 'nothing'}, want ${line}`)
+  }
+})
+
+// seen failing with every idle lead read as not started: `resting with work done = not started, want nothing`
+test('beside the count, with nobody at work: only what is known', () => {
+  const done = [part('07.1', step('build', 1, agent('build', 'done'), agent('build', 'todo')))]
+  const rows: [string, Partial<Item>, string][] = [
+    ['resting with work done', { lead: lead('idle'), parts: done }, ''],
+    ['resting before any work', { lead: lead('idle') }, 'not started'],
+    ['its chat unknown', { lead: lead(null), parts: done }, ''],
+  ]
+  for (const [name, over, want] of rows) {
+    const got = atRest(item(over))
+    assert.equal(got, want, `${name} = ${got || 'nothing'}, want ${want || 'nothing'}`)
   }
 })
 
