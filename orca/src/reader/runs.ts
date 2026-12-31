@@ -146,7 +146,9 @@ function stateOfTry({ worker, run }: Try): Agent['state'] {
 /** The report as the run folder keeps it: the path the worker's record names may be from before a rename. */
 function reportOf({ worker, folder }: Try): { path: string; at: Time } | null {
   if (!worker.report) return null
-  const path = `${folder}/reports/${basename(dirname(slashed(worker.report)))}/report.json`
+  const name = basename(dirname(slashed(worker.report)))
+  if (['', '.', '..'].includes(name)) return null // a worker wrote the path, and these leave the folder of its report
+  const path = `${folder}/reports/${name}/report.json`
   const at = modified(path)
   return at === null ? null : { path, at }
 }
