@@ -1,3 +1,7 @@
+// Seen red with only the newest run read: `agents of 07.1 = 2, want 7`.
+// Seen red with a second try counted again: `agents of 07.1 = 8, want 7`.
+// Seen red with a worker of a dead run taken as asking: `T2 = asking, want failed`.
+// Seen red with only the newest findings file read: `goal C1 = not known, want met`.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

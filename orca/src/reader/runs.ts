@@ -20,7 +20,7 @@ type State = {
   workers?: Record<string, Worker>
 }
 /** A step's file, `N-<kind>.json`. */
-type Call = {
+type StepFile = {
   step?: string; args?: { findings?: string[] }
   result?: {
     ok?: boolean; locked?: unknown; findings_check?: { ok?: boolean; open?: string[] }
@@ -249,13 +249,13 @@ function eventsOf(part: string | null, steps: ReturnType<typeof stepsOf>): Event
 }
 
 /** The steps a run's folder records, in their order. */
-function calls(memory: Memory, folder: string): { kind: string; call: Call }[] {
+function calls(memory: Memory, folder: string): { kind: string; call: StepFile }[] {
   return list(folder)
     .map((name) => ({ name, m: name.match(/^(\d+)-(.+)\.json$/) }))
     .filter((f) => f.m)
     .sort((a, b) => Number(a.m?.[1]) - Number(b.m?.[1]))
     .flatMap(({ name, m }) => {
-      const call = kept(memory, `${folder}/${name}`, (text) => JSON.parse(text) as Call | null)
+      const call = kept(memory, `${folder}/${name}`, (text) => JSON.parse(text) as StepFile | null)
       return call?.result ? [{ kind: m?.[2] as string, call }] : []
     })
 }
