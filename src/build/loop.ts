@@ -319,9 +319,12 @@ export function loop({
       const before = snaps[n];
       if (before !== 'ok') {
         const changes = await git.compare(job.repo, before!);
-        snaps[n] = 'ok';
-        await save();
+        // the start is kept while the group can go on: after a question, and until a run that ends for a change has ended
         if (changes.length) throw new End('needs-owner', `the shared git setup changed while ${tasks.map((t) => t.unit).join(', ')} ran: ${changes.join('; ')}`);
+        if (!asking) {
+          snaps[n] = 'ok';
+          await save();
+        }
       }
       if (asking) throw new Waits(asking);
     }

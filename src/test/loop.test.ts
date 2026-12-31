@@ -109,7 +109,7 @@ async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does, real =
   const state = (id: string) => JSON.parse(readFileSync(join(apex, 'runs', id, 'state.json'), 'utf8'));
   const has = (file: string) => (memory ? file in memory.files(repo) : existsSync(join(repo, file)));
   const commits = async () => (memory ? memory.count(repo) : Number((await git(repo, 'rev-list', '--count', 'HEAD')).out));
-  return { dir, repo, apex, partDirs, orca, host, hub, steps, driver, job, state, stopping, has, commits };
+  return { dir, repo, apex, partDirs, orca, host, hub, memory, steps, driver, job, state, stopping, has, commits };
 }
 
 type World = Awaited<ReturnType<typeof world>>;
@@ -173,6 +173,18 @@ describe('with a real repository', { concurrency: true }, () => {
     const got = await w.driver({ host }).build(w.job());
     assert.equal(got.kind, 'needs-owner', JSON.stringify(got));
     assert.match(got.kind === 'needs-owner' ? got.why : '', /core\.hookspath/i);
+  });
+
+  test('a change to the shared git setup made after an answer stops the run', async () => {
+    const w = await world({ waves: [['T1']] }, { does: { T1: 'asks' }, real: true });
+    const asked = await w.driver().build(w.job());
+    assert.ok(asked.kind === 'asking', JSON.stringify(asked));
+    const host: Host = { ...w.host, followUp: async (...args) => {
+      await git(w.repo, 'config', 'core.hooksPath', 'elsewhere');
+      return w.host.followUp(...args);
+    } };
+    const got = await w.driver({ host }).build({ ...w.job(), run: asked.run, answer: { worker: asked.worker, text: 'B' } });
+    assert.equal(got.kind, 'needs-owner', `run with core.hooksPath changed after the answer = ${got.kind}, want needs-owner`);
   });
 
   test('a merge that a cut left unfinished is ended before the next one', async () => {
@@ -250,6 +262,19 @@ test('rule 52: the reason of an end names no folder of this computer', async () 
   const got = await w.driver({ command }).build(w.job());
   assert.equal(got.kind, 'needs-owner');
   assert.equal(got.kind === 'needs-owner' && got.why, 'no tool in repo nor in repo/x');
+});
+
+test('a change to the shared git setup is not forgotten when the ending of the run fails once', async () => {
+  const w = await world({ waves: [['T1']] });
+  w.memory!.compare = async () => ['git config core.hookspath changed'];
+  const remove = w.memory!.removeWorktree;
+  w.memory!.removeWorktree = async (...args) => {
+    w.memory!.removeWorktree = remove;
+    throw new Cut();
+  };
+  await assert.rejects(w.driver().build(w.job()), Cut);
+  const got = await w.driver().build(w.job());
+  assert.equal(got.kind, 'needs-owner', `run whose ending failed once = ${got.kind}, want needs-owner`);
 });
 
 test('a council seat that cannot run is replaced by Claude, and state.json says so', async () => {
