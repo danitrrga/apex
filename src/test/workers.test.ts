@@ -258,7 +258,7 @@ const CASES: [rules: number[], name: string, check: () => Promise<void>][] = [
       assert.deepEqual(got.kind === 'working' && got.waits, { why: 'usage limit reached', until }, JSON.stringify(got));
     }
     assert.equal(w.orca.count('orchestration reply'), 0);
-    later(w, 10_000);
+    later(w, 5_100);
     is(await w.life.look(key), 'working', 'worker after its limit ended');
     const seat = await w.started({ unit: 'council-review', role: 'reviewer', stopAtLimit: true });
     w.orca.asks(w.dispatch(seat), 'usage limit reached', 'escalation', { continuesAt: new Date(w.orca.time + 1000_000).toISOString() });
