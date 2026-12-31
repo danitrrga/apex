@@ -2,6 +2,15 @@
 """lib/apex/cards.py (02.4 T1): what a person reads on the cards of a toy part while it is built, when it is built, when it asks and when it fails or stops.
 
 A toy repository holds the plans, the run files, the workers' reports and, in a config folder of its own, their transcripts. The time of now is given.
+
+Seen red on variants of cards.py:
+  an agent at work without a time:                 FAIL: time of a part at work = none, want 12m
+  a missing transcript counted as nothing:         FAIL: price of 01.1 with one transcript missing = $4.00, want none
+  a second try counted again:                      FAIL: agents of 01.1 = 4, want 3
+  the times of two agents side by side added:      FAIL: time of wave 1 = 20m, want 12m
+  an open question alone taken as asking:          FAIL: an agent that went on by itself = asking, want working
+  a live run taken as stopped:                     FAIL: stop, on a run that lives = a card, want none
+  the folder's name as the title of a phase:       FAIL: title = 01-alpha is built, want Alpha is built
 """
 import datetime
 import json
