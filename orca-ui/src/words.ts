@@ -136,7 +136,7 @@ export function atRest(item: Item): string {
   if (item.prs?.some((p) => p.owner_merges)) return 'waits for the merge'
   if (item.lead.state === 'waiting') return 'waits'
   if (!ran(item) && (item.stage === null || item.lead.state === 'idle')) return 'not started'
-  return item.lead.state === 'working' ? 'starting' : ''
+  return item.lead.state === 'working' ? (ran(item) ? 'working' : 'starting') : ''
 }
 
 /** The word of a row of which only its state is read: one that began and did not end has none. */
@@ -170,5 +170,6 @@ function current(item: Item): { word: string; tone: Tone; line: string } {
   if (!agents.length && item.stage === 'discuss') return says('In discussion', 'n', line ?? undefined)
   if (item.stage === null && !ran(item)) return says('Not started', 'n', line ?? undefined)
   if (state === null) return says('', 'n', line ?? '')
-  return says('Starting', 'n', line ?? undefined)
+  // between two steps; starting only before the first agent has run
+  return says(ran(item) ? 'Working' : 'Starting', 'n', line ?? undefined)
 }

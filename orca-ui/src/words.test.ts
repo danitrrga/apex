@@ -78,6 +78,8 @@ test('the word on top and the line of the orchestrator', () => {
     ['repairing', { parts: [part('07.2', step('fix', 1, agent('fix', 'working')))] }, 'Repairing', null],
     ['failed, nothing works', { parts: [part('07.2', step('build', 1, agent('build', 'failed')))] }, 'Failed', null],
     ['nothing has started', {}, 'Starting', null],
+    // seen failing with every lead between two steps read as starting: `between two steps = Starting, want Working`
+    ['between two steps', { parts: [part('07.2', step('build', 1, agent('build'), agent('build', 'todo')))] }, 'Working', 'Working'],
     ['in discussion', { stage: 'discuss' }, 'In discussion', null],
     // seen failing before the words came from what is known: `never begun = In discussion, want Not started`
     ['never begun', { stage: null, lead: lead(null) }, 'Not started', 'Not started'],
@@ -101,6 +103,8 @@ test('beside the count, with nobody at work: only what is known', () => {
     ['cancelled', { stage: 'cancelled', ended: 9, lead: lead('done') }, 'cancelled'],
     ['paused', { lead: lead('paused') }, 'paused'],
     ['at a prompt', { lead: lead('waiting') }, 'waits'],
+    // seen failing the same way: `between two steps = starting, want working`
+    ['between two steps', { parts: done }, 'working'],
   ]
   for (const [name, over, want] of rows) {
     const got = atRest(item(over))
