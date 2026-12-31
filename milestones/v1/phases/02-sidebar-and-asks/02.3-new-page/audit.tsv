@@ -1,2 +1,4 @@
 date	kind	sha	detail	rc
 2026-12-31T18:31:53Z	evidence	bb72197dd2a20bd1629672a52c9d07f838fb2df9	{"sha": "bb72197dd2a20bd1629672a52c9d07f838fb2df9", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-53012407393", "rc": 0}], "rc": 0}	0
+2026-12-31T18:45:25Z	evidence	67b19ee3386df9350d1ccc5238596e258ccf69da	{"sha": "67b19ee3386df9350d1ccc5238596e258ccf69da", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-53018973099", "rc": 0}], "rc": 0}	0
+2026-12-31T18:47:04Z	stage	ce0e117a003675e04c8bcd5bddec4b6ff99cc14f	reviewing part 2; built in 6 tasks and one repair round of the lead's own look (4 points); all 23 states compared with the approved page at three widths, and drawn with real data; the 13 points outside were settled by the joining task or are small faults of the preview only; filed: none	
