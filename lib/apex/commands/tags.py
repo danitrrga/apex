@@ -8,6 +8,10 @@
     apex tags sync   [--base REF] [--apply]
     apex tags label  --pr N [--base REF] [--phase DIR]
     apex tags arm    --pr N
+    apex tags judge  --ask FILE
+
+`judge` answers another program in JSON, by core.tags and core.globs; its form is in the guide (`### apex tags`). A wrong
+catalogue ends it with 2, where the other verbs end with 1.
 
 The catalogue is the one `REF` holds (core.tags.load), `REF` being `--base` or the project's default branch. `check` prints the
 parcel of REF...HEAD as `<severity> [<tags>]: <why>`, with the `tags` and `ui` of the phase's tasks (its plan.md and its
@@ -46,7 +50,7 @@ import sys
 import urllib.parse
 
 from apex import config, plan, state, sysutil
-from apex.core import arm, gh, reach, record, tags, trusted
+from apex.core import arm, gh, globs, reach, record, tags, trusted
 
 USAGE = ("usage: apex tags list [--base REF] [--json]\n"
          "       apex tags check [--base REF] [--phase DIR] [--labels a,b] [--json]\n"
@@ -54,8 +58,9 @@ USAGE = ("usage: apex tags list [--base REF] [--json]\n"
          "       apex tags audit [--base REF]\n"
          "       apex tags sync [--base REF] [--apply]\n"
          "       apex tags label --pr N [--base REF] [--phase DIR]\n"
-         "       apex tags arm --pr N\n")
-VALUED = ("--base", "--phase", "--labels", "--check", "--pr", "--head")
+         "       apex tags arm --pr N\n"
+         "       apex tags judge --ask FILE\n")
+VALUED = ("--base", "--phase", "--labels", "--check", "--pr", "--head", "--ask")
 
 
 class Usage(Exception):
@@ -421,6 +426,42 @@ def _arm(opts):
         return 2
 
 
+def _question(path):
+    """The question of `judge` as a dict: `paths` and `patterns`, lists of texts, and maybe `catalogue`."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            ask = json.load(f)
+    except (OSError, ValueError) as e:
+        raise tags.TagsError("cannot read the question %s: %s" % (path, e))
+    lists = ("paths", "patterns")
+    if not (isinstance(ask, dict) and set(ask) <= set(lists + ("catalogue",))
+            and all(isinstance(ask.get(k), list) and all(isinstance(x, str) for x in ask[k]) for k in lists)):
+        raise tags.TagsError("the question is an object with `paths` and `patterns`, lists of texts, and maybe `catalogue`")
+    return ask
+
+
+def _judge(opts):
+    if set(opts) != {"--ask"}:
+        raise Usage("judge takes --ask FILE alone")
+    try:
+        ask = _question(opts["--ask"])
+        if "catalogue" in ask:
+            catalogue = tags.validate(ask["catalogue"], "catalogue")
+        else:
+            catalogue = _load(_here(), _base({}, _cfg()))[0]
+    except tags.TagsError as e:
+        sys.stderr.write("apex tags: %s\n" % e)
+        return 2
+    judged = {}
+    for p in ask["paths"]:
+        parcel = tags.classify([p], catalogue)
+        judged[p] = {"severity": parcel["severity"], "tags": parcel["tags"]}
+    covered = {g: [p for p in ask["paths"] if globs.matches(p, g, nocase=True)] for g in ask["patterns"]}
+    print(json.dumps({"catalogue": catalogue, "paths": judged, "patterns": covered,
+                      "owner_merges": tags.owner_merges(catalogue), "severities": tags.SEVERITIES}))
+    return 0
+
+
 def main(argv):
     verb, argv = (argv[0], argv[1:]) if argv else (None, [])
     try:
@@ -439,6 +480,8 @@ def main(argv):
             return _label(opts)
         if verb == "arm" and not rest:
             return _arm(opts)
+        if verb == "judge" and not rest:
+            return _judge(opts)
         raise Usage("unknown verb or argument")
     except Usage as e:
         sys.stderr.write("apex tags: %s\n%s" % (e, USAGE))

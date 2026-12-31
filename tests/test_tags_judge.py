@@ -6,7 +6,9 @@ The data is the real catalogue of apex (this repository's .github/tags.json) and
 copied-from: plasma .github/tags.json @2410a587 (PLASMA below: the floors and globs word for word, the descriptions left out)
 
 Seen red before the verb existed:
-  FAIL: plasma: judge answers: exit 2: apex tags: unknown option '--ask'
+  FAIL: plasma: judge answers: exit 2: apex tags: unknown verb: judge (arm|audit|check|label|list|record|sync)
+and with only the project's own catalogue read (core.tags._kept empty):
+  FAIL: plasma: tests/fixtures/toy-gate/.github/workflows/review-gate.yml: no area:gate, want area:gate: got 'medium' []
 """
 import json
 import os
@@ -101,10 +103,10 @@ r = judge({"paths": [], "patterns": [], "catalogue": wrong})
 s.eq("a wrong catalogue: exit 2 with the reason", (r.returncode, r.stdout, r.stderr), (2, "", "apex tags: catalogue: %s\n" % WHY))
 helpers.write(repo, ".github/tags.json", json.dumps(wrong))
 helpers.git(repo, "commit", "-qam", "wrong")
+today = helpers.apex(repo, "tags", "list")
+s.eq("the other verbs still end with 1 for it", (today.returncode, WHY in today.stderr), (1, True))
 r = judge({"paths": [], "patterns": []}, repo)
-s.eq("a wrong catalogue on the default branch: exit 2 with the reason", (r.returncode, r.stderr), (2, "apex tags: master:.github/tags.json: %s\n" % WHY))
-r = helpers.apex(repo, "tags", "list")
-s.eq("the other verbs still end with 1 for it", r.returncode, 1)
+s.eq("a wrong catalogue on the default branch: exit 2 in the words of today", (r.returncode, r.stderr), (2, today.stderr))
 
 for label, ask in (("not JSON", "{"), ("not an object", "[]"), ("a misspelt key", {"path": [], "patterns": []}),
                    ("paths that are one text", {"paths": "a.py", "patterns": []}), ("a pattern that is a number", {"paths": [], "patterns": [1]})):

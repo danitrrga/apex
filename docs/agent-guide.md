@@ -666,6 +666,28 @@ and with no apex configuration at `origin/HEAD`.
 A `phase:v2-14` or `phase:to-place` tag is carried in the parcel and
 never changes its severity.
 
+`apex tags judge --ask FILE` answers another program (plasma's guard, the factory) with the gate's own code. FILE is JSON:
+
+```json
+{"paths": ["a/b.py"], "patterns": ["a/**"], "catalogue": {"schema": 1, "unmatched": "medium", "tags": {}}}
+```
+
+`paths` and `patterns` are required lists (each may be empty), `catalogue` is optional (without it, the default branch's, as
+`list` reads it, so only then must it run in a repository); any other key is refused. It prints one JSON object:
+
+| Key | What it holds |
+|---|---|
+| `catalogue` | the catalogue used, checked |
+| `paths` | for each path, `{"severity", "tags"}` of that path alone, the default catalogue's kept paths and `area:protected` of the built-in protected globs included |
+| `patterns` | for each pattern, the paths of the question it covers, ignoring case |
+| `owner_merges` | the severity from which the owner merges |
+| `severities` | the severities, lowest first |
+
+A path's answer does not include what depends on the project's recipe `.claude/apex.json`: its `protected_paths`, and the edits to
+what its checks run (`trusted_edits`: a `package.json`, a lock file, a file a check names), which `check` and the gate add. Exit 0
+answered; 2 a question it cannot read or a wrong catalogue, with one line that says why (the other verbs end with 1 for a wrong
+catalogue).
+
 ### apex walk
 
 The UI walk. `apex walk start --dir D --part N --round K [--repo P]` starts the app and a headless browser and arms the run; `apex walk
