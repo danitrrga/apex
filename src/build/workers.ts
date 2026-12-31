@@ -71,6 +71,10 @@ export interface Worker extends WorkerRecord {
   replies: Record<string, string>;
   denied: string[];
   sentBack: boolean;
+  /** it was sent back for that at least once, also when it asked as it should after */
+  chose?: boolean;
+  /** where its last follow-up landed */
+  chat?: Chat;
   /** what a question as result has settled: sentences heard, and questions of Orca left without a reply */
   dealt: { heard: number; questions: string[] };
   /** when it was last looked at, to stand the clock */
@@ -230,7 +234,7 @@ export function workers({
     }
     if (rec.line) rec.said.push(rec.line);
     rec.earlier.push(rec.dispatch!);
-    Object.assign(rec, { dispatch: sent.agent, send: undefined, released: false, state: null, line: null, report: null, ask_since: null, stalled: false });
+    Object.assign(rec, { dispatch: sent.agent, chat: sent.chat, send: undefined,released: false, state: null, line: null, report: null, ask_since: null, stalled: false });
     clocks(rec);
     await save();
     return sent.chat;
@@ -249,6 +253,7 @@ export function workers({
   async function judge(rec: Worker, read: Transcript, line: string, mine: Question[] | undefined): Promise<Outcome> {
     const asks = line.startsWith('question ');
     if (!asks && choseAlone(rec, read, mine)) {
+      rec.chose = true;
       if (rec.sentBack) return failed(rec, 'twice gave a result after it was told that nobody coordinates');
       const stuck = await release(rec);
       // the outcome is kept, so that nobody starts beside it
