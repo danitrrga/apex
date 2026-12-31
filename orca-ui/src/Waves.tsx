@@ -1,5 +1,6 @@
 // The map of the waves of what is open, from left to right: each agent a tile, the open wave a tab into its agents. What does not fit is
 // folded into one tile at either end.
+import { Check } from 'lucide-react'
 import { Fragment, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import type { Agent, Item, Part, Time } from '../../orca/src/reader/shape.ts'
 import { Icon, Tile, tipOf, type IconName } from './parts.tsx'
@@ -30,13 +31,15 @@ function around(item: Item): [Agent['state'], Agent['state'], Agent['state']] {
   if (item.stage === 'closed') return ['done', 'done', item.prs?.some((p) => p.state !== 'merged') ? 'working' : 'done']
   if (item.stage === 'reviewing' || item.stage === 'phase-review') return ['done', 'working', 'todo']
   if (item.stage === 'executing') return ['done', 'todo', 'todo']
+  if (item.stage === 'cancelled') return ['todo', 'todo', 'todo']
   return ['working', 'todo', 'todo']
 }
 
 /** The waves of a subphase; a phase without subphases has its plan before them and its review and merge after them. */
 export function wavesOf(item: Item, part: Part): Wave[] {
   const steps = stepWaves(part)
-  if (item.parts.length > 1) return steps
+  // a heal has no plan, last review or merge of its own
+  if (item.kind === 'heal' || item.parts.length > 1) return steps
   const [plan, review, merge] = around(item)
   const node = (stage: 'Plan' | 'Review' | 'Merge', icon: IconName, color: 'n' | 'r', state: Agent['state']): Wave =>
     ({ stage, name: stage, agents: [], node: { icon, color, state } })
@@ -125,7 +128,7 @@ export function Waves({ waves, width, open, item, part, now, onOpen }: Props) {
                 <button className={`wc fo ${entry.fold} ${open === at ? 'sel' : ''}`} data-tab={open === at ? '1' : undefined} data-ci={i}
                   data-tip={`${plural(entry.waves.length, 'step')} ${todo ? 'still to come' : 'done'}\n${entry.waves.map((w) => waves[w].name).join(', ')}`}
                   onClick={() => onOpen(at)}>
-                  {!todo && <Icon name="check" />}
+                  {!todo && <Check className="i" aria-hidden="true" />}
                   <b>{todo ? '+' : ''}{entry.waves.length}</b>
                 </button>
               </Fragment>

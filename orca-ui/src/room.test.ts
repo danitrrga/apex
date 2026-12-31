@@ -29,6 +29,7 @@ test('the row of steps fits at every width, and no subphase is lost', () => {
   }
 })
 
+// Seen failing with the ends of the row left without marks: `33 steps at 280 px, step 4 waits: mark at the left end = none, want waits`
 test('a hidden step that waits or failed is marked at its end, and the end leads to it', () => {
   for (const page of PAGES) {
     const row = menu(states(33, { 3: 'waits', 30: 'failed' }), 16, inBlock(page))
