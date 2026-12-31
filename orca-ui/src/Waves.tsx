@@ -79,6 +79,9 @@ const waveState = (w: Wave) => {
 /** The state of a column for who cannot see its colour. */
 const SAYS: Record<string, string> = { wait: 'waits', bad: 'failed', live: 'working', todo: 'not started', done: 'done' }
 const all = (w: Wave, state: Agent['state']) => w.agents.length > 1 && w.agents.every((a) => a.state === state)
+/** A column in the colour of done is read out as done only when every agent of it is. */
+const readOut = (w: Wave, state: string) =>
+  state === 'done' && !w.agents.every((a) => a.state === 'done') ? w.name : `${w.name}, ${SAYS[state]}`
 
 type Props = { waves: Wave[]; width: number; open: number; item: Item; part: Part; now: Time; onOpen(wave: number): void }
 
@@ -154,13 +157,13 @@ export function Waves({ waves, width, open, item, part, now, onOpen }: Props) {
             <Fragment key={entry.wave}>
               {line(i, state === 'todo')}
               {wave.node ? (
-                <div {...attributes} role="img" aria-label={`${wave.name}, ${SAYS[state]}`}>
+                <div {...attributes} role="img" aria-label={readOut(wave, state)}>
                   <span className={`tl ${wave.node.color} ${wave.node.state}`} style={{ '--s': `${entry.size}px` } as CSSProperties}>
                     <Icon name={wave.node.icon} />
                   </span>
                 </div>
               ) : (
-                <button {...attributes} aria-label={`${wave.name}, ${SAYS[state]}`} aria-pressed={sel} onClick={() => onOpen(entry.wave)}>
+                <button {...attributes} aria-label={readOut(wave, state)} aria-pressed={sel} onClick={() => onOpen(entry.wave)}>
                   {wave.agents.map((a) => (
                     <Tile key={a.id} role={a.role} state={a.state} size={entry.size} id={a.id} tip={tipOf(a, part, item, now)} />
                   ))}
