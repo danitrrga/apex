@@ -1,0 +1,140 @@
+{
+  "test_lines": {
+    "python": 35646,
+    "typescript": 893
+  },
+  "sides": {
+    "python": {
+      "tree": "20981d110eb85079",
+      "clean": {
+        "tests/test_record.py": 0,
+        "tests/test_review_gate.py": 0,
+        "tests/test_trusted.py": 0,
+        "tests/test_lock_both.py": 0,
+        "tests/test_wave_liveness.py": 0,
+        "tests/test_wave_run_signals.py": 0,
+        "tests/test_state_crlf.py": 0,
+        "tests/test_tags_label.py": 0,
+        "tests/test_verify.py": 0
+      },
+      "faults": {
+        "stale-record-passes": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_record.py",
+              "saw": "FAIL: medium: stale head fails: got [], want a problem naming 'stale'"
+            },
+            {
+              "test": "tests/test_review_gate.py",
+              "saw": "FAIL: high, a record for an older head: got [('success', 'high [area:core]: review record valid at aaaaaaa')], want [('pending', 'high [area:core]: stale: the record is for bbbbbbb, the head is aaaaaaa')]"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "author-reviews-itself": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_record.py",
+              "saw": "FAIL: medium: the reviewer's session is the author's fails: got [], want a problem naming 'session'"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "changed-checks-trusted": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_trusted.py",
+              "saw": "FAIL: bin/apex edited, check `python3 bin/apex test`: one reason naming it: got []"
+            }
+          ],
+          "stayed_green": [
+            "tests/test_review_gate.py"
+          ],
+          "could_not_judge": []
+        },
+        "two-runs-one-branch": {
+          "group": "lost",
+          "caught_by": [
+            {
+              "test": "tests/test_lock_both.py",
+              "saw": "FAIL: the number after 600 additions = 336, want 600"
+            },
+            {
+              "test": "tests/test_wave_liveness.py",
+              "saw": "FAIL: probe: a holder that stays is held (control): got False, want True"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "unknown-lock-reads-free": {
+          "group": "lost",
+          "caught_by": [
+            {
+              "test": "tests/test_wave_liveness.py",
+              "saw": "FAIL: a run whose lock cannot be read = dead, want alive"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "interrupt-drops-workers": {
+          "group": "lost",
+          "caught_by": [
+            {
+              "test": "tests/test_wave_run_signals.py",
+              "saw": "FAIL: interrupt: the run is paused, exit 3: exit 1, 'run 01-alpha-a498d12-1 failed: interrupted (1 worktree kept)' 'apex wave new: base checks: CI not used (no origin remote); running the checks here\\napex wave run: kept ~\\\\AppData\\\\Local\\\\Temp\\\\apex-fault-VPobI5\\\\tmp\\\\apex-orca-c7seu"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "windows-line-ends-misread": {
+          "group": "damage",
+          "caught_by": [
+            {
+              "test": "tests/test_state_crlf.py",
+              "saw": "FAIL: read_rows: the last column of a CRLF row has no CR: got None, want ''"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "other-labels-removed": {
+          "group": "damage",
+          "caught_by": [
+            {
+              "test": "tests/test_tags_label.py",
+              "saw": "FAIL: a second run writes nothing: got (0, [('DELETE', 'repos/{owner}/{repo}/issues/7/labels/area%3Aapp')]), want (0, [])"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "token-in-check-output": {
+          "group": "damage",
+          "caught_by": [
+            {
+              "test": "tests/test_verify.py",
+              "saw": "FAIL: the value of a variable named like a credential is not shown: apex verify: running 1 check from the project at 80a264f"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        }
+      }
+    }
+  },
+  "check_minutes": [
+    3.3,
+    3.7,
+    4.1,
+    4.4,
+    3.9
+  ]
+}
