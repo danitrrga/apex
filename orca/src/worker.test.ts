@@ -30,6 +30,8 @@ write(`${HOME}/.apex/milestones/v1/phases/06-old/audit.tsv`, audit('closed'))
 write(`${top}/plain/.git/HEAD`, 'ref: refs/heads/master\n') // a repository without Apex
 
 const worktree = (name: string) => `${top}/wt/${name}`
+// a folder the worker reads needs a repository of its own: without one, a temp folder inside a checkout makes it that checkout's
+write(`${worktree('07.2-T1')}/.git/HEAD`, 'ref: refs/heads/apex-wt/b-T1\n')
 const worker = (unit: string, part: string, more: object = {}) =>
   ({ unit, role: 'executor', agent: 'claude', model: 'sonnet', state: null, released: false, started: 1001, attempt: 1, worktree: worktree(`${part}-${unit}`), ...more })
 const done = (report?: string) => ({ released: true, state: 'succeeded', line: 'done r.json commits=1', report })
@@ -258,7 +260,8 @@ test("an agent's last calls go beside the picture, by item and agent", async () 
 })
 
 // Seen red on the worker that read the folder in view alone: `the picture in a folder that names shop and till: none, want projects
-// shop, till`; and with the list of Orca not asked: `projects read = shop, till, elsewhere, want shop, till`.
+// shop, till`; and with the list of Orca not asked: `projects read = shop, till, elsewhere, want shop, till`; and, the temp folder
+// inside a checkout, with no repository of bot's own: `projects read = apex, want shop, till`.
 test('a folder without documents shows the projects it names that Orca has, and no other place', async () => {
   const calls: Call[] = []
   main.setRunner(runner(calls))
@@ -269,6 +272,7 @@ test('a folder without documents shows the projects it names that Orca has, and 
   }
   symlinkSync(`${top}/till`, `${top}/till-link`, 'junction')
   write(`${top}/till/.claude/apex.json`, JSON.stringify({ shows: [`${top}/far`] }))
+  write(`${top}/bot/.git/HEAD`, 'ref: refs/heads/master\n')
   write(`${top}/bot/.claude/apex.json`, JSON.stringify({ shows: [HOME, `${top}/till`, `${top}/elsewhere`, 7] }))
   const projects = [
     project(`${top}/till-link`), project(`${top}/far`),
