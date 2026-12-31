@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { apexFolder } from '../core/apex-folder.ts';
@@ -58,7 +58,9 @@ function toys(options: Options = {}) {
     workspaceCreate: (wanted) => withWorktrees(plain, wanted.repo, join(dir, 'trees')).workspaceCreate(wanted),
     async workspaceRemove(id) {
       removed.push(id);
-      if ((await git(id, 'worktree', 'remove', id)).code) throw new Error(`no removal of ${id}`);
+      // not from inside the folder that goes: Windows would keep it
+      const { git: common } = await apexFolder(id);
+      if ((await git(dirname(common), 'worktree', 'remove', id)).code) throw new Error(`no removal of ${id}`);
       return { branchDeleted: false };
     },
   };
@@ -174,9 +176,13 @@ function toys(options: Options = {}) {
       admit: async () => ({ admitted: true, commits: 1 }),
       claudeHome: dir,
     });
-    const driver: Promise<unknown> = drive(home, folder, tools).finally(() => drivers.delete(driver));
+    const driver: Promise<unknown> = drive(home, folder, tools).finally(() => {
+      drivers.delete(driver);
+      started.delete(folder);
+    });
     drivers.add(driver);
-    return 0;
+    // alive while it leads, so that the round does not probe the lock of a driver in this process
+    return process.pid;
   };
 
   const world: World = {
@@ -231,15 +237,6 @@ test('two threads go on after a restart, the question gets its answer, and nothi
   assert.equal([...w.orca.terminals.values()].filter((terminal) => terminal.open).length, 0, 'a sender is open');
 });
 
-test('without a restart one thread of two tasks goes to the posted record', async () => {
-  const w = toys();
-  w.release();
-  const code = await handPlan(['--codex', 'gpt-toy'], w.world);
-  assert.equal(code, 0, w.text());
-  assert.match(w.text(), /thread two-tasks .*: done/);
-  assert.doesNotMatch(w.text(), /open-choice|NOT RUN/);
-});
-
 test('an agent that chose by itself fails the script', async () => {
   for (const options of [{ decides: true }, { told: true }]) {
     const w = toys(options);
@@ -252,15 +249,20 @@ test('an agent that chose by itself fails the script', async () => {
 
 test('a terminal in a workspace that is no agent’s own fails the script', async () => {
   const w = toys({ tab: true });
-  const code = await handPlan(['--restart'], w.world);
+  w.release();
+  const code = await handPlan(['--codex', 'gpt-toy'], w.world);
   assert.equal(code, 1, `script with a tab of its own in a workspace = exit ${code}, want 1\n${w.text()}`);
   assert.match(w.text(), /terminal .*mine/);
+  // without a restart: one thread, and with its model codex is tried too
+  assert.match(w.text(), /thread two-tasks .*: done/);
+  assert.doesNotMatch(w.text(), /open-choice|NOT RUN/);
 });
 
 test('what was made is removed also when the script fails', async () => {
   const w = toys({ red: true });
-  const code = await handPlan(['--restart'], w.world);
+  w.release();
+  const code = await handPlan([], w.world);
   assert.equal(code, 1, w.text());
-  assert.match(w.text(), /checks/);
+  assert.match(w.text(), /FAIL: the checks of the pull request of two-tasks are not green/);
   assert.equal(w.repositories.size, 0, `repositories left = ${w.repositories.size}, want 0`);
 });
