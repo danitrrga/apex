@@ -4,6 +4,7 @@
 // Seen red with only the newest findings file read: `goal C1 = not known, want met`.
 // Seen red with a cut run taken as fine: `a cut run is bad; one that lives or is not known of is not`, [false, false, false].
 // Seen red with `locked: []` taken as locked: actual { found: 4, fixed: 1 }, expected { found: 4, fixed: 2 }.
+// Seen red with a part without a folder named by its bare slug: actual 'fix-that', expected 'Fix that'.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -287,7 +288,7 @@ test('whose a branch is', () => {
 
 test('a closed item shows what was built, and a part without a folder has its slug', () => {
   assert.deepEqual(read(old).parts.map((p) => [p.num, p.state]), [['03.1', 'done']])
-  assert.deepEqual(read(cleanup).parts.map((p) => [p.num, p.name, p.state]), [['05', 'name of 05', 'done'], ['15', 'fix-that', 'done']])
+  assert.deepEqual(read(cleanup).parts.map((p) => [p.num, p.name, p.state]), [['05', 'name of 05', 'done'], ['15', 'Fix that', 'done']])
 })
 
 test('a phase without subphases has one part, named by the number of the phase in its ids', () => {

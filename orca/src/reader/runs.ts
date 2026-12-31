@@ -1,7 +1,7 @@
 // Which run belongs where, and the parts of one item as its runs and its plans say them.
 import { readdirSync, statSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
-import { agentId, checkout, fromBranch, fromFolder, kept } from './inside.ts'
+import { agentId, checkout, fromBranch, fromFolder, kept, named } from './inside.ts'
 import type { Built, Doc, DocPart, Home, Memory, Place, Run, Where, Whose, Work } from './inside.ts'
 import type { Agent, Event, Lead, Part, Step, Time } from './shape.ts'
 
@@ -342,11 +342,11 @@ export function readItem(doc: Doc, runs: Run[], now: Time, memory: Memory): Buil
         report: reportOf(last)?.path ?? null,
       }
     }
-    // the slug of its folder, when it has no folder among the documents
-    const slug = num === null ? null : (slashed(here[0]?.state.part_dir ?? '').split('/').at(-1)?.replace(/^[\d.]+-/, '') ?? null)
+    // a numbered part with no folder among the documents is named after the folder its runs worked in
+    const folder = num === null || plan ? null : basename(slashed(here[0].state.part_dir))
     parts.push({
       num,
-      name: plan ? plan.name : slug,
+      name: plan ? plan.name : folder && named(folder, null),
       state: closed || plan?.stage === 'closed' ? 'done' : !here.length && early ? 'todo' : 'active',
       steps: steps.map((s) => ({ kind: s.kind, n: s.n, agents: s.units.map((u) => u.agent) })),
     })

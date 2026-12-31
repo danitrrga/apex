@@ -171,6 +171,15 @@ export function fromBranch(home: Home, branch: string): Where | null {
   return where(home, subproject, milestone, !!heal, num, heal || !next ? next : `${num}.${next}`)
 }
 
+export const NUMBERED = /^\d+(\.\d+)*-/ // a phase, or a piece of a heal
+
+/** The name of a phase, a heal or a part: its title's, or else the folder's slug in words. */
+export function named(folder: string, given: string | null): string {
+  if (given && given !== folder) return given
+  const words = folder.replace(NUMBERED, '').replaceAll('-', ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 /** A task's agent is once in its item; any other one is named by its run too. */
 export function agentId(part: string, unit: string, run?: string): string {
   return run ? `${part}/${run}/${unit}` : `${part}/${unit}`
