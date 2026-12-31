@@ -5,7 +5,7 @@ import type { Goal, Pr } from '../../orca/src/reader/shape.ts'
 import type { Block } from './Page.tsx'
 import { openPart } from './part.ts'
 import { Icon } from './parts.tsx'
-import { over, shortGoal } from './words.ts'
+import { begun, over, shortGoal } from './words.ts'
 import './merge.css'
 
 /** At most 24 ticks; with more to count they keep their shares, and a kind that is there keeps one. */
@@ -59,7 +59,7 @@ export function Merge({ item, open, set, host }: Block) {
   const { goals, findings, commits } = item
   const checks = shown?.checks
   // a phase that has only begun has nothing to merge yet
-  if (!item.cost.usd && !prs.length && !checks && !findings && !commits) return null
+  if (!begun(item) && !prs.length && !checks && !findings && !commits) return null
   if (!goals.length && !rows.length && !checks && !findings && !commits) return null
   const closed = over(item)
   const merged = closed && prs.length > 0 && prs.every((p) => p.state === 'merged')

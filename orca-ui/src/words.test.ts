@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Agent, Item, Lead, Part, Pr, Step } from '../../orca/src/reader/shape.ts'
 import { openPart } from './part.ts'
-import { agentName, atRest, clock, mergedCount, money, orchestrator, over, shortGoal, span, workTone } from './words.ts'
+import { agentName, atRest, begun, clock, mergedCount, money, orchestrator, over, shortGoal, span, workTone } from './words.ts'
 
 const agent = (role: Agent['role'], state: Agent['state'] = 'done', title = 'r1-x'): Agent => ({
   id: `${role}-${title}`, title, role, harness: null, model: null, state, needs: [], started: null, ended: null, asked: null,
@@ -111,6 +111,13 @@ test('merged repairs are counted once GitHub has said them', () => {
   const unknown = mergedCount([{ prs: null }])
   assert.equal(unknown, null, `GitHub has not answered = ${unknown}, want no count`)
   assert.equal(mergedCount([{ prs: null }, { prs: [] }]), 0)
+})
+
+// seen failing with the price asked instead: `closed, never run here: begun = false, want true`
+test('the merge block waits only for an item that has not begun', () => {
+  const got = begun(item(closed))
+  assert.equal(got, true, `closed, never run here: begun = ${got}, want true`)
+  assert.equal(begun(item({ parts: [part(null, step('build', 1, agent('build', 'todo')))] })), false)
 })
 
 // seen failing with the part chosen by its own num: `the closing step was chosen, open = 0, want 1`

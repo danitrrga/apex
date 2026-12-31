@@ -86,6 +86,9 @@ function wait(item: Item): string | null {
 export const over = (item: Item): boolean =>
   item.stage !== 'cancelled' && (item.stage === 'closed' || item.ended !== null || item.lead.state === 'done')
 
+/** Whether there can be anything to merge: a phase that has only begun on paper has none. */
+export const begun = (item: Item): boolean => over(item) || ran(item)
+
 /** The colour of another item: that of the kind of step it stands at, also when it stopped there; only a wait for the owner goes first. */
 export function workTone(item: Item): 'w' | 'b' | 'r' | 'f' | 'n' {
   if (orchestrator(item, false).tone === 'w') return 'w'
