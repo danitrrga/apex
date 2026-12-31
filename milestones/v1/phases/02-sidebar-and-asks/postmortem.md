@@ -1,63 +1,66 @@
 ---
-{"verdict": "objections", "security_review": true, "round": 2}
+{"verdict": "objections", "security_review": true, "round": 3}
 ---
 ## Verdict
-objections: the second version closes all six warnings of round 1, and two sentences that came in with it are false on this PC's real data: when a pull request is the owner's, and how many pieces the clean-up has.
+objections: 02.4 builds the eleven cards that the owner approved, small and with no turn of their own. Three rules about numbers would show a wrong value or none on real runs, and its first task is too large. Nothing blocks. This round judged only `02.4-chat-cards/plan.md` and the lines about it in `plan.md`; the other parts were judged in rounds 1 and 2.
 
 ## Findings
-- warning 02.2 T5 calls a critical pull request the owner's from the minute it is opened, so the sidebar says "Waits for you" while the review still runs / evidence: T5 sets `owner_merges` when the text of `Review gate` has "owner merges". The gate adds these words to every critical pull request, reviewed or not (`gate/review_gate.py:88-98`; asked with no review it answers `pending`, `critical [area:gate]: no review record; owner merges`). It is so on GitHub now: number 140 of Apex, open, says `no review record; owner merges`. Number 130 said the same for 18 minutes before `review record valid at ab01b09; owner merges`. By 02.3 this word stands above all others, so a phase at work would say "Waits for you" and "#140 is yours" with nothing for the owner to do, against "True" and "It helps" / owner: planner / hint: take the rule `can_merge` of `lib/apex/commands/panel.py:203`: the words, and the review passed, and the checks green, and no conflict; `since` is then the time of the status that says the review is valid; one row in the test of `pulls` with the text of number 140
-- warning 02.2 T3 says that the clean-up "has 33" pieces with a run here, and it has 24 / evidence: counted over every `state.json` of both repositories, by path and by branch: 24 pieces and 210 agents (01, 07 to 23, 25, 26, 30 to 33). 02 to 06 have no folder and no run, and 24 and 27 to 29 have a folder and were never built, as the `status.md` of that heal says. 33 is the highest number, and the drawing counts up to it. A right reader shows "Its 24 pieces" where the page and C2 of the phase say 33, so the builder looks for nine that do not exist, or the owner takes a true number for a fault / owner: planner / hint: write 24 in T3 and in the criteria that name the real clean-up, keep 33 for the drawn case, and say it in "For the owner" in one line. Say also whether the four that have a folder and no run are shown as pieces
-- info 02.2 C2 cannot fail in its second half / evidence: `main.ts --time` makes a first reading, which waits for every program, and a second one right after it, so no answer can be older than twice its interval; and no test has a program that never answers, only one that fails / owner: planner / hint: one case in the test of `read` with an `ask` that does not come back, where the second picture is there all the same
-- info two of the reasons to wait have no words / evidence: `waits-for-you.md`, rule 1, lets the line wait also when the checks before the building are done and when a part is in its review. `words.ts` in 02.3 T2 names "07.2 asks", "#143 is yours", the wave and "Stopped", its list in brackets leaves these two out, and none of the 23 states draws them / owner: planner / hint: two short lines in the table of `words.test.ts`, worked out from the stage, such as "Ready to start" and "07.2 is ready to look at"
+- warning 02.4 T1 does not say how long an agent has worked that is still at work, so the card `waves` has no time or a guessed one / evidence: "Its time runs from `started` to the time of that report file", and "A time is left out in the same way" when something in it cannot be read. An agent at work has no report file. In the run of 07.2 that was open during this review, `T2` works and has none, so the time of its wave and of the part falls away by the rule. The approved card says "51m" with a wave at work, and `waves` nearly always has one. The same holds for an agent that failed or stopped without a report (`fix-1` of plasma v2/23, `T1` of piece 32 of the clean-up) / owner: planner / hint: one sentence: an agent that works or asks counts until now, a stopped one until the time of the run file, a failed one without a report has no time. Say whether that last one hides the time of its part. One row in the table of the test
+- warning 02.4 T1 prices a worktree by its whole folder, and Orca gives the same path again to later work, so a card can show the money of another piece / evidence: 21 of the 608 worktrees of Claude agents on this PC were used by two different parts. `23-T1` served phase v2/23 and piece 23 of the clean-up: the folder says $4.73, and by time it is $2.09 and $2.64. `25-T1` says $6.04 for $3.09. A phase with the number of an earlier piece meets this again. C2 cannot catch it, because `apex wave cost` has the same fault / owner: planner / hint: count only the calls between the start of the part's first run and the end of its last; `cost._calls(path, since, main_only, until)` does it, and nothing in `execute/` changes. Not from the `started` of the agent, which moves on while it waits for an answer. Say in C2 what counts where the two differ, and file the fault of `apex wave cost` as an issue
+- warning 02.4 T2 does not say whose chats are counted in the price of a finished phase, and the wrong choice gives a wrong number with no sign of it / evidence: the plan names both repositories for the runs, and none for the sessions. For the factory phase, built in Apex with its documents in Plasma, `cost.phase_cost` with the sessions of Plasma gives $94.19 for Apex's runs. With the sessions of Apex, and one of the two chats of that phase asking, it gives $12.52 and an empty `unread`, so the rule "left out when `unread` names anything" does not help. `apex wave cost` takes the sessions of the repository where it is typed (`commands/wave.py:307`), so the measure of C2 has the same trap / owner: planner / hint: "the sessions are those of the repository that holds the documents", one row in the test, and in C2 where `apex wave cost` is typed
+- warning 02.4 T1 is two tasks / evidence: it holds the command with its four exits, the reading of agents, waves, times and prices, six cards, the words of the lead, the shape of the facts, the page, 16 samples, a test with eight reds, the guide and the website. An executor is stopped after 90 minutes (`LIMIT_S`). Of the 58 finished tasks on this PC the middle one took 13 minutes and the longest 61; the first tasks of pieces 32 and 33 of the clean-up ran past 90 and were stopped, with nothing handed in. T2 and T3 both wait for T1 / owner: planner / hint: cut where the plan already has a seam. First the facts: agents, waves, times, prices, words, `KINDS`, the six functions, the samples and the table of the test. Then the command: exits, the hash, `show`, `--words-file`, `--pages`, the plain page, the escapes, the guide and the website. T3 needs only the samples and `card.page`. Five tasks stay inside the band
+- info the card `merge` can come too early and then never / evidence: the gate reads a review record 32 s (number 141) and 42 s (number 130) after it was posted. Until then a critical pull request says `no review record; owner merges`: asked with that text, `pr.decide` gives 3, so `apex pr wait` ends at once, and `can_merge` is false, so `apex card merge` ends with 1. Writing the body lies between and often covers the gap / owner: planner / hint: in `closing.md`, when `apex card merge` says that the gate has not run again, run it once more after step 5, as that text already does for `apex tags arm`
+- info "A hidden element" in 02.4 T3 must not be `hidden` or `display:none` / evidence: tried in Chrome with the rule of the plan. An element with `hidden` got no `transitionrun` when `--foreground` changed; one with no size, and one with `visibility: hidden`, got one / owner: planner / hint: "an element with no size, never `display: none`"
+- info an agent can count as asking after it went on by itself / evidence: the run clears `asking` and `ask_since` of a worker that works again (`run.py:1089-1101`), but its entry in `relay` stays without an answer; `T5` of plasma v2/23 ended `done` with such an entry / owner: planner / hint: `asking` needs both, the open entry and `asking` of the worker
+- info `file` in the line for Orca is the bare name of the page, never a path / evidence: Orca's own text for these pages says so, and every line that worked has it. The plan writes `file="..."` / owner: planner / hint: write the line once with a sample name
+- info the texts of T4 do not say where the command is typed / evidence: T1 says "where `apex wave run` is", but the lead's chat often stands in the main checkout of the other repository, where 07.1 and 02.6 have no run, and the command ends with 1 / owner: planner / hint: "from the part's worktree" in the rule of `executing.md`
+- info "0 of 6 findings repaired" is true and reads like a fault / evidence: `findings_cost` gives 6 found and 0 fixed for 02.1, because all six were only worth a thought, and 1 of 32 for plasma v2/25, five of them dismissed as wrong / owner: planner / hint: leave the number out when nothing was repaired, or do not count dismissed ones; the look shows the owner which
 
 ## Criteria
-- C1 (phase): the owner looks at each real thing beside its page; one `no` fails it. It can come out false.
-- C2 (phase): five named cases with the day each was seen. It can come out false, and "33 pieces" would do so wrongly: see the findings.
-- C3 (phase): the picture against the files, `apex wave list`, `apex wave cost` and `gh pr list`; one wrong value or more than a cent fails it.
-- C4 (phase): the owner's word on the first real question and stop, one reading under 1.0 s, `gh` taken away, everything taken away. All can come out false. A question is judged there, a pull request that is not yet the owner's is not: see the findings.
-- C5 (phase): a job that prints how many tests ran, and a search that must find nothing. It can come out false.
-- 02.1 C1 to C3: amounts that must not move, a plan with, without and with an empty title, a note after a stage change. C3 now has the case of another repository and its `red`.
-- 02.2 C1, C3, C4 and C5: four real items side by side, a job, a diff that must not name four paths, one line that a test reads. All can fail. C2: the time can fail, the age cannot.
-- 02.3 C1 to C5: 23 states at three widths by eye, four real items, both kinds of silence, a search over the whole repository, a text with the day of the owner's yes. All can fail.
-- 02.4 C1 to C3: five cards by eye, no turn of their own in a real run, nothing on stdout outside a chat of Orca. All can fail.
-- 02.5 C1 to C3: four states by eye, three commands with their number of checks, kept answers. C2 can fail now: a run that looked at nothing no longer counts.
-- 02.6 C1 to C3: the window line by line, the table of keys on Linux, and two searches (`posix_calls.py`, `gum`) that would have caught what round 1 found.
-- 02.7 C1 and C2: one row of each kind read by the owner, and a reply that reaches its worker.
+- 02.4 C1: 16 states at three widths by eye, two of them in light, and the eleven in the real chat. It can come out false.
+- 02.4 C2: cards, turns, agents, states, prices and checks of a real run against its files. It can come out false, but its two prices are measured with a command that has the same two faults: see the findings.
+- 02.4 C3: the owner says that they understand each wave without opening a file. It can come out false.
+- 02.4 C4: three tests by exit code and a diff that must not name `lib/apex/execute/`. It can come out false.
+- C1 of the phase now says eleven cards, as the decision does. The other criteria of the phase and of the other parts are as judged in round 2.
 
-If all of them pass, the owner has what he asked, but for a "Waits for you" that comes too early: no criterion looks for one that should not be there.
+If all four pass, the owner has the cards they approved. What could still be wrong is a price, as said above.
 
 ## Checked
-Read: the eight plans in their second version against the first, `plan-answers.md`, `plan-review-gemini.md`, the lines of `context.md` on the approved pages, and the code behind each new sentence.
+**Rounds 1 and 2, in short.** Round 1 had six warnings: a module that Windows lacks in the consent window, the folder for the note of the leading chat, the text of chats in `orca agent list`, texts about the old sidebar, the review of 02.7, the time of a reading. All were closed in the second version. Round 2 had two: "owner merges" is on a critical pull request from its first minute, and the clean-up has 24 pieces, not 33. Both are in the plan now: 02.4 uses `can_merge`, and its rule for the clean-up gives 24.
 
-The findings of round 1, each looked for again: the import of `termios` and the two pages on `gum` (02.6 T1 and its C3), the folder for the note of the leading chat (02.1 T3), the text in `orca agent list` (02.2 T5, with its `red` in T6), the texts about the old sidebar (02.3 T6 and C4), the blocking review of 02.7, the time of a reading, the two merges in the settings repository, the two texts of the design plugin. All closed.
+**Rules of 02.4 tried on real runs of both repositories** (201 run folders):
 
-Ran:
-- The gate's own `decide` for a critical pull request without a review, and the texts of `Review gate` on the last pull requests of Apex: the first finding.
-- A count of the runs of the clean-up in both repositories: the second finding.
-- The settled sidebar: 23 states, with `price` and `merge-yours`, the row "Its 33 pieces", the text of the price word for word, and the order of the words on top as 02.3 gives it.
-- TypeScript 7.1.2 in a temporary folder with the options of 02.2 T1: an import that ends in `.ts` and one of a style sheet pass, an `enum` is refused.
-- One GraphQL request for the open pull requests of Plasma with checks and texts: 0.7 to 0.8 s, as the plan says.
-- `playwright-core` 1.66.1 exists, `VERDICT_PLAYWRIGHT` is read by the browser test, and Chrome and Edge are in their usual folders on this PC. The last line of `verdict.mutants.mjs` reads as C2 of 02.5 quotes it.
-- The rule for pictures against the example of the design plugin: the captions `a: top` and `b: bottom`, the first two keys `a` and `b`.
-- `run.py:601` cuts the question out of the title as 02.7 says, and `routes.PLANS` is the list that 02.4 names.
+| Rule | Result |
+|---|---|
+| Agents of a part, repairs once for each run, closes left out | 07.1: 7 tasks and 4 repairs, "Four repairs", as drawn. Right |
+| The end of an agent is the time of its report file | 07.1: 5.5, 13.2, 11.4, 7.2, 4.3, 28.9 and 16.1 minutes, as drawn. Right |
+| Time without counting twice | 07.1: 140 minutes, against 157 added up. Right |
+| Repairs in one worktree priced once | 07.1: three in one folder, $2.91 together; the part $12.52, the same as the workers of `apex wave cost`. Right |
+| A worktree belongs to one part | Wrong for 21 of 608 |
+| An agent's time when it has no report | Not said; 07.2 and others |
+| "The checks are still red after ... repairs", "Its repairs are used up" | All 10 runs with these endings begin with the two texts, and the last `integrate` step has no conflict. Right. The limit is two today, so the card will often say two and not three |
+| Who read | All newest closes give one or two Claude seats, and Gemini where it ended well; a Gemini seat that was stopped is not named. Right |
+| Pieces of a clean-up by folder or branch | 24. Right; 23 repairs, as `research/heal-pull-requests.md` has |
+| The pull request in the row `closed` | Right for the rows `PR <address>`; others give no number, as the plan wants |
+| The price of a finished phase | Right with the sessions of the documents' repository: $103.07 with both repositories, the drawing has $103.02. Wrong with the others |
+
+Also ran: `can_merge` and `pr.decide` on both texts of the gate; the times of record and gate for numbers 130 and 141; the change of `--foreground` in Chrome; the text of each state of the settled page against the tables of T1 and T2. Read: Orca's rules for pages in a chat, and the places in the skills that T4 changes. The table `ROWS` is read by the test of the guide, which T1 names.
 
 `unproven`, with how far I got:
-- Orca's commands from inside the plugin's worker (pointed at a line: `run.ts` starts the same program today). First in "To try first".
-- A report under the git folder in an editor tab (read: `editor.open` takes a file of a workspace). In the same trial, with a way out.
-- A font inside the style sheet, and an import that ends in `.ts`, in the real panel (said so by the plan). Same trial.
-- A card in a real chat, and how Orca's row shows a title (said so). Both are in "To try first".
-- `apex wave close` from a worktree of Plasma on a folder of Apex (pointed at a line: `close.py` takes the folder as it is given). The factory phase runs a wave in that way and has not closed one.
-- The consent window on Linux: this PC is Windows.
+- That the lead puts the line alone in its reply, and takes no turn for a card (said so by the text of T4). C2 looks at it in the first real run.
+- That Sonnet writes `did` in words the owner understands (said so). C3 looks at it.
+- How Orca itself changes `--foreground` when the theme changes (read: Orca says that it updates the names live). Tried only with a change made by a script.
 
 ## Needs from the owner before executing
-A look at the three small additions to the settled sidebar that came after his yes: the row that opens an old heal (state `heals`), the pull request that is his (state `merge-yours`) and the text of the price (state `price`). "For the owner" in `plan.md` names them, and his `execute` is the yes to them.
+None.
 
 ## Not found wrong
-- Intent: every line of `## Decisions` has its place in a part or is in `not_built` in the owner's own words. The additions to the page follow from decisions he made (the history of the heals, "Waits for you", the price and what it counts).
-- A decision page that does not move by itself, and the rule for which picture belongs to which option: both hold against the drawing and the example, and `page.cjs` stays as it is.
-- A reading that waits for no program is a simpler way to one second than asking less often, and the table says what rests on each answer.
-- The key reader of the consent window: one import, the time for thrown-away keys set only by a test, and an empty line that is not drawn.
-- The owner's steps: each is on the border of a part whose last task is blocking. The plan says honestly that Orca may ask for its approval again, and that a yes to one fingerprint is not used for another.
-- Size: seven tasks are one over the band. The lines of `context.md` that ask for the Python changes and the mail titles as pull requests of their own cover it, and `premortem.md` counted the same.
-- The files shared with the factory phase, and the critical files of Apex all in 02.2: as in round 1.
-- `security_review` is true: 02.2 changes a workflow and handles answers that hold the text of chats, and 02.6 decides what may run on something live.
+- Intent: both decisions about the cards are kept. Eleven kinds, one line for the ones that need the owner, only the plan with its parts, a click only on `waves` and `built`, the words and the numbers in the places of the settled page.
+- No turn of its own: each place in T4 is a turn that comes anyway, and the second call for the words of a wave is in the same turn.
+- Never twice: the name of the page with its hash works without a new file of state. A call without words prints nothing the second time, so other words cannot show the same waves again.
+- The answers of the code to `research/cards-input.md` hold: `report.py` passes over a key it does not know, `apex wave cost` gives sums by role, and no run file says "usage limit".
+- Nothing to cut. Two rows for more than eight parts, folded waves and the light look come from the settled page or from a real phase (the factory has ten parts). `not_built` leaves out what nobody asked for.
+- One function knows the host, and nothing is built for another one.
+- No text of a question reaches a card, and titles go in as text and not as markup.
+- The lines about 02.4 in `plan.md` agree with its plan: eleven cards, four tasks with one large, the look as the only step of the owner, the files. With a fifth task the row of the costs changes.
+- `security_review` stays true for the phase because of 02.2 and 02.6. 02.4 touches none of these paths.
