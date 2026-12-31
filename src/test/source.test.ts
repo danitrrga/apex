@@ -1,0 +1,211 @@
+// Rules read from the source of src/, as tests/test_single_writer.py and tests/test_apex_dir.py read them for Python: who may
+// start programs, merge, push, rebase or reset, which imports are allowed, and that no force is ever used.
+//
+// Control, with the force rule switched off: found nothing, want src/build/x.ts:1
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, posix, sep } from 'node:path';
+import { test } from 'node:test';
+
+const SRC = join(import.meta.dirname, '..');
+
+type Does = 'starts programs' | 'merges' | 'pushes' | 'rebases' | 'resets';
+
+/** Who may do what, by path under src/. Only places that exist: a row whose place no longer does it is red. */
+const TABLE: { file: string; does: Does }[] = [{ file: 'test/run.ts', does: 'starts programs' }];
+
+// These work in repositories of their own, so the git rows are not asked of them. Force is.
+const OWN_REPOSITORIES = /^(test|faults|live)\//;
+const GIT_WORDS = new Map<string, Does>([['merge', 'merges'], ['push', 'pushes'], ['rebase', 'rebases'], ['reset', 'resets']]);
+const GIT_LINE = /\b(?:git\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*|gh\s+pr\s+)(merge|push|rebase|reset)\b(?!-)/g;
+const FORCE_LINE = /\bgit\b[^\n]*\s(?:--force[\w-]*|--mirror|-f\b|\+(?:refs\/|HEAD\b|[\w./-]+:))/;
+// as one argument of a call or one element of a list
+const FORCE_ARGUMENT = /^(?:-(?=[a-z]{1,3}$)[a-z]*f[a-z]*|\+(?:refs\/|HEAD\b|[\w./-]+:).*)$/;
+const FORCE_ANYWHERE = /^(?:--force|--mirror)/;
+
+interface Token {
+  kind: 'word' | 'punct' | 'text';
+  value: string;
+  line: number;
+}
+
+// after one of these a `/` begins a regular expression and does not divide
+const BEFORE_REGEX = /^(?:[(,=:[!&|?{};+\-*%^~<>]|return|typeof|case|of|in|yield|await|else|do|delete|void|throw|new)?$/;
+
+/** Words, punctuation and string texts; comments and regular expressions are left out. A template is one text, each `${}` an X. */
+function tokens(source: string): Token[] {
+  const found: Token[] = [];
+  let at = 0;
+  let line = 1;
+  const take = (pattern: RegExp): string | undefined => {
+    pattern.lastIndex = at;
+    const match = pattern.exec(source)?.[0];
+    if (match === undefined) return undefined;
+    at += match.length;
+    line += match.split('\n').length - 1;
+    return match;
+  };
+  const code = (inTemplate: boolean): void => {
+    let depth = 0;
+    let last = '';
+    while (at < source.length) {
+      if (take(/\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\//y)) continue;
+      const start = line;
+      const quoted = take(/'(?:\\[\s\S]|[^'\\\n])*'|"(?:\\[\s\S]|[^"\\\n])*"/y);
+      if (quoted) {
+        found.push({ kind: 'text', value: quoted.slice(1, -1), line: start });
+        last = quoted;
+      } else if (take(/`/y)) {
+        const template: Token = { kind: 'text', value: '', line: start };
+        found.push(template);
+        for (;;) {
+          template.value += take(/(?:\\[\s\S]|\$(?!\{)|[^`\\$])+/y) ?? '';
+          if (!take(/\$\{/y)) break;
+          template.value += 'X';
+          code(true);
+        }
+        take(/`/y);
+        last = '`';
+      } else if (BEFORE_REGEX.test(last) && take(/\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[a-z]*/y)) {
+        last = '/x/';
+      } else {
+        const word = take(/[\p{ID_Continue}$]+/uy);
+        const value = word ?? source[at++]!;
+        if (inTemplate && value === '}' && depth === 0) return;
+        if (value === '{') depth++;
+        if (value === '}') depth--;
+        found.push({ kind: word ? 'word' : 'punct', value, line: start });
+        last = value;
+      }
+    }
+  };
+  code(false);
+  return found;
+}
+
+interface Source {
+  path: string;
+  text: string;
+}
+
+/** Every break of a rule in `files`, each as `src/<path>:<line>: <what>`, the rows of `table` allowing what they name. */
+function broken(files: Source[], table: typeof TABLE): string[] {
+  const found: string[] = [];
+  const used = new Set<object>();
+  for (const { path, text } of files) {
+    const read = tokens(text);
+    const say = (line: number, what: string) => found.push(`src/${path}:${line}: ${what}`);
+    const act = (line: number, does: Does) => {
+      const row = table.find((r) => r.file === path && r.does === does);
+      if (row) used.add(row);
+      else say(line, `${does} without a row in the table`);
+    };
+    const imported = (specifier: Token, typeOnly: boolean) => {
+      const name = specifier.value;
+      const inside = /^\.\.?\//.test(name) && !posix.join(posix.dirname(path), name).startsWith('..');
+      if (!name.startsWith('node:') && !inside) say(specifier.line, `imports ${name}: only node: and files of src/`);
+      if (!typeOnly && /^node:(child_process|cluster)$/.test(name)) act(specifier.line, 'starts programs');
+    };
+    let statement = '';
+    read.forEach((token, i) => {
+      const before = read[i - 1];
+      const next = read[i + 1];
+      if (token.kind === 'word') {
+        if ((token.value === 'import' || token.value === 'export') && before?.value !== '.') {
+          statement = next?.value === 'type' ? 'type' : '';
+          if (next?.kind === 'text') imported(next, false);
+          if (token.value === 'import' && next?.value === '(') {
+            const specifier = read[i + 2];
+            if (specifier?.kind === 'text' && read[i + 3]?.value === ')') imported(specifier, false);
+            else say(token.line, 'imports what cannot be read from the source');
+          }
+        }
+        if (token.value === 'from' && next?.kind === 'text') imported(next, statement === 'type');
+        if (/^(require|createRequire|getBuiltinModule|binding)$/.test(token.value) && next?.value === '(') {
+          say(token.line, `imports through ${token.value}`);
+        }
+        if (token.value === 'execve' && next?.value === '(') act(token.line, 'starts programs');
+        return;
+      }
+      if (token.kind !== 'text') return;
+      const argument = /^[([,]$/.test(before?.value ?? '');
+      if (FORCE_ANYWHERE.test(token.value) || FORCE_LINE.test(token.value) || (argument && FORCE_ARGUMENT.test(token.value))) {
+        say(token.line, 'uses force');
+      }
+      if (OWN_REPOSITORIES.test(path)) return;
+      const word = argument ? GIT_WORDS.get(token.value) : undefined;
+      if (word) act(token.line, word);
+      for (const match of token.value.matchAll(GIT_LINE)) act(token.line, GIT_WORDS.get(match[1]!)!);
+    });
+  }
+  for (const row of table) {
+    if (!used.has(row)) found.push(`src/${row.file}: the table says it ${row.does}, and it does not`);
+  }
+  return found;
+}
+
+function sources(): Source[] {
+  return readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+    .map((path) => path.split(sep).join('/'))
+    .filter((path) => /\.(ts|mts|cts|js|mjs|cjs)$/.test(path) && !path.startsWith('node_modules/'))
+    .map((path) => ({ path, text: readFileSync(join(SRC, path), 'utf8') }));
+}
+
+test('the source of src/ keeps the rules', () => {
+  const files = sources();
+  console.log(`source rules: read ${files.length} file(s)`);
+  assert.ok(files.length, 'no source file was read');
+  assert.deepEqual(broken(files, TABLE), []);
+});
+
+// Each case is one file of a toy src/: the line that must be named, or none. The forced words are put together here,
+// because this file is read by the rule too.
+const F = '-' + '-force';
+const CASES: [path: string, text: string, line?: number, rows?: typeof TABLE][] = [
+  // the row allows the push, so the force is all that is left to find
+  ['build/x.ts', `run('git push ${F}')`, 1, [{ file: 'build/x.ts', does: 'pushes' }]],
+  ['test/x.ts', `git(top, 'push', '${F}')`, 1],
+  ['faults/x.ts', `git(top, 'push', '${F}-with-lease=x')`, 1],
+  ['live/x.ts', 'run(`git -C ${dir} push ' + F + '`)', 1],
+  ['build/x.ts', `git(top, 'clean', '${'-'}fd')`, 1],
+  ['test/x.ts', `git(top, 'fetch', '${'+'}refs/heads/a:refs/heads/a')`, 1],
+  ['build/x.ts', "git(top, 'push', 'origin')", 1],
+  ['build/x.ts', "const args = [\n  'merge',\n];", 2],
+  ['build/x.ts', "git(top, 'rebase', 'main')", 1],
+  ['build/x.ts', "git(top, 'reset', '--hard')", 1],
+  ['build/x.ts', "run('git -C x merge b')", 1],
+  ['build/x.ts', "run('gh pr merge 1 --auto')", 1],
+  ['build/x.ts', "const a = `\n${ run('git rebase main') }`;", 2],
+  ['build/x.ts', "const a = /'/;\ngit(top, 'push');", 2],
+  ['build/x.ts', "import { spawn } from 'node:child_process';", 1],
+  ['build/x.ts', "const c = await import('node:child_process');", 1],
+  ['build/x.ts', "export { fork } from 'node:cluster';", 1],
+  ['build/x.ts', 'process.execve(path);', 1],
+  ['build/x.ts', "import x from 'typescript';", 1],
+  ['build/x.ts', "import 'fs';", 1],
+  ['build/x.ts', "import y from '../../lib/y.ts';", 1],
+  ['build/x.ts', 'await import(name);', 1],
+  ['build/x.ts', "const y = require('node:fs');", 1],
+  ['test/x.ts', "git(top, 'merge', 'b')"],
+  ['build/x.ts', "// git push\n/* git(top, 'merge') */"],
+  ['build/x.ts', "if (outcome === 'merge') list.push(1);"],
+  ['build/x.ts', "git(top, 'merge-base', 'a', 'b'); run('git merge-tree a b');"],
+  ['build/x.ts', "import type { ChildProcess } from 'node:child_process';"],
+  ['build/x.ts', "import { join } from 'node:path';\nimport y from './y.ts';\nconst z = Array.from('ab');"],
+];
+
+test('each rule names the file and the line', () => {
+  for (const [path, text, line, rows = []] of CASES) {
+    const got = broken([{ path, text }], rows).map((message) => message.split(': ')[0]);
+    const want = line === undefined ? [] : [`src/${path}:${line}`];
+    assert.deepEqual([...new Set(got)], want, `found ${got.join(', ') || 'nothing'}, want ${want[0] ?? 'nothing'}, in: ${text}`);
+  }
+});
+
+test('a row whose place is gone, or no longer does it, is red', () => {
+  const row = { file: 'build/x.ts', does: 'pushes' as const };
+  assert.equal(broken([{ path: 'build/x.ts', text: "git(top, 'push')" }], [row]).length, 0);
+  for (const files of [[], [{ path: 'build/x.ts', text: 'export {};' }]]) {
+    assert.deepEqual(broken(files, [row]), ['src/build/x.ts: the table says it pushes, and it does not']);
+  }
+});
