@@ -1,6 +1,6 @@
 # The text to Orca
 
-Written on 2026-12-31. **Not sent.** It goes out under the owner's name, so it waits for their yes: the day of it, and the address of what was sent, come here.
+**Sent on 2026-12-31**, with the owner's yes: https://github.com/stablyai/orca/issues/99633, with a comment on pull request 48817 and one on issue 42069, which had already asked for the second wish. The text went out word for word; added were the links to 44069 and 42069 and two pictures with invented names. The Apex issue that waits for it is danitrrga/apex 147.
 
 Where: a new issue in `stablyai/orca`, with a link to it as a comment on the open pull request 48817, which comes closest. A picture of `bar.html` with invented names goes with it (made when the page is built, so that it shows the real look).
 
