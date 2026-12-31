@@ -60,7 +60,9 @@ export async function makeWorktree(
   await save();
   let made;
   try {
-    made = await host.workspaceCreate({ repo: repoCheckout, name, base, branch, ...(parent ? { parent } : {}), comment });
+    // a host knows a repository by its main folder, and the checkout of a thread is itself a worktree
+    const { main } = await apexFolder(repoCheckout);
+    made = await host.workspaceCreate({ repo: main, name, base, branch, ...(parent ? { parent } : {}), comment });
   } catch (error) {
     if (error instanceof HostError && error.kind === 'refused') await drop();
     throw error;

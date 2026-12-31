@@ -224,6 +224,10 @@ export class ToyOrca {
         return { repo: { path: flag('--path') } };
       case 'worktree create': {
         const name = flag('--name')!;
+        const repo = flag('--repo')!.replace('path:', '');
+        // seen on the real one: a worktree is no repository it knows, and each new workspace has a terminal from the start
+        if (!this.repos.includes(repo) || [...this.worktrees.values()].some((tree) => tree.path === repo)) throw new Refusal('repo_not_found');
+        this.terminals.set(this.id('term'), { title: name, worktree: `/toy/workspaces/${name}`, open: true });
         const row = { id: `repo0::/toy/workspaces/${name}`, path: `/toy/workspaces/${name}`, branch: `refs/heads/${flag('--branch') ?? name}`, head: 'a'.repeat(40), displayName: name };
         this.worktrees.set(row.id, row);
         return { worktree: row };

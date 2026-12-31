@@ -53,6 +53,7 @@ function gitHost(dir: string) {
   const host: Pick<Host, 'workspaceCreate' | 'workspaceRemove'> = {
     async workspaceCreate(wanted) {
       asked.push(wanted);
+      if (!statSync(join(wanted.repo, '.git')).isDirectory()) throw new HostError('refused', 'repo_not_found');
       let name = wanted.name;
       for (let n = 2; existsSync(join(dir, 'ws', name)); n++) name = `${wanted.name}-${n}`;
       const branch = name === wanted.name ? wanted.branch! : `${wanted.branch}${name.slice(wanted.name.length)}`;
@@ -97,6 +98,13 @@ const CASES: [rules: number[], name: string, check: (t: TestContext) => Promise<
     // written down before the host was asked, so that a cut leaves a trace
     assert.equal(JSON.parse(saved[0]!)[0].path, null);
     assert.equal(JSON.parse(saved.at(-1)!)[1].path, second.path);
+  }],
+  [[33], 'from a thread, whose checkout is a worktree itself, the host is told the main folder', async (t) => {
+    const { repo, make, asked } = await made(t);
+    const thread = await make();
+    // Seen red with the thread's own folder: repo_not_found
+    await make({ repoCheckout: thread.path!, name: 'T2', branch: 'apex-wt/T2' });
+    assert.deepEqual(asked.map((wanted) => wanted.repo), [repo, repo]);
   }],
   [[34], 'a worktree that is not at the asked commit is removed', async (t) => {
     const { repo, make, records, faults, removed } = await made(t);

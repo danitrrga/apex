@@ -274,6 +274,8 @@ test('a workspace is made without its setup and removed without force, and its t
   assert.match(creates[0]!, /--setup skip .*--no-parent/);
   assert.match(creates[1]!, /--branch apex\/b --parent-worktree path:\/toy\/workspaces\/a/);
   assert.deepEqual(orca.repos, ['/toy/repo']);
+  const left = await host.terminals(made.path);
+  assert.equal(left.length, 0, `terminals left in a new workspace = ${left.length}, want 0`);
   orca.terminals.set('term_x', { title: 'a tab', worktree: made.path, open: true });
   assert.deepEqual(await host.terminals(made.path), [{ id: 'term_x', title: 'a tab' }]);
   assert.equal(await host.workspaceNamed('b', child.path), child.id);

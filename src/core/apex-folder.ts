@@ -51,9 +51,10 @@ async function workspaceOf(main: string): Promise<string | undefined> {
 
 /**
  * `apex`: the one folder where Apex keeps its runs, `apex/` in the git folder of the project, the same from every worktree and
- * every nested repository of a workspace. `git`: the common git folder of the repository `cwd` itself is in.
+ * every nested repository of a workspace. `git`: the common git folder of the repository `cwd` itself is in. `main`: the main
+ * working tree of that repository.
  */
-export async function apexFolder(cwd: string): Promise<{ apex: string; git: string }> {
+export async function apexFolder(cwd: string): Promise<{ apex: string; git: string; main: string }> {
   const { main, common } = await repository(cwd);
-  return { apex: join((await workspaceOf(main)) ?? common, 'apex'), git: common };
+  return { apex: join((await workspaceOf(main)) ?? common, 'apex'), git: common, main };
 }

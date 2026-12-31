@@ -255,6 +255,8 @@ export function orcaHost(options: OrcaOptions = {}): Host {
       ], { again: false });
       const row = got.worktree;
       if (!row?.id || !row.path) throw new HostError('unsure', 'orca worktree create named no worktree');
+      // Orca opens a terminal in each new workspace, and no run leaves a tab behind
+      for (const { id } of await terminals(row.path)) await call(['terminal', 'close', '--terminal', id], READ);
       return { id: row.id, path: row.path, branch: row.branch, head: row.head };
     },
 
