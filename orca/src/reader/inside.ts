@@ -147,6 +147,16 @@ export function homesOf(folders: string[]): Home[] {
   return homes
 }
 
+/** The folders that a folder's `.claude/apex.json` names under `shows`; a file that is missing or of another shape names none. */
+export function showsOf(folder: string): string[] {
+  try {
+    const shows: unknown = JSON.parse(text(join(folder, '.claude', 'apex.json')) ?? '{}')?.shows
+    return Array.isArray(shows) ? shows.filter((s): s is string => typeof s === 'string') : []
+  } catch {
+    return [] // half written
+  }
+}
+
 const MILESTONE = String.raw`v\d+(?:\.\d+)?`
 const FOLDER = new RegExp(String.raw`^\.apex/(?:subprojects/([^/]+)/)?milestones/(${MILESTONE})/(phases|heal)/(\d+(?:\.\d+)*)-[^/]*(?:/(\d+(?:\.\d+)*)-[^/]*)?(?:/|$)`)
 const BRANCH = new RegExp(String.raw`^(?:apex|fwx)/(?:([^/]+)/)?(${MILESTONE})-(heal-)?(\d+)(.*)$`)

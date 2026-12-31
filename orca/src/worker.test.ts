@@ -1,6 +1,6 @@
 // The worker over a mock host and a toy project, with a fake runner in place of apex, gh, git and Orca's CLI: no program runs.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after } from 'node:test'
@@ -74,8 +74,9 @@ function runner(calls: Call[] = [], gone: string[] = []): Runner {
   }
 }
 
-type Given = { view?: string; broken?: () => boolean; terminal?: string | null; editor?: boolean }
-const WORKSPACES = [['ws-main', HOME], ['ws-plain', `${top}/plain`], ['ws-071', worktree('07.1-T1')], ['ws-072', worktree('07.2-T1')]]
+type Given = { view?: string; broken?: () => boolean; terminal?: string | null; editor?: boolean; projects?: object[] }
+const project = (path: string, more: object = {}) => ({ id: path, name: 'p', kind: 'git', hostId: 'local', path, ...more })
+const WORKSPACES = [['ws-main', HOME], ['ws-plain', `${top}/plain`], ['ws-071', worktree('07.1-T1')], ['ws-072', worktree('07.2-T1')], ['ws-bot', `${top}/bot`]]
   .map(([id, path]) => ({ id, kind: 'worktree', name: id, path, branch: null, hostId: null }))
 const host = (given: Given = {}) => mockHost({
   results: {
@@ -84,7 +85,7 @@ const host = (given: Given = {}) => mockHost({
       if (given.broken?.()) throw new Error('Orca does not answer')
       return { workspaces: WORKSPACES, truncated: false }
     },
-    'project.list': { projects: [{ id: 'p', name: 'shop', kind: 'git', hostId: 'local', path: HOME }], truncated: false },
+    'project.list': { projects: [project(HOME), ...(given.projects ?? [])], truncated: false },
     'statusBar.update': { ok: true },
     'agents.list': { agents: given.terminal ? [{ terminalId: given.terminal, title: null, agent: 'claude', state: 'working', stateStartedAt: 1 }] : [] },
     'terminal.focus': { focused: true },
@@ -253,5 +254,31 @@ test("an agent's last calls go beside the picture, by item and agent", async () 
     const s = (await w.request('sidebar.get')) as Sidebar
     assert.deepEqual(s.live[ITEM]?.['07.1/T1']?.steps.map(([, words]) => words), ['Editing thread.ts'])
     assert.equal(s.live[ITEM]['07.2/T1'], undefined)
+  })
+})
+
+// Seen red on the worker that read the folder in view alone: `the picture in a folder that names shop and till: none, want projects
+// shop, till`; and with the list of Orca not asked: `projects read = shop, till, elsewhere, want shop, till`.
+test('a folder without documents shows the projects it names that Orca has, and no other place', async () => {
+  const calls: Call[] = []
+  main.setRunner(runner(calls))
+  // `till` is in Orca by a link to it, `elsewhere` only as a plain folder and on another computer, `far` is named by `till`
+  for (const name of ['till', 'elsewhere', 'far']) {
+    write(`${top}/${name}/.git/HEAD`, 'ref: refs/heads/master\n')
+    write(`${top}/${name}/.apex/milestones/v1/phases/01-x/audit.tsv`, audit('executing'))
+  }
+  symlinkSync(`${top}/till`, `${top}/till-link`, 'junction')
+  write(`${top}/till/.claude/apex.json`, JSON.stringify({ shows: [`${top}/far`] }))
+  write(`${top}/bot/.claude/apex.json`, JSON.stringify({ shows: [HOME, `${top}/till`, `${top}/elsewhere`, 7] }))
+  const projects = [
+    project(`${top}/till-link`), project(`${top}/far`),
+    project(`${top}/elsewhere`, { kind: 'folder' }), project(`${top}/elsewhere`, { hostId: 'ssh:box' }),
+  ]
+  await withWorker(host({ view: 'ws-bot', projects }), async (w) => {
+    const picture = (await read(w)).picture
+    assert.ok(picture, 'the picture in a folder that names shop and till: none, want projects shop, till')
+    const got = picture.projects.map((p) => p.id).join(', ')
+    assert.equal(got, 'shop, till', `projects read = ${got}, want shop, till`)
+    assert.deepEqual(calls.filter((c) => c.cwd.startsWith(`${top}/elsewhere`)), [], 'a program was started in a place Orca has not opened')
   })
 })
