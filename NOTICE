@@ -33,7 +33,7 @@ plasma (named forge at these commits), the engine that installs this plugin, com
   did not come with the import: plasma's .github/ is that same kit and runs apex's tests as the `apex` job of checks.yml.
 
 Geist and Geist Mono, https://github.com/vercel/geist-font, Copyright 2024 The Geist Project Authors, SIL Open Font License 1.1.
-  orca/panel/panel.css carries both fonts, from the packages @fontsource-variable/geist and @fontsource-variable/geist-mono 6.0.2.
+  orca/panel/panel.css carries the Latin file of both fonts, from the packages @fontsource-variable/geist and @fontsource-variable/geist-mono 6.0.2.
   The text of the licence is the LICENSE file of each package and https://openfontlicense.org.
 
 React and React DOM (MIT) and lucide-react (ISC).
