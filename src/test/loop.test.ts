@@ -190,6 +190,16 @@ test('a council seat that cannot run is replaced by Claude, and state.json says 
   assert.deepEqual(w.orca.workers.slice(1).map((worker) => [worker.agent, worker.model]), [['claude', 'opus'], ['claude', 'sonnet']]);
 });
 
+test('the worktree of a worker that cannot be released stays: it may still be running', async () => {
+  const w = await world({ waves: [['T1']] });
+  done(await w.driver().build(w.job()));
+  w.orca.fail('orchestration worker-release', ...Array(30).fill({ code: 'internal', message: 'busy' }));
+  const got = await w.driver().review(w.job());
+  assert.equal(got.kind, 'needs-owner', JSON.stringify(got));
+  const trees = (await git(w.repo, 'worktree', 'list')).out.split('\n').length - 1;
+  assert.equal(trees, 1, `worktrees of a worker that may still run = ${trees}, want 1`);
+});
+
 test('a question goes to the caller, and its answer to the same worker', async () => {
   const w = await world({ waves: [['T1', 'T2']] }, { does: { T1: 'asks' } });
   const got = await w.driver().build(w.job());
