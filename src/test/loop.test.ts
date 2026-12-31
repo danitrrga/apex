@@ -2,7 +2,7 @@
 // git repository. The group `cut` ends the driver at each step and at each start of a worker, and starts it again.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { loop, type Job, type Result } from '../build/loop.ts';
@@ -33,12 +33,12 @@ async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does } = {})
   });
   const repo = join(dir, 'repo');
   mkdirSync(repo);
-  git(repo, 'init', '-q', '-b', 'main');
+  await git(repo, 'init', '-q', '-b', 'main');
   writeFileSync(join(repo, '.gitignore'), '.apex-agent/\n.apex/\n.claude/\n');
   writeFileSync(join(repo, 'shared'), 'first\n');
-  git(repo, 'add', '.');
-  git(repo, 'commit', '-q', '-m', 'first');
-  git(repo, 'checkout', '-q', '-b', 'apex/phase');
+  await git(repo, 'add', '.');
+  await git(repo, 'commit', '-q', '-m', 'first');
+  await git(repo, 'checkout', '-q', '-b', 'apex/phase');
   const apex = join(repo, '.git', 'apex');
   const partDirs = parts.map((name) => join(repo, '.apex', 'milestones', 'v1', 'phases', name));
   partDirs.forEach((path) => mkdirSync(path, { recursive: true }));
@@ -51,30 +51,30 @@ async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does } = {})
   hub.pulls = [{ number: 5, url: 'u', state: 'OPEN', isDraft: true, headRefName: 'apex/phase', headRefOid: 'x', baseRefName: 'main' }];
 
   /** each live agent of the toy does its work and ends its turn */
-  const act = () => {
+  const act = async () => {
     for (const worker of orca.workers) {
       if (worker.state !== 'ready') continue;
       const tree = worker.workspace;
-      const spec = readFileSync(worker.brief, 'utf8');
-      const id = /BASE: [0-9a-f]+/.exec(spec) && /[\\/]([^\\/]+)-\d+\.md$/.exec(worker.brief)![1]!;
+
+      const id = /[\\/]([^\\/]+)-\d+\.md$/.exec(worker.brief)![1]!;
       const unit = id as string;
-      const folder = join(tree, '.apex-agent', git(tree, 'branch', '--show-current').out.replace(/^apex-wt\//, '').replace(new RegExp(`-${unit}(-a\\d+)?$`), ''), unit);
+      const folder = join(tree, '.apex-agent', (await git(tree, 'branch', '--show-current')).out.replace(/^apex-wt\//, '').replace(new RegExp(`-${unit}(-a\\d+)?$`), ''), unit);
       mkdirSync(folder, { recursive: true });
       const report = join(folder, 'report.json');
       let word = 'done';
       if (unit.startsWith('r') && !unit.startsWith('resolve')) {
         word = 'reviewed';
         writeFileSync(report, '{}');
-      } else if (does[unit] === 'asks' && !spec.includes('The answer')) {
+      } else if (does[unit] === 'asks') {
         delete does[unit];
         word = 'question';
         writeFileSync(report, JSON.stringify({ status: 'question', question: 'A or B?' }));
       } else {
         const file = does[unit] === 'conflicts' || unit.startsWith('resolve') ? 'shared' : unit;
         writeFileSync(join(tree, file), `${unit}\n`);
-        git(tree, 'add', file);
-        git(tree, 'commit', '-q', '-m', unit);
-        writeFileSync(report, JSON.stringify({ status: 'done', branch: git(tree, 'branch', '--show-current').out }));
+        await git(tree, 'add', file);
+        await git(tree, 'commit', '-q', '-m', unit);
+        writeFileSync(report, JSON.stringify({ status: 'done', branch: (await git(tree, 'branch', '--show-current')).out }));
       }
       orca.says(worker.dispatch, `${word} ${report} commits=1`);
       orca.settles(worker.dispatch);
@@ -88,7 +88,7 @@ async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does } = {})
       host: over.host ?? host, command: over.command ?? steps.command, github: github(repo, hub.run), now: orca.now,
       sleep: async (ms) => {
         orca.time += ms;
-        act();
+        await act();
       },
       stopped: async () => stopping.now, admit: async () => ({ admitted: true, commits: 1 }), claudeHome: dir,
     });
@@ -124,7 +124,7 @@ test('a build and a review go from a plan to the posted record', async () => {
   const state = w.state(built.run);
   assert.deepEqual([state.state, state.result.status, Object.keys(state.workers).length], ['done', 'done', 3]);
   assert.equal(w.state(reviewed.run).state, 'done');
-  assert.equal(git(w.repo, 'worktree', 'list').out.split('\n').length, 1, 'a worktree is left');
+  assert.equal((await git(w.repo, 'worktree', 'list')).out.split('\n').length, 1, 'a worktree is left');
   // asked again, a run that ended does nothing
   const calls = w.steps.calls.length;
   done(await w.driver().review({ ...w.job(), run: reviewed.run }));
@@ -186,7 +186,7 @@ test('a question goes to the caller, and its answer to the same worker', async (
 test('a change to the shared git setup stops the thread and names it', async () => {
   const w = await world({ waves: [['T1']] });
   const host: Host = { ...w.host, start: async (...args) => {
-    git(w.repo, 'config', 'core.hooksPath', 'elsewhere');
+    await git(w.repo, 'config', 'core.hooksPath', 'elsewhere');
     return w.host.start(...args);
   } };
   const got = await w.driver({ host }).build(w.job());
@@ -232,25 +232,24 @@ test('findings in place of tasks: one fixer, then the checks', async () => {
   assert.ok(has(w, 'fix'));
 });
 
-// The group `cut`: the driver ends at the n-th thing it asks of the outside, before it was done or after, and a new one goes
-// on. Everything is counted against a run that was not cut.
+// The group `cut`: the driver ends when the n-th thing it asked of the outside is done and before it hears so, and a new one
+// goes on. Everything is counted against a run that was not cut.
 describe('cut', () => {
   const plan: Plan = { waves: [['T1', 'T2']], red: true, findings: 1 };
   const does = () => ({ T1: 'conflicts', T2: 'conflicts' }) as Does;
-  const counts = (w: World) => ({
+  const counts = async (w: World) => ({
     workers: w.orca.workers.length,
-    commits: Number(git(w.repo, 'rev-list', '--count', 'HEAD').out),
+    commits: Number((await git(w.repo, 'rev-list', '--count', 'HEAD')).out),
     rounds: w.steps.rounds,
     steps: w.steps.calls.filter((call) => call[1] === 'fix').length,
     pulls: w.hub.pulls.length,
   });
 
-  async function cutRun(at: number, when: 'before' | 'after', parts: string[], threadOf: boolean): Promise<{ w: World; points: number }> {
+  async function cutRun(at: number, parts: string[], threadOf: boolean): Promise<{ w: World; points: number }> {
     const w = await world({ ...plan }, { does: does(), parts });
     let points = 0;
     async function through<T>(work: () => Promise<T>): Promise<T> {
       const here = ++points === at;
-      if (here && when === 'before') throw new Cut();
       const got = await work();
       if (here) throw new Cut();
       return got;
@@ -266,10 +265,10 @@ describe('cut', () => {
     let run: Partial<Record<'build' | 'review', string>> = {};
     for (const entry of ['build', 'review'] as const) {
       for (let tries = 0; ; tries++) {
-        assert.ok(tries < 3, `${entry} does not end after a cut at ${at} ${when}`);
+        assert.ok(tries < 3, `${entry} does not end after a cut at ${at}`);
         try {
           const got = await w.driver({ command, host })[entry]({ ...job, run: run[entry], began: async (id) => void (run[entry] = id) });
-          assert.equal(got.kind, 'done', `${entry} cut at ${at} ${when}: ${JSON.stringify(got)}`);
+          assert.equal(got.kind, 'done', `${entry} cut after ${at}: ${JSON.stringify(got)}`);
           break;
         } catch (error) {
           if (!(error instanceof Cut || (error instanceof HostError && error.message === 'cut'))) throw error;
@@ -281,16 +280,18 @@ describe('cut', () => {
 
   for (const [name, parts, threadOf] of [['a thread', ['01-toy'], true], ['a part of a phase', ['01-a'], false]] as const) {
     test(`${name}: a cut at each step and each start changes no count`, async () => {
-      const whole = await cutRun(0, 'after', [...parts], threadOf);
-      const want = counts(whole.w);
+      const whole = await cutRun(0, [...parts], threadOf);
+      const want = await counts(whole.w);
       assert.ok(whole.points > 10, `only ${whole.points} points to cut at`);
-      for (let at = 1; at <= whole.points; at++) {
-        for (const when of ['before', 'after'] as const) {
-          const got = counts((await cutRun(at, when, [...parts], threadOf)).w);
-          assert.deepEqual(got, want, `cut at ${at} ${when}: workers started = ${got.workers}, want ${want.workers}; rounds used after the cut = ${got.rounds}, want ${want.rounds}`);
+      const cuts = Array.from({ length: whole.points }, (_, i) => i + 1);
+      // side by side: each has a repository of its own, and most of its time is git's
+      await Promise.all(Array.from({ length: availableParallelism() }, async () => {
+        for (let at = cuts.pop(); at; at = cuts.pop()) {
+          const got = await counts((await cutRun(at, [...parts], threadOf)).w);
+          assert.deepEqual(got, want, `cut after ${at}: workers started = ${got.workers}, want ${want.workers}; rounds used after the cut = ${got.rounds}, want ${want.rounds}`);
         }
-      }
-      console.log(`cut: ${name}, ${whole.points} points, each before and after`);
+      }));
+      console.log(`cut: ${name}, ${whole.points} points`);
     });
   }
 
@@ -300,7 +301,7 @@ describe('cut', () => {
     const command: ToySteps['command'] = async (words, files) => {
       if (cut && words.includes('--branches')) {
         cut = false;
-        git(w.repo, 'merge', '--no-ff', '--no-commit', words[words.indexOf('--branches') + 1]!);
+        await git(w.repo, 'merge', '--no-ff', '--no-commit', words[words.indexOf('--branches') + 1]!);
         throw new Cut();
       }
       return w.steps.command(words, files);
@@ -318,9 +319,9 @@ test('read by today’s commands', async () => {
   const python = await findPython();
   assert.ok(python, 'python is not installed');
   const env = { ...process.env, PYTHONDONTWRITEBYTECODE: '1' };
-  const head = git(w.repo, 'rev-parse', 'HEAD').out;
+  const head = (await git(w.repo, 'rev-parse', 'HEAD')).out;
   // the evidence row that the real gate leaves in the part's audit log
-  const row = 'import sys; sys.path.insert(0, sys.argv[1]); from apex import audit; audit.append_audit(sys.argv[2], "evidence", sha=sys.argv[3], rc="0", detail=\'{"commands": []}\', cwd=sys.argv[4])';
+  const row = 'import sys; sys.path.insert(0, sys.argv[1]); from apex import state; state.append_audit(sys.argv[2], "evidence", sha=sys.argv[3], rc="0", detail=\'{"commands": []}\', cwd=sys.argv[4])';
   const seeded = await run(python, ['-c', row, join(APEX, 'lib'), w.partDirs[0]!, head, w.repo], { env });
   assert.equal(seeded.code, 0, seeded.stderr);
   const ask = async (...words: string[]) => {

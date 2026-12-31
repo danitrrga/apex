@@ -2,13 +2,14 @@
 // form of the files of a finished run of Python. A worktree of the toy Orca is a real one, so that there is work to merge.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { spawnSync } from 'node:child_process';
 import type { Command } from '../../build/steps.ts';
 import type { Host } from '../../orca/host.ts';
+import { run as program } from '../../system/programs.ts';
 
-export function git(cwd: string, ...args: string[]): { code: number; out: string } {
-  const ran = spawnSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' });
-  return { code: ran.status ?? 1, out: `${ran.stdout}`.trim() };
+// not spawnSync: the cut cases run side by side
+export async function git(cwd: string, ...args: string[]): Promise<{ code: number; out: string }> {
+  const ran = await program('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args]);
+  return { code: ran.code, out: ran.stdout.trim() };
 }
 
 /** The host, with workspaces that git makes. */
@@ -17,11 +18,11 @@ export function withWorktrees(host: Host, repo: string, folder: string): Host {
     ...host,
     async workspaceCreate({ name, base, branch }) {
       const path = join(folder, name);
-      if (git(repo, 'worktree', 'add', '-q', '-b', branch!, path, base).code) throw new Error(`no worktree ${name}`);
+      if ((await git(repo, 'worktree', 'add', '-q', '-b', branch!, path, base)).code) throw new Error(`no worktree ${name}`);
       return { id: path, path, branch: branch!, head: base };
     },
     async workspaceRemove(id) {
-      git(repo, 'worktree', 'remove', id);
+      await git(repo, 'worktree', 'remove', id);
       return { branchDeleted: false };
     },
   };
@@ -50,7 +51,6 @@ export class ToySteps {
   plan: Plan;
 
   constructor(repo: string, apex: string, part: string, plan: Plan) {
-    Object.assign(this, { repo, apex, part, plan });
     this.repo = repo;
     this.apex = apex;
     this.part = part;
@@ -63,7 +63,7 @@ export class ToySteps {
 
   command: Command = async (words, files) => {
     this.calls.push(words);
-    const { code, result } = this.answer(words);
+    const { code, result } = await this.answer(words);
     writeFileSync(files.stdout, typeof result === 'string' ? result : `${JSON.stringify(result)}\n`);
     writeFileSync(files.stderr, '');
     return { pid: 4_000_000, ended: Promise.resolve(code) };
@@ -77,7 +77,7 @@ export class ToySteps {
     return path;
   }
 
-  private answer(words: string[]): { code: number; result: object | string } {
+  private async answer(words: string[]): Promise<{ code: number; result: object | string }> {
     if (words[0] === 'rounds') return { code: 0, result: `rounds ${this.rounds}/${this.cap}\n` };
     const verb = words[1]!;
     const value = (name: string) => (words.includes(name) ? words[words.indexOf(name) + 1] : undefined);
@@ -87,10 +87,10 @@ export class ToySteps {
       const end = words.findIndex((word, i) => i >= from && word.startsWith('--'));
       return words.slice(from, end < 0 ? undefined : end);
     };
-    if (verb === 'new') return { code: 0, result: this.args(value('--part-dir')!, value('--branch')!, value('--from')) };
+    if (verb === 'new') return { code: 0, result: await this.args(value('--part-dir')!, value('--branch')!, value('--from')) };
     if (verb === 'close') return { code: 0, result: 'Parcel: medium\nrecord: valid\n' };
     const run = value('--run')!;
-    const head = () => git(this.repo, 'rev-parse', 'HEAD').out;
+    const head = async () => (await git(this.repo, 'rev-parse', 'HEAD')).out;
     let step = verb;
     let args: Record<string, unknown> = { part_dir: value('--part-dir'), run };
     let code = 0;
@@ -101,13 +101,13 @@ export class ToySteps {
       const findings = value('--findings')?.split(',') ?? [];
       args = { ...args, branches, findings, final: words.includes('--final'), update: words.includes('--update') };
       // a checkout that is not clean is refused before anything, and leaves no file
-      if (git(this.repo, 'status', '--porcelain', '-uno').out || git(this.repo, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').code === 0) {
+      if ((await git(this.repo, 'status', '--porcelain', '-uno')).out || (await git(this.repo, 'rev-parse', '-q', '--verify', 'MERGE_HEAD')).code === 0) {
         return { code: 2, result: '' };
       }
-      result = { ok: true, head: head(), merged: [], conflict: null, remaining: [], findings_check: { ok: true, problems: [], open: [] } };
+      result = { ok: true, head: await head(), merged: [], conflict: null, remaining: [], findings_check: { ok: true, problems: [], open: [] } };
       for (const [i, branch] of branches.entries()) {
-        if (git(this.repo, 'merge', '--no-ff', '--no-edit', '-q', `refs/heads/${branch}`).code) {
-          git(this.repo, 'merge', '--abort');
+        if ((await git(this.repo, 'merge', '--no-ff', '--no-edit', '-q', `refs/heads/${branch}`)).code) {
+          await git(this.repo, 'merge', '--abort');
           const unit = `resolve-${++this.units}`;
           Object.assign(result, {
             ok: false, next: 'resolve', why: `the branch ${branch} conflicts`, unit, brief: this.brief(run, unit),
@@ -121,7 +121,7 @@ export class ToySteps {
         const unit = `fix-${++this.units}`;
         Object.assign(result, { ok: false, next: 'fix', why: 'checks_quick failed with exit 1', unit, brief: this.brief(run, unit) });
       }
-      result.head = head();
+      result.head = await head();
       if (result.ok) Object.assign(result, { next: args.final ? 'review' : 'wave', verify: { ran: !!args.final, rc: args.final ? 0 : null, line: 'ok' } });
       code = result.ok ? 0 : 1;
     } else if (verb === 'fix') {
@@ -149,7 +149,7 @@ export class ToySteps {
       if (this.looks++ < (this.plan.findings ?? 0)) {
         const unit = `fix-${++this.units}`;
         result = {
-          next: 'fix', why: `finding ${this.looks}`, ids: [`r${this.looks}-F1`], unit, brief: this.brief(run, unit), head: head(), items: [1], fix: [1],
+          next: 'fix', why: `finding ${this.looks}`, ids: [`r${this.looks}-F1`], unit, brief: this.brief(run, unit), head: await head(), items: [1], fix: [1],
         };
       } else result = { next: 'done', record: [], items: [], fix: [] };
     }
@@ -160,9 +160,9 @@ export class ToySteps {
     return { code, result };
   }
 
-  private args(partDir: string, branch: string, from: string | undefined): object {
-    const base = git(this.repo, 'rev-parse', 'HEAD').out;
-    const run = `01-toy-${base.slice(0, 7)}-${from === 'close' ? '2-close' : '1'}`;
+  private async args(partDir: string, branch: string, from: string | undefined): Promise<object> {
+    const base = (await git(this.repo, 'rev-parse', 'HEAD')).out;
+    const run = `01-toy-${base.slice(0, 7)}-${this.count('wave', 'new')}${from === 'close' ? '-close' : ''}`;
     const waves = this.plan.waves.map((tasks, i) => ({
       n: i + 1,
       serial: false,
