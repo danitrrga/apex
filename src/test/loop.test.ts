@@ -1,5 +1,11 @@
 // A build and a review from a plan to the posted record, against the toy Orca, the toy GitHub and the toy steps over a real
 // git repository. The group `cut` ends the driver at each step and at each start of a worker, and starts it again.
+//
+// Controls, each seen red with the rule broken in src/build/:
+//   a step written down after it was done: `rounds used after the cut = 2, want 1` and `workers started = 5, want 7`
+//   a cut merge left as it is: `exit of the next merge = 2, want 0`
+//   no limit of rounds: `fix rounds = 9, want stopped at 3`
+//   the names of the workers left out of state.json: `apex wave list --json names 0 workers, want 3`
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
@@ -158,7 +164,8 @@ test('when the last round is used up the run stops', async () => {
   assert.equal(w.state(got.run).result.status, 'needs-owner');
 });
 
-test('the reason of an end names no folder of this computer', async () => {
+test('rule 52: the reason of an end names no folder of this computer', async () => {
+  console.log('rules with a case: 52');
   const w = await world({ waves: [['T1']] });
   const command: ToySteps['command'] = async (words, files) => {
     if (words[1] !== 'merge') return w.steps.command(words, files);
@@ -169,6 +176,18 @@ test('the reason of an end names no folder of this computer', async () => {
   const got = await w.driver({ command }).build(w.job());
   assert.equal(got.kind, 'needs-owner');
   assert.equal(got.kind === 'needs-owner' && got.why, 'no tool in repo nor in repo/x');
+});
+
+test('a council seat that cannot run is replaced by Claude, and state.json says so', async () => {
+  const w = await world({ waves: [['T1']], council: true });
+  done(await w.driver().build(w.job()));
+  w.orca.fail('orchestration worker-start', { code: 'bad_model', message: 'no such model' });
+  const got = await w.driver().review(w.job());
+  done(got);
+  const state = w.state(got.run);
+  assert.equal(state.fallback.model, 'sonnet');
+  assert.match(state.fallback.why, /no such model/);
+  assert.deepEqual(w.orca.workers.slice(1).map((worker) => [worker.agent, worker.model]), [['claude', 'opus'], ['claude', 'sonnet']]);
 });
 
 test('a question goes to the caller, and its answer to the same worker', async () => {
@@ -284,13 +303,18 @@ describe('cut', () => {
       const want = await counts(whole.w);
       assert.ok(whole.points > 10, `only ${whole.points} points to cut at`);
       const cuts = Array.from({ length: whole.points }, (_, i) => i + 1);
+      const named = { workers: 'workers started', commits: 'commits', rounds: 'rounds used after the cut', steps: 'calls of wave fix', pulls: 'pull requests' };
+      const wrong: string[] = [];
       // side by side: each has a repository of its own, and most of its time is git's
       await Promise.all(Array.from({ length: availableParallelism() }, async () => {
         for (let at = cuts.pop(); at; at = cuts.pop()) {
           const got = await counts((await cutRun(at, [...parts], threadOf)).w);
-          assert.deepEqual(got, want, `cut after ${at}: workers started = ${got.workers}, want ${want.workers}; rounds used after the cut = ${got.rounds}, want ${want.rounds}`);
+          for (const [key, label] of Object.entries(named) as [keyof typeof named, string][]) {
+            if (got[key] !== want[key]) wrong.push(`cut after ${at}: ${label} = ${got[key]}, want ${want[key]}`);
+          }
         }
       }));
+      assert.deepEqual(wrong, [], wrong.join('; '));
       console.log(`cut: ${name}, ${whole.points} points`);
     });
   }

@@ -1,14 +1,8 @@
 // referent: apex lib/apex/execute/run.py (Run.execute, run_jobs, judge, executor, merge, review_pass, review, close_review,
 // fall_back, record_end, finish): the build loop, rewritten. Differs: a question goes to the caller and the run waits for it;
 // a driver that is cut runs the same path again, over what the journal and the records of the workers hold.
-//
-// Controls, each seen red with the rule broken:
-//   a step written down after it was done: `rounds used after the cut = 2, want 1` and `workers started = 2, want 1`
-//   a cut merge left as it is: `exit of the next merge = 2, want 0`
-//   no limit of rounds: `fix rounds = 4, want stopped at 3`
-//   the names of the workers left out of state.json: `apex wave list --json names 0 workers, want 3`
 import { basename, join, resolve } from 'node:path';
-import { mkdir, readdir } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import { HostError, type Host, type Session } from '../orca/host.ts';
 import type { GitHub } from '../github/github.ts';
 import { readText } from '../system/files.ts';
@@ -232,13 +226,16 @@ export function loop({
         if (await stopped()) await stopAll();
       },
     });
-    const wave = async (verb: string, ...words: string[]) => {
+    const ask = async (words: string[]) => {
       if (await stopped()) {
         await stopAll();
         throw new Waits();
       }
-      return judge.step(['wave', verb, ...(verb === 'findings' ? [] : ['--part-dir', job.partDir]), '--run', state.run, ...words]);
+      return judge.step(words);
     };
+    /** every `wave` command but `findings` names the part */
+    const called = (verb: string, ...words: string[]) => ['wave', verb, ...(verb === 'findings' ? [] : ['--part-dir', job.partDir]), '--run', state.run, ...words];
+    const wave = (verb: string, ...words: string[]) => ask(called(verb, ...words));
 
     /** The worker of the next launch of `task`: the one the state holds, or a new one in a worktree of its own. */
     async function launch(task: Task): Promise<string> {
@@ -382,7 +379,7 @@ export function loop({
         update = false;
         const whole = ['wave', 'merge', '--part-dir', job.partDir, '--run', state.run, ...words];
         if (!judge.known(whole)) await admitted(pending);
-        const { result } = await wave('merge', ...words);
+        const { result } = await ask(whole);
         if (result.head) self.head = result.head;
         if (result.ok === true) return result;
         if (result.lost) throw new Error(`${result.why}: GitHub gave no answer`);

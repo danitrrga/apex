@@ -35,6 +35,8 @@ export interface Plan {
   red?: boolean;
   /** what the reviews find, one entry for each look that finds something */
   findings?: number;
+  /** a council seat of another agent sits beside the reviewer */
+  council?: boolean;
 }
 
 export class ToySteps {
@@ -143,7 +145,9 @@ export class ToySteps {
     } else if (verb === 'review') {
       const unit = `r${this.count('wave', 'review')}`;
       args = { ...args, from: value('--from'), to: value('--to'), security: false };
-      result = { reviewers: [{ role: 'reviewer', unit, brief: this.brief(run, unit) }], parcel: { severity: 'medium' }, to: value('--to') };
+      const reviewers: object[] = [{ role: 'reviewer', unit, brief: this.brief(run, unit) }];
+      if (this.plan.council) reviewers.unshift({ role: 'reviewer', unit: `${unit}-council`, brief: this.brief(run, `${unit}-council`), seat: 'council' });
+      result = { reviewers, parcel: { severity: 'medium' }, to: value('--to') };
     } else {
       args = { ...args, report: list('--report'), verdicts: null };
       if (this.looks++ < (this.plan.findings ?? 0)) {
@@ -174,7 +178,7 @@ export class ToySteps {
         executor: Object.fromEntries(this.plan.waves.flat().map((id) => [id, 'sonnet'])), fixer: 'sonnet', reviewer: 'opus',
         council: 'opus', review_verifier: 'sonnet', security_reviewer: 'opus',
       },
-      agents: { executor: 'claude', reviewer: 'claude', council: 'claude', 'review-verifier': 'claude', 'security-reviewer': 'claude' },
+      agents: { executor: 'claude', reviewer: 'claude', council: this.plan.council ? 'antigravity' : 'claude', 'review-verifier': 'claude', 'security-reviewer': 'claude' },
       waves: from === 'close' ? [] : waves, done: [], fix: null, base_fix: null, from: from ?? null,
     };
   }
