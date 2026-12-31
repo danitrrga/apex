@@ -24,7 +24,7 @@ agents/<role>.md   one agent each, the neutral source; agents/render.py writes a
 data/              stages.json (the stage table), tags.default.json (the tag catalogue), executor-brief.md
 templates/         the files `phase new`, `heal new` and `milestone new` write
 gate/ and .github/ the review gate: gate/review_gate.py, the reusable workflow review-gate.yml, checks.yml, tags.json
-orca/              the Orca plugin: the status chip and the sidebar, fed by `apex panel`
+orca/              the Orca plugin: the status chip, the sidebar, and the reader of what they show (`src/reader/`)
 orca-ui/           the source of the sidebar page; `npm run build` writes `orca/panel/`
 plasma-plugin.json the manifest a setup tool reads: skills, harness, permissions file, settings, gate section, the guide
 permissions.json   the allow rules a project's settings.local.json gets for apex's commands
@@ -516,17 +516,18 @@ they are plain git worktrees under `<main checkout>/.claude/worktrees/`. A revie
 that writes starts with `apex base <sha>` and `apex scratch new <run> <unit>` and keeps its report and `TMPDIR` in that folder.
 
 **Orca plugin.** `orca/` is an Orca plugin (Orca 1.4.291 or later): a status bar chip and the "apex" sidebar panel for the workspace in
-view, both fed by `apex panel` (section 7). The sidebar has four views: the live wave (each worker of the phase's newest run, its role,
-model, state, last tool call and cost; pressing one shows its terminal), the plan (the stage rail, the parts and the milestone's
-phases), the phase's open PRs with the Review gate and the owner's actions (open, re-check, arm, merge; merge asks twice and adds
-`--admin` only where the gate holds the PR for the owner) and the activity log. The worker runs `apex panel` every 5 s and `apex panel
---cost --prs` every 30 s, takes each agent's state from `agent.status.changed` and its last tool call from the `agent.tool.after` hook,
-and starts apex as this checkout's `bin/apex` through Python (`apex.cmd` on a Windows PATH cannot be started without a shell). The panel is
-a React app whose source is `orca-ui/`, bundled into `orca/panel/` (committed: Orca does not bundle and a panel has no network): `npm ci &&
-npm run build` there after a change to it or to `orca/src/model.ts`, and `npm run check` fails when the committed bundle is stale. Load
-the plugin with `orca plugin dev load <plugin folder>/orca` (Orca prints a fingerprint and the access it asks for: the workspaces and
-their terminals, opening a workspace and focusing a terminal, agent status; approve with `--approve <fingerprint>`), remove it with
-`orca plugin dev unload`. Its tests are `orca plugin test` (no process runs: the worker's runner is replaced).
+view, both fed by the reader in `orca/src/reader/` (section 7, under `apex panel`). The sidebar shows the whole phase at once: who is
+asked for (the orchestrator's line), the agents done and the price, the subphases, a map of the waves with the agents of the open one,
+the goals, checks, findings and pull requests before the merge, and what happened. Its name opens the list of the milestones, their
+phases and the history of the heals. It has no buttons that change anything: a click opens an agent's tab or workspace, its report once
+it is done, the orchestrator's chat or a pull request on GitHub. The worker reads every 5 s and after an event of Orca, keeps each
+agent's last tool calls from the `agent.tool.after` hook (`live.ts`), and starts apex as this checkout's `bin/apex` through Python
+(`apex.cmd` on a Windows PATH cannot be started without a shell). The page is a React app whose source is `orca-ui/`, bundled into
+`orca/panel/` (committed: Orca does not bundle and a panel has no network): `npm ci && npm run build` there after a change to it or to
+`orca/src/`, `npm run check` fails when the committed bundle is stale, `npm test` and `npm run types` check the page and the reader,
+and `npm run preview` draws it outside Orca. Load the plugin with `orca plugin dev load <plugin folder>/orca` (Orca prints a
+fingerprint and the access it asks for; approve with `--approve <fingerprint>`), remove it with `orca plugin dev unload`. Its tests are
+`orca plugin test` (no process runs: the worker's runner is replaced).
 
 ## 7. Commands
 
@@ -589,7 +590,7 @@ models, as one JSON with or without `--json`. `--phase` takes the same forms as 
 
 ### apex panel
 
-`apex panel [--cost] [--prs]` prints, as one JSON, what the Orca sidebar shows for the workspace it runs in, read-only and binding no
+`apex panel [--cost] [--prs]` prints, as one JSON, the phase of the workspace it runs in and its newest run, read-only and binding no
 session. The phase is the workspace's: a phase branch `apex/<milestone>-<NN>-...` names phase NN, a worker's branch `apex-wt/<run>-<unit>` the
 phase of that run, anywhere else the phase `apex session` resolves, or none with the open ones in `candidates`. It gives the phase (stage,
 part, branch, progress), the roadmap of its milestone, the phase's newest run with each worker's role, agent, model, state, start and
@@ -605,8 +606,8 @@ usage error or outside a repository.
 repository they were built in, the transcripts of Claude Code, and what `orca`, `apex wave list`, `gh` and `git` answer. It writes
 nothing and no reading waits for a program; one that fails or is late is named in the picture's `silent`. No text of a chat, a question
 or a transcript is in the picture. The picture's shape has a number, `schema` (`shape.ts`, now 1), which goes up when a field goes away
-or changes its meaning. Which chat leads a phase comes from the note of `apex stage` or the newest run. The sidebar does not use the
-reader yet. To look at it or to time it:
+or changes its meaning. Which chat leads a phase comes from the note of `apex stage` or the newest run. The sidebar reads through it. To
+look at it or to time it:
 
 ```
 node orca/src/reader/main.ts --home <main checkout>... [--also <repository>]... [--at <folder>] [--item <id>]... [--time]
@@ -648,7 +649,8 @@ a `--milestone` that does not exist is refused. A heal fixes problems (fixes, de
 that fix the problem); anything that would grow the system leaves as a phase or a milestone. `Closed: <date>` (YYYY-MM-DD) directly under the title of
 `status.md` closes it; `apex phase list` shows which are open (`heals` in its `--json`). Under it comes one line of what was done, and
 directly under that `Pull requests: 554, 555, example/other#71`: every merged pull request of the heal (a number alone is of the
-project's own repository), left out when there is none. The Orca sidebar's reader takes a heal's pull requests from this line and from
+project's own repository), left out when there is none. A merged pull request of a repository that is not public is not named in that
+line, because the documents may be public: the line of what was done says how many there were. The Orca sidebar's reader takes a heal's pull requests from this line and from
 the names of branches.
 
 ### apex subphase
