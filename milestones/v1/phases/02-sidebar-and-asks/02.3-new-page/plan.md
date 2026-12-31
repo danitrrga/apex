@@ -171,6 +171,14 @@ This part carries out the decisions on the look, the menu of the subphases, the 
 
 ### T6: joined, and the old one out
 - Join the blocks, walk through all states at all widths, and build the bundle into `orca/panel/`.
+- **What T2 to T5 left for the one who joins,** decided by the lead:
+  - One function says which subphase is open, for the map, the merge and the clock: the one that was chosen, else the one with a question, else the one the lead is at, else one with a failure or work, else that of a pull request of the owner's, else the first that is not done, else the last. It stands in one file, and `shownPart` in `Merge.tsx` goes.
+  - Two or more reviewers in one step are "First review", "Second review", up to "Fifth review", never with the number of the step. The number stands on the step itself.
+  - A price that is not known is left out with its place, no `$0` and no dash. `$0` never shows for a price nobody knows.
+  - The checks of a merged pull request are not known, so the line stays away there. That is a difference from the state `finished`, and it is right.
+  - A failed agent without a reason shows no line under it.
+  - `from-settled.mjs` gives the preview exactly what the settled page shows, so that a difference that is left is one of the page: no pull request that the state does not have, findings counted as there, the dots sampled over the whole life of an agent as `money.ts` does, no last steps where the state has none, and the first goal open in the state `goals`.
+  - A click that opens nothing is said in one place, by `Page.tsx`.
 - Delete the four old views, the old preview data, `model.ts` with its test and `fixture.ts`; what the worker still needs of them is in `live.ts` or the reader.
 - The keyboard: everything that can be clicked can be reached with Tab and pressed with Enter or space, and Escape closes the list. The number and letter keys of the old tabs go.
 - The texts: the guide where it describes the folders, the Orca plugin and `apex panel` (which is no longer what the sidebar reads, and stays), the README, the layout in `AGENTS.md`, the page `watch-it-in-orca.md`, and the sentence about `apex panel` in `commands.md`. Also the help line of `apex panel` in `routes.py` ("what the Orca sidebar shows"), and the first lines of `Window.astro`, which name `WaveView.tsx`. `panel.py` itself stays as it is; its own text goes when it goes.
