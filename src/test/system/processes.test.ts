@@ -2,13 +2,13 @@
 //
 // Control, with every error of signal 0 read as dead: row 43: false !== true
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { isAlive, startApart } from '../../system/processes.ts';
+import { isAlive, isZombie, startApart } from '../../system/processes.ts';
 import { findPython, run } from '../../system/programs.ts';
 
 async function until(what: string, is: () => boolean): Promise<void> {
@@ -53,6 +53,16 @@ writeFileSync(${JSON.stringify(pidFile)}, String(await startApart(process.execPa
 
 test('a program that cannot be started is an error', async () => {
   await assert.rejects(startApart('apex-no-such-program', []), /not found/);
+});
+
+// The end of a process between the signal and the reading of /proc, with a toy /proc so that every system runs it.
+// Seen red: the requested module does not provide an export named 'isZombie'
+test('row 43: a process that /proc has no folder for is gone, unless it still takes a signal', (t) => {
+  const proc = toy(t);
+  mkdirSync(join(proc, 'self'));
+  assert.equal(isZombie(0x7ffffffe, proc), true, 'no folder and no process: it is gone');
+  // a /proc mounted with hidepid lacks another user's live process too
+  assert.equal(isZombie(process.pid, proc), false);
 });
 
 test('row 43: an ended process that its parent has not reaped is not alive', async (t) => {
