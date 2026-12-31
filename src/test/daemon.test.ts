@@ -21,6 +21,7 @@ import { drive, lockOf, shown, type DriverTools, type Led } from '../daemon/driv
 import { submit, takeRequests } from '../daemon/requests.ts';
 import { planFolder, readEvents, readThread, requestsFolder, threadFolder, writeThread } from '../daemon/store.ts';
 import { github } from '../github/github.ts';
+import type { Host } from '../orca/host.ts';
 import { orcaHost } from '../orca/orca.ts';
 import { hold, isHeld } from '../system/locks.ts';
 import { isAlive, startWithFiles } from '../system/processes.ts';
@@ -245,6 +246,30 @@ function tests(): void {
     assert.equal([...w.orca.terminals.values()].filter((terminal) => terminal.open).length, 0, 'the sender is open');
     assert.equal(await shown(folder, thread), 'done');
     assert.equal(await w.lead('t1'), 'idle');
+  });
+
+  test('a thread’s workspace whose creation was cut is known to the host again', async () => {
+    const w = await world();
+    const folder = await w.asked('t1');
+    await takeRequests(w.home);
+    const tools = w.tools('t1', w.home);
+    let cut = true;
+    const cutting = async () => {
+      const got = await tools();
+      return { ...got, host: { ...got.host, workspaceCreate: async (wanted: Parameters<Host['workspaceCreate']>[0]) => {
+        const made = await got.host.workspaceCreate(wanted);
+        if (!cut) return made;
+        cut = false;
+        throw new Error('cut');
+      } } };
+    };
+    await drive(w.home, folder, cutting);
+    const { fault, ...thread } = await w.thread('t1');
+    assert.equal(fault?.why, 'cut');
+    // the next driver does not wait out the fault
+    await writeThread(folder, { ...thread });
+    await drive(w.home, folder, cutting);
+    assert.ok((await w.thread('t1')).tree!.id, 'the thread’s workspace has no number of the host, so it cannot be removed through it');
   });
 
   test('a question waits, and its answer is handed to the agent that asked', async () => {

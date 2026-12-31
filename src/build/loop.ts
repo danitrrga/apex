@@ -245,16 +245,17 @@ export function loop({
 
       const suffix = attempt > 1 ? `-a${attempt}` : '';
       const branch = `apex-wt/${state.run}-${unit}${suffix}`;
+      const name = `${basename(job.partDir).split('-')[0]}-${unit}${suffix}`;
       let record = state.worktrees.find((w) => w.unit === unit && w.attempt === attempt);
       if (record && !record.path) {
         // cut while it was made: looked for by its name before a second one is made
         const found = await git.worktreeOf(job.repo, branch);
-        if (found) record.path = found;
+        if (found) Object.assign(record, { path: found, id: (await host.workspaceNamed(name, found)) ?? null });
         else state.worktrees.splice(state.worktrees.indexOf(record), 1);
       }
       if (!record?.path) {
         record = await git.makeWorktree(host, state.worktrees, save, {
-          repoCheckout: job.repo, name: `${basename(job.partDir).split('-')[0]}-${unit}${suffix}`, base: task.head, branch, role, unit,
+          repoCheckout: job.repo, name, base: task.head, branch, role, unit,
           attempt, comment: `${role}, ${agent}, ${model}`, ...(job.repo === job.mainCheckout ? {} : { parent: job.repo }),
         });
       }

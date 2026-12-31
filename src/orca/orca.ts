@@ -256,6 +256,13 @@ export function orcaHost(options: OrcaOptions = {}): Host {
       return { id: row.id, path: row.path, branch: row.branch, head: row.head };
     },
 
+    async workspaceNamed(name, path) {
+      // of all repositories: the checkout the work is in may be a worktree, which `--repo` does not take
+      const got = await call(['worktree', 'list', '--limit', String(PAGE)], READ);
+      if (!Array.isArray(got.worktrees) || got.truncated) throw new HostError('unsure', 'orca worktree list did not tell all worktrees');
+      return (got.worktrees as Json[]).find((row) => row.displayName === name && samePath(String(row.path), path))?.id;
+    },
+
     async workspaceRemove(id) {
       const got = await call(['worktree', 'rm', '--worktree', `id:${id}`, '--delete-branch'], { again: false });
       return { branchDeleted: got.branchDeleted === true };

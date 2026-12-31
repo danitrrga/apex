@@ -90,11 +90,13 @@ async function askedSince(apex: string, question: NonNullable<Led['question']>):
 async function workspace(thread: Led, host: DriverTools['host'], git: Git, save: () => Promise<void>): Promise<WorktreeRecord> {
   const records = thread.tree ? [thread.tree] : [];
   const known = records[0];
+  const name = `thread-${thread.id}`;
   if (known?.path) return known;
   if (known) {
     const found = await git.worktreeOf(thread.main, known.branch!);
     if (found) {
       known.path = found;
+      known.id = (await host.workspaceNamed(name, found)) ?? null;
       await save();
       return known;
     }
@@ -105,7 +107,7 @@ async function workspace(thread: Led, host: DriverTools['host'], git: Git, save:
     thread.tree = records[0];
     await save();
   }, {
-    repoCheckout: thread.main, name: `thread-${thread.id}`, base: remote ? 'refs/remotes/origin/HEAD' : 'HEAD',
+    repoCheckout: thread.main, name, base: remote ? 'refs/remotes/origin/HEAD' : 'HEAD',
     branch: `factory/${thread.id}`, role: 'thread', unit: thread.id, attempt: 1, comment: `thread ${thread.id}`,
   });
 }

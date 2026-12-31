@@ -295,6 +295,22 @@ test('a part of a phase is one build like any other, and two builds are reviewed
   assert.ok(w.has('T1') && w.has('T2'));
 });
 
+test('a workspace whose creation was cut is removed through the host, like any other', async () => {
+  const w = await world({ waves: [['T1']] });
+  let cut = true;
+  const host: Host = { ...w.host, workspaceCreate: async (wanted) => {
+    const made = await w.host.workspaceCreate(wanted);
+    if (!cut) return made;
+    cut = false;
+    throw new Cut();
+  } };
+  await assert.rejects(w.driver({ host }).build(w.job()), Cut);
+  const got = await w.driver({ host }).build(w.job());
+  done(got);
+  const { kept, removed } = w.state(got.run).result;
+  assert.deepEqual([kept.length, removed.length], [0, 1], `workspaces left behind = ${kept.length}, want 0: ${JSON.stringify(kept)}`);
+});
+
 test('findings in place of tasks: one fixer, then the checks', async () => {
   const w = await world({ waves: [] });
   const command: ToySteps['command'] = async (words, files) => {

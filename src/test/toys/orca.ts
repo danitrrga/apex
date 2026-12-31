@@ -14,6 +14,7 @@ const FLAGS: Record<string, string> = {
   'repo add': '--path',
   'worktree create': '--repo --name --base-branch --branch --setup --comment --parent-worktree --no-parent --retry-request',
   'worktree rm': '--worktree --delete-branch',
+  'worktree list': '--limit',
   'terminal create': '--worktree --title',
   'terminal show': '--terminal',
   'terminal close': '--terminal',
@@ -221,10 +222,12 @@ export class ToyOrca {
         return { repo: { path: flag('--path') } };
       case 'worktree create': {
         const name = flag('--name')!;
-        const row = { id: `repo0::/toy/workspaces/${name}`, path: `/toy/workspaces/${name}`, branch: `refs/heads/${flag('--branch') ?? name}`, head: 'a'.repeat(40) };
+        const row = { id: `repo0::/toy/workspaces/${name}`, path: `/toy/workspaces/${name}`, branch: `refs/heads/${flag('--branch') ?? name}`, head: 'a'.repeat(40), displayName: name };
         this.worktrees.set(row.id, row);
         return { worktree: row };
       }
+      case 'worktree list':
+        return { worktrees: [...this.worktrees.values()], truncated: false };
       case 'worktree rm': {
         const row = this.worktrees.get(selector);
         if (!row) throw new Refusal('selector_not_found');

@@ -266,6 +266,10 @@ test('a workspace is made without its setup and removed without force, and its t
   assert.deepEqual(orca.repos, ['/toy/repo']);
   orca.terminals.set('term_x', { title: 'a tab', worktree: made.path, open: true });
   assert.deepEqual(await host.terminals(made.path), [{ id: 'term_x', title: 'a tab' }]);
+  assert.equal(await host.workspaceNamed('b', child.path), child.id);
+  // the name alone is not enough: an earlier run may have left one of that name elsewhere
+  assert.equal(await host.workspaceNamed('b', made.path), undefined);
+  assert.equal(await host.workspaceNamed('z', child.path), undefined);
   assert.deepEqual(await host.workspaceRemove(child.id), { branchDeleted: false });
   assert.ok(!orca.calls.some((call) => call.args.some((word) => word.endsWith('force'))));
 });
