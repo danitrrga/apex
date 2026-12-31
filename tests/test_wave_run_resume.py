@@ -507,10 +507,12 @@ def case_lock(root, S):
         return
     path = run_mod.lock_path(w.repo, "phase")
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "a+b") as held:
-        sysutil.try_lock(held)
+    held = sysutil.hold(path, 0)
+    try:
         r = w.run(root=root)
         S.eq("a branch whose lock is held: the run exits 2 and starts nobody", (r.returncode, "starting or running" in r.stderr, units(w)), (2, True, []))
+    finally:
+        held.close()
     r = w.run(root=root)
     S.eq("the lock released (its holder gone): the run goes", (r.returncode, units(w)), (0, ["T1"]))
     S.ok("the lock file does not read as a run", [x for x in w.apex("wave", "list").stdout.splitlines() if x.strip()] != [] and ".lock" not in w.apex("wave", "list").stdout)

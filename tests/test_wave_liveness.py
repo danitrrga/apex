@@ -403,33 +403,34 @@ def case_lock_probes():
     path = os.path.join(helpers.mkdtemp("apex-lock-"), "l")
     open(path, "wb").close()
 
-    def held_for_an_instant(lock_file, ask):
-        with open(lock_file, "a+b") as other:
-            sysutil.try_lock(other)
-            holding, real = [True], sysutil.time.sleep
+    def held_for_an_instant(take, give, ask):
+        take()
+        holding, real = [True], sysutil.time.sleep
 
-            def let_go(seconds):
-                if holding:
-                    holding.pop()
-                    sysutil.unlock(other)
-                real(seconds)
-            sysutil.time.sleep = let_go
-            try:
-                return ask()
-            except Exception as e:
-                return type(e).__name__
-            finally:
-                sysutil.time.sleep = real
-                if holding:
-                    sysutil.unlock(other)
+        def let_go(seconds):
+            if holding:
+                holding.pop()
+                give()
+            real(seconds)
+        sysutil.time.sleep = let_go
+        try:
+            return ask()
+        except Exception as e:
+            return type(e).__name__
+        finally:
+            sysutil.time.sleep = real
+            if holding:
+                give()
 
-    s.eq("probe: another reader's instant is not held", held_for_an_instant(path, lambda: sysutil.held(path)), False)
+    with open(path, "a+b") as other:
+        s.eq("probe: another reader's instant is not held", held_for_an_instant(lambda: sysutil.try_lock(other), lambda: sysutil.unlock(other), lambda: sysutil.held(path)), False)
     branch_lock = run.lock_path(repo, "phase")
     os.makedirs(os.path.dirname(branch_lock), exist_ok=True)
-    got = held_for_an_instant(branch_lock, lambda: run.lock_branch(repo, "phase"))
+    reader = []
+    got = held_for_an_instant(lambda: reader.append(sysutil.hold(branch_lock, 0)), lambda: reader[0].close(), lambda: run.lock_branch(repo, "phase"))
     s.ok("probe: a reader's instant does not refuse a starting run -> %r" % got, hasattr(got, "close"))
     if hasattr(got, "close"):
-        s.eq("probe: a holder that stays is held (control)", sysutil.held(branch_lock), True)
+        s.eq("probe: a holder that stays is held (control)", sysutil.is_held(branch_lock), True)
         got.close()
 
     real_take = sysutil._take
