@@ -1,6 +1,7 @@
 # Status: 01-engine-backlog
 Closed: 2026-12-22
 Every open issue of its plan is fixed, closed with evidence or handed over.
+Pull requests: 19, 20, 22, 25, 27, danitrrga/plasma#523
 
 ## Finished on 2026-12-22
 Every open fwx issue of this heal is fixed in a merged pull request, closed with evidence, or handed over.

@@ -1,6 +1,7 @@
 # Status: 01-security-and-followups
 Closed: 2026-12-24
 The security fixes and the follow-ups of this heal are merged, in apex and in plasma; the list is under Done.
+Pull requests: 50, 51, 53, 54, 57, 60, 62, 64, 65, 68, danitrrga/plasma#563, danitrrga/plasma#567, danitrrga/plasma#570, danitrrga/plasma#572, danitrrga/plasma#579, danitrrga/plasma#580
 
 ## Now
 Nothing: the heal is closed.

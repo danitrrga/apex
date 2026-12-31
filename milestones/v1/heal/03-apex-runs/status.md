@@ -1,6 +1,7 @@
 # Status: 03-apex-runs
 Closed: 2026-12-24
 Issues 35, 36, 39 and 52 are closed by merged pull requests.
+Pull requests: 45, 49, 56
 
 ## Now
 Finished on 2026-12-24. Issues 35, 36, 39 and 52 are closed by the merged pull requests 45, 49 and 56. No worktree or branch of this heal is left.

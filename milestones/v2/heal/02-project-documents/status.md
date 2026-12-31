@@ -1,6 +1,7 @@
 # Status: 02-project-documents
 Closed: 2026-12-24
 The skill that writes a project's documents is merged (pull request 59, issue 30).
+Pull requests: 59
 
 ## Now
 Finished. No worktree or branch of this heal is left.

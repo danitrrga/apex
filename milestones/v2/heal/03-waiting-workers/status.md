@@ -1,6 +1,7 @@
 # Status: 03-waiting-workers
 Closed: 2026-12-24
 A worker that asks is answered with `apex agent wait` and `apex agent answer`, and a failed start that leaves a session open gets no neighbour; issues 46, 47, 55 and 58 are closed.
+Pull requests: 61, 63
 
 ## Now
 Finished. No worktree or branch of this heal is left.

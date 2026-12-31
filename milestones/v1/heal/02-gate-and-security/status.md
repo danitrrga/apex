@@ -1,6 +1,7 @@
 # Status: 02-gate-and-security
 Closed: 2026-12-24
 The gate and security points of its plan are merged.
+Pull requests: 41, 42, 43, 44, danitrrga/plasma#545, danitrrga/plasma#551
 
 ## Now
 Finished. No worktree or branch of this heal is left.

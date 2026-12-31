@@ -1,6 +1,7 @@
 # Status: 04-simpler-code
 Closed: 2026-12-29
 36 pull requests in seven areas: 595 lines fewer in the engine, waiting and CI faster, the real faults repaired; `report.md` says what was found, and #134 holds what is left.
+Pull requests: 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 106, 107, 108, 109, 110, 111, 121, 122, 123, 124, 125, 126, 127, 128, 130, 131, 133
 
 ## Now
 Nothing. What was not done stands in #134.
