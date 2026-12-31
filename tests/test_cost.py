@@ -10,6 +10,7 @@ Seen red on the negative controls, each a variant of cost.py (module constants p
   every cache write at 1.25x (heal 09's tok.py):  FAIL: fixture $: got {'claude-opus-5-5': 16.2, 'claude-sonnet-5-5': 11.5}, want {'claude-opus-5-5': 19.2, 'claude-sonnet-5-5': 13.0}
   every line counted:                             FAIL: output tokens: got 300000, want 100000
   an unknown model priced as Sonnet:              FAIL: unknown model: got '$6.75', want 'no price for claude-mystery-9'
+  Haiku's output price at 0.60:                   FAIL: $ of each family: got {'opus': 37.2, 'sonnet': 18.6, 'haiku': 1.035, 'fable': 74.2}, want {'opus': 37.2, 'sonnet': 18.6, 'haiku': 0.935, 'fable': 74.2}
 """
 import json
 import os
@@ -58,6 +59,10 @@ s.eq("unknown tokens", (u.get("input"), u.get("output"), u.get("write_5m")), (3 
 s.eq("fixture $", {m: round(cost.price(m, got[m]), 4) for m in ("claude-opus-5-5", "claude-sonnet-5-5")},
      {"claude-opus-5-5": 19.2, "claude-sonnet-5-5": 13.0})
 s.eq("unknown model: price", cost.price("claude-mystery-9", u), None)
+# one million of each kind, so that no family's figure and no multiplier can move unseen
+every = dict.fromkeys(cost.FIELDS, M)
+s.eq("$ of each family", {f: round(cost.price("claude-%s-5-5" % f, every), 4) for f in ("opus", "sonnet", "haiku", "fable")},
+     {"opus": 37.2, "sonnet": 18.6, "haiku": 0.935, "fable": 74.2})
 # r1-F4: the one-line form shows tokens beside the $, and an unknown model's tokens beside `no price for` (never a $)
 text = cost.figure({"claude-mystery-9": u})
 s.eq("unknown model", text, "no price for claude-mystery-9 (3.1M tok)")
