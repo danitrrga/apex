@@ -320,3 +320,13 @@ test('a phase without subphases has one part, named by the number of the phase i
   assert.deepEqual(got.parts.map((p) => [p.num, p.name, p.state]), [[null, null, 'active']])
   assert.deepEqual(got.parts[0].steps[0].agents.map((x) => x.id), ['08/T1'])
 })
+
+// Seen red with every unfinished agent of a part that is over shown as done: `planned, never ran, cancelled = done, want todo`.
+test('in a phase or part that was cancelled a planned agent that never ran is not done', () => {
+  const whole = { ...doc('phase', '09', PHASE, 'cancelled', [part(`${PHASE}/09.1-a`, '09.1', 'executing', [['T1']])]), id: 'shop:v1/phase/09' }
+  const one = doc('phase', '10', PHASE, 'done', [part(`${PHASE}/10.1-a`, '10.1', 'cancelled', [['T1']])])
+  for (const d of [whole, one]) {
+    const got = readItem(d, [], 9000, memory).parts[0].steps[0].agents[0].state
+    assert.equal(got, 'todo', `planned, never ran, cancelled = ${got}, want todo`)
+  }
+})

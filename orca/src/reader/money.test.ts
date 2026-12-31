@@ -146,3 +146,10 @@ test('a worktree with transcripts and no call in the time of its try has no pric
   const got = money([agent('a', '/w/before')], nobody, START + 2000, fresh())
   assert.deepEqual([got.usd.a, got.cost.by.build, got.cost.usd], [null, null, null])
 })
+
+// Seen red with the dots dropped as soon as one try was another program's: actual null, expected [1800000001].
+test('an agent whose first try was another program’s keeps the dots of its Claude try', () => {
+  write('-w-second/s.jsonl', line('m', 1, 5))
+  const got = money([agent('a', '/w/first', { harness: 'antigravity' }), agent('a', '/w/second')], nobody, START, fresh())
+  assert.deepEqual(got.beats.a, [START + 1])
+})
