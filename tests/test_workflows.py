@@ -27,12 +27,15 @@ Seen red on the step that ran a shard's files one after the other, in the glob's
 The other added checks are negative controls on mutated text.
 """
 import glob
+import hashlib
 import json
 import os
 import re
 import shlex
 import subprocess
 import sys
+import tarfile
+import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import helpers  # noqa: E402
@@ -307,8 +310,42 @@ s.ok("shards: a 77 is named", "NOT RUN, NOT ARMED: tests/test_wave_b.py exited 7
 got = shards(script, shell, {"test_m.py": "", "test_o.py": ""})
 s.eq("shards: a shard that got no file fails", [c for c, _ in got], [0, 0, 1])
 
+# the gitleaks install step of checks.yml, run for the archive of each runner with no `unzip`, as the Git Bash of the Windows runner
+# has none. `curl`, `unzip` and `python` are shell functions, so nothing is fetched and the machine's own unzip is never found.
+# Seen red on a step that unpacked the zip with unzip:
+#   FAIL: the gitleaks step unpacks the .zip with no unzip: exit 127, ...: unzip: command not found
+INSTALL = """curl() { cp "$TOY/$FILE" .; }
+unzip() { echo "unzip: command not found" >&2; return 127; }
+python() { "$PY" "$@"; }
+"""
+block = jobs(read(os.path.join(WF, "checks.yml")))["typescript"].split("      - name: install gitleaks\n")[1]
+script = INSTALL + re.sub(r"^ {10}", "", block.split("        run: |\n")[1].split("\n      - ")[0], flags=re.M) + "\n"
+if not os.path.basename(bash).startswith("bash"):
+    helpers.not_run_case("the gitleaks install step", "no bash")
+else:
+    for kind in (".zip", ".tar.gz"):
+        top = helpers.mkdtemp("apex-gitleaks-")
+        tool = helpers.write(top, "gitleaks", "toy\n")
+        name = "toy" + kind
+        if kind == ".zip":
+            with zipfile.ZipFile(os.path.join(top, name), "w") as z:
+                z.write(tool, "gitleaks")
+        else:
+            with tarfile.open(os.path.join(top, name), "w:gz") as t:
+                t.add(tool, "gitleaks")
+        with open(os.path.join(top, name), "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        env = helpers.clean_env(FILE=name, SHA256=digest, TOY=top.replace("\\", "/"), PY=sys.executable.replace("\\", "/"),
+                                RUNNER_TEMP=top.replace("\\", "/") + "/run", GITHUB_PATH=top.replace("\\", "/") + "/path")
+        os.mkdir(os.path.join(top, "run"))
+        r = subprocess.run([bash, "-e", helpers.write(top, "step.sh", script)], cwd=top, env=sysutil.shell_env(env), capture_output=True,
+                           text=True, encoding="utf-8", errors="replace")
+        s.ok("the gitleaks step unpacks the %s with no unzip" % kind,
+             r.returncode == 0 and os.path.isfile(os.path.join(top, "run", "gitleaks", "gitleaks")),
+             "exit %s, %s" % (r.returncode, r.stdout + r.stderr))
+
 # every `uses:` of every workflow
-files = sorted(glob.glob(os.path.join(WF, "*.yml")) + glob.glob(os.path.join(WF, "*.yaml")))
+files =sorted(glob.glob(os.path.join(WF, "*.yml")) + glob.glob(os.path.join(WF, "*.yaml")))
 s.ok("workflows were found", len(files) >= 2, repr(files))
 seen = 0
 for f in files:
