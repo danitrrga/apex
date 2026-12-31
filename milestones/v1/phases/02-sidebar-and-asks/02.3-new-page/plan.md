@@ -75,7 +75,7 @@
       "part": 2,
       "type": "feature",
       "wave": 4,
-      "files": ["orca-ui/src/", "orca-ui/preview/", "orca/src/", "orca/panel/", "docs/agent-guide.md", "README.md", "AGENTS.md", "NOTICE", "lib/apex/routes.py", "orca-ui/tsconfig.json", "apps/webpage/src/"],
+      "files": ["orca-ui/src/", "orca-ui/preview/", "orca/src/", "orca/panel/", "docs/agent-guide.md", "README.md", "AGENTS.md", "NOTICE", "skills/heal/SKILL.md", "templates/heal/status.md", "lib/apex/routes.py", "orca-ui/tsconfig.json", "apps/webpage/src/"],
       "depends_on": ["T1", "T3", "T4", "T5"],
       "tests": [],
       "size": "big",
@@ -176,6 +176,8 @@ This part carries out the decisions on the look, the menu of the subphases, the 
 - The texts: the guide where it describes the folders, the Orca plugin and `apex panel` (which is no longer what the sidebar reads, and stays), the README, the layout in `AGENTS.md`, the page `watch-it-in-orca.md`, and the sentence about `apex panel` in `commands.md`. Also the help line of `apex panel` in `routes.py` ("what the Orca sidebar shows"), and the first lines of `Window.astro`, which name `WaveView.tsx`. `panel.py` itself stays as it is; its own text goes when it goes.
 - `NOTICE`: the two Geist fonts, SIL Open Font License 1.1, and where its text is. The credits to marshal-factory-v2 name five files that are deleted here: they move, with the `referent:` line, to the files that took the code over, and go where nothing of it is left.
 - `tsconfig.json`: the names of the old files go.
+- `skills/heal/SKILL.md`, step 8, one half sentence more, from the security review of 02.2: a merged pull request of a repository that is not public is not named in that line, because the documents may be public; the text says how many there were. The template and the guide say the same.
+- `orca/src/reader/main.ts` takes the filter of the `PATH` and the lookup of a program from `orca/src/run.ts` instead of its own copy, so that a rule about safety stands in one place.
 - With data of the hard cases, and then with the real picture of two phases through `main.ts`, look at the page in Orca (`orca plugin shot`).
 
 Done when all states match, `npm run check` says that the bundle is fresh, `npm test`, `npm run types` and `orca plugin test orca` pass, and `pnpm docs-check` of the website is left to the checks.
