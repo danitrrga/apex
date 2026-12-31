@@ -9,8 +9,8 @@ import { COLOR, money, partName, partNum, partSays, stepState } from './words.ts
 
 const agentsOf = (part: Part) => part.steps.flatMap((s) => s.agents)
 
-/** The number of a step: what its own adds to that of the phase. */
-const short = (part: Part, item: Item) => partNum(part, item).replace(`${item.num}.`, '').replace(/^0/, '')
+/** The number of a step: what its own adds to that of the phase; the run over the whole phase has that of the phase, whole. */
+const short = (part: Part, item: Item) => (part.num === null ? item.num : part.num.replace(`${item.num}.`, '').replace(/^0/, ''))
 
 function Mark({ state }: { state: StepState }) {
   return state === 'waits' || state === 'failed' ? <em className={`m13 ${state}`} /> : null
