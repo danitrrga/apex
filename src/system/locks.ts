@@ -7,9 +7,12 @@ export interface Lock {
   close(): void;
 }
 
-/** The lock, or undefined when somebody holds it. Only SQLite's "busy" (5) says so; every other error is thrown. */
-function take(path: string): Lock | undefined {
-  const db = new DatabaseSync(path);
+/**
+ * The lock, or undefined when somebody still holds it after `waitMs`. Only SQLite's "busy" (5) says so; every other error is
+ * thrown.
+ */
+function take(path: string, waitMs = 0): Lock | undefined {
+  const db = new DatabaseSync(path, { timeout: waitMs });
   try {
     db.exec('BEGIN EXCLUSIVE');
     return db;
@@ -36,7 +39,7 @@ export async function hold(path: string, timeoutMs = Infinity): Promise<Lock> {
 /** Whether somebody holds `path` now (it is not kept); undefined when there is no file. */
 export function isHeld(path: string): boolean | undefined {
   if (!existsSync(path)) return undefined;
-  const lock = take(path);
+  const lock = take(path, 200); // another probe holds it for an instant
   lock?.close();
   return !lock;
 }

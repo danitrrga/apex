@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import { hold, isHeld } from '../../system/locks.ts';
 import { isAlive, startApart } from '../../system/processes.ts';
 import { findProgram, run } from '../../system/programs.ts';
@@ -44,6 +45,32 @@ test('a lock that cannot be asked is an error, never free', async (t) => {
   writeFileSync(path, 'x'.repeat(4096));
   assert.throws(() => isHeld(path), /not a database/);
   await assert.rejects(hold(path, 0), /not a database/);
+});
+
+// Another reader, on a thread of its own since isHeld does not give this one back: it takes the lock and lets go 50 ms after
+// the question begins.
+// Seen red: a reader that lets go at once is not a holder: true !== false
+const READER = `const { workerData: [path, asked] } = require('node:worker_threads');
+const { DatabaseSync } = require('node:sqlite');
+const db = new DatabaseSync(path);
+db.exec('BEGIN EXCLUSIVE');
+Atomics.store(asked, 0, 1);
+Atomics.notify(asked, 0);
+Atomics.wait(asked, 0, 1);
+Atomics.wait(asked, 0, 2, 50);
+db.close();
+`;
+
+test('a reader that holds the lock for an instant is not a holder', async (t) => {
+  const path = join(toy(t), 'a.db');
+  const asked = new Int32Array(new SharedArrayBuffer(4));
+  const reader = new Worker(READER, { eval: true, workerData: [path, asked] });
+  const ended = new Promise((resolve, reject) => reader.once('exit', resolve).once('error', reject));
+  assert.notEqual(Atomics.wait(asked, 0, 0, 20_000), 'timed-out', 'the reader never took the lock');
+  Atomics.store(asked, 0, 2);
+  Atomics.notify(asked, 0);
+  assert.equal(isHeld(path), false, 'a reader that lets go at once is not a holder');
+  await ended;
 });
 
 async function findPython(): Promise<string | undefined> {
