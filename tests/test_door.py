@@ -146,6 +146,10 @@ def interrupted(send):
 
 s.eq("Ctrl-C: the command saved its state and gave its own exit code",
      interrupted(lambda child: os.killpg(child.pid, signal.SIGINT)), (5, "saved\n"))
+if os.name == "nt":  # the code of a program that Ctrl-C ended does not fit a signed number of 32 bits
+    # Seen red: exit code = 4294967295, want 3221225786
+    rc = apex("toy", "echo", TOY_EXIT=str(0xC000013A))[0]
+    s.ok("exit code = %d, want %d" % (rc, 0xC000013A), rc == 0xC000013A)
 if os.name != "nt":  # Windows has no signal that another process can hear
     s.eq("SIGTERM to the process apex was started as: the command hears it",
          interrupted(lambda child: child.send_signal(signal.SIGTERM)), (5, "saved\n"))

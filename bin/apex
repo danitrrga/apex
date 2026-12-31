@@ -88,7 +88,9 @@ def in_node(argv):
     child = subprocess.Popen(command)
     while True:
         try:
-            return child.wait()
+            code = child.wait()
+            # sys.exit turns a code over 31 bits (0xC000013A, ended by Ctrl-C) into 0xFFFFFFFF; signed, it arrives whole
+            return code - (1 << 32) if code >= 1 << 31 else code
         except KeyboardInterrupt:
             pass  # Node has the interrupt too and ends by itself; `subprocess.call` would kill it and lose its exit code
 
