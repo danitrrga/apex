@@ -217,6 +217,13 @@ case("firefox without ui", mutated(lambda f: task(f, "T1").update(firefox=True))
 case("firefox with ui is fine", mutated(lambda f: task(f, "T1").update(firefox=True, ui=True)), exact=(0, 0))
 case("a subphase that is not a folder name", mutated(lambda f: task(f, "T1").update(subphase="../x")), ['plan.md: tasks[T1].subphase: must be a folder name like "03.1-slug"'])
 
+# a task's title, optional. Red before the code:
+#   FAIL: only these: a task with a title, and two without: got (1, 0), want (0, 0)   (plan.md: tasks[T1].title: unknown field)
+case("a task with a title, and two without", mutated(lambda f: task(f, "T1").update(title="Read prices from a file")), exact=(0, 0))
+for label, v, why in (("an empty string", "", "empty"), ("blank", "  ", "must be a non-empty string"), ("a number", 3, "must be a non-empty string"),
+                      ("null", None, "must be a non-empty string")):
+    case("title as %s" % label, mutated(lambda f, v=v: task(f, "T1").update(title=v)), ["plan.md: tasks[T1].title: " + why])
+
 # ---- two tasks of a wave with a file in common
 r = case("two tasks of a wave writing one file", mutated(lambda f: task(f, "T2").update(files=["b.py", "a.py"])), ["plan.md: waves[1].files: T1 and T2 both write a.py"])
 s.eq("the clash is listed", r["clashes"], [{"plan": "plan.md", "wave": 1, "tasks": ["T1", "T2"], "file": "a.py"}])
