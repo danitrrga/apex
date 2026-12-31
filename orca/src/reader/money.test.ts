@@ -1,4 +1,4 @@
-// Seen red with a message that was written on three lines counted three times: `dollars = 57.6, want 19.2`.
+// Seen red with a message that was written on three lines counted three times: `dollars = 30.2, want 20.2`.
 // Seen red with a file read again from its start: `dollars after 10 new lines = 38.4, want 19.4`.
 // Seen red with the whole folder counted for each run: `dollars of the second run = 28.8, want 9.6`.
 // Seen red with no call in a window priced at 0: `no call inside the window`, actual [0, 0, 0], expected [null, null, null].
@@ -50,11 +50,6 @@ test('a message counts once, at its last line, wherever in the folder of its wor
   is('dollars of the builds', got.cost.by.build, 20.2)
   is('dollars in all', got.cost.usd, 20.2)
   assert.deepEqual(got.cost.by, { plan: null, lead: null, build: got.cost.by.build, review: 0, fix: 0 })
-})
-
-test('the same message on three lines, alone', () => {
-  write('-w-three/s.jsonl', line('m', 1, 960_000).repeat(3))
-  is('dollars', money([agent('a', '/w/three')], nobody, START, fresh()).usd.a, 19.2)
 })
 
 test('a transcript that grows between two readings, and half a line that waits', () => {

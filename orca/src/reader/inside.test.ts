@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join, parse } from 'node:path'
 import { after, test } from 'node:test'
-import { agentId, checkout, fromBranch, fromFolder, homesOf, kept } from './inside.ts'
+import { checkout, fromBranch, fromFolder, homesOf, kept } from './inside.ts'
 import type { Home, Memory, Where } from './inside.ts'
 
 const top = realpathSync.native(mkdtempSync(join(tmpdir(), 'apex-inside-')))
@@ -64,11 +64,6 @@ test('which phase or heal, and which part of it, a branch is, also under the old
     ['feature/v1-01-alpha', null],
     ['master', null],
   ])
-})
-
-test('the id of an agent names its run only when it is not a task', () => {
-  assert.equal(agentId('07.1', 'T3'), '07.1/T3')
-  assert.equal(agentId('07.1', 'r1-sec', 'run-a'), '07.1/run-a/r1-sec')
 })
 
 const git = (folder: string, ...args: string[]) => execFileSync('git', ['-C', folder, '-c', 'user.name=n', '-c', 'user.email=n@example.com', ...args], {

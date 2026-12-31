@@ -330,3 +330,23 @@ test('in a phase or part that was cancelled a planned agent that never ran is no
     assert.equal(got, 'todo', `planned, never ran, cancelled = ${got}, want todo`)
   }
 })
+
+// Seen red with the folder's name taken as written: `x/a/../../report.json is no report: ended 1070, place <run>/reports/../report.json`.
+test('a worker\'s path that leaves no folder of the run is no report', () => {
+  const written = ['x/a/../../report.json', 'report.json', '/report.json']
+  const folder = run('outside', {
+    dir: `${shop}/${PHASE}/07.1-cart`, started: 6000, args: { waves: waves(written.map((_, i) => `T${i}`)) },
+    workers: written.map((report, i) => worker(`T${i}`, { report })),
+  })
+  // where each of the three names leads: above reports/, or reports/ itself
+  write(`${folder}/report.json`, '{}', 1070)
+  write(`${folder}/reports/report.json`, '{}', 1070)
+  const seen: Memory = { files: new Map(), transcripts: new Map(), answers: new Map() }
+  const its = findRuns(homes, [shop], docs, new Map(), seen).runs.filter((r) => r.id === 'outside')
+  const got = readItem(checkout, its, 9000, seen)
+  for (const [i, path] of written.entries()) {
+    const ended = agents(got.parts, '07.1').find((x) => x.id === `07.1/T${i}`)?.ended
+    const at = got.places[`07.1/T${i}`].report
+    assert.deepEqual([ended, at], [null, null], `${path} is no report: ended ${ended}, place ${at?.replace(folder, '<run>')}`)
+  }
+})

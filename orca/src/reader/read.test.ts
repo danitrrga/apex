@@ -233,3 +233,24 @@ test('a program that failed is due again after 30 seconds, however long its inte
   await settle()
   assert.equal(asks, 2, `asks of the list of all, 30 s after it failed = ${asks}, want 2`)
 })
+
+// Seen red with one key for the question of all named pull requests: `pull requests of the heal = [], want 7, 71, 72`.
+test('a pull request that a heal names later is asked for at once', async () => {
+  const status = `${shop}/.apex/milestones/v2/heal/02-cleanup/status.md`
+  const heal = (named: string) => write(status, `# Heal: Cleanup\nClosed: 1970-01-02\nPull requests: 7, ${named}\n`)
+  after(() => heal('example/other#71'))
+  const given = input({ wait: true, ask: (program, args, ...rest) => {
+    const asked = [...(args.at(-1) ?? '').matchAll(/(p\d+): repository\(owner: "example", name: "other"\) \{ pullRequest\(number: (\d+)\)/g)]
+    if (!asked.length) return programs(program, args, ...rest)
+    const data = asked.map(([, alias, n]) =>
+      [alias, { pullRequest: { number: Number(n), title: 't', url: `https://github.com/example/other/pull/${n}`, mergedAt: iso(3500) } }])
+    return Promise.resolve({ ok: true, out: JSON.stringify({ data: Object.fromEntries(data) }) })
+  } })
+  const numbers = (r: Reading) => r.picture.milestones.flatMap((m) => m.rows).find((row) => row.id === 'shop:v2/heal/02')?.prs?.map((p) => p.number).sort((a, b) => a - b) ?? []
+  await read(given)
+  const records = given.memory.answers.size
+  heal('example/other#71, example/other#72')
+  const got = numbers(await read({ ...given, now: 9015 }))
+  assert.deepEqual(got, [7, 71, 72], `pull requests of the heal = [${got}], want 7, 71, 72`)
+  assert.equal(given.memory.answers.size, records, 'the record of the list before stayed')
+})
