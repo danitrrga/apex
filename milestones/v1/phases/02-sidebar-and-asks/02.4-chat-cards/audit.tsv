@@ -1,1 +1,4 @@
 date	kind	sha	detail	rc
+2026-12-31T19:31:18Z	evidence	f8aba448050339aa34c20a8a0fd847f3fbc37382	{"sha": "f8aba448050339aa34c20a8a0fd847f3fbc37382", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-53025322160", "rc": 0}], "rc": 0}	0
+2026-12-31T20:06:18Z	evidence	8752507a0dc4c43342acf056d3a6845b1b5a1a37	{"sha": "8752507a0dc4c43342acf056d3a6845b1b5a1a37", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-53029974373", "rc": 0}], "rc": 0}	0
+2026-12-31T20:07:42Z	stage	78476b800c15182eea814b2bba9e29ff0009d1d5	reviewing part 3; five tasks, one repair round of the lead's look and the bot's (3 points) and one line of the lead for the narrow plan card; drawn with real runs, wide and at 360 px; prices of C5 measured, equal; filed: none	
