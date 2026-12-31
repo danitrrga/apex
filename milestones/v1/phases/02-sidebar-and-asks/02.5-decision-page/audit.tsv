@@ -1,2 +1,4 @@
 date	kind	sha	detail	rc
 2026-12-31T14:27:40Z	stage	d14dacf13615bec77466433363f541c101649034	reviewing part 4: 33 browser checks, 24 logic tests and 43 planted faults pass; one reviewer reads it	
+2026-12-31T14:58:26Z	stage	2a82a05ced19be986af090a6402db779e7206877	phase-review part 4; the owner looked at a real page and said "good perfect i like it"; filed: two small points - danitrrga/design#16; filed: no workflow runs its tests - danitrrga/design#17	
+2026-12-31T14:58:27Z	stage	2a82a05ced19be986af090a6402db779e7206877	closed PR https://github.com/danitrrga/design/pull/15	
