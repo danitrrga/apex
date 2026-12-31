@@ -2,7 +2,7 @@
 {
   "size": {"tag": "normal", "parts": 5, "agents": 3},
   "criteria": [
-    {"id": "C1", "text": "Live: the new sidebar has replaced the old one, the history of the heals included; the five cards show in the chat of a run; a decision page has the new look; the consent window has its new order on Linux.", "measure": "The owner looks at each real thing beside its page in `demo/settled/`: the sidebar and the cards in the real Orca after the pin of Apex has moved, the next real decision page, and the consent window when they next use the Linux PC (that one does not hold the phase open). One `no` fails this."},
+    {"id": "C1", "text": "Live: the new sidebar has replaced the old one, the history of the heals included; the eleven cards show in the chat of a run; a decision page has the new look; the consent window has its new order on Linux.", "measure": "The owner looks at each real thing beside its page in `demo/settled/`: the sidebar and the cards in the real Orca after the pin of Apex has moved, the next real decision page, and the consent window when they next use the Linux PC (that one does not hold the phase open). One `no` fails this."},
     {"id": "C2", "text": "Seen with real work: a phase with subphases from its first wave to its merge, one without subphases, the clean-up with its 24 pieces that have a run on this PC, an older phase with no run on this PC, and the list with the heals.", "measure": "The lead keeps a list of the five with the day the owner saw each at 340 px, and one of them at 280 and 520 px and in light. The first is the first real phase with subphases that runs after the page is live; if nothing fails or stops in it, that case counts as seen on the sample data. The other four are seen at the review of 02.3."},
     {"id": "C3", "text": "True: every value on the page is real or left out, and an empty value leaves no gap that looks like a fault.", "measure": "For the same five, the lead lays the picture of `node orca/src/reader/main.ts` beside the files, `apex wave list --json`, `apex wave cost` and `gh pr list`. One value that is wrong fails this. The price is within one cent of `apex wave cost`."},
     {"id": "C4", "text": "It helps and it holds: with something waiting or failed the owner finds where within two seconds and one click leads there; when nothing answers the last picture stays and says `no news` with its age, and one silent source takes away only what rests on it; and the programs around it, `apex panel` and the factory phase included, work as before.", "measure": "The owner says it for the first real question and the first real stop, and nothing says `Waits for you` while a review still runs. One reading of the largest item (about 210 agents) takes under 1.0 s; measured before the work: 0.2 s for all run files, and 0.8 to 0.94 s for the programs, which a reading does not wait for. With `gh` taken away an open question still shows; with everything taken away the last picture stays with its age. `python3 tests/test_panel.py` exits 0."},
@@ -32,7 +32,7 @@
     },
     {
       "id": "T4", "part": 3, "subphase": "02.4-chat-cards", "type": "feature", "wave": 4,
-      "files": ["lib/apex/commands/card.py", "lib/apex/routes.py", "templates/card.html", "skills/execute/references/", "docs/agent-guide.md", "NOTICE", "apps/webpage/src/content/docs/apex/", "tests/"],
+      "files": ["lib/apex/commands/card.py", "lib/apex/routes.py", "templates/card.html", "agents/executor.md", "skills/execute/references/", "skills/premortem/references/stop.md", "skills/heal/SKILL.md", "docs/agent-guide.md", "NOTICE", "apps/webpage/src/content/docs/apex/", "tests/"],
       "depends_on": ["T3"],
       "tests": [],
       "size": "normal", "ui": true, "review": "blocking"
@@ -91,7 +91,7 @@
 | 02.1 Three small changes in Python | Nothing new | Say yes in Orca, so that the lead may show you the sidebar from the work in progress. The rights are the same as today. It merges by itself |
 | 02.2 The reader | A real phase as data, beside the sidebar of today. The sidebar has not changed yet | Merge one pull request |
 | 02.3 The new page | **The new sidebar in your Orca, with your real phases,** the list and the heals | Look, and say what does not fit. Read the short text to Orca. It merges by itself. Then it goes live: you merge one line in your settings repository |
-| 02.4 The cards | The five cards in the chat | Look. It merges by itself |
+| 02.4 The cards | The eleven cards in the chat, with what each wave did | Look. It merges by itself |
 | 02.5 The decision page (can come at any time) | The next page that asks you something, in the new look | Look. It merges by itself |
 | 02.6 The consent window (can come at any time) | The new order, on your Linux PC | Merge one pull request. Then `plasma update` on the Linux PC, whenever you sit there |
 | 02.7 The titles of the mails, last | Readable rows above the cards | It merges by itself. Then the second and last time that Apex goes live: the same one line |
@@ -111,11 +111,11 @@ After the last step you use it. The phase is closed when you have seen a real ph
 | 02.1 | 3 small | 1 to 2% | half |
 | 02.2 | 6 | 3 to 8% | 1 to 2 |
 | 02.3 | 6 | 3 to 10%, with one round of your corrections | 1 to 3 |
-| 02.4 | 3 | 1 to 4% | half to 1 |
+| 02.4 | 4, one large | 2 to 5% | half to 1 |
 | 02.5 | 1 large | 1 to 3% | half to 1 |
 | 02.6 | 2 | 1 to 2% | half |
 | 02.7 | 1 | up to 1% | half |
-| Together | 22 | 10 to 30% | 4 to 8, without the time a step waits for you |
+| Together | 23 | 11 to 31% | 4 to 8, without the time a step waits for you |
 
 How sure: that it is between these numbers, fairly; where between, not at all. No page of this size was measured, and each extra round on the look costs 1 to 2%. The closing reviews of the seven pull requests come on top, perhaps a quarter more. The factory phase, which runs at the same time, was guessed at 17 to 48% for its first five parts, so both may not fit into one week. When they do not, the lead of this phase waits: it starts no new wave and no close above 85% of the week or 80% of the 5 hours. After 02.1 the lead replaces this table with what was measured.
 
@@ -130,7 +130,7 @@ Five pieces for the owner to review, in seven folders. Two of the pieces have a 
 | 02.1 | the reader | "Three small changes in Python" |
 | 02.2 | the reader | "This phase writes the reader of the data in TypeScript", the runs in other repositories, "Waits for you", the price, the line of a heal, the type check |
 | 02.3 | the page | the look, the menu, the goals, "Idle", the map, the orchestrator's line, the click, other phases, the small mark, no buttons, the history of the heals |
-| 02.4 | the cards | "In the chat, finished waves show as one card" |
+| 02.4 | the cards | "In the chat, finished waves show as one card", "The cards in the chat get more to read and stay low" |
 | 02.5 | the decision page | its options as tabs, the bar at the bottom |
 | 02.6 | the consent window | a calmer order, on Linux |
 | 02.7 | the cards | "Orca's own message rows [...] get a title a person can read" |
@@ -198,7 +198,8 @@ No step is needed before the first part.
 | The pull requests of a heal | who closes the heal, in one line |
 | The last picture, and what an agent did last | the plugin's worker, in memory |
 | What is open or chosen on the page | the page |
-| Which waves a chat was shown | the names of the pages in that chat's folder |
+| Which cards a chat was shown | the names of the pages in that chat's folder |
+| What an agent did, in one sentence | that agent, as `did` in its report |
 
 **Gaps filled, for the post-mortem to check**
 - *While the lead shows the branch, it stands in the place of the installed sidebar.* Both have the same name in Orca. The lead puts the installed one back when the look is over.

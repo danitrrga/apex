@@ -6,7 +6,7 @@ The sidebar of Apex in Orca gets its new, complete look, and the three wishes of
 ## What success means
 Each line is judged by looking at the real thing in the real Orca, beside its approved page.
 
-1. **Live.** The new sidebar has replaced the old one, the history of the heals included. The five cards show in the chat of a run. A decision page has the new look. On Linux, the consent window has its new order.
+1. **Live.** The new sidebar has replaced the old one, the history of the heals included. The eleven cards show in the chat of a run. A decision page has the new look. On Linux, the consent window has its new order.
 2. **Seen with real work.** The owner sees each of these once with real data: a phase with subphases from its first wave to its merge, with one question and one stop or failure on the way; a phase without subphases; the clean-up with its 33 pieces; an older phase of which this machine has no run; the list with the heals. Each at 340 px, and one of them at 280 and 520 px and in light.
 3. **True.** These are real or not shown: names, states, waves, agents done, start times, since when something waits, commits, findings, goals, checks, pull requests, and the price of Claude's work. These may stay empty: when an agent ended, why it stopped, its title and the price over time, for a run that the new loop did not lead; the price and the dots of Gemini's work, always. No number is made up, and an empty value leaves no gap that looks like a fault.
 4. **It helps.** With something waiting or failed, the owner finds where within two seconds, and one click leads to it.

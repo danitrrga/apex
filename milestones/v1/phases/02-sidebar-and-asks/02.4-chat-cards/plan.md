@@ -2,9 +2,10 @@
 {
   "size": {"tag": "normal", "parts": 1, "agents": 2},
   "criteria": [
-    {"id": "C1", "text": "Each state of `chat-cards.html` matches at each width of its manifest, pixel-level.", "measure": "The owner's review of each of the five cards beside the page, at 720 and 420 px, in the chat of the lead."},
-    {"id": "C2", "text": "The five cards come at the turns the orchestrator takes anyway, with true numbers, and cost no extra turn.", "measure": "In the first real run after this part is live, the lead shows each card that happens and none makes a turn of its own. The numbers are those of `apex wave --run`, `apex wave cost` and `apex pr status`. A value nobody knows is left out, and goals that nobody has judged show only their number."},
-    {"id": "C3", "text": "Outside a chat of Orca, in Codex, Antigravity or a plain terminal, everything goes on as before.", "measure": "`python3 tests/test_card.py` exits 0 with its case without `ORCA_CHAT_SCRATCH_DIR`: exit 0, nothing on stdout, one line on stderr, no file. `python3 tests/test_harness_neutral.py` exits 0."}
+    {"id": "C1", "text": "Each state of `chat-cards.html` matches at each width of its manifest, pixel-level.", "measure": "The owner's review of each of the 16 states (the eleven cards, one open, two at their limits, two in light) beside the page, at 840, 1016 and 420 px. The pages come from `python3 tests/test_card.py --pages <folder>`, and the lead shows the eleven cards in its chat, dark, and two of them after the chat was set to light."},
+    {"id": "C2", "text": "The cards come at the turns the orchestrator takes anyway, with true numbers, never twice, and cost no extra turn.", "measure": "In the first real run after this part is live, the lead shows each card that happens and none makes a turn of its own. The agents and states are those of the run's `state.json`, the price of a part is the sum that `apex wave cost` gives for its workers, the price of a finished phase is the total of `apex wave cost`, the checks are those of `apex pr status`. A value nobody knows is left out. One wrong number, or one card shown twice, fails this."},
+    {"id": "C3", "text": "The owner reads what each wave did, in plain words, and a click shows what each agent did.", "measure": "On the first real part after this one is live, each agent that is done has its sentence, each finished wave has a name and a sentence, and the owner says that they understand them without opening a file. An agent whose report has no sentence shows its title alone, with no gap."},
+    {"id": "C4", "text": "Everything around the cards goes on as before: a chat outside Orca, Codex, Antigravity, a plain terminal, and the reports of agents that know nothing of the new sentence.", "measure": "`python3 tests/test_card.py` exits 0 with its case without `ORCA_CHAT_SCRATCH_DIR`: exit 0, nothing on stdout, one line on stderr, no file. `python3 tests/test_harness_neutral.py` and `python3 tests/test_wave_report.py` exit 0. `git diff --stat` of the part names nothing in `lib/apex/execute/`."}
   ],
   "tasks": [
     {
@@ -12,16 +13,29 @@
       "part": 3,
       "type": "feature",
       "wave": 1,
-      "files": ["lib/apex/commands/card.py", "lib/apex/routes.py", "templates/card.html", "tests/test_card.py", "docs/agent-guide.md", "apps/webpage/src/content/docs/apex/commands.md"],
+      "files": ["lib/apex/commands/card.py", "lib/apex/routes.py", "templates/card.html", "tests/test_card.py", "tests/card_samples.json", "docs/agent-guide.md", "apps/webpage/src/content/docs/apex/commands.md"],
       "depends_on": [],
       "tests": [
-        {"run": "python3 tests/test_card.py", "measures": "the facts in each of the five cards of a toy phase, that a second card of the same part begins after the last wave shown, and what happens without a chat of Orca", "red": "with every wave shown each time: `waves in the second card = [1, 2, 3], want [3]`; with a missing price written as a number: `price of a Gemini agent = 0, want none`; with a title put into the page as it is: `a title with </script> ends the page's data`; with goals that nobody judged counted: `finished card = 0 of 5 goals met, want 5 goals`; for a phase without subphases: `title = 01-alpha is built, want Alpha is built`"}
+        {"run": "python3 tests/test_card.py", "measures": "what a person reads on the cards of a toy part while it is built, when it is built, when it asks and when it fails or stops; that nothing is shown twice; that no text of a question gets on a card; and what happens without a chat of Orca", "red": "with nothing remembered: `a second call with no new wave = a card, want nothing`; with a worktree priced for each agent in it: `price of three repairs in one worktree = $6.00, want $2.00`; with a missing transcript counted as nothing: `price of 01.1 with one transcript missing = $4.00, want none`; with a second try counted again: `agents of 01.1 = 4, want 3`; with the times of two agents side by side added: `time of wave 1 = 20m, want 12m`; with a live run taken as stopped: `stop, on a run that lives = a card, want exit 1`; with a title put into the page as it is: `a title with </script> ends the page's data`; for a phase without subphases: `title = 01-alpha is built, want Alpha is built`"}
+      ],
+      "size": "big",
+      "ui": false
+    },
+    {
+      "id": "T2",
+      "part": 3,
+      "type": "feature",
+      "wave": 2,
+      "files": ["lib/apex/commands/card.py", "tests/test_card.py"],
+      "depends_on": ["T1"],
+      "tests": [
+        {"run": "python3 tests/test_card.py", "measures": "what a person reads on the cards of a plan, a pull request, a finished phase and a finished clean-up", "red": "with the words of the gate alone: `merge, for #7 with no review yet = a card, want exit 1`; with goals that nobody judged counted: `finished = 0 of 5 goals are met, want 5 goals`; with a change that nobody had to read: `merged = #7, read by 0 reviewers, want #7`; with the lead's price unread and left out of the sum: `price of the phase = $4.00, want none`; with only the runs that name the folder of the clean-up: `pieces = 1, want 2`"}
       ],
       "size": "normal",
       "ui": false
     },
     {
-      "id": "T2",
+      "id": "T3",
       "part": 3,
       "type": "feature",
       "wave": 2,
@@ -33,78 +47,208 @@
       "review": "blocking"
     },
     {
-      "id": "T3",
+      "id": "T4",
       "part": 3,
       "type": "feature",
-      "wave": 2,
-      "files": ["skills/execute/references/executing.md", "skills/execute/references/phase-review.md", "skills/execute/references/closing.md", "tests/test_skill_descriptions.py"],
-      "depends_on": ["T1"],
+      "wave": 3,
+      "files": ["agents/executor.md", "skills/execute/references/executing.md", "skills/execute/references/phase-review.md", "skills/execute/references/closing.md", "skills/premortem/references/stop.md", "skills/heal/SKILL.md", "tests/test_skill_descriptions.py"],
+      "depends_on": ["T2", "T3"],
       "tests": [
-        {"run": "python3 tests/test_skill_descriptions.py", "measures": "that every kind of card a skill asks for is one that the command knows", "red": "with a kind that the command does not have: `executing.md asks for apex card done, the command knows built, asks, stopped, merge, finished`"}
+        {"run": "python3 tests/test_skill_descriptions.py", "measures": "that every card a skill asks for is one the command has, and that every card of the command is asked for somewhere, so that none is never seen", "red": "with a card that the command does not have: `executing.md asks for apex card done, the command has no such card`; with a card left out of the texts: `no skill asks for apex card heal`"}
       ],
       "size": "small",
       "ui": false
     }
   ],
+  "security_review": false,
   "not_built": [
-    {"what": "A card for each wave right away", "why": "Each would cost a turn of the orchestrator. The owner chose one card with a row for each wave since the last."},
+    {"what": "A card for each wave right away", "why": "Each would cost a turn of the orchestrator. The owner chose one card at a turn that comes anyway."},
     {"what": "A card that changes after it was shown", "why": "Orca has no way for it. The sidebar is the place that moves."},
-    {"what": "A card written by the orchestrator itself", "why": "A page of 40 KB written by a model at each turn costs more than the whole command and is wrong sooner or later."}
+    {"what": "A card written by the orchestrator itself", "why": "A page of 40 KB written by a model at each turn costs more than the whole command and is wrong sooner or later."},
+    {"what": "A place that keeps the words the lead gave a wave", "why": "It would be one more piece of state for four short lines. The lead gives them again with the next card. Words that differ from card to card, and annoy the owner, would bring it."},
+    {"what": "A check of the new sentence in the report of an agent", "why": "A report without it is as good as before, and no finished task may fail over a sentence. Many reports without one would bring a reminder in the brief."},
+    {"what": "The reason of a stop or a failure read out of a run's text", "why": "The text is written for the lead and can hold the words of a question. Only two known endings get words, the lead writes the rest under the card."}
   ],
   "later": []
 }
 ---
 
 ## Goal
-In the chat of a run the owner sees what is built, what needs them and what is finished, in the look of the sidebar, and not as raw lines.
+In the chat of a run the owner sees what is built and what each wave did, what needs them and what is finished, in the look of the sidebar, and not as raw lines.
 
 ## Approach
-Read `## Rules for every task` in `../plan.md` first. The reference is `../demo/settled/chat-cards.html`. This part carries out the decision "In the chat, finished waves show as one card".
+Read `## Rules for every task` in `../plan.md` first. The reference is `../demo/settled/chat-cards.html`, 16 states. This part carries out two decisions of `context.md`: "In the chat, finished waves show as one card" (when a card comes) and "The cards in the chat get more to read and stay low" (the eleven cards and their look).
 
-**What makes the page of a card.** Apex is Python and needs no Node, so a new command does it: `apex card`. It reads the run files, puts the facts as JSON into `templates/card.html`, writes the page into the folder of the chat and prints the one line that shows it. The drawing is a small script inside the page. So a card costs the orchestrator one short command and one line of its reply.
+**What makes the page of a card.** Apex is Python and needs no Node, so a command does it: `apex card`. It reads the run files, puts the facts as JSON into `templates/card.html`, writes the page into the folder of the chat and prints the one line that shows it. The drawing is a small script inside the page. A card costs the orchestrator one short command and one line of its reply.
 
-Two shapes were weighed. The reader in TypeScript could give the facts, so that they are worked out once. But then a chat would need Node, which Apex does not ask for today. The command reads what it needs through the functions that `apex wave cost` and `apex wave list` already use. When Apex is TypeScript, the factory phase ports it and can use the reader.
+**Shapes weighed.**
+- *Who gives the facts.* The reader in TypeScript, so that they are worked out once, or the command. The command: with the reader a chat would need Node, which Apex does not ask for today. When Apex is TypeScript, the factory phase ports it and can use the reader.
+- *Who writes the words and numbers.* The page from raw values, or the command, ready to draw. The command: then a test in Python reads what a person reads, and the page only draws.
 
-**Which waves were already shown.** Kept in the name of the page in the chat's own folder (`apex-07.2-w1-3-<short id>.html`), so there is no new file of state. A new chat starts with all waves of the part, which is right for a chat that has shown none.
+**Which cards a chat was shown.** Kept in the name of the page in the chat's own folder, so there is no new file of state. The name ends in a short hash of what the card is about (the table in T1). When a page of that name is there, the card was shown, and nothing is printed. A new chat starts with none.
 
-Before this part the lead has shown one card by hand in a real chat (`../research/trials.md`). If that failed, this part is not started and the owner hears it.
+**What the code says about the recommendations of `../research/cards-input.md`.**
 
-### T1: the command and its facts
-- `apex card built --part <folder>`, `asks --part <folder> --unit <T1>`, `stopped --part <folder>`, `merge --part <folder> --pr <N>`, `finished --phase <folder>`.
-- With `ORCA_CHAT_SCRATCH_DIR`: one page, a new name each time, under 512 KB, and on stdout only `::orca-visual{file="..." title="..."}`. Without it, or when the folder cannot be written: exit 0, nothing on stdout, one line on stderr. A run or part that is not there is exit 1 with its reason; a wrong word is exit 2.
-- The facts, as one JSON object in the page: `kind`, `mark` (`done`, `waits`, `failed`), `title`, `sub`, `usd`, `seconds`, and by kind:
-
-| Card | What it also holds |
+| Recommendation | The code |
 |---|---|
-| `built` | `rows`: for each wave its number, its agents with role and state, their titles, seconds, dollars |
-| `asks` | `waves`: the small map, each agent with role and state. `seconds` is since when it asks |
-| `stopped` | `waves`. `sub` is the reason where one is known in words ("Usage limit"), else it is left out. `seconds` is since when it stopped, not how long it ran |
-| `merge` | `checks`: how many passed, of how many |
-| `finished` | `parts`: for each subphase its number and **each agent** with role and state, in their order, because the card draws a tick for each. `sub` is "5 of 5 goals met" only when a closing review of the whole phase judged them, else "5 goals" |
+| `did` in the report of an agent, and the form of the report takes it | There is no form to change. `report.py` reads only the keys it needs and passes over the others, and the run keeps the whole file. Only the text in `agents/executor.md` changes |
+| The lead "has just read what the wave did" | It has not. A run sends it one line at its end, and `apex wave --facts` does not say what a task did. So the command prints that itself, for a wave that needs words (T1) |
+| Facts from `apex wave list --json` | It leaves out start, worktree and report of an agent. The command reads the `state.json` of the runs, through `state.run_states` |
+| Prices from `apex wave cost` | It gives sums by role only. The command adds up worktrees with the same functions of `cost.py`, each worktree once |
+| The end of an agent is the time of its report file | True. Nothing else writes it |
+| "Usage limit" on the card of a stop | No file of a run says it. Only Orca's message to the lead does. So the lead says it with `--limit` |
+| A pull request that is the owner's | `pr.decide` calls it theirs from its first minute, while the review still runs. `can_merge` of `panel.py` is right |
 
-  What is not known is left out.
-- A phase without subphases uses its name where another has the number: "Checkout is built". So does a heal.
-- The words are those of the drawing: "07.2 is built", "07.2 has a question", "The run stopped", "#140 waits for your merge", "Factory is finished". The question itself is not on the card: the orchestrator writes it under it.
-- `<`, `>` and `&` in the JSON are written as escapes, so a title can never end the script.
-- `templates/card.html` is a plain page here that shows the facts as text. The next task draws it.
-- `routes.py`: a row for each kind, and `card` in the list `PLANS` there, since the command reads the plan of a part: an Apex whose documents still have their old name then refuses it with the sentence that all such commands use. The guide (`### apex card`) and the website's list of commands get it too. No new row in `permissions.json`: a rule goes in only after a denial was seen.
+**Gaps filled, for the post-mortem to check.**
+- `look` comes for a part with a page to look at (`ui: true`). A part that waits for the owner without one gets `built`, and the question in words.
+- A phase without subphases has `finished` as one line, without the row of parts, because its waves were on `built` just before.
+- A plan or a phase of more than eight parts stands in two rows of the same grid. The drawing has seven at most.
+- `fail` is a run that ended without being done. `stop` is a run that was cut and can be resumed.
+- The price of a finished phase is higher than the sum of its parts, because the lead's own work is in it.
+- The wide widths are 840 and 1016 px, as in the new manifest. The 720 px of the first plan are gone.
 
-Done when the test passes, with `tests/test_agent_guide.py`, `tests/test_entry.py` and `tests/test_text_files.py`.
+**Approved UI.** `demo/settled/chat-cards.html`, built in T3.
 
-### T2: the look
-- `card.html` reproduces the five states of `chat-cards.html`. Style and drawing come from that page; its data does not.
-- The page is as wide as the reply and as high as its content. It follows the theme of the chat (`--foreground`, `--background`) and reads well in a plain browser.
-- The Geist font is inside the page as data, taken from the settled page. `NOTICE` names it.
-- No request to the network.
+The trial of one card in a real chat went well (`../research/trials.md`). Nothing holds this part up.
 
-### T3: when the orchestrator shows one
-One sentence at each place, no new step:
-- `executing.md`: a question of a worker that goes to the owner (`asks`); a run that ended `done` (`built`); a run that ended `failed` or `needs-owner` (`stopped`).
-- `phase-review.md`: the report of a part begins with `built`, when it was not shown yet.
-- `closing.md`: a pull request whose move is the owner's (`merge`); the end of the close (`finished`).
-- The rule, once: run the command, put its line alone on a line of the reply, and write your own words under it. When it prints nothing, go on without a card. Never a turn only for a card.
+**The lead's own work, after the merge.** Tell the chat of the factory phase that a report may hold `did`, so that its new loop keeps the key and its port of this command knows of it. Agents write the sentence only when the pin of Apex has moved, since a run takes the text of the installed Apex.
 
-`skills/execute/SKILL.md`, `skills/heal/SKILL.md` and `playbooks/orchestrating.md` belong to the factory phase's 07.4: leave them.
+### T1: the command, and the cards of a part at work
+**The command.** `apex card KIND FOLDER [--words-file PATH|-] [--limit] [--pr N]`, one row in `routes.py`: `("card", None, "card", [], ...)`, and `card` in the list `PLANS` there, since it reads plans. `KIND` is the id of the state in the settled page: `waves`, `built`, `merged`, `finished`, `heal`, `plan`, `ask`, `look`, `merge`, `fail`, `stop`. One table `KINDS` in `card.py` has all eleven, each with its function. T1 writes `waves`, `built`, `look`, `ask`, `fail` and `stop`. The other five say "not there yet" with exit 1 until T2. `FOLDER` goes through `plan_step.resolve`, and the command is typed where `apex wave run` is.
+
+| What happened | Exit | stdout | stderr |
+|---|---|---|---|
+| A card | 0 | only `::orca-visual{file="..." title="..."}` (the title without `"`) | the waves that need words, if any |
+| Shown before, no wave done yet, no `ORCA_CHAT_SCRATCH_DIR`, or its folder cannot be written | 0 | nothing | one line |
+| The card would not be true (no run, a run that did not end `done` for `built`, a run that lives for `stop`, no open question for `ask`), or something cannot be read | 1 | nothing | the reason |
+| A wrong word or option, words that are not in their form | 2 | nothing | the usage or the reason |
+
+The page is under 512 KB. Its name: `apex-<number or slug>-<kind>-<8 letters of the hash>.html`. What the hash is made of:
+
+| Card | Hash of |
+|---|---|
+| `waves` | the part, which waves are done, the words given |
+| `built`, `look`, `fail`, `stop` | the part, the names of its runs, the words given; for `stop` also the time of the run file |
+| `ask` | the ids of the open questions |
+| `merged`, `merge` | the number of the pull request, and its head |
+| `finished`, `heal` | the folder |
+| `plan` | the tasks of all its plans |
+
+**The agents of a part.** From the runs of `state.run_states(<runs folder>, part)`. Runs of a close (`args.from` is `close`) are left out here.
+- An agent is a task of the plan, or a repair: a unit that begins with `fix` or `resolve`, once for each run. A task or repair that was tried again is one agent, and its newest try counts.
+- Its state, in this order: `done` (released, and its last line begins with `done`), `failed` (released otherwise), `stopped` (not released, and its run does not live, by `cleanup.running`), `asking` (an entry of `relay` with its `dispatch` has neither `answer` nor `refused`), else `working`. A task without a worker is `todo`, or `done` when the newest run has it in `args.done`.
+- Its title: `title` of the task, else the heading `### T1: ...` of the plan, else the id. A repair is called "After the first checks" (`fix-*` in a run without `args.fix`), "After the first review" (in a run with it), "A conflict between two branches" (`resolve*`), counted on by first to tenth.
+- Its sentence is `did` of its report, read with `report.recorded_file` and `report.read_report_json`: one line, cut at 160 letters. Anything else than a text is left out.
+- Its time runs from `started` to the time of that report file. Its commits are in its last line (`commits=3`).
+- Its price: `cost._folder_tokens` of the worktrees of all its tries, and `cost.price`. A worktree that several agents shared is priced once, for their wave, and those agents show none.
+
+**Waves.** From the plan of the part. A wave is done when all its tasks are. The repairs stand together as the last column, "One repair" or "Four repairs". One repair has its own sentence, several have "What the checks and reviews found."
+- The time of a wave is the time in which at least one of its agents worked, so two side by side do not count twice. The time of a part is the same over all of them.
+- A price is left out when the transcript of one Claude agent in it cannot be read, or its model has no price. An agent of another program does not count and does not hide the sum. A time is left out in the same way.
+- The name and sentence of a wave with one task are that task's. With several: the words of the lead, else the titles one after the other and no sentence.
+- **The words of the lead:** `--words-file`, JSON: `{"1": {"name": "The ground", "did": "A place for the new code, with checks of its own."}}`. For each finished wave with several tasks and without words, stderr has one line: `wave 1 needs a name and a sentence. Its tasks: <title>: <did> | <title>: <did>`.
+- A wave at work says "At work now.", one to come "Still to come."
+- With more than six columns, the first ones fold into one until six are left: "Waves 1 to 4", "Ten agents. A click shows them."
+
+**The words of each card.** As drawn: `nums`, the goals and the findings have digits. In "two of four waves", "Ten agents", "Four repairs" and "two reviewers" numbers up to twelve are words. A part is its number ("07.2"), and a phase without subphases its name ("Checkout is built"). A name is `title` of the task that stands for the folder in the phase's plan, else the slug in words, with a capital.
+
+| Card | `title` | `sub` | `nums`, then `price` | What it also holds |
+|---|---|---|---|---|
+| `waves` | "07.2, two of four waves done" | the name | agents that have begun, time | `waves` |
+| `built` | "07.2 is built" | the name | agents, time | `waves` |
+| `look` | "02.3 is ready to look at" | the name | agents, time | `strip` |
+| `ask` | "07.2 has a question" | the title of the task that asked last, and ", the others go on" while another agent works | how long it asks (`ask_since`), no price | `strip` |
+| `fail` | "07.3 needs you" | see below | since when (the time of the run file), no price | `strip` |
+| `stop` | "The run stopped" | "Usage limit" with `--limit`, else none | since when, no price | `strip` |
+
+- `fail`: "The checks are still red after three repairs" when `result.why` begins with `mechanical limit exhausted` and the last `integrate` step of the run has no `conflict`; the number is that of the `fix` agents of the run. "Its repairs are used up" when it begins with `rounds exhausted`. Else no `sub`. No other text of a run goes on a card, and never a question.
+- Times: "6m", "1h 52m", from 48 hours on "2d 4h", at least "1m". A time since something, under one minute, is left out. Money: "$14.74".
+
+**The facts in the page,** the contract between the command and the drawing. A key without a value is not there.
+```json
+{"kind": "built", "mark": "waits", "title": "...", "sub": "...", "nums": ["7 agents", "51m"], "price": "$14.74",
+ "waves": [{"label": "Wave 1", "name": "...", "said": "...", "time": "17m", "price": "$3.68", "opens": true, "fold": [3, 2, 4, 1],
+            "agents": [{"role": "build", "state": "done", "title": "...", "did": "...", "time": "6m", "commits": "4 commits", "price": "$0.86"}]}],
+ "strip": [[{"role": "build", "state": "done"}]],
+ "parts": [{"n": "1", "name": "...", "line": "3 tasks", "strip": [[{"role": "build", "state": "todo"}]]}],
+ "ticks": {"count": 16, "tone": "plain"}}
+```
+`mark` is `waits` (`plan`, `ask`, `look`, `merge`), `failed` (`fail`, `stop`), or not there. `role` is `build`, `review` or `fix`. `label` of the last column is "Repair". `opens` is true for a wave that is done, on `waves` and `built`. `fold` is only on a folded column: how many agents each of its waves had, and `agents` then holds all of them.
+
+`strip` has one list for each wave, the last six at most, then one for all reviews, then one for all repairs. Each has at most five blocks, and an agent that asks or failed is always one of them. `tone` is `plain` or `good`, and `count` is at most 24.
+
+**Into the page.** `<`, `>` and `&` in the JSON are written as escapes, so a title can never end the script. `card.page(facts)` gives the whole page as text. `templates/card.html` is a plain page here that shows the facts as text.
+
+**The samples.** `tests/card_samples.json` has the facts of all 16 states, by the id of the manifest, in the shape above, with invented names and invented numbers. `python3 tests/test_card.py --pages <folder>` writes a page for each, `<id>.html`, with a line that stands for the chat: `:root{--foreground:#f5f6f6}`, and for the two in light `#131414`. Without the option the file is a test like the others.
+
+**The test** builds a toy part with `tests/helpers.py`, gives `CLAUDE_CONFIG_DIR` a folder of its own, and reads the facts out of the page that was written. The time of now is given to the function, and nothing waits. It is one table where it can be: a few lines of a run, and what a person reads.
+
+**The texts.** `### apex card` in the guide: the kinds, where each number comes from, that a finished phase counts the lead's work, that a paused agent counts from its last start, the words of the lead, `did`, and the exits. The website's list of commands gets it too. No new row in `permissions.json`: a rule goes in only after a denial was seen.
+
+Done when the test passes, with `tests/test_agent_guide.py`, `tests/test_entry.py` and `tests/test_harness_neutral.py`.
+
+### T2: the cards of a plan, a pull request and an end
+Five functions in the table of T1, in the same shape. Runs are read in the repository where the command is typed and in the one that holds the documents, each once.
+
+| Card | `title` | `sub` | `nums`, then `price` | What it also holds |
+|---|---|---|---|---|
+| `plan` | "The plan is ready" | the name of the phase | "7 parts", "22 tasks" | `parts`, `line` "3 tasks", every agent `todo` |
+| `merged` | "07.1 is merged" | "#140, read by two reviewers and Gemini" | "17 of 40 findings repaired" | |
+| `merge` | "#140 waits for your merge" | the name | "16 checks passed" | `ticks`, `plain` |
+| `finished` | "Factory is finished" | the goals | agents, time | `parts`, `line` "#140  $18.24" |
+| `heal` | "The clean-up is finished" | "Heal 07" | "24 pieces", "23 repairs" | `ticks`, `good`, one for each piece |
+
+- `plan`: the subphases and their plans. Without subphases only the tasks, and no `parts`.
+- `merged` and `merge` need `--pr`, and read it with `pr.read`. `merged` is true only when GitHub says merged. `merge` only when `can_merge` of `panel._pr_view` is true: the gate writes "owner merges" on a critical pull request from its first minute, before anybody has read it. No `gh`, or no answer, is exit 1.
+- Who read: the seats of the first pass (`r1`, `r1-review`, `r1-sec`) that ended well, in the newest run of a close of that folder. The Claude ones are counted, a Google model (`record.family`) is "Gemini". Without such a run only the number stands there.
+- Findings: `found` and `fixed` of `cost.findings_cost(...)["total"]`. With none found the number is left out.
+- `finished` is true only when the phase is closed (`state.last_stage`). Goals: "All 5 goals are met" or "4 of 5 goals are met" from the last `criteria` of a closing run whose `part_dir` is the phase's own folder, where only `yes` counts as met. Without one, "5 goals", from the plan.
+- `finished`, each part: its last number, its agents with the reviews, its price, and the pull request out of the `closed` row of its `audit.tsv` (`PR <address>`), where there is one. A cancelled part is left out.
+- `finished`, the phase: the time as in T1, over all parts. The price is the total of `cost.phase_cost`, plus the workers of the second repository, and is left out when `unread` names anything. When a part has no run on this PC, agents, time and price of the phase are left out, and that part shows its name alone.
+- `heal`: a run belongs to it by its folder, or by its branch (`apex/<milestone>-heal-<number>-`), because some runs name a temporary folder. The number of the piece is always that of the last folder of `part_dir`. For the clean-up of Plasma this gives 24. Repairs are the pull requests in the line `Pull requests:` of `status.md` (02.2). Without the line, or without runs, the number is left out. `heal` is true only when `state.heal_open` says it is closed.
+
+The test asks a stand-in for `gh`, as `tests/test_pr.py` does. Done when it passes, with `tests/test_pr.py` and `tests/test_wave_cost.py`.
+
+### T3: the look, from `chat-cards.html`
+- `templates/card.html` draws each of the 16 states of `../demo/settled/chat-cards.html` from the facts of T1. Style and drawing come from that page. Its data does not.
+- **What to leave behind.** That page holds things it does not draw: the function `clock` with `hm` and `dd`, the logo `CL` and the class `.bd`, the classes `.ft`, `.fx` and `.say`, the font `ApxMono`, and most of the icons. Take only the icons in use: `build` and `fix` for the agents, and for the round mark `layers` (`waves`), `tick` (`built`), `ok` (`finished`), `merge` (`merged`, `merge`), `heal`, `plan`, `talk` (`ask`), `review` (`look`), `warn` (`fail`), `zap` (`stop`).
+- **Text goes in with `textContent`,** never as markup: titles and sentences are written by agents. `innerHTML` is only for the icons, which are fixed.
+- **Colours.** The names of the drawn page (`--c0`, `--fg`, `--build` and so on) are its own, on `.apx`. Never set `--card`, `--muted`, `--border`, `--background` or `--foreground`: Orca gives those to its theme.
+- **Dark or light.** A hidden element has `color: var(--foreground, #131414)` and a transition of 1 ms on its colour. Its computed colour, put on a canvas of one pixel, says how light the text of the chat is (Orca may give a colour in any notation). Light text: the dark card. Dark text, or no Orca: the light card. The event `transitionrun` of that element tells of a change, however Orca makes it, and nothing asks again by the clock. The setting of the system is not asked.
+- **Open and closed.** On `waves` and `built` each column with `opens` is a button. A click opens its panel, a second click closes it, another column takes its place. The pressed column keeps the focus, and Enter and Space work. The panel's heading: the name, the label, the time, the price. Each agent: its tile, title, sentence, time, and under the time its commits and its price. A folded column opens on all its agents.
+- **Limits.** More than four agents in a column show as three and "+13". Name and sentence are cut after two lines. Up to eight parts stand side by side, more stand in two rows with the same grid. Without a price or time the place closes.
+- The page is as wide as the reply and as high as its content: no height of the window, no space at the sides, no background of its own around the card.
+- The font Geist is inside the page as data, taken from the settled page. `NOTICE` names it with its licence (OFL-1.1). No request to the network.
+
+**How to compare.** The committed samples have invented names. For the comparison, copy the texts of the settled page into facts in your scratch folder, make the pages with `card.page`, and lay each beside `?frame=1#state=<id>` at 840, 1016 and 420 px. That file is never committed. Look at `built` and `ask` in light too, and change `--foreground` while a page is open: the card follows without a reload.
+
+The owner reviews this task in the chat of the lead. That is why it is blocking.
+
+### T4: when the orchestrator shows one, and the sentence of an agent
+One sentence at each place, no new step.
+
+| Text | When | Card |
+|---|---|---|
+| `executing.md` | a turn that comes anyway while the run goes on (a message of the run, a word of the owner), before the answer | `waves <part>` |
+| `executing.md` | a question of a worker that goes to the owner | `ask <part>` |
+| `executing.md`, `done` | `apex wave --run <R>` said that the gate passed | `built <part>` |
+| `executing.md`, `failed` and `needs-owner` | the run ended, and the lead does not start it again in this turn | `fail <part>` |
+| `executing.md`, a cut run | it stays cut at the end of this turn; `--limit` when Orca's message named a usage limit | `stop <part>` |
+| `phase-review.md` | the question of the review, of a part with a `ui: true` task | `look <part>` |
+| `closing.md`, e | `apex pr wait` ends with 3, or the arming says that the move is the owner's | `merge <folder> --pr <N>` |
+| `closing.md`, e | `apex pr wait` ends with 0, and the pull request was of one part of a phase that goes on | `merged <part> --pr <N>` |
+| `closing.md`, 5 | the phase is closed and its last pull request merged, or there is none | `finished <phase>` |
+| `stop.md`, 1 | the first line of the message of the stop | `plan <phase>` |
+| `skills/heal/SKILL.md`, 8 | the heal is closed and committed | `heal <heal folder>` |
+
+- **The rule,** once in `executing.md`, and in one short sentence in `stop.md` and `skills/heal/SKILL.md`, which are read without it: put the line that the command prints alone on a line of your reply, and your own words under it. When it prints nothing, go on without a card. Never take a turn only for a card.
+- One reply holds one card of a part. The one that needs the owner wins: `ask` over `waves`, `look` over `built`, `finished` over `merged`.
+- **The words for a wave,** in `executing.md`: when stderr names waves that need words, write for each a name of at most four words and one sentence of at most 90 letters, in plain words, from what it printed. Run the command again with `--words-file -`, and show only the last line it printed.
+- **`agents/executor.md`, `## Report`:** the key `did`, in the list and in one sentence. For `done` only: what works now that did not before, one sentence in plain words, at most 90 letters, no name of a file, no code, because the owner reads it on a card. An example: "Two runs never write on one branch."
+- `skills/heal/SKILL.md` is changed by the factory phase too, in its step 6 and the text about issues. Touch only step 8. Whoever merges second keeps both. `skills/execute/SKILL.md` and `playbooks/orchestrating.md` belong to it: leave them.
+- The test finds every `apex card <kind>` in `skills/` and compares it with `KINDS`, both ways.
+
+Done when the test passes, with `tests/test_harness_neutral.py`, `tests/test_agent_guide.py` and `tests/test_close_record.py`.
 
 ## Size
-Normal, three tasks. The look and the texts wait for the command, then run side by side.
+Normal, four tasks in three waves. T1 is the large one: it fixes the shape that the other three rest on. T2 and T3 share no file and run side by side. The part has no owner step but the look.
