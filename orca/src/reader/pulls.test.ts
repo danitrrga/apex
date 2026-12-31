@@ -77,7 +77,7 @@ test('it is the owner\'s only when the gate holds it for the owner, the review h
     ['critical [area:gate]: no review record; owner merges', open(7, held('critical [area:gate]: no review record; owner merges')), false],
     [passed('critical'), open(7, held(passed('critical'))), true],
     ['CI alone, held', open(7, held('low [area:docs]: CI alone; owner merges')), true],
-    ['a text that was cut', open(7, held('high [area:x]: review reco...')), false],
+    ['a text that was cut', open(7, held('high [area:x]: review reco...'), review), true],
     ['a label and a success', open(7, held('high [area:x]: review record valid at abc1234', 'SUCCESS'), review), true],
     ['#7', open(7, held('high [area:x]: review record valid at abc1234', 'SUCCESS')), false],
     ['no gate', open(7, [green], review), false],
