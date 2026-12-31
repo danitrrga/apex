@@ -5,3 +5,4 @@ date	kind	sha	detail	rc
 2026-12-31T19:20:49Z	evidence	022ee6469661a4692fabc377d4553884ae9abf88	{"sha": "022ee6469661a4692fabc377d4553884ae9abf88", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-53023814880", "rc": 0}], "rc": 0}	0
 2026-12-31T19:49:47Z	evidence	1dc62ba1ddc1a375463faa23add64c51d1a45bb8	{"sha": "1dc62ba1ddc1a375463faa23add64c51d1a45bb8", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-53027774978", "rc": 0}], "rc": 0}	0
 2026-12-31T20:11:53Z	stage	78476b800c15182eea814b2bba9e29ff0009d1d5	phase-review part 2; the close and three later readings are through, record at 04d7ffd9; the pictures and the text are with the owner's bot; filed: 147	
+2026-12-31T20:41:09Z	stage	db7f8ba01acde6ddbbb4176067ddaeeeb1768d46	closed PR https://github.com/danitrrga/apex/pull/146; merged with the owner's yes, 68c66199; filed: 147	
