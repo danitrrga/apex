@@ -215,6 +215,8 @@ if not os.path.isfile(os.path.join(helpers.ROOT, GUIDE)):
     s.ok("%s exists" % GUIDE, False, "no such file")
 else:
     guide = read(GUIDE)
+    # Red before: FAIL: the guide's layout names src/ and how its tests are started
+    s.ok("the guide's layout names src/ and how its tests are started", re.search(r"^src/ .*node src/test/run\.ts", guide, re.M) is not None)
     s.ok("the guide holds object sections", len(headings(guide, "apex")) > 0, "0 sections read")
     # Red before: FAIL: the guide names every command that is gone: got ['linear'], want []
     s.eq("the guide names every command that is gone", [" ".join(k) for k in routes.GONE if "`apex %s`" % " ".join(k) not in guide], [])

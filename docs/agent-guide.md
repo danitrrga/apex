@@ -18,6 +18,7 @@ bin/apex           the one entry point; routes a command through lib/apex/routes
 lib/apex/          the engine: routes, config, state, plan; commands/ (one file per object), core/ (the gate's
                    logic: tags, record, globs, trusted, evidence, verify, arm, ci_gate, gh), execute/ (waves: prepare, spawn, run,
                    integrate, review, close, cost)
+src/               the TypeScript, a package of its own; its tests start only through `node src/test/run.ts [name...]`
 skills/<name>/     what the owner starts: SKILL.md and the references it loads
 playbooks/         rules the skills and agents read by path: orchestrating, principles, stage-commands
 agents/<role>.md   one agent each, the neutral source; agents/render.py writes agy's and Codex's forms from it
