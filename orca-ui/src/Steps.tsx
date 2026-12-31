@@ -44,7 +44,7 @@ export function Steps({ item, open, width, onOpen, children }: Props) {
     const hidden = parts[side.to]
     return (
       <button className="ed" data-tip={side.mark ? `${partNum(hidden, item)} ${partName(hidden, item)}\n${partSays(hidden, item)}` : `${side.more} more`}
-        aria-label={`${side.more} more ${before ? 'before' : 'after'}`} onClick={() => onOpen(side.to)}>
+        aria-label={`${side.more} more ${before ? 'before' : 'after'}${side.mark ? `, one ${side.mark}` : ''}`} onClick={() => onOpen(side.to)}>
         <span className="h13">
           <b>{before ? `‹ ${side.more}` : `+${side.more}`}</b>
           {side.mark && <Mark state={side.mark} />}
@@ -68,7 +68,7 @@ export function Steps({ item, open, width, onOpen, children }: Props) {
           const away = () => setPeek(null)
           return (
             <button key={partNum(part, item)} className={`${state} ${sel ? 'sel' : ''}`} data-tab={sel ? '1' : undefined}
-              aria-label={`${partNum(part, item)} ${partName(part, item)}\n${partSays(part, item)}${usd ? `, ${money(usd)}` : ''}`}
+              aria-pressed={sel} aria-label={`${partNum(part, item)} ${partName(part, item)}\n${partSays(part, item)}${usd ? `, ${money(usd)}` : ''}`}
               onClick={() => { away(); onOpen(at) }} onMouseEnter={look} onMouseLeave={away} onFocus={look} onBlur={away}>
               <span className="h13">
                 <b>{short(part, item)}</b>

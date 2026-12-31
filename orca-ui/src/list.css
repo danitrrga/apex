@@ -23,6 +23,7 @@
 .lst .sd i { font-style: normal; color: var(--dim); margin-left: 6px; font-size: 12px; }
 
 .lst .fd { display: flex; align-items: center; gap: 8px; border-radius: 10px; padding: 0 10px; color: var(--dim); background: var(--card); }
+.lst .fd:focus-within { outline: 1.5px solid var(--ring); }
 .lst .fd input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--fg); font: inherit; padding: 6px 0; }
 .lst .fd input::placeholder { color: var(--dim); }
 

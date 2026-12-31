@@ -76,6 +76,8 @@ const waveState = (w: Wave) => {
   if (w.agents.some(live)) return 'live'
   return w.agents.every((a) => a.state === 'todo') ? 'todo' : 'done'
 }
+/** The state of a column for who cannot see its colour. */
+const SAYS: Record<string, string> = { wait: 'waits', bad: 'failed', live: 'working', todo: 'not started', done: 'done' }
 const all = (w: Wave, state: Agent['state']) => w.agents.length > 1 && w.agents.every((a) => a.state === state)
 
 type Props = { waves: Wave[]; width: number; open: number; item: Item; part: Part; now: Time; onOpen(wave: number): void }
@@ -121,11 +123,13 @@ export function Waves({ waves, width, open, item, part, now, onOpen }: Props) {
           if ('fold' in entry) {
             const todo = entry.fold === 'todo'
             const at = FOLD[entry.fold]
+            const says = `${plural(entry.waves.length, 'step')} ${todo ? 'still to come' : 'done'}`
             return (
               <Fragment key={entry.fold}>
                 {line(i, todo)}
                 <button className={`wc fo ${entry.fold} ${open === at ? 'sel' : ''}`} data-tab={open === at ? '1' : undefined} data-ci={i}
-                  data-tip={`${plural(entry.waves.length, 'step')} ${todo ? 'still to come' : 'done'}\n${entry.waves.map((w) => waves[w].name).join(', ')}`}
+                  aria-label={says} aria-pressed={open === at}
+                  data-tip={`${says}\n${entry.waves.map((w) => waves[w].name).join(', ')}`}
                   onClick={() => onOpen(at)}>
                   {!todo && <Check className="i" aria-hidden="true" />}
                   <b>{todo ? '+' : ''}{entry.waves.length}</b>
@@ -150,13 +154,13 @@ export function Waves({ waves, width, open, item, part, now, onOpen }: Props) {
             <Fragment key={entry.wave}>
               {line(i, state === 'todo')}
               {wave.node ? (
-                <div {...attributes}>
+                <div {...attributes} role="img" aria-label={`${wave.name}, ${SAYS[state]}`}>
                   <span className={`tl ${wave.node.color} ${wave.node.state}`} style={{ '--s': `${entry.size}px` } as CSSProperties}>
                     <Icon name={wave.node.icon} />
                   </span>
                 </div>
               ) : (
-                <button {...attributes} aria-label={wave.name} onClick={() => onOpen(entry.wave)}>
+                <button {...attributes} aria-label={`${wave.name}, ${SAYS[state]}`} aria-pressed={sel} onClick={() => onOpen(entry.wave)}>
                   {wave.agents.map((a) => (
                     <Tile key={a.id} role={a.role} state={a.state} size={entry.size} id={a.id} tip={tipOf(a, part, item, now)} />
                   ))}

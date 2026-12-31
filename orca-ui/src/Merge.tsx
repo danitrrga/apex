@@ -38,7 +38,8 @@ function Goals({ goals, open, set }: { goals: Goal[] } & Pick<Block, 'open' | 's
             const whole = open.goal === g.id
             return (
               <li key={g.id} className={mark(g)}>
-                <button aria-expanded={whole} disabled={short === g.text.replace(/\.$/, '')} onClick={() => set({ goal: whole ? null : g.id })}>
+                <button aria-expanded={whole} disabled={short === g.text.replace(/\.$/, '')} onClick={() => set({ goal: whole ? null : g.id })}
+                  aria-label={g.met === null ? undefined : `${whole ? g.text : short}, ${g.met ? 'met' : 'not met'}`}>
                   <span className={`ck ${g.met === null ? 'un' : ''}`}>{g.met && <Check className="i" aria-hidden="true" />}</span>
                   <span>{whole ? g.text : short}</span>
                 </button>

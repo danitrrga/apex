@@ -29,7 +29,10 @@ function Dial({ picture, item, onList, onLoad }: Pick<Props, 'picture' | 'item' 
           : ROW_WORD[row.state]
         return (
           <button key={row.id} className={`${colour ? (colour === 'w' ? 'wait' : `act ${colour}`) : row.state} ${current ? 'cur' : ''}`}
-            data-tip={[`${row.num} ${row.name}`, says].filter(Boolean).join('\n')} aria-label={`${row.num} ${row.name}`}
+            data-tip={[`${row.num} ${row.name}`, says].filter(Boolean).join('\n')}
+            aria-label={[`${row.num} ${row.name}`, says].filter(Boolean).join(', ')}
+            // a tick that leads nowhere is no stop of the Tab key; `disabled` would take its small text away too
+            aria-disabled={!current && !other} tabIndex={current || other ? undefined : -1}
             onClick={current ? onList : other ? () => onLoad(row.id) : undefined}>
             {current && <i>{row.num}</i>}
             <u />
