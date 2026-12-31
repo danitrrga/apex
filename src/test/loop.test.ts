@@ -337,6 +337,16 @@ test('a workspace whose creation was cut is removed through the host, like any o
   assert.deepEqual([kept.length, removed.length], [0, 1], `workspaces left behind = ${kept.length}, want 0: ${JSON.stringify(kept)}`);
 });
 
+test('a workspace that the host refuses to remove is kept with the reason, and the run ends', async () => {
+  const w = await world({ waves: [['T1']] });
+  const host: Host = { ...w.host, workspaceRemove: async () => {
+    throw new HostError('refused', 'the workspace is open');
+  } };
+  const got = await w.driver({ host }).build(w.job()).catch(() => undefined);
+  assert.equal(got?.kind, 'done', `result after a refused removal = ${got?.kind ?? 'none'}, want done`);
+  assert.deepEqual(w.state(got!.run).result.kept.map((k: { why: string }) => k.why), ['the workspace is open']);
+});
+
 test('findings in place of tasks: one fixer, then the checks', async () => {
   const w = await world({ waves: [] });
   const command: ToySteps['command'] = async (words, files) => {

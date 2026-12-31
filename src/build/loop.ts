@@ -549,7 +549,11 @@ export function loop({
           kept.push({ worktree: record.path, branch: record.branch, why: 'its worker could not be released, so it may still be using it' });
           continue;
         }
-        const got = await git.removeWorktree(host, record, job.repo);
+        // one the host does not remove stays and is named: the run has its result all the same
+        const got = await git.removeWorktree(host, record, job.repo).catch((error: unknown) => {
+          if (!(error instanceof HostError)) throw error;
+          return { removed: false, notes: [error.message] };
+        });
         if (got.removed) {
           removed.push({ worktree: record.path, branch: record.branch });
           state.worktrees.splice(state.worktrees.indexOf(record), 1);
