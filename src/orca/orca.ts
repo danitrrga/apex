@@ -246,11 +246,13 @@ export function orcaHost(options: OrcaOptions = {}): Host {
 
     async workspaceCreate({ repo, name, base, branch, parent, comment }) {
       await ensureRepo(repo);
-      const got = await change([
+      // with no number of its own: Orca takes one here only for a request it already knows. After a lost answer the caller looks
+      // for the workspace by its name.
+      const got = await call([
         'worktree', 'create', '--repo', `path:${repo}`, '--name', name, '--base-branch', base, '--setup', 'skip', '--comment', comment,
         ...(branch ? ['--branch', branch] : []),
         ...(parent ? ['--parent-worktree', `path:${parent}`] : ['--no-parent']),
-      ]);
+      ], { again: false });
       const row = got.worktree;
       if (!row?.id || !row.path) throw new HostError('unsure', 'orca worktree create named no worktree');
       return { id: row.id, path: row.path, branch: row.branch, head: row.head };

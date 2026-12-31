@@ -255,6 +255,16 @@ test('every rule that is owed has a case', () => {
   assert.deepEqual(have, OWED);
 });
 
+// Seen red with a number of its own on the call, as on the real Orca: refused, retry_not_replayable
+test('a workspace whose answer was lost is made once, and is there by its name', async () => {
+  const { orca, host } = world();
+  orca.fail('worktree create', 'lost');
+  const wanted = { repo: '/toy/repo', name: 'a', base: 'main', comment: 'c' };
+  await assert.rejects(host.workspaceCreate(wanted), (error: HostError) => error.kind === 'unsure');
+  assert.equal(orca.calls.filter((call) => commandOf(call.args) === 'worktree create').length, 1);
+  assert.equal(await host.workspaceNamed('a', '/toy/workspaces/a'), 'repo0::/toy/workspaces/a');
+});
+
 test('a workspace is made without its setup and removed without force, and its terminals are told', async () => {
   const { orca, host } = world();
   const made = await host.workspaceCreate({ repo: '/toy/repo', name: 'a', base: 'main', comment: 'c' });

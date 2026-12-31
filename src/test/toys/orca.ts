@@ -194,6 +194,8 @@ export class ToyOrca {
     if (request !== undefined) {
       if (!UUID.test(request)) throw new Refusal('invalid_argument', '--retry-request must be the UUID Orca reported for the original request');
       if (this.replays.has(request)) return this.replays.get(request);
+      // seen on the real one: a workspace takes a number only for a request it knows, every other change takes a new one too
+      if (command === 'worktree create') throw new Refusal('retry_not_replayable', `Worktree create request ${request} is no longer in this host's active or recent create ledger. Nothing was created by this retry`);
     }
     const result = this.does(command, args, flag);
     // a refusal leaves no record (`request-show` says `absent`), so only a result is replayed
