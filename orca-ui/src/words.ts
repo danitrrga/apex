@@ -24,15 +24,14 @@ export function clock(at: Time): string {
   return [d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':')
 }
 
-export function money(usd: number | null): string {
-  if (usd === null) return '—'
+export function money(usd: number): string {
   return usd >= 1000 ? `$${Math.round(usd).toLocaleString('en-US')}` : `$${usd.toFixed(2)}`
 }
 
 export const shortGoal = (text: string): string => text.split(/[.:](?=\s|$)|, and /)[0]
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
-const ORDER = ['First', 'Second', 'Third', 'Fourth']
+const ORDER = ['First', 'Second', 'Third', 'Fourth', 'Fifth']
 
 /** An agent of the plan has its title. A review or a repair has only the name of its unit, which is never shown. */
 export function agentName(agent: Agent, part: Part): string {
@@ -44,7 +43,8 @@ export function agentName(agent: Agent, part: Part): string {
   if (agent.role === 'fix') return `${part.steps.some((s) => s.kind === 'review') ? 'Fix the findings' : 'Repair'}${n}`
   const reviewers = step.agents.filter((a) => a.role === 'review')
   const which = reviewers.findIndex((a) => a.id === agent.id)
-  return `${reviewers.length > 1 ? `${ORDER[which] ?? `${which + 1}th`} review` : 'Review'}${n}`
+  // the number of the step stands on the step, never on one of two reviewers
+  return reviewers.length > 1 ? `${ORDER[which] ?? `${which + 1}th`} review` : `Review${n}`
 }
 
 const agentsOf = (item: Item) =>

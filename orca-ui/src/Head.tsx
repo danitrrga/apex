@@ -87,7 +87,8 @@ export function LeadLine({ item, now, onOpen }: { item: Item; now: Time; onOpen(
   const { state, since } = item.lead
   const waits = tone === 'w'
   const bad = tone === 'x'
-  const tile = waits ? 'asking' : bad ? 'failed' : state === 'working' ? 'working' : state === 'done' ? 'done' : 'todo'
+  // a chat that rests has the plain tile; only one of which nothing is known is drawn as not there
+  const tile = waits ? 'asking' : bad ? 'failed' : state === 'working' ? 'working' : state === 'done' ? 'done' : state === null ? 'todo' : ''
   return (
     <button className={`oc o ${waits ? 'wait' : bad ? 'bad' : ''}`} onClick={onOpen}>
       <Tile role="lead" state={tile} size={24} />

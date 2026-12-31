@@ -61,8 +61,19 @@ const ROLE = { build: 'build', review: 'review', shield: 'security', check: 'che
 const STATE = { failed: 'failed', asking: 'asking', working: 'working', todo: 'todo', done: 'done', stopped: 'stopped' }
 /** The dots of an agent. For the file that is committed, within its size: of one that is done its first, middle and last, of another one in
  * four and the last. */
-const beatsOf = (a) => a.beats.slice(-48).filter((t, i, all) => !neutral || i === all.length - 1 ||
+const beatsOf = (a) => sampled(a.beats).filter((t, i, all) => !neutral || i === all.length - 1 ||
   (a.state === 'done' ? i === 0 || i === all.length >> 1 : i % 4 === 0))
+/** At most 48 over the whole life of the agent, as `money.ts` of the reader samples them. */
+function sampled(times) {
+  if (times.length <= 48) return times
+  const step = (times.at(-1) - times[0]) / 48 || 1
+  const first = new Map()
+  for (const t of times) {
+    const n = Math.min(47, Math.floor((t - times[0]) / step))
+    if (!first.has(n)) first.set(n, t)
+  }
+  return [...first.values()]
+}
 const colsOf = (v) => (v.subs ? v.subs.flatMap((s) => s.cols) : v.cols).flatMap((c) => c.agents).filter((a) => !a.stage)
 
 function agentOf(a) {
@@ -117,18 +128,27 @@ function itemOf(key, v) {
   if (parts.length === 1) Object.assign(parts[0], { num: null, name: null })
   const agents = colsOf(v)
   const gate = v.gate ?? {}
+  // with subphases, each pull request is that of its subphase and carries its name; else the phase has the one before its merge
   const [mine, how, title] = gate.pr ?? []
-  const merged = (v.subs ?? []).filter((s) => s.pr && s.pr !== mine).map((s) => ({
-    number: Number(s.pr.slice(1)), title: free(s.name), url: url(s.pr.slice(1)), state: 'merged', part: s.num, merged_at: v.now - 3600,
-    owner_merges: false, since: null, checks: null,
-  }))
-  const theirs = !!v.yours?.includes(mine)
-  const own = mine && {
-    number: Number(mine.slice(1)), title: free(title), url: url(mine.slice(1)), state: how.startsWith('merged') ? 'merged' : 'open',
-    part: v.subs?.[v.at]?.num ?? null, merged_at: how.startsWith('merged') ? timeOf(how.slice(7), v.now) : null, owner_merges: theirs,
-    since: theirs ? v.now - seconds(v.orc.t) : null,
-    checks: gate.checks && !how.startsWith('merged') ? { passed: gate.checks - (gate.bad ?? 0), failed: gate.bad ?? 0, total: gate.checks } : null,
-  }
+  const several = parts.length > 1
+  const open = several ? v.subs[v.at] : null
+  const listed = several
+    ? v.subs.filter((sub, i) => sub.pr).map((sub) => {
+      const i = v.subs.indexOf(sub)
+      const done = parts[i].state === 'done'
+      return [sub.pr, v.stage === 5 || (done && !sub.wait) ? 'merged' : 'open', sub.name, sub.num]
+    })
+    : mine ? [[mine, how, title, null]] : []
+  const prs = listed.map(([number, state, name, part]) => {
+    const theirs = !!v.yours?.includes(number)
+    const merged = state.startsWith('merged')
+    return {
+      number: Number(number.slice(1)), title: free(name), url: url(number.slice(1)), state: merged ? 'merged' : 'open', part,
+      merged_at: merged ? (state.length > 7 ? timeOf(state.slice(7), v.now) : v.now - 3600) : null, owner_merges: theirs,
+      since: theirs ? v.now - seconds(v.orc.t) : null,
+      checks: gate.checks && !merged && part === (open?.num ?? null) ? { passed: gate.checks - (gate.bad ?? 0), failed: gate.bad ?? 0, total: gate.checks } : null,
+    }
+  })
   const total = Object.values(v.price).reduce((a, b) => a + b, 0)
   return {
     id: `sample/${v.milestone}/${v.num}`, project: 'sample', kind: 'phase', num: v.num, name: free(v.name), stage: STAGE[v.stage], started: v.started,
@@ -138,21 +158,21 @@ function itemOf(key, v) {
       since: v.orc.t ? v.now - seconds(v.orc.t) : null, doing: doing(v.orc.now),
     },
     cost: {
-      usd: total ? v.usd : null,
+      usd: v.usd ?? null,
       by: { plan: v.price.plan, lead: v.price.orc, build: v.price.build, review: v.price.review, fix: v.price.fix }, unpriced: [],
     },
     goals: (gate.goals ?? []).map(([text, met], i) => ({ id: `G${i + 1}`, text: free(text), met: met === null ? null : met === 'done' })),
     commits: gate.commits ?? null,
-    findings: gate.find ? { found: gate.find.length, fixed: gate.find.filter((f) => f === 'done').length } : null,
-    prs: [...merged, ...(own ? [own] : [])], parts,
+    findings: gate.find ? { found: gate.find.length, fixed: gate.find.filter((f) => f === 'working').length } : null,
+    prs, parts,
     events: (v.ev ?? []).map((e) => eventOf(e, v, agents)),
   }
 }
 
 /** What the worker hears of each agent at work, beside the picture. */
 function liveOf(v) {
-  return Object.fromEntries(colsOf(v).filter((a) => a.state === 'working' && (a.now || a.steps)).map((a) => [a.id, {
-    steps: a.steps ? a.steps.slice(-3).map(([clock, text]) => [timeOf(clock, v.now), free(text)]) : [[v.now, free(a.now)]],
+  return Object.fromEntries(colsOf(v).filter((a) => a.state === 'working' && (a.now || a.steps?.length)).map((a) => [a.id, {
+    steps: a.steps?.length ? a.steps.slice(-3).map(([clock, text]) => [timeOf(clock, v.now), free(text)]) : [[v.now, free(a.now)]],
     ticks: (a.beats ?? []).filter((t) => t > v.now - 300),
   }]))
 }
@@ -187,7 +207,7 @@ const states = manifest.states.map(({ id, label }) => {
     id, label, key: k, at: v.now, light: !!o.light, since: v.stale ? v.now - seconds(v.stale) : null,
     active: active.map(([key]) => key),
     list: !!o.pick,
-    open: { price: !!o.price, goals: !!o.goals, ...(o.side ? { side: o.side } : {}), ...(o.heal ? { heal: `sample/heal/${o.heal}` } : {}) },
+    open: { price: !!o.price, goals: !!o.goals, ...(o.g1 === undefined ? {} : { goal: `G${o.g1 + 1}` }), ...(o.side ? { side: o.side } : {}), ...(o.heal ? { heal: `sample/heal/${o.heal}` } : {}) },
   }
 })
 

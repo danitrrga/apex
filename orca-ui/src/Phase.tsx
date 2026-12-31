@@ -1,9 +1,10 @@
 // The phase: the two numbers with the counts, the time and the price, the menu of the subphases, and under it the waves and agents of the
 // open one.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Agent, By, Item, Part } from '../../orca/src/reader/shape.ts'
 import { Agents, Folded } from './Agents.tsx'
 import type { Block } from './Page.tsx'
+import { openPart } from './part.ts'
 import { Flow, Icon } from './parts.tsx'
 import { inBlock, waveMap } from './room.ts'
 import { Steps } from './Steps.tsx'
@@ -16,21 +17,6 @@ const PRICE: [By, string, string][] = [
 ]
 
 const agentsOf = (parts: Part[]) => parts.flatMap((p) => p.steps.flatMap((s) => s.agents))
-
-/** The subphase the work is at: one that asks, else the one the lead is at, has trouble or work in, or has a pull request of the owner's. */
-function atPart(item: Item): number {
-  const holds = (state: Agent['state']) => (p: Part) => agentsOf([p]).some((a) => a.state === state)
-  const theirs = item.prs?.find((p) => p.owner_merges)
-  const tries = [
-    holds('asking'), (p: Part) => p.num !== null && p.num === item.lead.doing?.part, holds('failed'), holds('working'),
-    (p: Part) => theirs !== undefined && p.num === theirs.part, (p: Part) => p.state !== 'done',
-  ]
-  for (const fits of tries) {
-    const at = item.parts.findIndex(fits)
-    if (at >= 0) return at
-  }
-  return item.parts.length - 1
-}
 
 /** The counts beside the number done; with nobody at work, waiting or failed, a word for why. */
 function counts(item: Item, agents: Agent[]) {
@@ -52,7 +38,6 @@ function counts(item: Item, agents: Agent[]) {
 function Numbers({ item, now, open, set }: Pick<Block, 'item' | 'now' | 'open' | 'set'>) {
   const agents = agentsOf(item.parts)
   const { usd, by } = item.cost
-  const ran = agents.some((a) => a.state !== 'todo')
   const shown = PRICE.filter(([key]) => by[key])
   const expanded = open.price && usd !== null
   return (
@@ -65,15 +50,15 @@ function Numbers({ item, now, open, set }: Pick<Block, 'item' | 'now' | 'open' |
           </div>
         )}
         <button aria-expanded={expanded} aria-label="Show what the price is made of" onClick={() => set({ price: !open.price })}>
-          {/* nothing has run, so nothing has cost anything; else an unknown price stays unknown */}
-          <b>{usd === null && !ran ? '$0' : money(usd)}</b>
+          {/* a price nobody knows is left out with its place */}
+          {usd !== null && <b>{usd ? money(usd) : '$0'}</b>}
           <span>{item.started !== null && span((item.ended ?? now) - item.started)}<Icon name="chevron" /></span>
         </button>
       </div>
       {expanded && (
         <div className="pr">
           <div className="bar">{shown.map(([key, , color]) => <u key={key} className={color} style={{ flex: by[key]! }} />)}</div>
-          <ul>{shown.map(([key, label, color]) => <li key={key} className={color}>{label}<b>{money(by[key])}</b></li>)}</ul>
+          <ul>{shown.map(([key, label, color]) => <li key={key} className={color}>{label}<b>{money(by[key]!)}</b></li>)}</ul>
           <p className="up">
             {by.lead === null ? 'The public list price of the agents.' : 'The public list price, the orchestrator included.'} Gemini’s work is not counted.
           </p>
@@ -83,28 +68,20 @@ function Numbers({ item, now, open, set }: Pick<Block, 'item' | 'now' | 'open' |
   )
 }
 
-export function Phase({ sidebar, item, now, open, set, host }: Block) {
+export function Phase({ sidebar, item, now, open, set, openAgent }: Block) {
   const box = useRef<HTMLElement>(null)
   const [width, setWidth] = useState(inBlock(340))
-  const [said, setSaid] = useState('')
   useLayoutEffect(() => {
     const seen = new ResizeObserver(([e]) => setWidth(e.contentRect.width))
     seen.observe(box.current!)
     setWidth(box.current!.clientWidth)
     return () => seen.disconnect()
   }, [])
-  useEffect(() => {
-    if (!said) return
-    const timer = setTimeout(() => setSaid(''), 4000)
-    return () => clearTimeout(timer)
-  }, [said])
 
   const several = item.parts.length > 1
-  const at = open.sub === null ? -1 : item.parts.findIndex((p) => p.num === open.sub)
-  const index = at >= 0 ? at : atPart(item)
+  const index = openPart(item, open.sub)
   const part: Part | undefined = item.parts[index]
 
-  const openAgent = (agent: string) => void host.openAgent(item.id, agent).then((answer) => answer.ok || setSaid(answer.message))
   const more = (key: string) => set({ more: [...open.more, key] })
   const without = open.more.filter((k) => k !== 'agents' && k !== 'earlier')
 
@@ -143,7 +120,6 @@ export function Phase({ sidebar, item, now, open, set, host }: Block) {
           </Steps>
         )
         : <Flow><div className="pan1">{panel(null)}</div></Flow>)}
-      {said && <div id="toast" role="status">{said}</div>}
     </section>
   )
 }

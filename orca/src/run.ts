@@ -13,13 +13,13 @@ export type Runner = (cwd: string, tool: Program, args: string[], timeoutMs: num
 const WIN = process.platform === 'win32'
 
 /** The folders of PATH that are absolute: an empty or a relative one means the workspace a tool runs in. */
-function pathDirs(): string[] {
+export function pathDirs(): string[] {
   return (process.env.PATH ?? '').split(delimiter).map((d) => (WIN ? d.trim().replaceAll('"', '') : d))
     .filter((d) => isAbsolute(d) && (!WIN || parse(d).root.length > 1)) // `\tools` has no drive: it is on the workspace's
 }
 
 /** The full path of a program, as `sysutil.find_program` finds it: never a bare name, which Windows looks up in the workspace first. */
-function findProgram(name: string): string | null {
+export function findProgram(name: string): string | null {
   for (const d of pathDirs()) {
     const p = join(d, WIN ? `${name}.exe` : name)
     try {

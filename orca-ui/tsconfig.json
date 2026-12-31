@@ -16,9 +16,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["../orca/src/reader", "src", "preview"],
-  "exclude": [
-    "src/ActivityView.tsx", "src/App.tsx", "src/PlanView.tsx", "src/PrsView.tsx", "src/WaveView.tsx", "src/bridge.ts", "src/main.tsx",
-    "preview/sample.ts", "preview/stub.ts"
-  ]
+  "include": ["../orca/src/reader", "src", "preview"]
 }

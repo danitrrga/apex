@@ -37,7 +37,8 @@ type RowProps = { agent: Agent; part: Part; live: Live | undefined; now: Time; s
 function Row({ agent: a, part, live, now, small, open, onToggle, onOpen }: RowProps) {
   const quiet = quietFor(a, now)
   const steps = live?.steps ?? []
-  const shown = open && steps.length > 0
+  const more = steps.length > 1 // one step is what the line already says
+  const shown = open && more
   const word = a.state === 'stopped' ? 'Stopped' : a.state === 'asking' ? 'Waits' : a.state === 'failed' ? 'Failed' : quiet !== null ? 'Silent' : ''
   const says = a.state === 'todo' ? (a.needs.length ? '' : 'Not started')
     : a.state === 'stopped' ? 'Its work is kept'
@@ -64,7 +65,7 @@ function Row({ agent: a, part, live, now, small, open, onToggle, onOpen }: RowPr
             <p>{says}</p>
             <span className="z">
               {a.usd !== null && money(a.usd)}
-              {steps.length > 0 && (
+              {more && (
                 <button className="cv2" aria-label="Show its last steps" aria-expanded={shown}
                   onClick={(e) => { e.stopPropagation(); onToggle() }}><Icon name="chevron" /></button>
               )}

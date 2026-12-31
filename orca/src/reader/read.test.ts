@@ -215,3 +215,21 @@ test('an Orca that answered once and never again takes the line away, not the it
   const later = await read({ ...given, wait: false, now: 9070, ask: without('orca', 'hangs') })
   assert.deepEqual(later.picture.silent.orca, { at: 9000 })
 })
+
+// Seen red with a failed list asked again at its own interval: `asks of the list of all, 30 s after it failed = 1, want 2`.
+test('a program that failed is due again after 30 seconds, however long its interval is', async () => {
+  let asks = 0
+  const given = input({ ask: (program, args, ...rest) => {
+    if (program !== 'gh' || args[1] !== 'list') return programs(program, args, ...rest)
+    asks++
+    return Promise.resolve({ ok: false, out: '' })
+  } })
+  for (const now of [9000, 9029]) {
+    await read({ ...given, now })
+    await settle()
+  }
+  assert.equal(asks, 1, `asks of the list of all, 29 s after it failed = ${asks}, want 1`)
+  await read({ ...given, now: 9030 })
+  await settle()
+  assert.equal(asks, 2, `asks of the list of all, 30 s after it failed = ${asks}, want 2`)
+})
