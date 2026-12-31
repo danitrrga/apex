@@ -156,8 +156,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     const agent = part?.steps.flatMap((s) => s.agents).find((a) => a.id === agentId)
     const place = places.agents[agentId]
     const path = place?.worktree
-    // a finished agent has no workspace any more, and its folder may be another's by now
-    const workspace = path && !report && agent?.state !== 'done' ? workspaces.find((w) => same(w.path, path)) : undefined
+    // a finished agent has no workspace any more; Orca gives the folder of a removed one to a later agent, so the folder of one that no
+    // longer works is its own only while it has a branch of its run
+    const running = agent?.state === 'working' || agent?.state === 'asking'
+    const own = (folder: string) => running || checkout(folder)?.branch?.startsWith(`apex-wt/${place.run}-`)
+    const workspace = path && !report && agent?.state !== 'done' ? workspaces.find((w) => same(w.path, path) && own(w.path)) : undefined
     if (workspace) {
       const { agents } = await orca.host.call('agents.list', { workspaceId: workspace.id })
       // never the first of `terminal.list`: in the workspace of a chat that is an empty shell

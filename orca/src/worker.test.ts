@@ -44,6 +44,8 @@ const REPORT = `${HOME}/.git/apex/runs/a/reports/T3/report.json`
 write(REPORT, '{}')
 runState('a', '07.1', '07.1-cart', 1000, [
   worker('T1', '07.1'), worker('T2', '07.1', { asking: 1500, ask_since: 1500 }), worker('T3', '07.1', done(REPORT)), worker('T4', '07.1', done()),
+  // failed, and Orca has since given its folder to T1 of 07.2
+  worker('T5', '07.1', { released: true, line: 'failed: broke', worktree: worktree('07.2-T1') }),
 ])
 runState('b', '07.2', '07.2-pay', 2000, [worker('T1', '07.2'), worker('T2', '07.2', done())])
 
@@ -175,6 +177,18 @@ test('a click on an agent leads to its own tab, else to its workspace, never tha
       assert.deepEqual(h.callsOf('workspace.open').at(-1), { workspaceId: 'ws-main' }, 'the lead: the workspace of its chat')
     })
   }
+})
+
+// Seen red with every unfinished agent led to the workspace at its path: `a failed agent focused another's terminal`.
+test('a failed agent whose folder another run now has leads to what it left, not to that run', async () => {
+  main.setRunner(runner())
+  const h = host({ terminal: 'term-1' })
+  await withWorker(h, async (w) => {
+    await read(w)
+    const answer = await w.request('sidebar.open', { item: ITEM, agent: '07.1/T5' })
+    assert.deepEqual(h.callsOf('terminal.focus'), [], "a failed agent focused another's terminal")
+    assert.deepEqual(answer, { ok: true, message: '', url: PR })
+  })
 })
 
 test('a finished agent: its report in an editor tab, else by the CLI, else the pull request, else a line', async () => {
