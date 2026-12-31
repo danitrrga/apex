@@ -109,12 +109,13 @@ def _folded(columns):
     return [one] + columns[len(head):]
 
 
-def _column(label, agents, name, said, n=None):
-    """One column of waves; `said` stands for a column whose agents are all done, else what they do now."""
+def _column(label, agents, name, said, n=None, over=False):
+    """One column of waves; `said` stands for a column that is done, else what its agents do now. It is done when they all are, or, when `over` says that a later
+    one did the work, when none is still at work."""
     states = {a["state"] for a in agents}
-    done = states == {"done"}
+    busy = states & {"working", "asking"}
+    done = states == {"done"} or over and not busy
     if not done:
-        busy = states & {"working", "asking"}
         said = "Still to come." if states == {"todo"} else None if states & {"failed", "stopped"} and not busy else "At work now."
     return {"n": n, "label": label, "agents": agents, "name": name, "said": said, "done": done}
 
@@ -183,10 +184,11 @@ def _facts(kind, folder, title, about, **facts):
 
 
 class _Part:
-    def __init__(self, folder, now, tops=None, close=False, tasks=None):
-        """The runs of `folder` in `tops` (default: the current directory), with those of a close when `close`. `tasks` stands for the plan's."""
+    def __init__(self, folder, now, tops=None, close=False, tasks=None, runs=None):
+        """The runs of `folder` in `tops` (default: the current directory), with those of a close when `close`. `tasks` stands for the plan's, `runs` (of `_runs`) for
+        all of the above."""
         self.folder, self.now = folder, now
-        found = [r for r in _runs(tops or [os.getcwd()], folder) if close or (r[1].get("args") or {}).get("from") != "close"]
+        found = runs or [r for r in _runs(tops or [os.getcwd()], folder) if close or (r[1].get("args") or {}).get("from") != "close"]
         if not found:
             raise NotTrue("no run of %s" % folder)
         self.runs, self.tops = [(name, st) for name, st, _ in found], {name: top for name, _, top in found}
@@ -301,8 +303,9 @@ class _Part:
     def agents(self):
         return self.build + self.repairs
 
-    def waves(self, words):
-        """(the columns of the waves of the plan, the column of the repairs or None, the lines that ask for words)."""
+    def waves(self, words, built=False):
+        """(the columns of the waves of the plan, the column of the repairs or None, the lines that ask for words). On a `built` part a repair that failed was made
+        good later."""
         columns, missing = [], []
         for n in sorted({a["wave"] for a in self.build}):
             agents = [a for a in self.build if a["wave"] == n]
@@ -323,7 +326,7 @@ class _Part:
         if self.repairs:
             n = len(self.repairs)
             repairs = _column("Repair", self.repairs, "%s repair%s" % (_word(n).capitalize(), "" if n == 1 else "s"),
-                              self.repairs[0]["did"] if n == 1 else "What the checks and reviews found.")
+                              self.repairs[0]["did"] if n == 1 else "What the checks and reviews found.", over=built)
         return columns, repairs, missing
 
     def facts_of(self, columns):
@@ -370,7 +373,7 @@ def _whole(kind, folder, now, words):
     about = [[n for n, _ in part.runs], words]
     if kind == "look":
         return _facts(kind, folder, "%s is ready to look at" % head, about, sub=name, nums=nums, price=price, strip=part.strip()) + ([],)
-    columns, repairs, missing = part.waves(words)
+    columns, repairs, missing = part.waves(words, built=True)
     facts, about = _facts(kind, folder, "%s is built" % head, about, sub=name, nums=nums, price=price, waves=part.facts_of(columns + ([repairs] if repairs else [])))
     return facts, about, missing
 
@@ -548,8 +551,9 @@ def _finished(folder, now, words, limit, pr):
             parts.append(_clean({"n": _number(f), "name": _name(f), "line": line, "strip": part.strip()}))
     nums, price = [], None
     if whole:
-        if subs and _closes(tops, folder):  # the review and repairs of the phase as one
-            agents += _Part(folder, now, tops, close=True, tasks=[]).begun()
+        closes = _closes(tops, folder) if subs else []  # the review and repairs of the phase as one; the runs of its parts are counted above
+        if closes:
+            agents += _Part(folder, now, tops, tasks=[], runs=closes).begun()
         length = _span(agents)
         nums = [_count(len(agents), "agent")] + ([length] if length else [])
         chats, workers = _chats(folder), _workers(tops, folder)

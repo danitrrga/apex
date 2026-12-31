@@ -269,6 +269,14 @@ plan(long, [("T1", 1, "Slow")])
 run("long-aaa-1", long, [worker("T1", 0, 60 * 52 + 5)])
 eq("a time of more than 48 hours", card("built", long)[0]["nums"][1], "2d 4h")
 
+# The column left shut by a failed repair printed: FAIL: a failed repair on a built part = ('Repair', None, None), want ('Repair', 'What the checks and reviews found.', True)
+mended = os.path.join(PHASE, "01.8-mended")
+plan(mended, [("T1", 1, "Build it")])
+run("mended-aaa-1", mended, [worker("T1", 0, 5), worker("fix-1", 6, line="failed r.json commits=0"), worker("fix-2", 9, 11)])
+column = card("built", mended)[0]["waves"][-1]
+eq("a failed repair on a built part", (column["label"], column.get("said"), column.get("opens")), ("Repair", "What the checks and reviews found.", True))
+eq("its agents keep their marks", [a["state"] for a in column["agents"]], ["failed", "done"])
+
 # ---- a phase without subphases, and what is refused --------------------------------------------------------------------
 plan(ALPHA, [("T1", 1, "Only")])
 run("alpha-aaa-1", ALPHA, [worker("T1", 0, 1, did="It works.")])
@@ -434,6 +442,13 @@ step(RUNS, "factory-close-aaa-1", 1, "findings", {"criteria": [dict(c, met="yes"
 eq("all goals met", got("finished", FACTORY).get("sub"), "All 5 goals are met")
 os.remove(os.path.join(RUNS, "factory-close-aaa-1", "1-findings.json"))
 eq("finished", got("finished", FACTORY).get("sub"), "5 goals")  # nobody judged them
+# the repairs and reviews of the parts count once beside those of the phase's close, and those of a cancelled part not at all
+# The parts loaded again with the phase's close printed: FAIL: agents of a phase with repairs = ['10 agents'], want ['7 agents', '13m']
+run("reader-bbb-1", reader, [worker("fix-1", 1, 2)])
+run("loop-bbb-1", loop, [worker("r1", 11, 12, "reviewed r.json looked_at=1")])
+run("dropped-aaa-1", dropped, [worker("fix-1", 1, line="failed r.json commits=0")])
+run("factory-close-bbb-1", FACTORY, [worker("fix-1", 20, 21)], args={"from": "close"}, started=m(20))
+eq("agents of a phase with repairs", got("finished", FACTORY).get("nums"), ["7 agents", "13m"])
 plan(os.path.join(FACTORY, "01.4-unbuilt"), [("T5", 1, "Later")])
 facts = got("finished", FACTORY)
 eq("a part with no run here", (facts.get("price"), facts.get("nums"), rows(facts)[-1:]), (None, None, [("4", "Unbuilt", None, 0)]))
