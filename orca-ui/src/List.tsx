@@ -191,7 +191,7 @@ export function List({ onLoad, ...block }: Block & { onLoad(id: string): void })
         <input placeholder={find} aria-label={find} value={open.search} onChange={(e) => set({ search: e.target.value })} />
       </label>
       {healing
-        ? <Heals {...block} rows={heals} silent={picture.silent.github !== undefined} onLoad={onLoad} />
+        ? <Heals {...block} rows={heals} onLoad={onLoad} />
         : <Phases {...block} picture={picture} rows={phases} inside={cur === home} onLoad={onLoad} />}
     </div>
   )

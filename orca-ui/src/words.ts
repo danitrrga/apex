@@ -112,6 +112,10 @@ export function atRest(item: Item): string {
 /** The word of a row of which only its state is read: one that began and did not end has none. */
 export const ROW_WORD: Record<Row['state'], string> = { todo: 'not started', active: '', done: 'done', cancelled: 'cancelled' }
 
+/** null: GitHub has said of no heal which pull requests it has. */
+export const mergedCount = (heals: Pick<Row, 'prs'>[]): number | null =>
+  heals.every((h) => h.prs === null) ? null : heals.flatMap((h) => h.prs ?? []).length
+
 /** The word on top and the line of the orchestrator. The first state that holds wins. */
 export function orchestrator(item: Item, stale: boolean): { word: string; tone: Tone; line: string } {
   const now = current(item)

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Agent, Item, Lead, Part, Pr, Step } from '../../orca/src/reader/shape.ts'
 import { openPart } from './part.ts'
-import { agentName, atRest, clock, money, orchestrator, over, shortGoal, span, workTone } from './words.ts'
+import { agentName, atRest, clock, mergedCount, money, orchestrator, over, shortGoal, span, workTone } from './words.ts'
 
 const agent = (role: Agent['role'], state: Agent['state'] = 'done', title = 'r1-x'): Agent => ({
   id: `${role}-${title}`, title, role, harness: null, model: null, state, needs: [], started: null, ended: null, asked: null,
@@ -104,6 +104,13 @@ test('beside the count, with nobody at work: only what is known', () => {
     const got = atRest(item(over))
     assert.equal(got, want, `${name} = ${got || 'nothing'}, want ${want || 'nothing'}`)
   }
+})
+
+// seen failing with no answer counted as none: `GitHub has not answered = 0, want no count`
+test('merged repairs are counted once GitHub has said them', () => {
+  const unknown = mergedCount([{ prs: null }])
+  assert.equal(unknown, null, `GitHub has not answered = ${unknown}, want no count`)
+  assert.equal(mergedCount([{ prs: null }, { prs: [] }]), 0)
 })
 
 // seen failing with the part chosen by its own num: `the closing step was chosen, open = 0, want 1`
