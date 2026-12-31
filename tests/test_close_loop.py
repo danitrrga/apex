@@ -319,6 +319,20 @@ def case_update_pushed(S):
         run_mod.integrate.update_base = saved
 
 
+def case_no_chat_of_orca(S):
+    """A test started from a chat of Orca sees none of that chat's session variable, as on GitHub (issue 142).
+    Seen red on the code before: FAIL: clean_env: no chat of Orca is taken over: got 'orca-outer', want None"""
+    before = os.environ.get("ORCA_AGENT_SESSION_ID")
+    os.environ["ORCA_AGENT_SESSION_ID"] = "orca-outer"
+    try:
+        S.eq("clean_env: no chat of Orca is taken over", helpers.clean_env().get("ORCA_AGENT_SESSION_ID"), None)
+    finally:
+        if before is None:
+            del os.environ["ORCA_AGENT_SESSION_ID"]
+        else:
+            os.environ["ORCA_AGENT_SESSION_ID"] = before
+
+
 def case_end_mail(S):
     """The close inside a live Orca terminal with `--orchestrator` sends one status, `<phase> is reviewed` or `the review of <phase> failed`, from its own terminal, after its last step; its body is the
     close's last line. The closing run's own `finish()` sends no `run <R> ...` mail, a part run still does. Two closes: one with a closing review (the toy's reviewers
@@ -501,7 +515,7 @@ def case_check_edit(S):
 
 
 if __name__ == "__main__":
-    for case in (case_fix, case_open_finding, case_low_after_fix, case_owner_open, case_own_rounds, case_every_pass, case_retries_spent, case_ci_red, case_resolved_update_base, case_update_cut, case_update_pushed, case_end_mail, case_council_fallback,
+    for case in (case_fix, case_open_finding, case_low_after_fix, case_owner_open, case_own_rounds, case_every_pass, case_retries_spent, case_ci_red, case_resolved_update_base, case_update_cut, case_update_pushed, case_no_chat_of_orca, case_end_mail, case_council_fallback,
                  case_council_start_unsure, case_council_usage_limit, case_council_fallback_resume, case_three_part_high, case_check_edit):
         case(s)
     s.done()
