@@ -39,10 +39,10 @@ ALPHA = os.path.join(repo, ".apex", "milestones", "v2", "phases", "01-alpha")
 RUNS = os.path.join(repo, ".git", "apex", "runs")
 
 
-def plan(folder, tasks, body=""):
+def plan(folder, tasks, body="", subphase=None):
     """`tasks` is [(id, wave, title)]; a title of None is left out of the frontmatter."""
     rows = [dict({"id": i, "part": 1, "type": "feature", "wave": w, "files": [i], "depends_on": [], "tests": [], "size": "small", "ui": True},
-                 **({"title": t} if t else {})) for i, w, t in tasks]
+                 **({"title": t} if t else {}), **({"subphase": subphase} if subphase else {})) for i, w, t in tasks]
     head = {"size": {"tag": "small", "parts": 1, "agents": 1}, "criteria": [{"id": "C%d" % n, "text": "t", "measure": "m"} for n in (1, 2)],
             "tasks": rows, "not_built": [], "later": []}
     helpers.write(folder, "plan.md", "---\n%s\n---\n\n%s" % (json.dumps(head), body))
@@ -91,9 +91,7 @@ def refused(what, kind, folder, error, now=30):
     s.ok("%s = a card, want none" % what, False)
 
 
-plan(PHASE, [])
-helpers.write(PHASE, "plan.md", open(os.path.join(PHASE, "plan.md"), encoding="utf-8").read().replace(
-    '"tasks": []', '"tasks": [{"id": "P1", "subphase": "01.1-first", "title": "The first steps"}]'))
+plan(PHASE, [("P1", 1, "The first steps")], subphase="01.1-first")
 
 # ---- a part that is built ---------------------------------------------------------------------------------------------
 first = os.path.join(PHASE, "01.1-first")
@@ -229,7 +227,7 @@ eq("the repairs", (cols[-1]["label"], cols[-1]["said"], [a["title"] for a in col
 eq("a task the newest run found done", cols[1]["agents"][-1]["state"], "done")
 eq("a failed agent without a report hides the time", (cols[1].get("time"), facts["nums"]), (None, ["16 agents"]))
 run("many-aaa-1", many, crowd, state="failed", result={"status": "failed", "why": ""})
-run("many-bbb-1", many, [], args={"done": []}, started=m(19))
+run("many-bbb-1", many, [], state="failed", args={"done": []}, started=m(19))
 rows = card("fail", many)[0]["strip"]
 eq("the strip, the last six waves and five blocks each", [len(r) for r in rows], [1, 1, 5, 1, 1, 1])
 eq("a failed agent is always in its five blocks", [b["state"] for b in rows[2]], ["done", "done", "done", "done", "failed"])
