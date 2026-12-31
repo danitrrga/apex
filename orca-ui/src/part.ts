@@ -1,5 +1,6 @@
 // Which subphase is open, for the map, the merge and the clock alike.
 import type { Agent, Item, Part } from '../../orca/src/reader/shape.ts'
+import { partNum } from './words.ts'
 
 /** Its place in `item.parts`: the chosen one, else the one with a question, else the one the lead is at, else one with a failure or
  *  work, else that of a pull request of the owner's, else the first that is not done, else the last. */
@@ -7,7 +8,7 @@ export function openPart(item: Item, chosen: string | null): number {
   const holds = (state: Agent['state']) => (p: Part) => p.steps.some((s) => s.agents.some((a) => a.state === state))
   const theirs = item.prs?.find((p) => p.owner_merges)
   const tries = [
-    (p: Part) => chosen !== null && p.num === chosen, holds('asking'), (p: Part) => p.num !== null && p.num === item.lead.doing?.part,
+    (p: Part) => chosen !== null && partNum(p, item) === chosen, holds('asking'), (p: Part) => p.num !== null && p.num === item.lead.doing?.part,
     holds('failed'), holds('working'), (p: Part) => theirs !== undefined && p.num === theirs.part, (p: Part) => p.state !== 'done',
   ]
   for (const fits of tries) {

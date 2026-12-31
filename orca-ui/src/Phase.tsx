@@ -9,7 +9,7 @@ import { Flow, Icon } from './parts.tsx'
 import { inBlock, waveMap } from './room.ts'
 import { Steps } from './Steps.tsx'
 import { FOLD, measured, nowWave, Waves, wavesOf } from './Waves.tsx'
-import { COLOR, money, over, span } from './words.ts'
+import { COLOR, money, over, partNum, span } from './words.ts'
 import './phase.css'
 
 const PRICE: [By, string, string][] = [
@@ -120,7 +120,7 @@ function Drawn({ sidebar, item, now, open, set, openAgent }: Block) {
       <Numbers item={item} now={now} open={open} set={set} />
       {panel && (several
         ? (
-          <Steps item={item} open={index} width={width} onOpen={(i) => set({ sub: item.parts[i].num, wave: null, agent: null, more: without })}>
+          <Steps item={item} open={index} width={width} onOpen={(i) => set({ sub: partNum(item.parts[i], item), wave: null, agent: null, more: without })}>
             {panel}
           </Steps>
         )

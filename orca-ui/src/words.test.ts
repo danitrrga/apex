@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Agent, Item, Lead, Part, Pr, Step } from '../../orca/src/reader/shape.ts'
+import { openPart } from './part.ts'
 import { agentName, clock, money, orchestrator, over, shortGoal, span, workTone } from './words.ts'
 
 const agent = (role: Agent['role'], state: Agent['state'] = 'done', title = 'r1-x'): Agent => ({
@@ -82,6 +83,16 @@ test('the word on top and the line of the orchestrator', () => {
     assert.equal(got.word, word, `${name} = ${got.word}, want ${word}`)
     if (line !== null) assert.equal(got.line, line, `${name} = ${got.line || 'nothing'}, want ${line}`)
   }
+})
+
+// seen failing with the part chosen by its own num: `the closing step was chosen, open = 0, want 1`
+test('the step of a run over the whole phase has the number of the phase, and opens', () => {
+  const parts = [part('07.1', step('build', 1, agent('build', 'working'))), part(null, step('review', 1, agent('review', 'asking')))]
+  const closing = item({ lead: lead('waiting'), parts })
+  const line = orchestrator(closing, false).line
+  assert.equal(line, '07 asks', `a closing reviewer asks = ${line}, want 07 asks`)
+  const got = openPart(item({ parts: [parts[0], part(null)] }), '07')
+  assert.equal(got, 1, `the closing step was chosen, open = ${got}, want 1`)
 })
 
 // seen failing with only the stage looked at: `a heal that ended is not over`

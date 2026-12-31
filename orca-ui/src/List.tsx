@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Item, Part, Picture, Row } from '../../orca/src/reader/shape.ts'
 import { day, Heals, plural } from './Heals.tsx'
 import type { Block } from './Page.tsx'
-import { COLOR, money, workTone } from './words.ts'
+import { COLOR, money, partName, partNum, workTone } from './words.ts'
 import './list.css'
 
 const SHOWN = 6
@@ -57,7 +57,7 @@ function Phases({ picture, rows, inside, onLoad, ...block }: Block & { picture: 
 
   const own = inside && item.parts.length > 1
   const parts = own ? item.parts.map((part, at) => ({ part, at, ...subphase(part, item) })) : []
-  const found = parts.filter((p) => hit(p.part.num, p.part.name))
+  const found = parts.filter((p) => hit(partNum(p.part, item), partName(p.part, item)))
   if (parts.length > SHOWN) found.sort((a, b) => a.rank - b.rank || b.at - a.at)
 
   // the item in view has its subphases on top, so it has no row of its own
@@ -85,12 +85,12 @@ function Phases({ picture, rows, inside, onLoad, ...block }: Block & { picture: 
       <Group title={`In ${item.name}`} total={`${parts.filter((p) => p.mark === 'done').length} of ${parts.length}`} rows={found}
         name="inside" of="pa sb" open={open} set={set}
         draw={({ part, mark, word, price }) => (
-          <button key={part.num} onClick={() => {
-            set({ sub: part.num, wave: null, agent: null })
+          <button key={partNum(part, item)} onClick={() => {
+            set({ sub: partNum(part, item), wave: null, agent: null })
             onLoad(item.id)
           }}>
-            <span className={`nt ${mark}`}>{part.num?.startsWith(item.num) ? part.num.slice(item.num.length) : part.num}</span>
-            <b>{part.name}</b>
+            <span className={`nt ${mark}`}>{part.num?.startsWith(item.num) ? part.num.slice(item.num.length) : partNum(part, item)}</span>
+            <b>{partName(part, item)}</b>
             <span className="s">{word}</span>
             <span className="mi">
               {part.steps.map((step, i) => (

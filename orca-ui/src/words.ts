@@ -33,6 +33,10 @@ export const shortGoal = (text: string): string => text.split(/[.:](?=\s|$)|, an
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 const ORDER = ['First', 'Second', 'Third', 'Fourth', 'Fifth']
 
+// The step of a run over the whole phase has no number or name of its own: it goes by those of the phase.
+export const partNum = (part: Part, item: Item): string => part.num ?? item.num
+export const partName = (part: Part, item: Item): string => part.name ?? item.name
+
 /** An agent of the plan has its title. A review or a repair has only the name of its unit, which is never shown. */
 export function agentName(agent: Agent, part: Part): string {
   if (agent.role === 'build') return capital(agent.title)
@@ -69,7 +73,7 @@ function wait(item: Item): string | null {
   if (item.lead.state !== 'waiting' && !theirs) return null
   const asking = agentsOf(item).find((a) => a.agent.state === 'asking')
   // with one subphase its number says nothing: the line stands after the word Orchestrator
-  if (asking) return item.parts.length > 1 ? `${asking.part.num} asks` : 'asks'
+  if (asking) return item.parts.length > 1 ? `${partNum(asking.part, item)} asks` : 'asks'
   if (theirs) return `#${theirs.number} is yours`
   if (item.stage === 'postmortem') return 'The plan is ready'
   const reviewed = item.events.find((e) => e.code === 'stage' && e.part !== undefined)

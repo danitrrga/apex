@@ -5,7 +5,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import type { Item, Part } from '../../orca/src/reader/shape.ts'
 import { Flow } from './parts.tsx'
 import { blocks, menu, narrow, type End, type StepState } from './room.ts'
-import { COLOR, money } from './words.ts'
+import { COLOR, money, partName, partNum } from './words.ts'
 
 const agentsOf = (part: Part) => part.steps.flatMap((s) => s.agents)
 
@@ -33,7 +33,7 @@ export function partSays(part: Part, item: Item): string {
 }
 
 /** The number of a step: what its own adds to that of the phase. */
-const short = (part: Part, item: Item) => (part.num ?? '').replace(`${item.num}.`, '').replace(/^0/, '')
+const short = (part: Part, item: Item) => partNum(part, item).replace(`${item.num}.`, '').replace(/^0/, '')
 
 function Mark({ state }: { state: StepState }) {
   return state === 'waits' || state === 'failed' ? <em className={`m13 ${state}`} /> : null
@@ -57,7 +57,7 @@ export function Steps({ item, open, width, onOpen, children }: Props) {
 
   const name = (
     <div className={`nm1 ${peek !== null ? 'pv' : ''}`}>
-      <b data-tip={`${read.num} ${read.name}`}>{read.name}</b>
+      <b data-tip={`${partNum(read, item)} ${partName(read, item)}`}>{partName(read, item)}</b>
       <span>{partSays(read, item)}</span>
     </div>
   )
@@ -66,7 +66,7 @@ export function Steps({ item, open, width, onOpen, children }: Props) {
     if (!side) return null
     const hidden = parts[side.to]
     return (
-      <button className="ed" data-tip={side.mark ? `${hidden.num} ${hidden.name}\n${partSays(hidden, item)}` : `${side.more} more`}
+      <button className="ed" data-tip={side.mark ? `${partNum(hidden, item)} ${partName(hidden, item)}\n${partSays(hidden, item)}` : `${side.more} more`}
         aria-label={`${side.more} more ${before ? 'before' : 'after'}`} onClick={() => onOpen(side.to)}>
         <span className="h13">
           <b>{before ? `‹ ${side.more}` : `+${side.more}`}</b>
@@ -90,8 +90,8 @@ export function Steps({ item, open, width, onOpen, children }: Props) {
           const look = sel ? undefined : () => setPeek(at)
           const away = () => setPeek(null)
           return (
-            <button key={part.num} className={`${state} ${sel ? 'sel' : ''}`} data-tab={sel ? '1' : undefined}
-              aria-label={`${part.num} ${part.name}\n${partSays(part, item)}${usd ? `, ${money(usd)}` : ''}`}
+            <button key={partNum(part, item)} className={`${state} ${sel ? 'sel' : ''}`} data-tab={sel ? '1' : undefined}
+              aria-label={`${partNum(part, item)} ${partName(part, item)}\n${partSays(part, item)}${usd ? `, ${money(usd)}` : ''}`}
               onClick={() => { away(); onOpen(at) }} onMouseEnter={look} onMouseLeave={away} onFocus={look} onBlur={away}>
               <span className="h13">
                 <b>{short(part, item)}</b>
