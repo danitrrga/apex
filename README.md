@@ -12,7 +12,7 @@ Most agent workflows rely on prompts to steer the model. Apex puts the step orde
 
 ## See your agents work
 
-The sidebar in Orca shows at a glance which agents work and on what, and where something waits for you. It also shows what the work has cost and how far it is. [The sidebar in Orca](https://apex.danitrrga.com/docs/the-sidebar/) says what each part tells you and how to load it. A version for T3 Code is planned.
+Apex has a sidebar for [Orca](https://github.com/stablyai/orca), the app its agents run in. At a glance you see which agents work and on what, where something waits for you, what it has cost and how far the work is. [What each part tells you, and how to load it](https://apex.danitrrga.com/docs/the-sidebar/). A version for T3 Code is planned.
 
 <p align="center">
   <picture>
