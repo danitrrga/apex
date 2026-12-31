@@ -20,6 +20,11 @@
       "id": "C2",
       "text": "A file cannot lead the sidebar to a place the owner has not opened in Orca.",
       "measure": "The same test: a path that is no project of Orca is passed over, and no program is started there."
+    },
+    {
+      "id": "C4",
+      "text": "The subphase that is open at first is the one worked on last, not the first that is not closed.",
+      "measure": "The case below, and the factory phase in the real Orca: 07.3 is open, not 07.1."
     }
   ],
   "tasks": [
@@ -33,7 +38,10 @@
         "orca/src/worker.test.ts",
         "orca/src/reader/inside.ts",
         "orca/src/reader/read.test.ts",
-        "docs/agent-guide.md"
+        "docs/agent-guide.md",
+        "orca-ui/src/part.ts",
+        "orca-ui/src/words.test.ts",
+        "orca/panel/"
       ],
       "depends_on": [],
       "tests": [
@@ -41,9 +49,14 @@
           "run": "orca plugin test orca",
           "measures": "which projects the reading is asked for, from a folder without documents that names two",
           "red": "on today's code: `the picture in a folder that names shop and till: none, want projects shop, till`; with the list of Orca not asked: `projects read = shop, till, elsewhere, want shop, till`"
+        },
+        {
+          "run": "node orca-ui/test.mjs words",
+          "measures": "which subphase is open when the lead is at none, nothing failed and nobody works",
+          "red": "on today's code: `three parts built, none closed: open = 07.1, want 07.3`"
         }
       ],
-      "size": "small",
+      "size": "normal",
       "ui": false,
       "review": "blocking"
     }
@@ -85,5 +98,8 @@ Read `## Rules for every task` in `../plan.md` first. This part carries out the 
 - One case in `worker.test.ts`, seen red both ways named above, and one more project in the case of `read.test.ts` for the view at rest. No new test file.
 - `docs/agent-guide.md`: the key in section 3 with the other keys of the file, and one sentence at the sidebar.
 - Two projects can both have a `v2`. Their cards are told apart by the names of the milestones, which both have here; nothing is added to the card.
+
+- **The open subphase, seen wrong in the real Orca.** `openPart` in `orca-ui/src/part.ts` falls back to the first part that is not `done`. A part whose agents are all done stays `active` until it is closed, so with 07.1 to 07.3 built it opened 07.1 while the work was in 07.3. Before that fallback comes the part, among those not `done`, in which an agent began last (`started`, else `ended`). The order before it stays, and with nobody having begun it is the first that is not done, as today. The comment of the function says the new order. One case beside the tests of words, seen red.
+- The bundle is built last, in a commit of its own (`npm run build` in `orca-ui`).
 
 Done when `orca plugin test orca`, `npm run types`, `npm run check` and `npm test` pass.
