@@ -1,0 +1,73 @@
+// Row 43 of the map, and starting a process apart from its parent.
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { isAlive, startApart } from '../../system/processes.ts';
+import { findProgram, run } from '../../system/programs.ts';
+
+async function until(what: string, is: () => boolean): Promise<void> {
+  for (let n = 0; !is(); n++) {
+    assert.ok(n < 2000, `still not: ${what}`);
+    await pause(10);
+  }
+}
+
+function toy(t: TestContext): string {
+  const dir = mkdtempSync(join(tmpdir(), 'apex-processes-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
+  return dir;
+}
+
+test('row 43: asking does not end a process, access denied means alive, and no pid is none', () => {
+  assert.equal(isAlive(process.pid), true);
+  assert.equal(isAlive(process.pid), true, 'still here after the question');
+  // the system's own process, which a user may not signal
+  assert.equal(isAlive(process.platform === 'win32' ? 4 : 1), true);
+  for (const pid of [0, -1, 1.5, NaN, 2 ** 32 + process.pid]) assert.equal(isAlive(pid), false, String(pid));
+});
+
+test('a process started apart lives on after its parent, and is dead once ended', async (t) => {
+  const dir = toy(t);
+  const pidFile = join(dir, 'pid');
+  const parent = join(dir, 'parent.mjs');
+  writeFileSync(
+    parent,
+    `import { writeFileSync } from 'node:fs';
+import { startApart } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, '../../system/processes.ts')).href)};
+writeFileSync(${JSON.stringify(pidFile)}, String(await startApart(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'])));
+`,
+  );
+  const ran = await run(process.execPath, [parent], { timeoutMs: 20_000 });
+  assert.equal(ran.code, 0, ran.stderr);
+  const pid = Number(readFileSync(pidFile, 'utf8'));
+  assert.equal(isAlive(pid), true, 'the child of an ended parent');
+  process.kill(pid, 'SIGKILL');
+  await until('dead', () => !isAlive(pid));
+});
+
+test('a program that cannot be started is an error', async () => {
+  await assert.rejects(startApart('apex-no-such-program', []), /not found/);
+});
+
+test('row 43: an ended process that its parent has not reaped is not alive', async (t) => {
+  const python = findProgram('python3') ?? findProgram('python');
+  if (!python || (await run(python, ['-c', ''])).code !== 0) return t.skip('python is not installed');
+  const dir = toy(t);
+  const pidFile = join(dir, 'pid');
+  const script = `import os, subprocess, sys, time
+child = subprocess.Popen([sys.executable, '-c', ''])
+with open(sys.argv[1] + '.new', 'w') as f:
+    f.write(str(child.pid))
+os.replace(sys.argv[1] + '.new', sys.argv[1])
+time.sleep(30)
+`;
+  const parent = await startApart(python, ['-c', script, pidFile]);
+  t.after(() => process.kill(parent, 'SIGKILL'));
+  await until('the pid is written', () => existsSync(pidFile));
+  await until('the unreaped child is not alive', () => !isAlive(Number(readFileSync(pidFile, 'utf8'))));
+  assert.equal(isAlive(parent), true);
+});
