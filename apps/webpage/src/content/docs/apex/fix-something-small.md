@@ -62,7 +62,13 @@ A heal is for faults, deletions, cleaning up, tests, texts, and small features a
 
 5. The session repairs the problem in the smallest changes that work and keeps `status.md` updated with what is happening, done, and blocked.
 
-6. When you agree it is done, the session writes `Closed:` and the date under the title of `status.md`, with one line on what was done. Commit and open the pull request as you always do, or ask the session to do it.
+6. When you agree it is done, the session writes `Closed:` and the date under the title of `status.md`, with one line on what was done, and directly under that the merged pull requests of the heal. A number alone is of this project's repository, and the line is left out when there is none:
+
+   ```text
+   Pull requests: 554, 555, example/other#71
+   ```
+
+   Commit and open the pull request as you always do, or ask the session to do it.
 
 7. Ask the agent to run `apex phase list` to see which heals are open:
 

@@ -5,15 +5,20 @@
   "scripts": {
     "build": "node build.mjs",
     "check": "node build.mjs --check",
-    "preview": "node build.mjs --preview"
+    "preview": "node build.mjs --preview",
+    "test": "node test.mjs",
+    "types": "tsc -p ."
   },
   "devDependencies": {
+    "@fontsource-variable/geist": "6.0.2",
+    "@fontsource-variable/geist-mono": "6.0.2",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "esbuild": "0.28.2",
     "lucide-react": "1.94.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "typescript": "7.1.2"
   }
 }

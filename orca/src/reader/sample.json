@@ -1,0 +1,1331 @@
+{
+ "schema": 1,
+ "at": 1798140000,
+ "projects": [
+  {
+   "id": "example",
+   "name": "example"
+  }
+ ],
+ "view": "example:v2/phase/07",
+ "active": [
+  "example:v2/phase/07"
+ ],
+ "milestones": [
+  {
+   "id": "example:v2",
+   "project": "example",
+   "num": "v2",
+   "name": "The shop opens",
+   "current": true,
+   "rows": [
+    {
+     "id": "example:v2/phase/02",
+     "project": "example",
+     "kind": "phase",
+     "num": "02",
+     "name": "Accounts",
+     "state": "todo",
+     "closed": null,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/phase/04",
+     "project": "example",
+     "kind": "phase",
+     "num": "04",
+     "name": "First orders",
+     "state": "done",
+     "closed": 1798030800,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/phase/06",
+     "project": "example",
+     "kind": "phase",
+     "num": "06",
+     "name": "New look",
+     "state": "done",
+     "closed": 1798030800,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/phase/07",
+     "project": "example",
+     "kind": "phase",
+     "num": "07",
+     "name": "Checkout",
+     "state": "active",
+     "closed": null,
+     "usd": null,
+     "pieces": 3,
+     "prs": []
+    },
+    {
+     "id": "example:v2/phase/08",
+     "project": "example",
+     "kind": "phase",
+     "num": "08",
+     "name": "Weekly report",
+     "state": "todo",
+     "closed": null,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/phase/11",
+     "project": "example",
+     "kind": "phase",
+     "num": "11",
+     "name": "Later work",
+     "state": "todo",
+     "closed": null,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/phase/20",
+     "project": "example",
+     "kind": "phase",
+     "num": "20",
+     "name": "Phase 20",
+     "state": "done",
+     "closed": 1798030800,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/phase/21",
+     "project": "example",
+     "kind": "phase",
+     "num": "21",
+     "name": "Phase 21",
+     "state": "done",
+     "closed": 1798030800,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/phase/22",
+     "project": "example",
+     "kind": "phase",
+     "num": "22",
+     "name": "Phase 22",
+     "state": "done",
+     "closed": 1798030800,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/phase/23",
+     "project": "example",
+     "kind": "phase",
+     "num": "23",
+     "name": "Phase 23",
+     "state": "done",
+     "closed": 1798030800,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/phase/24",
+     "project": "example",
+     "kind": "phase",
+     "num": "24",
+     "name": "Phase 24",
+     "state": "done",
+     "closed": 1798030800,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/phase/25",
+     "project": "example",
+     "kind": "phase",
+     "num": "25",
+     "name": "Phase 25",
+     "state": "done",
+     "closed": 1798030800,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/heal/01",
+     "project": "example",
+     "kind": "heal",
+     "num": "01",
+     "name": "Old backlog",
+     "state": "done",
+     "closed": 1798545600,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/heal/02",
+     "project": "example",
+     "kind": "heal",
+     "num": "02",
+     "name": "Small repairs",
+     "state": "done",
+     "closed": 1798545600,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/heal/03",
+     "project": "example",
+     "kind": "heal",
+     "num": "03",
+     "name": "Reported faults",
+     "state": "done",
+     "closed": 1798545600,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/heal/04",
+     "project": "example",
+     "kind": "heal",
+     "num": "04",
+     "name": "Slow pages",
+     "state": "done",
+     "closed": 1798545600,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/heal/05",
+     "project": "example",
+     "kind": "heal",
+     "num": "05",
+     "name": "First visit",
+     "state": "done",
+     "closed": 1798545600,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/heal/06",
+     "project": "example",
+     "kind": "heal",
+     "num": "06",
+     "name": "Wrong help texts",
+     "state": "done",
+     "closed": 1798545600,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    },
+    {
+     "id": "example:v2/heal/07",
+     "project": "example",
+     "kind": "heal",
+     "num": "07",
+     "name": "Simpler code",
+     "state": "done",
+     "closed": 1798545600,
+     "usd": 167.59,
+     "pieces": 3,
+     "prs": [
+      {
+       "number": 120,
+       "title": "One reader of the prices",
+       "url": "https://github.com/example/project/pull/120",
+       "merged_at": 1798581686
+      },
+      {
+       "number": 121,
+       "title": "Dead code is gone",
+       "url": "https://github.com/example/project/pull/121",
+       "merged_at": 1798580539
+      },
+      {
+       "number": 122,
+       "title": "The search asks once",
+       "url": "https://github.com/example/project/pull/122",
+       "merged_at": 1798558561
+      }
+     ]
+    },
+    {
+     "id": "example:v2/heal/08",
+     "project": "example",
+     "kind": "heal",
+     "num": "08",
+     "name": "Private files",
+     "state": "active",
+     "closed": null,
+     "usd": null,
+     "pieces": 1,
+     "prs": []
+    },
+    {
+     "id": "example:v2/heal/09",
+     "project": "example",
+     "kind": "heal",
+     "num": "09",
+     "name": "Import",
+     "state": "done",
+     "closed": 1798545600,
+     "usd": null,
+     "pieces": 0,
+     "prs": []
+    }
+   ]
+  }
+ ],
+ "items": {
+  "example:v2/phase/07": {
+   "id": "example:v2/phase/07",
+   "project": "example",
+   "kind": "phase",
+   "num": "07",
+   "name": "Checkout",
+   "stage": "executing",
+   "started": 1798118180,
+   "ended": null,
+   "lead": {
+    "session": "00000000-0000-0000-0000-000000000000",
+    "model": "opus",
+    "state": "waiting",
+    "since": 1798139820,
+    "doing": {
+     "step": "wave",
+     "n": 2,
+     "of": 3,
+     "part": "07.2"
+    }
+   },
+   "cost": {
+    "usd": 59.97,
+    "by": {
+     "plan": 13.73,
+     "lead": 9.4,
+     "build": 36.84,
+     "review": 0,
+     "fix": 0
+    },
+    "unpriced": [
+     "antigravity"
+    ]
+   },
+   "goals": [
+    {
+     "id": "C1",
+     "text": "Five orders end paid",
+     "met": null
+    },
+    {
+     "id": "C2",
+     "text": "It fits what is there",
+     "met": null
+    },
+    {
+     "id": "C3",
+     "text": "It never charges twice",
+     "met": null
+    },
+    {
+     "id": "C4",
+     "text": "It works on a phone",
+     "met": null
+    },
+    {
+     "id": "C5",
+     "text": "The owner understands it",
+     "met": null
+    }
+   ],
+   "commits": 41,
+   "findings": null,
+   "prs": [
+    {
+     "number": 143,
+     "title": "Payment",
+     "url": "https://github.com/example/project/pull/143",
+     "state": "open",
+     "part": "07.2",
+     "merged_at": null,
+     "owner_merges": false,
+     "since": null,
+     "checks": {
+      "passed": 11,
+      "failed": 0,
+      "total": 16
+     }
+    },
+    {
+     "number": 140,
+     "title": "Basket",
+     "url": "https://github.com/example/project/pull/140",
+     "state": "merged",
+     "part": "07.1",
+     "merged_at": 1798131000,
+     "owner_merges": false,
+     "since": null,
+     "checks": null
+    }
+   ],
+   "parts": [
+    {
+     "num": "07.1",
+     "name": "Basket",
+     "state": "done",
+     "steps": [
+      {
+       "kind": "build",
+       "n": 1,
+       "agents": [
+        {
+         "id": "07.1/T1",
+         "title": "The basket on disk",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "done",
+         "needs": [],
+         "started": 1798121280,
+         "ended": 1798122430,
+         "asked": null,
+         "usd": 2.22,
+         "result": {
+          "commits": 4
+         },
+         "beats": [
+          1798121280,
+          1798121352,
+          1798121400,
+          1798121448,
+          1798121496,
+          1798121568,
+          1798121639,
+          1798121663,
+          1798121711,
+          1798121783,
+          1798121807,
+          1798121831,
+          1798121903,
+          1798121951,
+          1798121999,
+          1798122071,
+          1798122119,
+          1798122166,
+          1798122214,
+          1798122286,
+          1798122334,
+          1798122358,
+          1798122382,
+          1798122406
+         ]
+        }
+       ]
+      },
+      {
+       "kind": "build",
+       "n": 2,
+       "agents": [
+        {
+         "id": "07.1/T2",
+         "title": "The address form",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "done",
+         "needs": [],
+         "started": 1798122520,
+         "ended": 1798123394,
+         "asked": null,
+         "usd": 2.35,
+         "result": {
+          "commits": 2
+         },
+         "beats": [
+          1798122520,
+          1798122538,
+          1798122593,
+          1798122629,
+          1798122647,
+          1798122702,
+          1798122793,
+          1798122866,
+          1798122902,
+          1798122957,
+          1798123030,
+          1798123084,
+          1798123103,
+          1798123139,
+          1798123157,
+          1798123194,
+          1798123248,
+          1798123321,
+          1798123358
+         ]
+        },
+        {
+         "id": "07.1/T3",
+         "title": "The price of a parcel",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "done",
+         "needs": [],
+         "started": 1798122531,
+         "ended": 1798124011,
+         "asked": null,
+         "usd": 3.75,
+         "result": {
+          "commits": 4
+         },
+         "beats": [
+          1798122531,
+          1798122593,
+          1798122654,
+          1798122685,
+          1798122778,
+          1798122809,
+          1798122839,
+          1798122870,
+          1798122901,
+          1798122963,
+          1798123024,
+          1798123055,
+          1798123117,
+          1798123179,
+          1798123240,
+          1798123302,
+          1798123333,
+          1798123394,
+          1798123425,
+          1798123487,
+          1798123549,
+          1798123610,
+          1798123703,
+          1798123734,
+          1798123764,
+          1798123826,
+          1798123888,
+          1798123919,
+          1798123980
+         ]
+        },
+        {
+         "id": "07.1/T4",
+         "title": "One file that talks to the bank",
+         "role": "build",
+         "harness": "claude",
+         "model": "opus",
+         "state": "done",
+         "needs": [],
+         "started": 1798122542,
+         "ended": 1798123890,
+         "asked": null,
+         "usd": 2.22,
+         "result": {
+          "commits": 3
+         },
+         "beats": [
+          1798122542,
+          1798122570,
+          1798122654,
+          1798122711,
+          1798122739,
+          1798122795,
+          1798122879,
+          1798122935,
+          1798122991,
+          1798123048,
+          1798123104,
+          1798123160,
+          1798123188,
+          1798123216,
+          1798123272,
+          1798123328,
+          1798123385,
+          1798123441,
+          1798123497,
+          1798123553,
+          1798123609,
+          1798123665,
+          1798123693,
+          1798123750,
+          1798123806,
+          1798123834
+         ]
+        }
+       ]
+      },
+      {
+       "kind": "build",
+       "n": 3,
+       "agents": [
+        {
+         "id": "07.1/T5",
+         "title": "The receipt",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "done",
+         "needs": [],
+         "started": 1798124090,
+         "ended": 1798125248,
+         "asked": null,
+         "usd": 2.56,
+         "result": {
+          "commits": 3
+         },
+         "beats": [
+          1798124090,
+          1798124162,
+          1798124235,
+          1798124259,
+          1798124331,
+          1798124355,
+          1798124380,
+          1798124428,
+          1798124476,
+          1798124548,
+          1798124573,
+          1798124621,
+          1798124669,
+          1798124717,
+          1798124766,
+          1798124814,
+          1798124838,
+          1798124886,
+          1798124910,
+          1798124934,
+          1798124959,
+          1798125031,
+          1798125103,
+          1798125127,
+          1798125152,
+          1798125200,
+          1798125224
+         ]
+        },
+        {
+         "id": "07.1/T6",
+         "title": "Two baskets at once",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "done",
+         "needs": [],
+         "started": 1798124101,
+         "ended": 1798125537,
+         "asked": null,
+         "usd": 2.38,
+         "result": {
+          "commits": 2
+         },
+         "beats": [
+          1798124101,
+          1798124161,
+          1798124191,
+          1798124221,
+          1798124251,
+          1798124310,
+          1798124370,
+          1798124400,
+          1798124430,
+          1798124520,
+          1798124580,
+          1798124610,
+          1798124669,
+          1798124729,
+          1798124759,
+          1798124789,
+          1798124849,
+          1798124909,
+          1798124939,
+          1798124969,
+          1798125028,
+          1798125058,
+          1798125088,
+          1798125118,
+          1798125178,
+          1798125238,
+          1798125298,
+          1798125328,
+          1798125358,
+          1798125387,
+          1798125447,
+          1798125507
+         ]
+        }
+       ]
+      },
+      {
+       "kind": "build",
+       "n": 4,
+       "agents": [
+        {
+         "id": "07.1/T7",
+         "title": "The stock count",
+         "role": "build",
+         "harness": "claude",
+         "model": "opus",
+         "state": "done",
+         "needs": [],
+         "started": 1798125616,
+         "ended": 1798126193,
+         "asked": null,
+         "usd": 1.57,
+         "result": {
+          "commits": 2
+         },
+         "beats": [
+          1798125616,
+          1798125664,
+          1798125724,
+          1798125748,
+          1798125796,
+          1798125844,
+          1798125880,
+          1798125905,
+          1798125953,
+          1798126001,
+          1798126037,
+          1798126061,
+          1798126133
+         ]
+        }
+       ]
+      },
+      {
+       "kind": "build",
+       "n": 5,
+       "agents": [
+        {
+         "id": "07.1/T8",
+         "title": "The order number",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "done",
+         "needs": [],
+         "started": 1798126283,
+         "ended": 1798127593,
+         "asked": null,
+         "usd": 2.89,
+         "result": {
+          "commits": 4
+         },
+         "beats": [
+          1798126283,
+          1798126338,
+          1798126365,
+          1798126419,
+          1798126474,
+          1798126529,
+          1798126556,
+          1798126583,
+          1798126638,
+          1798126720,
+          1798126747,
+          1798126802,
+          1798126883,
+          1798126938,
+          1798126965,
+          1798126993,
+          1798127020,
+          1798127047,
+          1798127074,
+          1798127102,
+          1798127156,
+          1798127184,
+          1798127238,
+          1798127293,
+          1798127375,
+          1798127429,
+          1798127511,
+          1798127566
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "num": "07.2",
+     "name": "Payment",
+     "state": "active",
+     "steps": [
+      {
+       "kind": "build",
+       "n": 1,
+       "agents": [
+        {
+         "id": "07.2/T1",
+         "title": "What the shop sees",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "done",
+         "needs": [],
+         "started": 1798137290,
+         "ended": 1798138125,
+         "asked": null,
+         "usd": 1.53,
+         "result": {
+          "commits": 5
+         },
+         "beats": [
+          1798137290,
+          1798137325,
+          1798137342,
+          1798137377,
+          1798137429,
+          1798137464,
+          1798137516,
+          1798137586,
+          1798137655,
+          1798137725,
+          1798137777,
+          1798137829,
+          1798137847,
+          1798137864,
+          1798137934,
+          1798137986,
+          1798138021,
+          1798138055,
+          1798138090
+         ]
+        },
+        {
+         "id": "07.2/T2",
+         "title": "Coming back after a crash",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "done",
+         "needs": [],
+         "started": 1798137301,
+         "ended": 1798138318,
+         "asked": null,
+         "usd": 2.71,
+         "result": {
+          "commits": 5
+         },
+         "beats": [
+          1798137301,
+          1798137365,
+          1798137386,
+          1798137428,
+          1798137492,
+          1798137555,
+          1798137598,
+          1798137619,
+          1798137661,
+          1798137704,
+          1798137725,
+          1798137810,
+          1798137873,
+          1798137894,
+          1798137958,
+          1798137979,
+          1798138021,
+          1798138064,
+          1798138127,
+          1798138149,
+          1798138170,
+          1798138233,
+          1798138297
+         ]
+        },
+        {
+         "id": "07.2/T3",
+         "title": "The settings",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "done",
+         "needs": [],
+         "started": 1798137312,
+         "ended": 1798138660,
+         "asked": null,
+         "usd": 3.21,
+         "result": {
+          "commits": 3
+         },
+         "beats": [
+          1798137312,
+          1798137340,
+          1798137368,
+          1798137396,
+          1798137424,
+          1798137509,
+          1798137565,
+          1798137593,
+          1798137677,
+          1798137733,
+          1798137789,
+          1798137846,
+          1798137874,
+          1798137902,
+          1798137958,
+          1798137986,
+          1798138042,
+          1798138098,
+          1798138126,
+          1798138183,
+          1798138239,
+          1798138267,
+          1798138323,
+          1798138407,
+          1798138463,
+          1798138520,
+          1798138604
+         ]
+        },
+        {
+         "id": "07.2/T4",
+         "title": "The labels",
+         "role": "build",
+         "harness": "claude",
+         "model": "opus",
+         "state": "done",
+         "needs": [],
+         "started": 1798137323,
+         "ended": 1798138177,
+         "asked": null,
+         "usd": 1.65,
+         "result": {
+          "commits": 4
+         },
+         "beats": [
+          1798137323,
+          1798137394,
+          1798137430,
+          1798137448,
+          1798137483,
+          1798137519,
+          1798137572,
+          1798137590,
+          1798137661,
+          1798137714,
+          1798137768,
+          1798137821,
+          1798137857,
+          1798137892,
+          1798137910,
+          1798137946,
+          1798137964,
+          1798138017,
+          1798138052,
+          1798138124,
+          1798138159
+         ]
+        }
+       ]
+      },
+      {
+       "kind": "build",
+       "n": 2,
+       "agents": [
+        {
+         "id": "07.2/T5",
+         "title": "The mail to the buyer",
+         "role": "build",
+         "harness": "claude",
+         "model": "opus",
+         "state": "working",
+         "needs": [],
+         "started": 1798138738,
+         "ended": null,
+         "asked": null,
+         "usd": 2.19,
+         "result": null,
+         "beats": [
+          1798138738,
+          1798138791,
+          1798138817,
+          1798138896,
+          1798138948,
+          1798139001,
+          1798139027,
+          1798139080,
+          1798139106,
+          1798139132,
+          1798139159,
+          1798139185,
+          1798139264,
+          1798139290,
+          1798139343,
+          1798139395,
+          1798139448,
+          1798139500,
+          1798139553,
+          1798139579,
+          1798139606,
+          1798139632,
+          1798139685,
+          1798139737,
+          1798139790,
+          1798139816,
+          1798139842,
+          1798139895,
+          1798139947
+         ]
+        },
+        {
+         "id": "07.2/T6",
+         "title": "The list of orders",
+         "role": "build",
+         "harness": "claude",
+         "model": "opus",
+         "state": "asking",
+         "needs": [],
+         "started": 1798138680,
+         "ended": null,
+         "asked": 1798139820,
+         "usd": 2.42,
+         "result": null,
+         "beats": [
+          1798138680,
+          1798138735,
+          1798138790,
+          1798138818,
+          1798138873,
+          1798138928,
+          1798138955,
+          1798139038,
+          1798139065,
+          1798139120,
+          1798139175,
+          1798139230,
+          1798139285,
+          1798139313,
+          1798139368,
+          1798139395,
+          1798139450,
+          1798139505,
+          1798139533,
+          1798139560,
+          1798139588,
+          1798139643,
+          1798139670,
+          1798139698,
+          1798139753
+         ]
+        },
+        {
+         "id": "07.2/T7",
+         "title": "The search",
+         "role": "build",
+         "harness": "claude",
+         "model": "opus",
+         "state": "working",
+         "needs": [],
+         "started": 1798138766,
+         "ended": null,
+         "asked": null,
+         "usd": 1.58,
+         "result": null,
+         "beats": [
+          1798138766,
+          1798138792,
+          1798138843,
+          1798138920,
+          1798138972,
+          1798138997,
+          1798139023,
+          1798139075,
+          1798139100,
+          1798139126,
+          1798139152,
+          1798139177,
+          1798139203,
+          1798139280,
+          1798139306,
+          1798139332,
+          1798139383,
+          1798139460,
+          1798139537,
+          1798139589,
+          1798139614,
+          1798139666,
+          1798139692,
+          1798139743,
+          1798139820,
+          1798139846,
+          1798139897,
+          1798139949
+         ]
+        }
+       ]
+      },
+      {
+       "kind": "build",
+       "n": 3,
+       "agents": [
+        {
+         "id": "07.2/T8",
+         "title": "A refund",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "todo",
+         "needs": [],
+         "started": null,
+         "ended": null,
+         "asked": null,
+         "usd": null,
+         "result": null,
+         "beats": null
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "num": "07.3",
+     "name": "Delivery",
+     "state": "active",
+     "steps": [
+      {
+       "kind": "build",
+       "n": 1,
+       "agents": [
+        {
+         "id": "07.3/T1",
+         "title": "The tax of a country",
+         "role": "build",
+         "harness": "claude",
+         "model": "opus",
+         "state": "working",
+         "needs": [],
+         "started": 1798139100,
+         "ended": null,
+         "asked": null,
+         "usd": 1.61,
+         "result": null,
+         "beats": [
+          1798139100,
+          1798139138,
+          1798139194,
+          1798139269,
+          1798139344,
+          1798139419,
+          1798139438,
+          1798139475,
+          1798139531,
+          1798139550,
+          1798139606,
+          1798139644,
+          1798139700,
+          1798139756,
+          1798139775,
+          1798139850,
+          1798139869,
+          1798139925
+         ]
+        },
+        {
+         "id": "07.3/T2",
+         "title": "The gift card",
+         "role": "build",
+         "harness": "antigravity",
+         "model": "gemini-4-neon",
+         "state": "failed",
+         "needs": [],
+         "started": 1798139114,
+         "ended": 1798139714,
+         "asked": null,
+         "usd": null,
+         "result": null,
+         "beats": null
+        }
+       ]
+      },
+      {
+       "kind": "build",
+       "n": 2,
+       "agents": [
+        {
+         "id": "07.3/T3",
+         "title": "The slow network",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "todo",
+         "needs": [],
+         "started": null,
+         "ended": null,
+         "asked": null,
+         "usd": null,
+         "result": null,
+         "beats": null
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "num": "07.4",
+     "name": "Receipts",
+     "state": "todo",
+     "steps": [
+      {
+       "kind": "build",
+       "n": 1,
+       "agents": [
+        {
+         "id": "07.4/T1",
+         "title": "The empty basket",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "todo",
+         "needs": [],
+         "started": null,
+         "ended": null,
+         "asked": null,
+         "usd": null,
+         "result": null,
+         "beats": null
+        },
+        {
+         "id": "07.4/T2",
+         "title": "The second address",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "todo",
+         "needs": [],
+         "started": null,
+         "ended": null,
+         "asked": null,
+         "usd": null,
+         "result": null,
+         "beats": null
+        },
+        {
+         "id": "07.4/T3",
+         "title": "The coupon",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "todo",
+         "needs": [],
+         "started": null,
+         "ended": null,
+         "asked": null,
+         "usd": null,
+         "result": null,
+         "beats": null
+        },
+        {
+         "id": "07.4/T4",
+         "title": "The parcel label",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "todo",
+         "needs": [],
+         "started": null,
+         "ended": null,
+         "asked": null,
+         "usd": null,
+         "result": null,
+         "beats": null
+        },
+        {
+         "id": "07.4/T5",
+         "title": "The return",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "todo",
+         "needs": [],
+         "started": null,
+         "ended": null,
+         "asked": null,
+         "usd": null,
+         "result": null,
+         "beats": null
+        }
+       ]
+      },
+      {
+       "kind": "build",
+       "n": 2,
+       "agents": [
+        {
+         "id": "07.4/T6",
+         "title": "The invoice",
+         "role": "build",
+         "harness": "antigravity",
+         "model": "gemini-4-neon",
+         "state": "todo",
+         "needs": [],
+         "started": null,
+         "ended": null,
+         "asked": null,
+         "usd": null,
+         "result": null,
+         "beats": null
+        }
+       ]
+      },
+      {
+       "kind": "build",
+       "n": 3,
+       "agents": [
+        {
+         "id": "07.4/T7",
+         "title": "The page of thanks",
+         "role": "build",
+         "harness": "claude",
+         "model": "sonnet",
+         "state": "todo",
+         "needs": [],
+         "started": null,
+         "ended": null,
+         "asked": null,
+         "usd": null,
+         "result": null,
+         "beats": null
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "at": 1798139820,
+     "code": "asked",
+     "part": "07.2",
+     "agent": "07.2/T6"
+    },
+    {
+     "at": 1798139100,
+     "code": "wave-started",
+     "part": "07.3",
+     "n": 1
+    }
+   ]
+  }
+ },
+ "silent": {}
+}
