@@ -37,7 +37,7 @@ jobs:
           echo "site=$site" | tee -a "$GITHUB_OUTPUT"
 
   # The website in apps/webpage: types, a build in which every page of the menu is written and every link leads somewhere, and
-  # the built docs tried in the runner's Chrome. It is the only job that installs node packages.
+  # the built docs tried in the runner's Chrome.
   site:
     name: Website
     needs: changes
@@ -93,6 +93,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: run this shard's test files
         env:
           SHARD: ${{ matrix.shard }}
@@ -153,15 +157,46 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: portability suites
         shell: bash
         run: |
           rc=0
-          for t in test_sysutil test_state test_entry test_spawn_cleanup test_harness_neutral test_worker_settings_link test_worktree_setup; do
+          for t in test_sysutil test_state test_entry test_spawn_cleanup test_harness_neutral test_worker_settings_link test_worktree_setup test_ts; do
             echo "== tests/$t.py"
             python "tests/$t.py" || rc=1
           done
           exit $rc
+
+  # The TypeScript of src/: its types and its tests. It installs all a test may need, so a test passed over here is a failure
+  # (APEX_TS_PROOF, read by src/test/run.ts).
+  typescript:
+    name: TypeScript (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/typescript/bin/tsc -p .
+      - run: node test/run.ts
+        env:
+          APEX_TS_PROOF: "1"
 
   # The documented Python floor (3.11): every module of the package imports on it.
   python_floor:

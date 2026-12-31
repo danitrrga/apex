@@ -14,12 +14,13 @@
                           "description": "what steers the agents that work here: their instructions, settings and skills"},
     "area:apex-engine": {"floor": "high",
                         "paths": ["lib/apex/execute/**", "lib/apex/core/**", "lib/apex/config.py", "lib/apex/plan_form.py", "lib/apex/state.py",
-                                  "lib/apex/plan.py"],
+                                  "lib/apex/plan.py", "src/**"],
                         "description": "apex's engine: how a phase is planned, run, reviewed and merged"},
     "area:gate": {"floor": "critical",
                   "paths": [".github/**", ".coderabbit.yaml", "gate/**", "lib/apex/core/tags**", "lib/apex/core/record**",
                             "lib/apex/core/globs**", "lib/apex/core/trusted**", "lib/*", "lib/__**", "lib/*/__**", "lib/apex/core*", "lib/apex/core/__**",
-                            "data/tags.default.json", ".gitattributes", "lib/**/.gitattributes", "data/.gitattributes", "plasma-plugin.json"],
+                            "data/tags.default.json", ".gitattributes", "lib/**/.gitattributes", "data/.gitattributes", "plasma-plugin.json",
+                            "src/gate/**", "src/core/tags**", "src/core/trusted**", "src/core/globs**", "src/core/record**"],
                   "description": "what decides whether a change may merge: CI, the review gate and every file it imports or reads, in every form Python loads a module from (the apex package and its import path; a name ends in ** for that), what git reads to write them, and the manifest whose `gate` section tells plasma which workflow every guarded repository calls"}
   }
 }
