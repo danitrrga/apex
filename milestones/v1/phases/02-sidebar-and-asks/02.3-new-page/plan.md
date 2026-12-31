@@ -26,9 +26,9 @@
       "id": "T2",
       "part": 2,
       "type": "feature",
-      "wave": 1,
+      "wave": 2,
       "files": ["orca-ui/src/", "orca-ui/preview/", "orca-ui/tsconfig.json"],
-      "depends_on": [],
+      "depends_on": ["T1"],
       "tests": [
         {"run": "node orca-ui/test.mjs words", "measures": "the times, the money, the short goals, and the one word that says how a phase is, as a person reads them", "red": "with a day counted in hours: `188000 seconds = 52h 13m, want 2d 4h`; with a closed phase looked at first: `closed, #143 is yours = Finished, want Waits for you`; with the other two waits left without words: `a part in its review = nothing, want 07.2 is ready to look at`"}
       ],
@@ -39,7 +39,7 @@
       "id": "T3",
       "part": 2,
       "type": "feature",
-      "wave": 2,
+      "wave": 3,
       "files": ["orca-ui/src/Phase.tsx", "orca-ui/src/Steps.tsx", "orca-ui/src/Waves.tsx", "orca-ui/src/Agents.tsx", "orca-ui/src/phase.css", "orca-ui/src/room.ts", "orca-ui/src/room.test.ts"],
       "depends_on": ["T2"],
       "tests": [
@@ -52,7 +52,7 @@
       "id": "T4",
       "part": 2,
       "type": "feature",
-      "wave": 2,
+      "wave": 3,
       "files": ["orca-ui/src/Merge.tsx", "orca-ui/src/Happened.tsx", "orca-ui/src/merge.css"],
       "depends_on": ["T2"],
       "tests": [],
@@ -63,7 +63,7 @@
       "id": "T5",
       "part": 2,
       "type": "feature",
-      "wave": 2,
+      "wave": 3,
       "files": ["orca-ui/src/List.tsx", "orca-ui/src/Heals.tsx", "orca-ui/src/list.css"],
       "depends_on": ["T2"],
       "tests": [],
@@ -74,7 +74,7 @@
       "id": "T6",
       "part": 2,
       "type": "feature",
-      "wave": 3,
+      "wave": 4,
       "files": ["orca-ui/src/", "orca-ui/preview/", "orca/src/", "orca/panel/", "docs/agent-guide.md", "README.md", "AGENTS.md", "NOTICE", "lib/apex/routes.py", "orca-ui/tsconfig.json", "apps/webpage/src/"],
       "depends_on": ["T1", "T3", "T4", "T5"],
       "tests": [],
@@ -127,7 +127,7 @@ This part carries out the decisions on the look, the menu of the subphases, the 
 
 ### T2: the ground of the page
 - `host.ts`: the seven functions, and nothing else speaks to Orca: hear of a new picture, load another item, refresh, open an agent, open a report, open a link, know the theme.
-- `words.ts`: the one word for how a phase is (the order above), the orchestrator's line ("07.2 asks", "#143 is yours", "The plan is ready" at the stop before the building, "07.2 is ready to look at" for a part in its review (from the newest `stage` event with a `part`, since a part has only its `state`), "07.2 wave 2 of 3", "Stopped" and nothing more when no reason is known), the words for states, times (`3m`, `6h 3m`, `2d 4h`), money, the short form of a goal (up to the first full stop, colon or ", and"). Times of the day are those of the owner's computer. `words.test.ts` is one table of these.
+- `words.ts`: the one word for how a phase is (the order above), the orchestrator's line ("07.2 asks", "#143 is yours", "The plan is ready" at the stop before the building, "07.2 is ready to look at" for a part in its review (from the newest `stage` event with a `part`, since a part has only its `state`), "07.2 wave 2 of 3", "Stopped" and nothing more when no reason is known), the words for states, times (`3m`, `6h 3m`, `2d 4h`), money, the short form of a goal (up to the first full stop, colon or ", and"). Times of the day are those of the owner's computer. `words.test.ts` is one table of these. **The name of an agent:** one of the plan has its `title`, with a capital at the start. A review or a repair has only the name of its unit there ("r1-sec", "fix-1"), which is never shown. Its name comes from `role`, and the `n` of its step is said only when the part has more than one step of that kind: "Review", "Review 2", "Security review", "Check the findings", "Fix the findings", "Repair 2". Two reviewers in one step are "First review" and "Second review".
 - `parts.tsx`: the tile of an agent (icon for its kind, colour for its work), the mark, the badge of the model, the tab that runs into its panel, the row of ticks, the moving sign of five by five dots for an agent at work (it stands still when the system asks for less motion), and the small text that appears on pointing: title, kind and model, state with its times, result, price, and what it waits for. Pointing at an agent marks the same agent in the map and in the clock. `styles.css`: colours for dark and light, the fonts from the two packages, type and corners.
 - `Head.tsx`: the dial of the milestone, the name that opens the list, the state on the right, other phases at work, the orchestrator's line. `Page.tsx` puts the blocks in order and says what each gets. It also has the states without a picture: reading, no project here, and an Apex that is newer than the page, and the line `No news from Apex for 14m` over the last picture, only when nothing could be read.
 - `from-settled.mjs <settled page>` reads the data of the settled page and writes it in the shape of the reader: with `--out dist/settled.js` as it is, for comparing and never committed (`dist/` is ignored by git), and with `--neutral` as `cases.json` with invented names, at most 200 KB, for the preview and the tests. The settled page holds names of real work, so its data never goes into a committed file.
@@ -185,4 +185,4 @@ Done when all states match, `npm run check` says that the bundle is fresh, `npm 
 **How the owner looks at it.** The lead loads the plugin from this branch (Orca may ask for its approval once more, `../plan.md`), and opens the four real items of the second criterion one after the other. The preview beside the settled page is for the states that no real phase has now.
 
 ## Size
-Normal, six tasks, three side by side. This is the largest part. The last task lists folders because it joins and deletes in them, and no other task runs beside it. In `orca/src/` it touches the three old files that it deletes, and on the website the three that the text names.
+Normal, six tasks, three side by side. T2 needs nothing from T1: it waits for it only because the factory phase has two builders at work and no more than three may run on this PC at once. This is the largest part. The last task lists folders because it joins and deletes in them, and no other task runs beside it. In `orca/src/` it touches the three old files that it deletes, and on the website the three that the text names.
