@@ -1,6 +1,7 @@
 // Seen red with a message that was written on three lines counted three times: `dollars = 57.6, want 19.2`.
 // Seen red with a file read again from its start: `dollars after 10 new lines = 38.4, want 19.4`.
 // Seen red with the whole folder counted for each run: `dollars of the second run = 28.8, want 9.6`.
+// Seen red with no call in a window priced at 0: `no call inside the window`, actual [0, 0, 0], expected [null, null, null].
 import assert from 'node:assert/strict'
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -130,9 +131,16 @@ test('the chat that leads, what its subagents cost, and its model', () => {
   const none: [string, Talk][] = [
     ['no session', { ...talk, sessions: [] }], ['no start', { ...talk, from: null }],
     ['a session without a transcript', { ...talk, sessions: ['chat', 'lost'] }],
+    ['no call inside the window', { ...talk, from: START + 700, to: START + 800 }],
   ]
   for (const [what, nothing] of none) {
     const { cost } = money([], nothing, START + 1000, fresh())
     assert.deepEqual([cost.by.lead, cost.by.plan, cost.usd], [null, null, null], what)
   }
+})
+
+test('a worktree with transcripts and no call in the time of its try has no price', () => {
+  write('-w-before/s.jsonl', line('m', -100, 960_000))
+  const got = money([agent('a', '/w/before')], nobody, START + 2000, fresh())
+  assert.deepEqual([got.usd.a, got.cost.by.build, got.cost.usd], [null, null, null])
 })
