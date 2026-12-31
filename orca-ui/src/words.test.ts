@@ -83,6 +83,9 @@ test('the word on top and the line of the orchestrator', () => {
     // seen failing with every lead between two steps read as starting: `between two steps = Starting, want Working`
     ['between two steps', { parts: [part('07.2', step('build', 1, agent('build'), agent('build', 'todo')))] }, 'Working', 'Working'],
     ['in discussion', { stage: 'discuss' }, 'In discussion', null],
+    // seen failing with the empty stage asked before the lead: `a lead at work, no first step written = Not started, want Starting`
+    ['a lead at work, no first step written', { stage: null }, 'Starting', 'Starting'],
+    ['a lead at work on an open heal', { kind: 'heal', stage: null }, 'Starting', 'Starting'],
     // seen failing before the words came from what is known: `never begun = In discussion, want Not started`
     ['never begun', { stage: null, lead: lead(null) }, 'Not started', 'Not started'],
     ['its chat unknown, nothing at work', { lead: lead(null) }, '', ''],
@@ -109,6 +112,9 @@ test('beside the count, with nobody at work: only what is known', () => {
     ['at a prompt', { lead: lead('waiting') }, 'waits'],
     // seen failing the same way: `between two steps = starting, want working`
     ['between two steps', { parts: done }, 'working'],
+    // seen failing the same way: `a lead at work, no first step written = not started, want starting`
+    ['a lead at work, no first step written', { stage: null }, 'starting'],
+    ['a lead at work on an open heal', { kind: 'heal', stage: null }, 'starting'],
     // seen failing the same way: `an open heal without a run = not started, want nothing`
     ['an open heal without a run', { kind: 'heal', stage: null, lead: lead(null) }, ''],
   ]
