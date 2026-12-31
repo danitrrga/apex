@@ -1,10 +1,11 @@
 // The sidebar's worker. It reads the picture of the project in view (`reader/`) every 5 s and after an event of Orca, one reading at a
 // time, posts it to the panel with what it hears of each agent, and folds it into the status bar item. A click in the panel is carried out
 // here: the panel never runs anything itself.
+import { realpathSync } from 'node:fs'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { hearing } from './live.ts'
 import type { Opened, Sidebar } from './protocol.ts'
-import { checkout, homesOf } from './reader/inside.ts'
+import { checkout, homesOf, showsOf } from './reader/inside.ts'
 import type { Ask, Memory, Reading } from './reader/inside.ts'
 import { read } from './reader/read.ts'
 import { openPanel, runTool, type Runner } from './run.ts'
@@ -26,6 +27,14 @@ const slashed = (path: string) => path.replaceAll('\\', '/').replace(/\/+$/, '')
 const same = (a: string, b: string) =>
   process.platform === 'win32' ? slashed(a).toLowerCase() === slashed(b).toLowerCase() : slashed(a) === slashed(b)
 const seconds = () => Math.floor(Date.now() / 1000)
+/** The path with its links followed, as Plasma writes it; a folder that is gone stays as it is. */
+function real(path: string): string {
+  try {
+    return realpathSync.native(path)
+  } catch {
+    return path
+  }
+}
 
 /** The status bar item: the phase in view, how many agents work and whether something waits for the owner. */
 function chip({ picture, since }: Sidebar) {
@@ -89,13 +98,16 @@ export default function activate(orca: OrcaWorkerApi): void {
       workspaces = listed.workspaces.filter((w) => w.hostId === null || w.hostId === 'local')
       const at = workspaces.find((w) => w.id === context?.workspaceId)?.path
       const home = at && (checkout(at)?.main ?? at)
+      const roots = projects.filter((p) => p.kind === 'git' && p.hostId === 'local').map((p) => p.path)
+      // a repository of somebody else can name any folder: only a project that the owner opened in Orca is looked at, by Orca's path
+      const linked = home ? showsOf(home).flatMap((name) => roots.find((r) => same(r, name) || same(real(r), name)) ?? []) : []
+      const homes = home ? [home, ...linked] : []
       // whether there is a project is read from its files alone: a program that refuses says nothing about it
-      if (!at || !home || !homesOf([home]).length) {
+      if (!at || !homesOf(homes).length) {
         reading = null
         shown = { picture: null, none: true, since: null, live: {} }
       } else {
-        const roots = projects.filter((p) => p.kind === 'git' && p.hostId === 'local').map((p) => p.path)
-        reading = await read({ homes: [home], roots, at, want: wanted ? [wanted] : [], now: seconds(), memory, ask })
+        reading = await read({ homes, roots, at, want: wanted ? [wanted] : [], now: seconds(), memory, ask })
         shown = { picture: reading.picture, none: false, since: null, live: live(reading) }
       }
       problem('')
