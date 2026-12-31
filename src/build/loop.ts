@@ -1,19 +1,18 @@
 // referent: apex lib/apex/execute/run.py (Run.execute, run_jobs, judge, executor, merge, review_pass, review, close_review,
 // fall_back, record_end, finish): the build loop, rewritten. Differs: a question goes to the caller and the run waits for it;
 // a driver that is cut runs the same path again, over what the journal and the records of the workers hold.
-import { basename, join, resolve } from 'node:path';
+import { basename, join } from 'node:path';
 import { readdir } from 'node:fs/promises';
 import { HostError, type Host, type Session } from '../orca/host.ts';
 import type { GitHub } from '../github/github.ts';
 import { readText } from '../system/files.ts';
-import { run as program } from '../system/programs.ts';
 import { admit as search, type Admission } from './admit.ts';
-import { compare, snapshot, stray, type Snapshot } from './guard.ts';
+import { realGit, type Git } from './git.ts';
+import type { Snapshot } from './guard.ts';
 import { promptWriter, type Job as Text } from './prompt.ts';
 import { openRun, type RunFiles, type RunState } from './runfiles.ts';
 import { judging, once, Refused, type Command, type Entry, type Json } from './steps.ts';
 import { workers, type Worker } from './workers.ts';
-import { makeWorktree, prepareWorktree, removeWorktree } from './worktrees.ts';
 
 const POLL_MS = 5000;
 const READ_ONLY = ['reviewer', 'security-reviewer', 'review-verifier'];
@@ -30,6 +29,7 @@ export interface Tools {
   stopped: () => Promise<boolean>;
   admit?: (cwd: string, base: string, head: string) => Promise<Admission>;
   claudeHome?: string;
+  git?: Git;
 }
 
 export interface Job {
@@ -121,14 +121,8 @@ function withoutPaths(why: string, paths: (string | null | undefined)[]): string
 
 export function loop({
   host, command, github, now = Date.now, sleep = (ms: number) => new Promise((done) => setTimeout(done, ms)), stopped,
-  admit = search, claudeHome,
+  admit = search, claudeHome, git = realGit,
 }: Tools) {
-  const git = async (cwd: string, ...args: string[]) => {
-    const ran = await program('git', ['-C', cwd, ...args]);
-    if (ran.code !== 0) throw new End('failed', `git ${args[0]} failed: ${ran.stderr.trim()}`);
-    return ran.stdout.trim();
-  };
-
   /** The run that has no result yet of this part, branch and entry, which a cut before `began` left. */
   async function unfinished(job: Job, review: boolean): Promise<State | undefined> {
     const runs = join(job.apex, 'runs');
@@ -220,7 +214,7 @@ export function loop({
     }
 
     const judge = judging({
-      command, folder, checkout: job.repo, journal: state.steps as Entry[], save, now, sleep,
+      command, folder, checkout: job.repo, endMerge: git.endMerge, journal: state.steps as Entry[], save, now, sleep,
       // the step is let to end: on Windows only its first program could be ended
       meanwhile: async () => {
         if (await stopped()) await stopAll();
@@ -254,19 +248,18 @@ export function loop({
       let record = state.worktrees.find((w) => w.unit === unit && w.attempt === attempt);
       if (record && !record.path) {
         // cut while it was made: looked for by its name before a second one is made
-        const listed = await git(job.repo, 'worktree', 'list', '--porcelain');
-        const found = listed.split('\n\n').find((block) => block.split('\n').includes(`branch refs/heads/${branch}`));
-        if (found) record.path = resolve(found.split('\n')[0]!.slice('worktree '.length));
+        const found = await git.worktreeOf(job.repo, branch);
+        if (found) record.path = found;
         else state.worktrees.splice(state.worktrees.indexOf(record), 1);
       }
       if (!record?.path) {
-        record = await makeWorktree(host, state.worktrees, save, {
+        record = await git.makeWorktree(host, state.worktrees, save, {
           repoCheckout: job.repo, name: `${basename(job.partDir).split('-')[0]}-${unit}${suffix}`, base: task.head, branch, role, unit,
           attempt, comment: `${role}, ${agent}, ${model}`, ...(job.repo === job.mainCheckout ? {} : { parent: job.repo }),
         });
       }
       const worktree = record.path!;
-      await prepareWorktree({ mainCheckout: job.mainCheckout, worktree, role, run: state.run, unit, thread: job.thread, claudeHome });
+      await git.prepareWorktree({ mainCheckout: job.mainCheckout, worktree, role, run: state.run, unit, thread: job.thread, claudeHome });
       const brief = await write(folder, {
         unit, role, attempt, brief: task.brief, base: task.head, note: task.note, branch: !READ_ONLY.includes(role),
         previous: task.previous, answers: state.qa?.[unit],
@@ -280,7 +273,7 @@ export function loop({
       const n = `${++groups}`;
       const snaps = (state.snaps ??= {});
       if (!snaps[n]) {
-        snaps[n] = await snapshot(job.repo, `refs/heads/${job.branch}`, ['refs/heads/main', 'refs/heads/master', 'refs/remotes/origin/HEAD']);
+        snaps[n] = await git.snapshot(job.repo, `refs/heads/${job.branch}`, ['refs/heads/main', 'refs/heads/master', 'refs/remotes/origin/HEAD']);
         await save();
       }
       const queue = [...tasks];
@@ -310,7 +303,7 @@ export function loop({
           }
           const line = got.kind === 'done' ? got.line : `failed: ${got.kind === 'failed' ? got.why : 'stopped'}`;
           if (snaps[n] !== 'ok' && got.kind === 'done' && READ_ONLY.includes(task.role)) {
-            const left = await stray(rec.worktree, task.head);
+            const left = await git.stray(rec.worktree, task.head);
             if (left.length) {
               if (launched[task.unit]! > 1) throw new End('needs-owner', `${task.unit}, a read-only seat, left changes in its worktree: ${left.slice(0, 5).join(', ')}`);
               task.note = `\nYour last attempt left changes in its worktree (${left.slice(0, 5).join(', ')}) and its review was discarded. You read and write nothing but your report.`;
@@ -324,7 +317,7 @@ export function loop({
       }
       const before = snaps[n];
       if (before !== 'ok') {
-        const changes = await compare(job.repo, before!);
+        const changes = await git.compare(job.repo, before!);
         snaps[n] = 'ok';
         await save();
         if (changes.length) throw new End('needs-owner', `the shared git setup changed while ${tasks.map((t) => t.unit).join(', ')} ran: ${changes.join('; ')}`);
@@ -404,7 +397,7 @@ export function loop({
     async function admitted(branches: string[]): Promise<void> {
       for (const branch of branches) {
         // one that is gone was merged before a cut: the merge says so
-        if ((await program('git', ['-C', job.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code !== 0) continue;
+        if (!(await git.resolves(job.repo, `refs/heads/${branch}`))) continue;
         const got = await admit(job.repo, self.head, `refs/heads/${branch}`);
         if (!got.admitted) throw new End('needs-owner', `${branch} is not merged: ${got.reason}`);
       }
@@ -505,7 +498,8 @@ export function loop({
     /** The review from the default branch taken in to the posted record. */
     async function review(): Promise<string> {
       // saved before the update: a driver that goes on starts with HEAD already past it
-      const before = (state.close_before ??= await git(job.repo, 'rev-parse', 'HEAD'));
+      const before = (state.close_before ??= await git.head(job.repo));
+      if (!before) throw new End('failed', 'git rev-parse HEAD failed');
       await save();
       self.head = before;
       let from: string = args.base;
@@ -551,7 +545,7 @@ export function loop({
           kept.push({ worktree: record.path, branch: record.branch, why: 'its worker could not be released, so it may still be using it' });
           continue;
         }
-        const got = await removeWorktree(host, record, job.repo);
+        const got = await git.removeWorktree(host, record, job.repo);
         if (got.removed) {
           removed.push({ worktree: record.path, branch: record.branch });
           state.worktrees.splice(state.worktrees.indexOf(record), 1);

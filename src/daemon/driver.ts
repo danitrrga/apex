@@ -1,11 +1,11 @@
 // The driver of one thread: a program of its own that leads the thread until it waits for somebody or has ended. The daemon
 // starts it apart, so it lives on when the daemon does not.
 import { rm } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
+import { realGit, type Git } from '../build/git.ts';
 import { loop, type Job, type Tools } from '../build/loop.ts';
 import type { WorktreeRecord } from '../build/runfiles.ts';
 import type { Command } from '../build/steps.ts';
-import { makeWorktree } from '../build/worktrees.ts';
 import { apexFolder } from '../core/apex-folder.ts';
 import { github, type GitHub } from '../github/github.ts';
 import type { Session } from '../orca/host.ts';
@@ -13,7 +13,7 @@ import { orcaHost } from '../orca/orca.ts';
 import { readText } from '../system/files.ts';
 import { hold, isHeld, type Lock } from '../system/locks.ts';
 import { startWithFiles } from '../system/processes.ts';
-import { findPython, run } from '../system/programs.ts';
+import { findPython } from '../system/programs.ts';
 import { planFolder, readEvents, readThread, writeThread, type Event } from './store.ts';
 
 /** after a driver failed, before the next one: twice as long after each failure that follows, up to the most */
@@ -41,7 +41,7 @@ export interface Led {
   fault?: { why: string; at: number; times: number };
 }
 
-export interface DriverTools extends Pick<Tools, 'host' | 'admit' | 'now' | 'sleep' | 'claudeHome'> {
+export interface DriverTools extends Pick<Tools, 'host' | 'admit' | 'now' | 'sleep' | 'claudeHome' | 'git'> {
   /** both for the workspace of the thread */
   command: (repo: string) => Command;
   github: (repo: string) => GitHub;
@@ -87,26 +87,25 @@ async function askedSince(apex: string, question: NonNullable<Led['question']>):
 }
 
 /** The workspace of the thread: its name is written down first, and looked for by that name before a second one is made. */
-async function workspace(thread: Led, host: DriverTools['host'], save: () => Promise<void>): Promise<WorktreeRecord> {
+async function workspace(thread: Led, host: DriverTools['host'], git: Git, save: () => Promise<void>): Promise<WorktreeRecord> {
   const records = thread.tree ? [thread.tree] : [];
   const known = records[0];
   if (known?.path) return known;
   if (known) {
-    const listed = await run('git', ['-C', thread.main, 'worktree', 'list', '--porcelain']);
-    const found = listed.stdout.split(/\r?\n\r?\n/).find((block) => block.split(/\r?\n/).includes(`branch refs/heads/${known.branch}`));
+    const found = await git.worktreeOf(thread.main, known.branch!);
     if (found) {
-      known.path = resolve(found.split(/\r?\n/)[0]!.slice('worktree '.length));
+      known.path = found;
       await save();
       return known;
     }
     records.pop();
   }
-  const head = await run('git', ['-C', thread.main, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD']);
-  return makeWorktree(host, records, async () => {
+  const remote = await git.resolves(thread.main, 'refs/remotes/origin/HEAD');
+  return git.makeWorktree(host, records, async () => {
     thread.tree = records[0];
     await save();
   }, {
-    repoCheckout: thread.main, name: `thread-${thread.id}`, base: head.code === 0 ? 'refs/remotes/origin/HEAD' : 'HEAD',
+    repoCheckout: thread.main, name: `thread-${thread.id}`, base: remote ? 'refs/remotes/origin/HEAD' : 'HEAD',
     branch: `factory/${thread.id}`, role: 'thread', unit: thread.id, attempt: 1, comment: `thread ${thread.id}`,
   });
 }
@@ -122,7 +121,7 @@ async function lead(home: string, folder: string, thread: Led, tools: DriverTool
   thread.status = 'running';
   await save();
   const { apex } = await apexFolder(thread.main);
-  const tree = await workspace(thread, tools.host, save);
+  const tree = await workspace(thread, tools.host, tools.git ?? realGit, save);
   const session = (thread.host = await tools.host.open(thread.host, `apex thread ${thread.id}`));
   await save();
   try {
