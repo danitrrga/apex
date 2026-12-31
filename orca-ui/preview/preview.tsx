@@ -56,7 +56,10 @@ function Drawn({ c, theme }: { c: Case; theme: string }) {
   return <Page host={host} at={c.at} initial={{ list: c.list, open: c.open }} />
 }
 
-/** What leaves its block, touches its neighbour, or is a tab that does not sit on its panel. */
+/**
+ * What leaves its block, touches its neighbour, or is a tab that does not sit on its panel. Seen failing with the orchestrator's line made
+ * 600 px wide: `waits@280: leaves: button.oc o wait "Orchestrator07.2 asks3m"`.
+ */
 function faults(root: Element): string[] {
   const out: string[] = []
   const name = (el: Element) => `${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''} "${el.textContent?.slice(0, 30)}"`
@@ -96,7 +99,8 @@ function All({ theme }: { theme: string }) {
   useEffect(() => {
     void document.fonts.ready.then(() => setTimeout(() => {
       const drawn = [...document.querySelectorAll<HTMLElement>('[data-case]')]
-      setFound(drawn.flatMap((box) => faults(box.firstElementChild!).map((f) => `${box.dataset.case}: ${f}`)))
+      // a look at nothing is a fault
+      setFound(drawn.length === 0 ? ['nothing was drawn'] : drawn.flatMap((box) => faults(box.firstElementChild!).map((f) => `${box.dataset.case}: ${f}`)))
     }, 200))
   }, [])
   return (

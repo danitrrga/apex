@@ -106,7 +106,7 @@ export function Page({ host, initial, at }: { host: Host; initial?: Initial; at?
                 <p>What you see is how it was then. The work itself may still go on.</p>
               </div>
             )}
-            <LeadLine item={item} stale={stale} now={now} onOpen={openLead} />
+            <LeadLine item={item} now={now} onOpen={openLead} />
             {finished && <Merge {...block} />}
             <Phase {...block} />
             {!finished && <Merge {...block} />}

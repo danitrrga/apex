@@ -82,7 +82,7 @@ export function Head({ picture, item, stale, list, onList, onLoad }: Props) {
 }
 
 /** The orchestrator, always one line. It says that it waits and since when; what it asks is in the chat, and is never brought here. */
-export function LeadLine({ item, stale, now, onOpen }: { item: Item; stale: boolean; now: Time; onOpen(): void }) {
+export function LeadLine({ item, now, onOpen }: { item: Item; now: Time; onOpen(): void }) {
   const { line, tone } = orchestrator(item, false)
   const { state, since } = item.lead
   const waits = tone === 'w'
@@ -94,7 +94,7 @@ export function LeadLine({ item, stale, now, onOpen }: { item: Item; stale: bool
       <b>Orchestrator</b>
       <p>{line}</p>
       <span className="a">
-        {state === 'working' && !stale && <Glyph state="working" seed="orc" />}
+        {state === 'working' && <Glyph state="working" seed="orc" />}
         {since !== null && span(now - since)}
         {(waits || bad) && <Icon name="go" />}
       </span>
