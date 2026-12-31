@@ -453,11 +453,12 @@ def _pull(number):
 
 
 def _merge(folder, now, words, limit, pr):
-    from apex.commands import panel  # the one rule of when a merge is the owner's to do
+    from apex.commands import panel, pr as pr_facts  # panel: the one rule of when a merge is the owner's to do
     got = _pull(pr)
     if not panel._pr_view({}, got)["can_merge"]:
         raise NotTrue("#%d does not wait for your merge" % pr)
-    passed = got["checks"][0]
+    # every check, as the sidebar counts them: `checks` has only those that a merge needs
+    passed = sum(word in ("passed", "neutral", "skipped") for name, _, word in got["rows"] if name != pr_facts.GATE)
     return _facts("merge", folder, "#%d waits for your merge" % pr, [pr, got["head"]], sub=_name(folder),
                   nums=[_count(passed, "check") + " passed"] if passed else [], ticks={"count": min(passed, 24), "tone": "plain"} if passed else None) + ([],)
 

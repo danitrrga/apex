@@ -18,6 +18,7 @@ Seen red on variants of cards.py:
   the chats of where the command is typed:         FAIL: price of the phase = $4.00, want $10.00
   a chat that cannot be read left out of the sum:  FAIL: price of the phase with one chat unread = $10.00, want none
   only the runs that name the clean-up's folder:   FAIL: pieces = 1, want 2
+  only the checks a merge needs:                   FAIL: merge = ('#9 waits for your merge', ..., ['1 check passed'], ...), want [... '2 checks passed' ...]
   a name as it was written:                        FAIL: names of the agents = ['the facts of a `card`, and the price', ...], want ['The facts of a card, and the price', ...]
 """
 import datetime
@@ -296,7 +297,7 @@ pulls = json.load(open(os.environ["FAKE_GH"]))
 if a == ["api", "--method", "POST", "graphql", "--input", "-"]:
     print(json.dumps({"data": {"repository": {"pullRequest": pulls.get(str(json.load(sys.stdin)["variables"]["number"]))}}}))
 elif a[:3] == ["api", "--method", "GET"] and len(a) == 4 and a[3].startswith("repos/example/toy/rules/branches/master"):
-    print("[]")
+    print(json.dumps([{"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "tests"}]}}]))
 elif a == ["api", "--method", "GET", "repos/example/toy/branches/master"]:
     print(json.dumps({"name": "master", "protected": False}))
 else:
@@ -305,7 +306,7 @@ else:
 
 
 def pull(number, state="OPEN", said=None):
-    nodes = [{"__typename": "CheckRun", "name": n, "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": False} for n in ("lint", "tests")]
+    nodes = [{"__typename": "CheckRun", "name": n, "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": n == "tests"} for n in ("lint", "tests")]
     if said:
         nodes.append({"__typename": "StatusContext", "context": "Review gate", "state": "PENDING", "description": said, "isRequired": False})
     return {"number": number, "state": state, "isDraft": False, "baseRefName": "master", "headRefOid": "head%d" % number, "mergeStateStatus": "CLEAN",
