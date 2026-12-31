@@ -442,6 +442,13 @@ step(RUNS, "factory-close-aaa-1", 1, "findings", {"criteria": [dict(c, met="yes"
 eq("all goals met", got("finished", FACTORY).get("sub"), "All 5 goals are met")
 os.remove(os.path.join(RUNS, "factory-close-aaa-1", "1-findings.json"))
 eq("finished", got("finished", FACTORY).get("sub"), "5 goals")  # nobody judged them
+# the repairs and reviews of the parts count once beside those of the phase's close, and those of a cancelled part not at all
+# The parts loaded again with the phase's close printed: FAIL: agents of a phase with repairs = ['10 agents'], want ['7 agents', '13m']
+run("reader-bbb-1", reader, [worker("fix-1", 1, 2)])
+run("loop-bbb-1", loop, [worker("r1", 11, 12, "reviewed r.json looked_at=1")])
+run("dropped-aaa-1", dropped, [worker("fix-1", 1, line="failed r.json commits=0")])
+run("factory-close-bbb-1", FACTORY, [worker("fix-1", 20, 21)], args={"from": "close"}, started=m(20))
+eq("agents of a phase with repairs", got("finished", FACTORY).get("nums"), ["7 agents", "13m"])
 plan(os.path.join(FACTORY, "01.4-unbuilt"), [("T5", 1, "Later")])
 facts = got("finished", FACTORY)
 eq("a part with no run here", (facts.get("price"), facts.get("nums"), rows(facts)[-1:]), (None, None, [("4", "Unbuilt", None, 0)]))

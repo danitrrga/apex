@@ -184,10 +184,11 @@ def _facts(kind, folder, title, about, **facts):
 
 
 class _Part:
-    def __init__(self, folder, now, tops=None, close=False, tasks=None):
-        """The runs of `folder` in `tops` (default: the current directory), with those of a close when `close`. `tasks` stands for the plan's."""
+    def __init__(self, folder, now, tops=None, close=False, tasks=None, runs=None):
+        """The runs of `folder` in `tops` (default: the current directory), with those of a close when `close`. `tasks` stands for the plan's, `runs` (of `_runs`) for
+        all of the above."""
         self.folder, self.now = folder, now
-        found = [r for r in _runs(tops or [os.getcwd()], folder) if close or (r[1].get("args") or {}).get("from") != "close"]
+        found = runs or [r for r in _runs(tops or [os.getcwd()], folder) if close or (r[1].get("args") or {}).get("from") != "close"]
         if not found:
             raise NotTrue("no run of %s" % folder)
         self.runs, self.tops = [(name, st) for name, st, _ in found], {name: top for name, _, top in found}
@@ -550,8 +551,9 @@ def _finished(folder, now, words, limit, pr):
             parts.append(_clean({"n": _number(f), "name": _name(f), "line": line, "strip": part.strip()}))
     nums, price = [], None
     if whole:
-        if subs and _closes(tops, folder):  # the review and repairs of the phase as one
-            agents += _Part(folder, now, tops, close=True, tasks=[]).begun()
+        closes = _closes(tops, folder) if subs else []  # the review and repairs of the phase as one; the runs of its parts are counted above
+        if closes:
+            agents += _Part(folder, now, tops, tasks=[], runs=closes).begun()
         length = _span(agents)
         nums = [_count(len(agents), "agent")] + ([length] if length else [])
         chats, workers = _chats(folder), _workers(tops, folder)
