@@ -72,16 +72,17 @@ Read `## Rules for every task` in `../plan.md` first. File names here are paths 
 **The one place** is the plugin's own table in the stack's `config/plasma.json`:
 
 ```json
-"plugin_settings": {"apex": {"shows": {"shop": ["shop", "till", "~/bots/helper"]}}}
+"plugin_settings": {"apex": {"shows": [["shop", "till", "~/bots/helper"]]}}
 ```
 
-A group has a name, for the reader of the file only, and a list of members: names of projects, and folders of bots. What a member gets is `"shows": [the main checkouts of the group's projects, in the order of the list]`. It is written into its `.claude/<plugin>.json`.
+A list of groups; a group is a list of members: names of projects, and folders of bots. What a member gets is `"shows": [the main checkouts of the group's projects, in the order of the list]`. It is written into its `.claude/<plugin>.json`.
 
 ### T1
 - `document()` in `plasma/plugins.py` writes `shows` only for a project that is in a group, so every other file stays as it is. The paths are real paths, as `main_checkout` is. It works for any plugin with a settings file, and Plasma's code does not name Apex. `shows` joins `PASSED_ON`.
-- **A bot's folder.** A bots file asks for no settings file (`load_for`), and that stays. In `_sync_bots`, a folder that a group of a listed plugin names gets a file with two keys, `schema` and `shows`; every other folder gets none. Written, claimed and taken out as the settings file of a project is (`_write_file`, `_drop_stale`): never through a link, never over a file git tracks, and one that somebody edited stays and is named. Reuse those two; a second way of writing is not wanted.
-- **A wrong member is one `!` line** with the group and the word that is wrong: no project of that name, a folder that is no bot's, a project or a folder in two groups, or a value of another shape. The rest of the group is written. A frozen project is shown but not written, as everywhere.
-- A project's own `plugin_settings` cannot set `shows`: the same thing would then be said in two places. It is one `!` line too.
+- **A bot's folder.** A bots file asks for no settings file (`load_for`), and that stays. In `_sync_bots`, a folder that a group of a listed plugin names gets a file with two keys, `schema` and `shows`; every other folder gets none. Written, claimed and taken out as the settings file of a project is: never through a link, never over a file git tracks, and one that somebody edited stays and is named. `_write_file` cannot be used as it is: with a bots file it would overwrite a tracked file (`tracked_generated` answers no there), put the plugin's block into the folder's `.gitignore`, and write a whole settings file. So take the safe writing with its claim out of it into one small function that both use, given the text and the folder. For a bot's folder git is asked whenever it is a repository, the file is hidden by a line in `.git/info/exclude` as the settings file there is (`lib.ensure_ignored`, claimed), and `_drop_stale` runs for each bot's folder.
+- **A wrong member is one `!` line for the whole run,** not one for each project, with the word that is wrong: no project of that name, a folder that does not lie directly below a bots file's `project_path`, a member in two groups, or a value of another shape. The rest of the group is written. A frozen project is shown but not written, as everywhere.
+- The stack goes to several computers. A bot's folder or a project that is not on this one is no fault: the folder is passed over without a `!`, and the project is left out of the paths.
+- `shows` is read from the stack's table alone. A project's own `plugin_settings` cannot set it, since the same thing would then be said in two places: `overlay_error` refuses it with a sentence that says where it belongs. Today it would say "is not a JSON object", or let it through.
 - The guide: the key in section 4, one line under "A folder of bots" (which today says that no settings file is written there), and the module text of the two tests where it lists what they look at.
 
 Done when both tests and `python3 tests/test_agent_guide.py` pass and the dry run without a group is the same as before.
