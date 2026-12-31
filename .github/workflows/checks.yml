@@ -165,7 +165,7 @@ jobs:
         shell: bash
         run: |
           rc=0
-          for t in test_sysutil test_state test_entry test_spawn_cleanup test_harness_neutral test_worker_settings_link test_worktree_setup test_ts; do
+          for t in test_sysutil test_state test_entry test_spawn_cleanup test_harness_neutral test_worker_settings_link test_worktree_setup test_ts test_door; do
             echo "== tests/$t.py"
             python "tests/$t.py" || rc=1
           done
