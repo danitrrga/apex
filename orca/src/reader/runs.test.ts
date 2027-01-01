@@ -309,6 +309,10 @@ test('a failure ends when its part has a newer run or is closed', () => {
   assert.equal(old.ended, 6200, 'released without a report: when its run was written last')
   assert.equal(newest.state, 'failed', 'in the newest run of an open part')
   assert.deepEqual(of({ ...redone, state: 'done' }).map((a) => a.state), ['stopped', 'stopped'])
+  // a newer run that plans the task again and has not started it: still to do, never done
+  run('replan', { dir, started: 6400, args: { waves: waves(['T1']) } })
+  const planned = readItem(redone, findRuns(homes, [shop], [redone], new Map(), memory).runs, 9000, memory).parts[0].steps[0].agents[0].state
+  assert.equal(planned, 'todo', `planned again, not started = ${planned}, want todo`)
 })
 
 test('two parts built on one branch: a merged pull request is that of the run that had begun by its merge', () => {

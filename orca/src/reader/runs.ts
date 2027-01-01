@@ -175,11 +175,16 @@ function unitsOf(key: string, plan: DocPart | undefined, runs: Ran[], closed: bo
     }
   }
   let done: string[] = []
-  for (const { state } of runs) {
+  let planning: Ran | undefined // the newest run that planned waves
+  for (const ran of runs) {
+    const { state } = ran
     const waves = state.args?.fix ? [] : (state.args?.waves ?? [])
     for (const wave of waves) for (const task of wave.tasks ?? []) build(task.id, wave.n)
     // a fix or a close plans no wave, so it says nothing about which tasks are done
-    if (waves.length) done = state.args?.done ?? []
+    if (waves.length) {
+      done = state.args?.done ?? []
+      planning = ran
+    }
   }
   for (const ran of runs) {
     const workers = Object.values(ran.state.workers ?? {}).filter((w) => typeof w?.unit === 'string')
@@ -205,6 +210,10 @@ function unitsOf(key: string, plan: DocPart | undefined, runs: Ran[], closed: bo
       continue
     }
     const { worker } = last
+    // planned again by a newer run that has not started it: still to do
+    const again = !closed && planning && planning.run.started > last.run.started && !done.includes(u.unit) &&
+      planning.state.args?.waves?.some((w) => w.tasks?.some((t) => t.id === u.unit))
+    if (again && stateOfTry(last, false) === 'failed') continue
     const state = stateOfTry(last, closed || last.run !== runs.at(-1)?.run)
     Object.assign(u.agent, {
       harness: worker.agent ?? u.agent.harness, model: worker.model ?? u.agent.model, state, started: u.tries[0].run.started,
