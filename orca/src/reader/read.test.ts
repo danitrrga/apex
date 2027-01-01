@@ -99,6 +99,10 @@ function answer(program: Program, args: string[], at: string): string | null {
   if (line === 'gh pr list --state all --limit 1000 --json number,title,url,headRefName,state,mergedAt,isCrossRepository') {
     return JSON.stringify(listed)
   }
+  if (/^gh api graphql -f query=query \{ p0: repository\(owner: "example", name: "shop"\) \{ pullRequest\(number: 7\) \{ labels/.test(line)) {
+    const status = { context: { state: 'SUCCESS', description: 'critical [area:gate]: review record valid at abc1234' } }
+    return JSON.stringify({ data: { p0: { pullRequest: { labels: { nodes: [] }, commits: { nodes: [{ commit: { status } }] } } } } })
+  }
   if (/^gh api graphql -f query=query \{ p0: repository\(owner: "example", name: "other"\)/.test(line)) {
     return JSON.stringify({ data: { p0: { pullRequest: { number: 71, title: 'elsewhere', url: 'https://github.com/example/other/pull/71', mergedAt: iso(3500) } } } })
   }
@@ -294,4 +298,21 @@ test('at rest the view is the item that was at work last, not the newest open on
     const got = (await read(input({ homes: [rest, other], roots: [rest, other], at: rest, wait: true }))).picture.view
     assert.equal(got, want, `${name} = ${got}, want ${want}`)
   }
+})
+
+test('the gate is asked once about a merged pull request, and the list of tags of its repository says which decided', async () => {
+  write(`${shop}/.github/tags.json`, JSON.stringify({ tags: { 'area:gate': { floor: 'critical', description: 'what decides a merge: CI' } } }))
+  let gates = 0
+  const counting: Ask = (program, args, ...rest) => {
+    if (args.join(' ').includes('status { context')) gates++
+    return programs(program, args, ...rest)
+  }
+  const kept = memory()
+  const heal = 'shop:v2/heal/02'
+  const ask = () => read(input({ wait: true, want: [heal], memory: kept, ask: counting }))
+  await ask()
+  const later = await read(input({ wait: true, want: [heal], memory: kept, ask: counting, now: 99_000 }))
+  const got = later.picture.items[heal].prs?.find((p) => p.number === 7)?.severity
+  assert.deepEqual([got?.level, got?.why], ['critical', [{ name: 'gate', text: 'what decides a merge' }]])
+  assert.equal(gates, 1, `questions about the gate = ${gates}, want 1`)
 })

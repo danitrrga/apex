@@ -1,7 +1,7 @@
 // What fits where in the block of the phase, at the three widths of the page and in its hard cases.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { columns, inBlock, menu, waveMap, type StepState, type WaveIn } from './room.ts'
+import { columns, fits, inBlock, menu, waveMap, type StepState, type WaveIn } from './room.ts'
 
 const PAGES = [280, 340, 520]
 const COUNTS = [1, 4, 33]
@@ -77,4 +77,23 @@ test('the map of the waves fits at every width, holds every wave once and never 
       for (const item of map.items) if ('fold' in item && item.fold === 'done') assert.ok(item.waves.every((w) => !waves[w].todo), at)
     }
   }
+})
+
+test('the tags beside the pill: two short ones at 360 px, one of the longest, and the rest as a number', () => {
+  // the row of the severity is 28 px narrower than its block
+  const row = (page: number) => inBlock(page) - 28
+  const cases: [string[], number][] = [
+    [['gate', 'hooks', 'protected'], 2],
+    [['gate', 'keystone'], 2],
+    [['agent config', 'apex engine', 'protected'], 1],
+    [['gate'], 1],
+    [[], 0],
+  ]
+  for (const [names, want] of cases) {
+    const got = fits(names, 'critical', row(360))
+    const rest = names.length - want
+    assert.equal(got, want, `${names.join(', ')} = ${got} shown, want ${want}${rest ? ` and +${rest}` : ''}`)
+  }
+  assert.equal(fits(['gate', 'hooks', 'protected'], 'critical', row(520)), 3)
+  assert.equal(fits(['gate', 'hooks', 'protected'], 'critical', row(280)), 1)
 })

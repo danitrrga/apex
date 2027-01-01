@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Agent, Item, Lead, Part, Pr, Step } from '../../orca/src/reader/shape.ts'
 import { openPart } from './part.ts'
-import { agentName, atRest, begun, clock, mergedCount, money, orchestrator, over, shortGoal, span, workTone } from './words.ts'
+import { agentName, atRest, begun, clock, mergedCount, money, orchestrator, over, severitySays, shortGoal, span, workTone } from './words.ts'
 
 const agent = (role: Agent['role'], state: Agent['state'] = 'done', title = 'r1-x'): Agent => ({
   id: `${role}-${title}`, title, role, harness: null, model: null, state, needs: [], started: null, ended: null, asked: null,
@@ -189,5 +189,31 @@ test('at rest the subphase that is open is the one worked on last, not the first
   for (const [name, parts, want] of rows) {
     const got = parts[openPart(item({ lead: lead('idle'), parts }), null)].num
     assert.equal(got, want, `${name}: open = ${got}, want ${want}`)
+  }
+})
+
+test('whose move it is, by the severity of a pull request', () => {
+  type Level = NonNullable<Pr['severity']>['level']
+  const rows: [string, Pr['state'], Level, boolean, boolean, string, string][] = [
+    // name, state, level, reviewed, held, what was done, whose move
+    ['a critical one that is reviewed', 'open', 'critical', true, true, 'The reviews are done.', 'You merge it.'],
+    ['a critical one before its reviews', 'open', 'critical', false, true, 'It needs two reviews.', 'Then you merge it.'],
+    ['a high one that is reviewed', 'open', 'high', true, false, 'The reviews are done.', 'It merges by itself.'],
+    ['a high one before its reviews', 'open', 'high', false, false, 'It needs two reviews.', 'Then it merges by itself.'],
+    ['a medium one that is reviewed', 'open', 'medium', true, false, 'The review is done.', 'It merges by itself.'],
+    ['a medium one that waits for a look', 'open', 'medium', false, true, 'It needs one review.', 'Then you merge it.'],
+    ['a low one', 'draft', 'low', false, false, 'It needs no review.', 'It merges by itself.'],
+    ['a low one that is held', 'open', 'low', true, true, 'It needs no review.', 'You merge it.'],
+    ['a merged critical one', 'merged', 'critical', true, true, 'Merged, after two reviews.', ''],
+    ['a merged medium one', 'merged', 'medium', true, false, 'Merged, after one review.', ''],
+    ['a merged low one', 'merged', 'low', true, false, 'Merged.', ''],
+    ['a merged one that nobody reviewed', 'merged', 'high', false, true, 'Merged.', ''],
+  ]
+  const bare = (text: string) => text.replace(/\.$/, '')
+  for (const [name, state, level, reviewed, held, done, move] of rows) {
+    const got = severitySays({ ...pr(7, false), state, severity: { level, why: [], also: [], held, reviewed } })
+    assert.equal(got.move, move, `${name} = ${bare(got.move) || 'nothing'}, want ${bare(move) || 'nothing'}`)
+    assert.equal(got.done, done, `${name} = ${got.done}, want ${done}`)
+    assert.equal(got.yours, state !== 'merged' && held, `${name}: yours = ${got.yours}`)
   }
 })
