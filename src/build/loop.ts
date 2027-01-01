@@ -235,7 +235,7 @@ export function loop({
     /** how often each unit was launched on the path so far */
     const launched: Record<string, number> = {};
     let groups = 0;
-    const self = { head: args.base as string };
+    const self = { head: args.base as string, base: undefined as string | undefined };
 
     async function stopAll(): Promise<void> {
       for (const [key, rec] of Object.entries(state.workers as Record<string, Worker>)) {
@@ -418,6 +418,7 @@ export function loop({
         if (!judge.known(whole)) await admitted(pending);
         const { result } = await ask(whole);
         if (result.head) self.head = result.head;
+        if (result.base) self.base = result.base;
         if (result.ok === true) return result;
         if (result.lost) throw new Error(`${result.why}: GitHub gave no answer`);
         if (result.next === 'owner') throw new End('needs-owner', result.why || 'the merge failed and says why in no field');
@@ -549,15 +550,14 @@ export function loop({
       await merge([], { update: true });
       // the merged head is gated before the review, so that the seats read what a fix of it changes
       if (self.head !== before) await merge([], { final: true });
-      // asked of git for the head the run has, so that a driver that goes on hears the same: a resolver or a fixer brings the
-      // default branch in without saying where the review then starts
+      // given by each merge of a closing run, which knows `project.default_branch`: a resolver or a fixer brings the default
+      // branch in without saying where the review then starts
       const startAt = async () => {
-        const base = (await git.base(job.repo, self.head)) ?? (args.base as string);
-        if (base !== args.base) {
-          args.base = base;
+        if (self.base && self.base !== args.base) {
+          args.base = self.base;
           await save();
         }
-        return base;
+        return args.base as string;
       };
       let start = await startAt();
       let from = start;

@@ -879,6 +879,13 @@ def case_update(R, S):
     before = sx.head()
     v = ok_json(S, "update in a close", sx.call(R, "integrate", "--part-dir", sx.part, "--run", sx.run, "--update"))
     S.eq("update in a close, behind with no commit of its own: merged, two parents, the default branch in", (parents(sx), exists(os.path.join(sx.cwd, "src", "other.py")), sx.head() != before), (2, True, True))
+    # the review of a close starts at the `base` of its last merge, so each one gives it. Seen red before:
+    #   FAIL: update in a close, not behind: the merge-base is given all the same: got None, want '<master sha>'
+    master = helpers.git(sx.repo, "rev-parse", "master").strip()
+    v = ok_json(S, "update in a close, not behind", sx.call(R, "integrate", "--part-dir", sx.part, "--run", sx.run, "--update"))
+    S.eq("update in a close, not behind: the merge-base is given all the same", v.get("base"), master)
+    v = ok_json(S, "branches in a close", sx.integrate(R, sx.agent("t1", [("src/new.py", "n\n", [])])))
+    S.eq("branches in a close: the merge-base is given", v.get("base"), master)
     sx.stop()
     sm = Scene()
     helpers.git(sm.repo, "remote", "add", "origin", sm.repo)

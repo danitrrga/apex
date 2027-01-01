@@ -8,8 +8,6 @@ export interface Git {
   /** the commit of HEAD, or nothing when git cannot say */
   head(repo: string): Promise<string | undefined>;
   resolves(repo: string, ref: string): Promise<boolean>;
-  /** the merge-base of `head` and the default branch, or nothing when there is no default branch here */
-  base(repo: string, head: string): Promise<string | undefined>;
   /** the folder of the worktree that has `branch` checked out */
   worktreeOf(repo: string, branch: string): Promise<string | undefined>;
   /** ends a merge that was not finished */
@@ -22,22 +20,12 @@ export interface Git {
   stray: typeof stray;
 }
 
-/** what origin holds before the local branch of that name */
-const DEFAULTS = ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master', 'refs/heads/main', 'refs/heads/master'];
-
 export const realGit: Git = {
   async head(repo) {
     const ran = await git(repo, 'rev-parse', 'HEAD');
     return ran.code === 0 ? ran.stdout.trim() : undefined;
   },
   resolves: async (repo, ref) => (await git(repo, 'rev-parse', '--verify', '--quiet', ref)).code === 0,
-  async base(repo, head) {
-    for (const ref of DEFAULTS) {
-      const ran = await git(repo, 'merge-base', head, ref);
-      if (ran.code === 0) return ran.stdout.trim();
-    }
-    return undefined;
-  },
   async worktreeOf(repo, branch) {
     const listed = await git(repo, 'worktree', 'list', '--porcelain');
     if (listed.code !== 0) throw new Error(`git worktree list failed: ${listed.stderr.trim()}`);

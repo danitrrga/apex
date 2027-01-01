@@ -508,7 +508,8 @@ def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda li
     not merged yet: the caller merges them after the resolver), locked, findings_check, quick, verify,
     protected, trees ({branch: path} of the named worktrees that are still there)}, `moved` (true) only when the default branch came in, and `setup` (the line `worktree setup failed: ...`) only when the setup after the merges failed. Raises WaveError for what stops it before it merges anything.
     `steps` are the run's recorded calls: the reason of the fixer whose branch leaves a finding open is read there (`findings_check.why`).
-    `update` merges only the default branch, when the phase branch is behind it (before the work, so a conflict shows up first): `base` is then the new merge-base."""
+    `update` merges only the default branch, when the phase branch is behind it (before the work, so a conflict shows up first): `base` is then the new merge-base.
+    A closing run gets `base` from every merge: its review starts there."""
     top = _top(cwd)
     phase = _branch(top)
     if not os.path.isdir(part_dir):
@@ -535,7 +536,7 @@ def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda li
     before = result["head"]  # `{base}` of the quick checks: the head before this merge
     if update:
         step = _update_from_default(top, cfg, run, result, say, soft=True)
-        if result["head"] != before:
+        if result["head"] != before or _closing(top, run):
             result["base"] = update_base(top, cfg)
         return step or (0 if result["ok"] else 1, result)
     by_branch = {w["branch"]: w for w in cleanup.worktrees(top)[1:] if w["branch"]}
@@ -612,6 +613,8 @@ def _merge(cwd, part_dir, run, branches, findings=(), final=False, say=lambda li
         result["ok"] = code == 0
         if result["ok"]:
             result["protected"] = [p for p in _changed(top, base, cfg) if globs.matches_any(p, plan_form.protected_paths(cfg), nocase=True)]
+    if _closing(top, run):
+        result["base"] = update_base(top, cfg)
     return (0 if result["ok"] else 1), result
 
 

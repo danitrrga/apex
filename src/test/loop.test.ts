@@ -13,7 +13,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { availableParallelism, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, describe, test } from 'node:test';
-import { realGit } from '../build/git.ts';
 import { loop, type Job, type Result, type Tools } from '../build/loop.ts';
 import { github } from '../github/github.ts';
 import { HostError, type Host } from '../orca/host.ts';
@@ -223,11 +222,31 @@ describe('with a real repository', { concurrency: true }, () => {
     assert.equal(got.kind, 'done', `exit of the next merge = 2, want 0: ${JSON.stringify(got)}`);
   });
 
-  test('the start of a review is the merge-base with the default branch', async () => {
+  // control, with the start asked of git: `review from = the base on main, want the one on develop`
+  test('a review starts at the base that `wave merge` gives, with the project’s default branch', async () => {
     const w = await world({ waves: [] }, { real: true });
-    const first = (await git(w.repo, 'rev-parse', 'HEAD')).out;
-    await git(w.repo, 'commit', '-q', '--allow-empty', '-m', 'of the phase');
-    assert.equal(await realGit.base(w.repo, 'HEAD'), first);
+    const commit = async (message: string) => {
+      await git(w.repo, 'commit', '-q', '--allow-empty', '-m', message);
+      return (await git(w.repo, 'rev-parse', 'HEAD')).out;
+    };
+    const onMain = (await git(w.repo, 'rev-parse', 'HEAD')).out;
+    const onDevelop = await commit('of develop');
+    await git(w.repo, 'update-ref', 'refs/remotes/origin/main', onMain);
+    await git(w.repo, 'update-ref', 'refs/remotes/origin/develop', onDevelop);
+    await git(w.repo, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+    await commit('of the phase');
+    const python = await findPython();
+    assert.ok(python, 'python is not installed');
+    // what `wave merge` of a closing run adds to its result, by its own function
+    const asks = 'import sys; sys.path.insert(0, sys.argv[1]); from apex.execute import integrate; print(integrate.update_base(sys.argv[2], {"project": {"default_branch": "develop"}}))';
+    const command = based(w, async () => {
+      const ran = await run(python, ['-c', asks, join(APEX, 'lib'), w.repo], { env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
+      assert.equal(ran.code, 0, ran.stderr);
+      return ran.stdout.trim();
+    });
+    done(await w.driver({ command }).review(w.job()));
+    const from = reviewFrom(w);
+    assert.equal(from, onDevelop, `review from = ${from === onMain ? 'the base on main' : from}, want the one on develop`);
   });
 
   test('read by today’s commands', async () => {
@@ -464,17 +483,31 @@ test('a review that was discarded stays discarded after a cut', async () => {
   assert.match(given, /-a2/, `reports given to wave findings after a cut = ${/-a2/.test(given) ? 'the second' : 'the discarded one'}, want the second`);
 });
 
+/** The toy steps, with the `base` that `wave merge` of a closing run gives in each result that is ok. */
+function based(w: World, base: () => Promise<string>): ToySteps['command'] {
+  return async (words, files) => {
+    const got = await w.steps.command(words, files);
+    if (words[1] === 'merge') writeFileSync(files.stdout, JSON.stringify({ ...JSON.parse(readFileSync(files.stdout, 'utf8')), base: await base() }));
+    return got;
+  };
+}
+
+const reviewFrom = (w: World) => {
+  const review = w.steps.calls.find((words) => words[1] === 'review')!;
+  return review[review.indexOf('--from') + 1];
+};
+
 test('a default branch that a resolver brought in moves the start of the review', async () => {
   const w = await world({ waves: [['T1']] });
   done(await w.driver().build(w.job()));
   const start = (await w.memory!.head(w.repo))!;
   const moved = 'b'.repeat(40);
-  w.memory!.base = async (_repo, head) => (head === start ? start : moved);
   const brief = join(w.dir, 'resolve-9.md');
   writeFileSync(brief, 'resolve it\n');
   let conflict = true;
+  const resolved = based(w, async () => moved);
   const command: ToySteps['command'] = async (words, files) => {
-    if (!conflict || !words.includes('--update')) return w.steps.command(words, files);
+    if (!conflict || !words.includes('--update')) return resolved(words, files);
     conflict = false;
     writeFileSync(files.stdout, JSON.stringify({ ok: false, next: 'resolve', why: 'origin/main conflicts', unit: 'resolve-9', brief, remaining: [] }));
     writeFileSync(files.stderr, '');
@@ -482,8 +515,7 @@ test('a default branch that a resolver brought in moves the start of the review'
   };
   const got = await w.driver({ command }).review(w.job());
   done(got);
-  const review = w.steps.calls.find((words) => words[1] === 'review')!;
-  const from = review[review.indexOf('--from') + 1];
+  const from = reviewFrom(w);
   assert.equal(from, moved, `review from = ${from === start ? 'the old base' : from}, want the new merge-base`);
   assert.equal(w.state(got.run).args.base, moved);
 });
