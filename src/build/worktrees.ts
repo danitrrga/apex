@@ -8,6 +8,7 @@ import { apexFolder } from '../core/apex-folder.ts';
 import { HostError, type Host } from '../orca/host.ts';
 import { appendLine, readText, writePrivate } from '../system/files.ts';
 import { git } from '../system/programs.ts';
+import type { Git } from './git.ts';
 import type { WorktreeRecord } from './runfiles.ts';
 
 const SETTINGS = ['.claude', 'settings.local.json'];
@@ -75,6 +76,22 @@ export async function makeWorktree(
   await host.workspaceRemove(made.id);
   await drop();
   throw new Error(`the worktree ${record.path} was made at HEAD ${head}, not ${base}: removed`);
+}
+
+/**
+ * Takes up a workspace that a cut left with its record and no path: it is looked for by its branch, so that none is made
+ * twice. False when git knows none.
+ */
+export async function takeUpWorktree(
+  git: Pick<Git, 'worktreeOf'>,
+  host: Pick<Host, 'workspaceAt'>,
+  repo: string,
+  record: WorktreeRecord,
+): Promise<boolean> {
+  const path = await git.worktreeOf(repo, record.branch!);
+  if (!path) return false;
+  Object.assign(record, { path, id: (await host.workspaceAt(path)) ?? null });
+  return true;
 }
 
 const merged = async (repo: string, commit: string) => (await git(repo, 'merge-base', '--is-ancestor', commit, 'HEAD')).code === 0;

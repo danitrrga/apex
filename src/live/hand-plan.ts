@@ -385,7 +385,7 @@ export async function handPlan(args: string[], world: World): Promise<number> {
         const led = await stateOf(thread);
         if (led && (await over(thread))) continue;
         running.push(thread);
-        await submit(home, { kind: 'stop', main: dirname(project.git), thread: thread.id });
+        await submit(home, { kind: 'stop', main: project.main, thread: thread.id });
       }
       if (running.length) {
         await until('the stop of the threads', 10, async () => (await Promise.all(running.map(over))).every(Boolean));
@@ -431,7 +431,7 @@ export async function handPlan(args: string[], world: World): Promise<number> {
     await ciGreen(await git(clone, 'rev-parse', 'HEAD'));
     await harnesses();
     project = await apexFolder(clone);
-    const main = dirname(project.git);
+    const { main } = project;
     const atWork = await ask(AT_WORK(restart), main);
     threads.push(atWork);
     if (restart) {

@@ -6,6 +6,7 @@ import { realGit, type Git } from '../build/git.ts';
 import { loop, type Job, type Tools } from '../build/loop.ts';
 import type { WorktreeRecord } from '../build/runfiles.ts';
 import type { Command } from '../build/steps.ts';
+import { takeUpWorktree } from '../build/worktrees.ts';
 import { apexFolder, defaultBranch } from '../core/apex-folder.ts';
 import { github, type GitHub } from '../github/github.ts';
 import type { Session } from '../orca/host.ts';
@@ -100,19 +101,15 @@ async function startOf(main: string, git: Git): Promise<string | undefined> {
 }
 
 /**
- * The workspace of the thread: its name is written down first, and looked for by that name before a second one is made.
- * Nothing when there is no branch of origin to start it from.
+ * The workspace of the thread: its record is written down first, and it is looked for before a second one is made. Nothing
+ * when there is no branch of origin to start it from.
  */
 async function workspace(thread: Led, host: DriverTools['host'], git: Git, save: () => Promise<void>): Promise<WorktreeRecord | undefined> {
   const records = thread.tree ? [thread.tree] : [];
   const known = records[0];
-  const name = `thread-${thread.id}`;
   if (known?.path) return known;
   if (known) {
-    const found = await git.worktreeOf(thread.main, known.branch!);
-    if (found) {
-      known.path = found;
-      known.id = (await host.workspaceAt(found)) ?? null;
+    if (await takeUpWorktree(git, host, thread.main, known)) {
       await save();
       return known;
     }
@@ -124,7 +121,7 @@ async function workspace(thread: Led, host: DriverTools['host'], git: Git, save:
     thread.tree = records[0];
     await save();
   }, {
-    repoCheckout: thread.main, name, base,
+    repoCheckout: thread.main, name: `thread-${thread.id}`, base,
     branch: `factory/${thread.id}`, role: 'thread', unit: thread.id, attempt: 1, comment: `thread ${thread.id}`,
   });
 }

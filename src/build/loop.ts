@@ -14,6 +14,7 @@ import { promptWriter, type Job as Text } from './prompt.ts';
 import { openRun, type RunFiles, type RunState } from './runfiles.ts';
 import { judging, once, Refused, within, type Command, type Entry, type Json } from './steps.ts';
 import { workers, type Worker } from './workers.ts';
+import { takeUpWorktree } from './worktrees.ts';
 
 const POLL_MS = 5000;
 const READ_ONLY = ['reviewer', 'security-reviewer', 'review-verifier'];
@@ -281,11 +282,9 @@ export function loop({
       const branch = `apex-wt/${state.run}-${unit}${suffix}`;
       const name = `${basename(job.partDir).split('-')[0]}-${unit}${suffix}`;
       let record = state.worktrees.find((w) => w.unit === unit && w.attempt === attempt);
-      if (record && !record.path) {
-        // cut while it was made: looked for by its name before a second one is made
-        const found = await git.worktreeOf(job.repo, branch);
-        if (found) Object.assign(record, { path: found, id: (await host.workspaceAt(found)) ?? null });
-        else state.worktrees.splice(state.worktrees.indexOf(record), 1);
+      // cut while it was made
+      if (record && !record.path && !(await takeUpWorktree(git, host, job.repo, record))) {
+        state.worktrees.splice(state.worktrees.indexOf(record), 1);
       }
       if (!record?.path) {
         record = await git.makeWorktree(host, state.worktrees, save, {

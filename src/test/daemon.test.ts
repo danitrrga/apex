@@ -530,6 +530,9 @@ function tests(): void {
     let started = 0;
     const start = async () => (started++, undefined);
     assert.equal(await factory(['build', join(w.dir, 'nothing')], { cwd: w.main, start }), 2);
+    // `w.dir` is no repository. Seen red: `build outside a repository = not in a git repository: ..., want 2`
+    const outside = await factory(['build', source], { cwd: w.dir, start }).catch((error: Error) => error.message);
+    assert.equal(outside, 2, `build outside a repository = ${outside}, want 2`);
     assert.equal(await factory(['build', source], { cwd: w.main, start }), 0);
     assert.equal(started, 1);
     await takeRequests(w.home);
