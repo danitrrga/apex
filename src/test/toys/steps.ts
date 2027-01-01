@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFi
 import { dirname, join } from 'node:path';
 import type { Command } from '../../build/steps.ts';
 import type { Host } from '../../orca/host.ts';
+import type { ToyGitHub } from './github.ts';
 import { run as program } from '../../system/programs.ts';
 
 // not spawnSync: the cut cases run side by side
@@ -81,6 +82,8 @@ export class ToySteps {
   part: string;
   plan: Plan;
   work: Work;
+  /** where `wave merge --final` opens the pull request */
+  hub?: ToyGitHub;
 
   constructor(repo: string, apex: string, part: string, plan: Plan, work = gitWork) {
     this.work = work;
@@ -154,6 +157,13 @@ export class ToySteps {
         Object.assign(result, { ok: false, next: 'fix', why: 'checks_quick failed with exit 1', unit, brief: this.brief(run, unit) });
       }
       result.head = await head();
+      // as ci_gate.py does, when there is none for the branch
+      if (result.ok && args.final && this.hub) {
+        const branch = await this.work.branch(this.repo);
+        if (!this.hub.pulls.some((pull) => pull.headRefName === branch)) {
+          this.hub.pulls.push({ number: 5, url: 'u', state: 'OPEN', isDraft: true, headRefName: branch, headRefOid: 'x', baseRefName: 'main', isCrossRepository: false });
+        }
+      }
       if (result.ok) Object.assign(result, { next: args.final ? 'review' : 'wave', verify: { ran: !!args.final, rc: args.final ? 0 : null, line: 'ok' } });
       code = result.ok ? 0 : 1;
     } else if (verb === 'fix') {

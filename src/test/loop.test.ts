@@ -33,7 +33,7 @@ class Cut extends Error {}
 /** what the agent of a unit does, for each unit that does not commit a file of its own name and report done */
 type Does = Record<string, 'conflicts' | 'asks' | 'strays'>;
 
-async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does, real = false } = {}) {
+async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does, real = false, opened = true } = {}) {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'apex-loop-')));
   made.push(dir);
   writeFileSync(join(dir, 'gitconfig'), '');
@@ -63,7 +63,9 @@ async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does, real =
   const session = await host.open(undefined, 'a thread');
   const steps = new ToySteps(repo, apex, partDirs[0]!, plan, work);
   const hub = new ToyGitHub();
-  hub.pulls = [{ number: 5, url: 'u', state: 'OPEN', isDraft: true, headRefName: 'apex/phase', headRefOid: 'x', baseRefName: 'main', isCrossRepository: false }];
+  steps.hub = hub;
+  // `opened`: the branch has its pull request before anything runs
+  if (opened) hub.pulls = [{ number: 5, url: 'u', state: 'OPEN', isDraft: true, headRefName: 'apex/phase', headRefOid: 'x', baseRefName: 'main', isCrossRepository: false }];
 
   /** each live agent of the toy does its work and ends its turn */
   const act = async () => {
@@ -403,6 +405,9 @@ test('a part of a phase is one build like any other, and two builds are reviewed
   w.steps.part = w.partDirs[1]!;
   done(await w.driver().build({ ...w.job(w.partDirs[1]), thread: false }));
   assert.ok(w.has('T1') && w.has('T2'));
+  done(await w.driver().review({ ...w.job(w.partDirs[1]), thread: false }));
+  const reviews = w.steps.count('wave', 'review');
+  assert.equal(reviews, 1, `reviews of the two builds = ${reviews}, want 1`);
 });
 
 test('a workspace whose creation was cut is removed through the host, like any other', async () => {
@@ -632,7 +637,7 @@ describe('cut', () => {
   });
 
   async function cutRun(at: number, parts: string[], threadOf: boolean): Promise<{ w: World; points: number }> {
-    const w = await world({ ...plan }, { does: does(), parts });
+    const w = await world({ ...plan }, { does: does(), parts, opened: false });
     let points = 0;
     async function through<T>(work: () => Promise<T>): Promise<T> {
       const here = ++points === at;
@@ -702,6 +707,7 @@ describe('cut', () => {
       const whole = await cutRun(0, [...parts], threadOf);
       const want = await counts(whole.w);
       assert.ok(whole.points > 10, `only ${whole.points} points to cut at`);
+      assert.equal(want.pulls, 1, `pull requests of a run that was not cut = ${want.pulls}, want 1`);
       const cuts = Array.from({ length: whole.points }, (_, i) => i + 1);
       const named = { workers: 'workers started', commits: 'commits', rounds: 'rounds used after the cut', steps: 'calls of wave fix', pulls: 'pull requests' };
       const wrong: string[] = [];
