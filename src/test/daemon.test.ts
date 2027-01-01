@@ -273,7 +273,8 @@ function tests(): void {
     await takeRequests(w.home);
     assert.equal(await w.lead('t1'), 'done', JSON.stringify(await w.thread('t1')));
     const thread = await w.thread('t1');
-    assert.ok(thread.runs.build && thread.runs.review);
+    const kinds = thread.runs.map((run) => run.kind);
+    assert.deepEqual(kinds, ['build', 'review'], `runs of the thread = ${JSON.stringify(thread.runs)}, want a list of a build and a review`);
     assert.equal(w.steps().count('wave', 'close'), 1);
     assert.equal((await git(thread.tree!.path!, 'branch', '--show-current')).out, 'factory/t1');
     assert.ok(existsSync(join(thread.tree!.path!, 'T1')), 'the work is not on the thread’s branch');
@@ -317,17 +318,16 @@ function tests(): void {
     await round(w.home, new Map(), async (at) => (starts.push(at), process.pid));
     assert.deepEqual(starts, [], 'a thread that waits was started');
 
-    const file = join(w.dir, 'answer.md');
-    writeFileSync(file, 'take B\n');
-    await submit(w.home, { kind: 'answer', main: w.main, thread: 't1', file });
     // a question that the worker asked since the one the answer is for gets none
     const asked = await w.thread('t1');
     await writeThread(folder, { ...asked, question: { ...asked.question!, since: 'earlier' } });
+    await submit(w.home, { kind: 'answer', main: w.main, thread: 't1', since: 'earlier', text: 'take B\n' });
     await takeRequests(w.home);
     assert.equal(await w.lead('t1'), 'waiting');
     assert.equal(w.orca.messages.length, 0, 'an answer to an older question was sent');
 
-    await submit(w.home, { kind: 'answer', main: w.main, thread: 't1', file });
+    const { since } = (await w.thread('t1')).question!;
+    await submit(w.home, { kind: 'answer', main: w.main, thread: 't1', since, text: 'take B\n' });
     w.world.idle = true;
     let led: Promise<unknown> | undefined;
     await round(w.home, new Map(), async () => ((led = w.lead('t1')), process.pid));
@@ -340,6 +340,36 @@ function tests(): void {
     assert.match(readFileSync(w.orca.messages[0]!.body, 'utf8'), /take B/);
     w.world.idle = false;
     assert.equal(await led, 'done', JSON.stringify(await w.thread('t1')));
+  });
+
+  // control, with the answer not matched to its question: `answer to the first question given to the second = sent, want put aside`
+  test('an answer to a question that is no longer the open one is put aside and told', async () => {
+    const does: Record<string, 'asks'> = { T1: 'asks' };
+    const w = await world({ does });
+    const folder = await w.asked('t1');
+    await takeRequests(w.home);
+    assert.equal(await w.lead('t1'), 'waiting');
+    const first = (await w.thread('t1')).question!.since;
+    const answer = (text: string) => submit(w.home, { kind: 'answer', main: w.main, thread: 't1', since: first, text });
+    await answer('take B');
+    await takeRequests(w.home);
+    does.T1 = 'asks';
+    assert.equal(await w.lead('t1'), 'waiting', JSON.stringify(await w.thread('t1')));
+    assert.notEqual((await w.thread('t1')).question!.since, first);
+    assert.equal(w.orca.messages.length, 1);
+
+    await answer('take A');
+    await takeRequests(w.home);
+    await w.lead('t1');
+    const got = w.orca.messages.length > 1 ? 'sent' : 'put aside';
+    assert.equal(got, 'put aside', `answer to the first question given to the second = ${got}, want put aside`);
+    assert.equal(readdirSync(requestsFolder(w.home)).filter((name) => name.endsWith('.bad')).length, 1);
+    const notes = (await readEvents(folder)).filter((event) => event.type === 'note');
+    assert.match(JSON.stringify(notes.at(-1)?.payload), /no longer the open one/);
+    // recorded while the driver wrote its next question: it is not taken for that one
+    await addEvent(folder, { type: 'request.answer', version: 1, source: 'request', idempotency_key: 'late', payload: { since: first, text: 'take A' } });
+    assert.equal(await w.lead('t1'), 'idle', 'an answer to an older question moves the thread');
+    assert.equal(w.orca.messages.length, 1);
   });
 
   test('a stop ends the agents and the thread, until it is asked to build again', async () => {
@@ -390,12 +420,12 @@ function tests(): void {
     const build = event('request.build');
     const fault = { why: 'x', at: 1000, times: 7, after: 1 };
     const thread = (status: Led['status']) => ({
-      id: 't1', main: '', apex: '', status, runs: {}, fault,
+      id: 't1', main: '', apex: '', status, runs: [], fault,
       question: { run: 'r', worker: 'w', who: { unit: 'T1', role: 'executor' }, question: 'q', since: 's', after: 1 },
     }) as Led;
     const stopped = movable(thread('running'), [build, event('request.stop')], 2000);
     assert.equal(stopped, true, `movable with a stop during the wait = ${stopped}, want true`);
-    assert.equal(movable(thread('waiting'), [build, event('request.answer', { text: 'B' })], 2000), true, 'an answer during the wait is not heard');
+    assert.equal(movable(thread('waiting'), [build, event('request.answer', { since: 's', text: 'B' })], 2000), true, 'an answer during the wait is not heard');
     assert.equal(movable(thread('running'), [build], 2000), false, 'a driver starts during the wait with nothing asked');
     // one that the failed driver had seen starts no other before the wait is over
     const seen = { ...thread('running'), fault: { ...fault, after: 2 } };

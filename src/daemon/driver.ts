@@ -34,7 +34,8 @@ export interface Led {
   /** its workspace */
   tree?: WorktreeRecord;
   host?: Session;
-  runs: { build?: string; review?: string };
+  /** in the order they were made */
+  runs: { kind: 'build' | 'review'; id: string }[];
   /** `after`: the events there were when it was asked */
   question?: { run: string; worker: string; who: { unit: string; role: string }; question: string; since: string; after: number };
   /** why the last driver ended with the thread not done with, and how many in a row did; `after`: the events it began with */
@@ -53,8 +54,9 @@ const asksStop = (events: Event[]) => events.findLast((e) => e.type === 'request
 
 function answerTo(thread: Led, events: Event[]): string | undefined {
   if (!thread.question) return undefined;
-  const found = events.slice(thread.question.after).find((event) => event.type === 'request.answer');
-  return (found?.payload as { text: string } | undefined)?.text;
+  const { after, since } = thread.question;
+  const answers = events.slice(after).filter((event) => event.type === 'request.answer').map((event) => event.payload as { since: string; text: string });
+  return answers.find((answer) => answer.since === since)?.text;
 }
 
 /** Whether a driver has something to do for the thread. */
@@ -159,9 +161,9 @@ async function lead(home: string, folder: string, thread: Led, tools: DriverTool
     for (const entry of ['build', 'review'] as const) {
       const job: Job = {
         apex, repo: tree.path!, mainCheckout: thread.main, partDir: planFolder(home, thread.main, thread.id), branch: tree.branch!,
-        thread: true, session, run: thread.runs[entry], answer: given,
+        thread: true, session, run: thread.runs.findLast((run) => run.kind === entry)?.id, answer: given,
         began: async (id) => {
-          thread.runs[entry] = id;
+          if (!thread.runs.some((run) => run.id === id)) thread.runs.push({ kind: entry, id });
           await save();
         },
       };
