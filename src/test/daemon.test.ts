@@ -38,7 +38,8 @@ function toys(dir: string, main: string, { does = {} as Record<string, 'asks'>, 
   const toyHost = orcaHost({ run: orca.run, now: orca.now, sleep: orca.sleep, home: '/toy/home', env: {} });
   const host = withWorktrees(toyHost, main, join(dir, 'trees'));
   const hub = new ToyGitHub();
-  hub.pulls = [{ number: 5, url: 'u', state: 'OPEN', isDraft: true, headRefName: 'x', headRefOid: 'x', baseRefName: 'main', isCrossRepository: false }];
+  // the draft that the gate leaves for the branch of each thread
+  hub.pulls = ['t1', 't2'].map((id, i) => ({ number: 5 + i, url: 'u', state: 'OPEN', isDraft: true, headRefName: `factory/${id}`, headRefOid: 'x', baseRefName: 'main', isCrossRepository: false }));
   let steps: ToySteps | undefined;
   const world = { orca, host, hub, idle, steps: () => steps! };
 

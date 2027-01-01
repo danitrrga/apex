@@ -1,13 +1,16 @@
 // referent: apex lib/apex/execute/run.py (Run.step, replayed, call): the judging commands, one at a time, rewritten. Differs:
 // a step is written down before it is done, and what a cut left of it is asked of the run's files.
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
-import { uptime } from 'node:os';
 import { join } from 'node:path';
 import { readText } from '../system/files.ts';
-import { isAlive } from '../system/processes.ts';
+import { isHeld } from '../system/locks.ts';
 
-/** Starts `apex <words>` apart from the driver, what it prints in the two files; `startWithFiles` in the daemon. */
-export type Command = (words: string[], files: { stdout: string; stderr: string }) => Promise<{ pid: number; ended: Promise<number | null> }>;
+/**
+ * Starts `apex <words>` apart from the driver, what it prints in the two files; `startWithFiles` in the daemon. What is started
+ * holds `lock` from before it does anything to the end of its process.
+ */
+export type Command = (words: string[], files: { stdout: string; stderr: string; lock?: string }) => Promise<{ pid: number; ended: Promise<number | null> }>;
 
 export type Json = Record<string, any>;
 
@@ -23,9 +26,10 @@ export interface Entry {
   /** the briefs that were there before it */
   had: string[];
   at: number;
-  pid?: number;
   /** the rounds used before a `wave fix` */
   rounds?: number;
+  /** how often it was ended from outside */
+  killed?: number;
   code?: number;
   result?: Json;
 }
@@ -33,6 +37,10 @@ export interface Entry {
 /** more than the limits that the commands have themselves */
 const LIMIT_MS = 2 * 60 * 60 * 1000;
 const POLL_MS = 1000;
+/** a step that was started has made the file of its lock by now */
+const START_MS = 10_000;
+/** a step that is ended from outside is asked again so often */
+const AGAIN = 3;
 const FILES: Record<string, string> = { merge: 'integrate', fix: 'fix-round' };
 
 export interface Judging {
@@ -71,18 +79,44 @@ function lastObject(text: string): Json | undefined {
 }
 
 /** One command from its start to its end, outside the journal: what it printed and its exit code. */
-export async function once(command: Command, words: string[], folder: string): Promise<{ code: number | null; stdout: string; stderr: string; result?: Json }> {
+export async function once(
+  command: Command, words: string[], folder: string,
+  wait: (ended: Promise<number | null>) => Promise<number | null> = (ended) => ended,
+): Promise<{ code: number | null; stdout: string; stderr: string; result?: Json }> {
   await mkdir(folder, { recursive: true });
   // of its own: two threads of a repository may ask at the same moment
   const own = await mkdtemp(join(folder, 'once-'));
   try {
     const files = { stdout: join(own, 'out'), stderr: join(own, 'err') };
-    const code = await (await command(words, files)).ended;
+    const code = await wait((await command(words, files)).ended);
     const stdout = await readText(files.stdout);
     return { code, stdout, stderr: await readText(files.stderr), result: lastObject(stdout) };
   } finally {
     await rm(own, { recursive: true, force: true, maxRetries: 10 });
   }
+}
+
+/** Asks `running` until it says no, and `meanwhile` between: a command of `words` that started at `at` has two hours. */
+async function waitFor(words: string[], at: number, running: () => Promise<boolean>, now: () => number, meanwhile?: () => Promise<void>): Promise<void> {
+  while (await running()) {
+    if (now() - at > LIMIT_MS) throw new Error(`apex ${words.join(' ')} did not end within two hours`);
+    await meanwhile?.();
+  }
+}
+
+/** `work`, which is the command of `words`, waited for as `waitFor` does. */
+export async function within<T>(words: string[], at: number, work: Promise<T>, { now, sleep, meanwhile }: Pick<Judging, 'now' | 'sleep'> & { meanwhile?: () => Promise<void> }): Promise<T> {
+  let done = false;
+  const over = work.finally(() => void (done = true));
+  // one that fails after the limit has nobody left to tell
+  over.catch(() => {});
+  await waitFor(words, at, async () => {
+    await Promise.race([over, sleep(0)]);
+    if (done) return false;
+    await Promise.race([over, sleep(POLL_MS)]);
+    return !done;
+  }, now, meanwhile);
+  return over;
 }
 
 /** Whether the step file holds the result of a call of `words`: the values of its options are the ones of the file's arguments. */
@@ -139,6 +173,15 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
     return undefined;
   }
 
+  const lockFile = (entry: Entry) => join(folder, 'out', `${journal.indexOf(entry)}.lock`);
+
+  /** A step that was started goes on without its driver: its lock says whether it runs. No file yet: it may be on its way. */
+  async function outlasted(entry: Entry): Promise<void> {
+    const lock = lockFile(entry);
+    for (const since = now(); !existsSync(lock) && now() - since < START_MS;) await sleep(POLL_MS);
+    await waitFor(entry.words, entry.at, async () => isHeld(lock, 0) === true && (await sleep(POLL_MS), true), now, meanwhile);
+  }
+
   /** What a cut leaves of a step that has no result, so that it can be asked again. */
   async function putRight(entry: Entry): Promise<Answer | undefined> {
     await endMerge(checkout);
@@ -152,36 +195,40 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
     return undefined;
   }
 
-  async function wait(entry: Entry, running: () => Promise<boolean>): Promise<void> {
-    while (await running()) {
-      if (now() - entry.at > LIMIT_MS) throw new Error(`apex ${entry.words.join(' ')} did not end within two hours`);
-      await meanwhile();
-    }
-  }
-
-  async function ask(entry: Entry): Promise<Answer> {
+  /** `said`: it was ended from outside, with these last words */
+  async function ask(entry: Entry): Promise<Answer | { said: string }> {
     await mkdir(join(folder, 'out'), { recursive: true });
     const at = journal.indexOf(entry);
-    const files = { stdout: join(folder, 'out', `${at}.out`), stderr: join(folder, 'out', `${at}.err`) };
-    const { pid, ended } = await command(entry.words, files);
-    entry.pid = pid;
+    const files = { stdout: join(folder, 'out', `${at}.out`), stderr: join(folder, 'out', `${at}.err`), lock: lockFile(entry) };
+    // one that an earlier try left would say that this one has ended before it began
+    await rm(files.lock, { force: true });
+    // the two hours are of this start, not of the first one; saved before it, so that a cut leaves the time
+    entry.at = now();
     await save();
-    let code: number | null | undefined;
-    const over = ended.then((got) => void (code = got));
-    await wait(entry, async () => {
-      await Promise.race([over, sleep(0)]);
-      if (code !== undefined) return false;
-      await Promise.race([over, sleep(POLL_MS)]);
-      return code === undefined;
-    });
+    const { ended } = await command(entry.words, files);
+    const code = await within(entry.words, entry.at, ended, { now, sleep, meanwhile });
     const stdout = await readText(files.stdout);
     // `wave close` prints lines and no JSON
     const result = entry.words[1] === 'close' ? { text: stdout } : lastObject(stdout);
-    if (code === null || !result) {
-      const said = ((await readText(files.stderr)).trim() || stdout.trim()).slice(-300);
-      throw new Refused(`apex ${entry.words.slice(0, 2).join(' ')} exited ${code} with no result: ${said}`);
+    if (code !== null && result) return { code, result };
+    const said = ((await readText(files.stderr)).trim() || stdout.trim()).slice(-300);
+    if (code === null) return { said };
+    throw new Refused(`apex ${entry.words.slice(0, 2).join(' ')} exited ${code} with no result: ${said}`);
+  }
+
+  /** One that was ended from outside left what a cut leaves, and is asked again like after one. */
+  async function answered(entry: Entry): Promise<Answer> {
+    for (;;) {
+      const got = await ask(entry);
+      if ('result' in got) return got;
+      entry.killed = (entry.killed ?? 0) + 1;
+      await save();
+      const left = (await written(entry)) ?? (await putRight(entry));
+      if (left) return left;
+      if (entry.killed > AGAIN) {
+        throw new Refused(`apex ${entry.words.slice(0, 2).join(' ')} was ended from outside ${entry.killed} times with no result: ${got.said}`, 'needs-owner');
+      }
     }
-    return { code: code!, result };
   }
 
   return {
@@ -196,9 +243,7 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
       }
       let answer: Answer | undefined;
       if (entry) {
-        const { pid } = entry;
-        // a number from before the last start of the computer is another process
-        if (pid && entry.at > now() - uptime() * 1000) await wait(entry, async () => isAlive(pid) && (await sleep(POLL_MS), true));
+        await outlasted(entry);
         answer = (await written(entry)) ?? (await putRight(entry));
       } else {
         const last = (await numbered())[0]?.n ?? 0;
@@ -206,7 +251,7 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
         journal.push(entry);
         await save();
       }
-      answer ??= await ask(entry);
+      answer ??= await answered(entry);
       taken.add(entry);
       // GitHub gave no answer: the same call is made again
       if (answer.result.lost) journal.splice(journal.indexOf(entry), 1);
@@ -217,5 +262,11 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
   };
 }
 
-/** A command that answered with no result: nothing the loop can go on with. */
-export class Refused extends Error {}
+/** A command that gave no result: nothing the loop can go on with. */
+export class Refused extends Error {
+  status: 'needs-owner' | 'failed';
+  constructor(why: string, status: Refused['status'] = 'failed') {
+    super(why);
+    this.status = status;
+  }
+}

@@ -12,10 +12,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { availableParallelism, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, describe, test } from 'node:test';
+import { realGit } from '../build/git.ts';
 import { loop, type Job, type Result } from '../build/loop.ts';
 import { github } from '../github/github.ts';
 import { HostError, type Host } from '../orca/host.ts';
 import { orcaHost } from '../orca/orca.ts';
+import { hold } from '../system/locks.ts';
 import { findPython, run } from '../system/programs.ts';
 import { ToyGitHub } from './toys/github.ts';
 import { MemoryGit } from './toys/git.ts';
@@ -29,7 +31,7 @@ after(() => made.forEach((path) => rmSync(path, { recursive: true, force: true, 
 class Cut extends Error {}
 
 /** what the agent of a unit does, for each unit that does not commit a file of its own name and report done */
-type Does = Record<string, 'conflicts' | 'asks'>;
+type Does = Record<string, 'conflicts' | 'asks' | 'strays'>;
 
 async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does, real = false } = {}) {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'apex-loop-')));
@@ -78,6 +80,10 @@ async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does, real =
       if (unit.startsWith('r') && !unit.startsWith('resolve')) {
         word = 'reviewed';
         writeFileSync(report, '{}');
+        if (does[unit] === 'strays') {
+          delete does[unit];
+          await work.commit(tree, 'changed', 'by a seat that only reads\n');
+        }
       } else if (does[unit] === 'asks') {
         delete does[unit];
         word = 'question';
@@ -94,11 +100,12 @@ async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does, real =
 
   const stopping = { now: false };
   /** a driver: each one is new and knows only what is on disk */
-  const driver = (over: { host?: Host; command?: ToySteps['command'] } = {}) =>
+  const driver = (over: { host?: Host; command?: ToySteps['command']; meanwhile?: () => Promise<unknown> } = {}) =>
     loop({
       host: over.host ?? host, command: over.command ?? steps.command, github: github(repo, hub.run), now: orca.now,
       sleep: async (ms) => {
         orca.time += ms;
+        await over.meanwhile?.();
         await act();
       },
       stopped: async () => stopping.now, admit: async () => ({ admitted: true, commits: 1 }), claudeHome: dir, ...(memory ? { git: memory } : {}),
@@ -109,7 +116,7 @@ async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does, real =
   const state = (id: string) => JSON.parse(readFileSync(join(apex, 'runs', id, 'state.json'), 'utf8'));
   const has = (file: string) => (memory ? file in memory.files(repo) : existsSync(join(repo, file)));
   const commits = async () => (memory ? memory.count(repo) : Number((await git(repo, 'rev-list', '--count', 'HEAD')).out));
-  return { dir, repo, apex, partDirs, orca, host, hub, steps, driver, job, state, stopping, has, commits };
+  return { dir, repo, apex, partDirs, orca, host, hub, memory, steps, driver, job, state, stopping, has, commits };
 }
 
 type World = Awaited<ReturnType<typeof world>>;
@@ -175,6 +182,18 @@ describe('with a real repository', { concurrency: true }, () => {
     assert.match(got.kind === 'needs-owner' ? got.why : '', /core\.hookspath/i);
   });
 
+  test('a change to the shared git setup made after an answer stops the run', async () => {
+    const w = await world({ waves: [['T1']] }, { does: { T1: 'asks' }, real: true });
+    const asked = await w.driver().build(w.job());
+    assert.ok(asked.kind === 'asking', JSON.stringify(asked));
+    const host: Host = { ...w.host, followUp: async (...args) => {
+      await git(w.repo, 'config', 'core.hooksPath', 'elsewhere');
+      return w.host.followUp(...args);
+    } };
+    const got = await w.driver({ host }).build({ ...w.job(), run: asked.run, answer: { worker: asked.worker, text: 'B' } });
+    assert.equal(got.kind, 'needs-owner', `run with core.hooksPath changed after the answer = ${got.kind}, want needs-owner`);
+  });
+
   test('a merge that a cut left unfinished is ended before the next one', async () => {
     const w = await world({ waves: [['T1']] }, { real: true });
     let cut = true;
@@ -190,6 +209,13 @@ describe('with a real repository', { concurrency: true }, () => {
     assert.ok(first instanceof Cut, `the driver that is cut = ${first instanceof Error ? first.stack : JSON.stringify(first)}, want cut`);
     const got = await w.driver({ command }).build(w.job());
     assert.equal(got.kind, 'done', `exit of the next merge = 2, want 0: ${JSON.stringify(got)}`);
+  });
+
+  test('the start of a review is the merge-base with the default branch', async () => {
+    const w = await world({ waves: [] }, { real: true });
+    const first = (await git(w.repo, 'rev-parse', 'HEAD')).out;
+    await git(w.repo, 'commit', '-q', '--allow-empty', '-m', 'of the phase');
+    assert.equal(await realGit.base(w.repo, 'HEAD'), first);
   });
 
   test('read by today’s commands', async () => {
@@ -252,6 +278,34 @@ test('rule 52: the reason of an end names no folder of this computer', async () 
   assert.equal(got.kind === 'needs-owner' && got.why, 'no tool in repo nor in repo/x');
 });
 
+test('a change to the shared git setup is not forgotten when the ending of the run fails once', async () => {
+  const w = await world({ waves: [['T1']] });
+  w.memory!.compare = async () => ['git config core.hookspath changed'];
+  const remove = w.memory!.removeWorktree;
+  w.memory!.removeWorktree = async () => {
+    w.memory!.removeWorktree = remove;
+    throw new Cut();
+  };
+  await assert.rejects(w.driver().build(w.job()), Cut);
+  const got = await w.driver().build(w.job());
+  assert.equal(got.kind, 'needs-owner', `run whose ending failed once = ${got.kind}, want needs-owner`);
+});
+
+test('rule 52: the reason of an end names no folder of a plan that is kept outside the repository', async () => {
+  const w = await world({ waves: [['T1']] });
+  const partDir = join(w.dir, 'plans', '01-toy');
+  mkdirSync(partDir, { recursive: true });
+  const command: ToySteps['command'] = async (words, files) => {
+    if (words[1] !== 'merge') return w.steps.command(words, files);
+    writeFileSync(files.stdout, JSON.stringify({ ok: false, next: 'owner', why: `no plan in ${partDir}` }));
+    writeFileSync(files.stderr, '');
+    return { pid: 4_000_000, ended: Promise.resolve(1) };
+  };
+  const got = await w.driver({ command }).build(w.job(partDir));
+  assert.equal(got.kind, 'needs-owner');
+  assert.equal(got.kind === 'needs-owner' && got.why, 'no plan in 01-toy', `why = ${got.kind === 'needs-owner' && got.why}`);
+});
+
 test('a council seat that cannot run is replaced by Claude, and state.json says so', async () => {
   const w = await world({ waves: [['T1']], council: true });
   done(await w.driver().build(w.job()));
@@ -310,6 +364,113 @@ test('a workspace whose creation was cut is removed through the host, like any o
   done(got);
   const { kept, removed } = w.state(got.run).result;
   assert.deepEqual([kept.length, removed.length], [0, 1], `workspaces left behind = ${kept.length}, want 0: ${JSON.stringify(kept)}`);
+});
+
+test('a workspace that the host refuses to remove is kept with the reason, and the run ends', async () => {
+  const w = await world({ waves: [['T1']] });
+  const host: Host = { ...w.host, workspaceRemove: async () => {
+    throw new HostError('refused', 'the workspace is open');
+  } };
+  const got = await w.driver({ host }).build(w.job()).catch(() => undefined);
+  assert.equal(got?.kind, 'done', `result after a refused removal = ${got?.kind ?? 'none'}, want done`);
+  assert.deepEqual(w.state(got!.run).result.kept.map((k: { why: string }) => k.why), ['the workspace is open']);
+});
+
+test('a plan that `wave new` refuses ends the thread with the reason, and no answer at all is a fault', async () => {
+  const w = await world({ waves: [['T1']] });
+  const answers = (code: number | null, text: string): ToySteps['command'] => async (_words, files) => {
+    writeFileSync(files.stdout, '');
+    writeFileSync(files.stderr, text);
+    return { pid: 4_000_000, ended: Promise.resolve(code) };
+  };
+  let faults = 0;
+  let got: Result | undefined;
+  while (!got && faults < 3) {
+    got = await w.driver({ command: answers(2, `apex wave new: no plan in ${w.partDirs[0]}\n`) }).build(w.job()).catch(() => (faults++, undefined));
+  }
+  assert.equal(got?.kind, 'needs-owner', `thread with a refused plan = ${got?.kind ?? 'running'} with ${faults} faults, want needs-owner`);
+  assert.equal(got?.kind === 'needs-owner' && got.why, 'apex wave new exited 2: apex wave new: no plan in 01-toy');
+  await assert.rejects(w.driver({ command: answers(null, '') }).build(w.job()), /apex wave new/);
+});
+
+test('`wave new` hears a stop, and is waited for two hours at most', async () => {
+  const w = await world({ waves: [['T1']] });
+  w.stopping.now = true;
+  assert.equal((await w.driver().build(w.job())).kind, 'stopped');
+  assert.equal(w.steps.calls.length, 0, `calls made after a stop was asked = ${w.steps.calls.length}, want 0`);
+  w.stopping.now = false;
+  const never: ToySteps['command'] = async () => ({ pid: 4_000_000, ended: new Promise<number>(() => {}) });
+  await assert.rejects(w.driver({ command: never }).build(w.job()), /did not end within two hours/);
+});
+
+test('a review that was discarded stays discarded after a cut', async () => {
+  const w = await world({ waves: [['T1']] }, { does: { r1: 'strays' } });
+  done(await w.driver().build(w.job()));
+  let cut = true;
+  const command: ToySteps['command'] = async (words, files) => {
+    if (cut && words[1] === 'findings') {
+      cut = false;
+      throw new Cut();
+    }
+    return w.steps.command(words, files);
+  };
+  await assert.rejects(w.driver({ command }).review(w.job()), Cut);
+  done(await w.driver({ command }).review(w.job()));
+  const call = w.steps.calls.findLast((words) => words[1] === 'findings')!;
+  const given = call.slice(call.indexOf('--report') + 1).join(' ');
+  assert.match(given, /-a2/, `reports given to wave findings after a cut = ${/-a2/.test(given) ? 'the second' : 'the discarded one'}, want the second`);
+});
+
+test('a default branch that a resolver brought in moves the start of the review', async () => {
+  const w = await world({ waves: [['T1']] });
+  done(await w.driver().build(w.job()));
+  const start = (await w.memory!.head(w.repo))!;
+  const moved = 'b'.repeat(40);
+  w.memory!.base = async (_repo, head) => (head === start ? start : moved);
+  const brief = join(w.dir, 'resolve-9.md');
+  writeFileSync(brief, 'resolve it\n');
+  let conflict = true;
+  const command: ToySteps['command'] = async (words, files) => {
+    if (!conflict || !words.includes('--update')) return w.steps.command(words, files);
+    conflict = false;
+    writeFileSync(files.stdout, JSON.stringify({ ok: false, next: 'resolve', why: 'origin/main conflicts', unit: 'resolve-9', brief, remaining: [] }));
+    writeFileSync(files.stderr, '');
+    return { pid: 4_000_000, ended: Promise.resolve(1) };
+  };
+  const got = await w.driver({ command }).review(w.job());
+  done(got);
+  const review = w.steps.calls.find((words) => words[1] === 'review')!;
+  const from = review[review.indexOf('--from') + 1];
+  assert.equal(from, moved, `review from = ${from === start ? 'the old base' : from}, want the new merge-base`);
+  assert.equal(w.state(got.run).args.base, moved);
+});
+
+test('a thread whose pull request is not open any more waits for the owner', async () => {
+  const w = await world({ waves: [['T1']] });
+  done(await w.driver().build(w.job()));
+  w.hub.pulls[0]!.state = 'CLOSED';
+  const got = await w.driver().review(w.job());
+  assert.equal(got.kind, 'needs-owner', `thread whose pull request was closed = ${got.kind}, want needs-owner`);
+  assert.match(got.kind === 'needs-owner' ? got.why : '', /no pull request of apex\/phase is open/);
+});
+
+test('a step that is ended from outside is asked again, three times at most', async () => {
+  let asked = 0;
+  const killed = (w: World, times: number): ToySteps['command'] => async (words, files) => {
+    if (!words.includes('--branches') || ++asked > times) return w.steps.command(words, files);
+    writeFileSync(files.stdout, '');
+    writeFileSync(files.stderr, 'out of memory\n');
+    return { pid: 4_000_000, ended: Promise.resolve(null) };
+  };
+  const once = await world({ waves: [['T1']] });
+  const got = await once.driver({ command: killed(once, 1) }).build(once.job());
+  assert.equal(got.kind, 'done', `thread after one killed step = ${got.kind}, want done`);
+  asked = 0;
+  const always = await world({ waves: [['T1']] });
+  const ended = await always.driver({ command: killed(always, 9) }).build(always.job());
+  assert.equal(ended.kind, 'needs-owner', JSON.stringify(ended));
+  assert.match(ended.kind === 'needs-owner' ? ended.why : '', /ended from outside 4 times.*out of memory/);
+  assert.equal(asked, 4);
 });
 
 test('findings in place of tasks: one fixer, then the checks', async () => {
@@ -375,6 +536,39 @@ describe('cut', () => {
     }
     return { w, points };
   }
+
+  test('a step that outlives its driver is waited for, not started again', async () => {
+    const w = await world({ waves: [['T1']] });
+    let atWork = 0;
+    let most = 0;
+    let cut = true;
+    let goOn: (() => Promise<void>) | undefined;
+    const command: ToySteps['command'] = async (words, files) => {
+      if (!words.includes('--branches')) return w.steps.command(words, files);
+      most = Math.max(most, ++atWork);
+      if (!cut) {
+        const got = await w.steps.command(words, files);
+        atWork--;
+        return got;
+      }
+      cut = false;
+      // the step holds its lock and works on without the driver, and ends a few looks of the next one later
+      const lock = files.lock ? await hold(files.lock, 0) : undefined;
+      let looks = 30;
+      goOn = async () => {
+        if (--looks) return;
+        goOn = undefined;
+        await w.steps.command(words, files);
+        atWork--;
+        lock?.close();
+      };
+      throw new Cut();
+    };
+    await assert.rejects(w.driver({ command }).build(w.job()), Cut);
+    const got = await w.driver({ command, meanwhile: async () => goOn?.() }).build(w.job());
+    assert.equal(most, 1, `steps at work at once = ${most}, want 1`);
+    done(got);
+  });
 
   for (const [name, parts, threadOf] of [['a thread', ['01-toy'], true], ['a part of a phase', ['01-a'], false]] as const) {
     test(`${name}: a cut at each step and each start changes no count`, async () => {

@@ -11,7 +11,7 @@ import { realGit, type Git } from './git.ts';
 import type { Snapshot } from './guard.ts';
 import { promptWriter, type Job as Text } from './prompt.ts';
 import { openRun, type RunFiles, type RunState } from './runfiles.ts';
-import { judging, once, Refused, type Command, type Entry, type Json } from './steps.ts';
+import { judging, once, Refused, within, type Command, type Entry, type Json } from './steps.ts';
 import { workers, type Worker } from './workers.ts';
 
 const POLL_MS = 5000;
@@ -95,6 +95,11 @@ interface Task {
   judge: (line: string, rec: Worker) => Promise<boolean>;
 }
 
+/** A seat whose review was discarded for what it left: never judged, also by a later driver. */
+type Seat = Worker & { discarded?: string };
+
+const retold = (left: string) => `\nYour last attempt left changes in its worktree (${left}) and its review was discarded. You read and write nothing but your report.`;
+
 /** `state.json` has these beside what runfiles.ts names. */
 type State = RunState & {
   qa?: Record<string, { q: string; a: string }[]>;
@@ -149,15 +154,28 @@ export function loop({
     const words = ['wave', 'new', '--part-dir', job.partDir, '--branch', job.branch];
     if (review) words.push('--from', 'close');
     else if (job.findings) words.push('--fix', job.findings);
-    const got = await once(command, words, join(job.apex, 'new'));
-    if (got.code !== 0 || !got.result) throw new Error(`apex wave new exited ${got.code}: ${(got.stderr.trim() || got.stdout.trim()).slice(-600)}`);
+    if (await stopped()) throw new Waits();
+    const got = await once(command, words, join(job.apex, 'new'), (ended) => within(words, now(), ended, { now, sleep }));
+    const reason = String(got.result?.why ?? (got.stderr.trim() || got.stdout.trim())).slice(-600);
+    const failed = `apex wave new exited ${got.code}: ${reason}`;
+    // it answered that it will not: the next driver would hear the same
+    if (got.code && reason) throw new End('needs-owner', failed);
+    if (got.code !== 0 || !got.result) throw new Error(failed);
     const args = got.result as Json;
     return openRun(job.apex, { run: args.run, branch: job.branch, part_dir: job.partDir, args, flags: {} });
   }
 
   /** One entry over one run: what `work` returns is why it ended well. */
   async function drive(job: Job, review: boolean, work: (run: Run) => Promise<string>): Promise<Result> {
-    const files = await open(job, review);
+    let files: RunFiles;
+    try {
+      files = await open(job, review);
+    } catch (error) {
+      // there is no run yet to keep the end in
+      if (error instanceof Waits) return { kind: 'stopped', run: '', why: 'stopped' };
+      if (error instanceof End) return { kind: error.status, run: '', why: withoutPaths(error.message, [job.repo, job.mainCheckout, job.partDir]) };
+      throw error;
+    }
     const state = files.state as State;
     try {
       const id = state.run;
@@ -180,7 +198,7 @@ export function loop({
         }
         const faults = error instanceof HostError && error.kind === 'refused';
         if (!(error instanceof End || error instanceof Refused || faults)) throw error;
-        await run.finish(error instanceof End ? error.status : 'failed', error.message);
+        await run.finish(error instanceof End || error instanceof Refused ? error.status : 'failed', error.message);
       }
       return ended();
     } finally {
@@ -235,10 +253,13 @@ export function loop({
     async function launch(task: Task): Promise<string> {
       const { unit, role, seat } = task;
       let attempt = (launched[unit] ?? 0) + 1;
-      // a worker that a stop ended is not judged: the next one does its task
-      while ((state.workers[`${unit}/${attempt}`] as Worker | undefined)?.outcome?.kind === 'stopped') attempt++;
+      let known: Seat | undefined;
+      // a worker that a stop ended or whose review was discarded is not judged: the next one does its task
+      while ((known = state.workers[`${unit}/${attempt}`] as Seat | undefined) && (known.outcome?.kind === 'stopped' || known.discarded)) {
+        if (known.discarded) task.note = retold(known.discarded);
+        attempt++;
+      }
       launched[unit] = attempt;
-      const known = state.workers[`${unit}/${attempt}`] as Worker | undefined;
       const { agent, model } = seat === 'council' && state.fallback ? { agent: 'claude', model: state.fallback.model } : task;
       const want = { unit, role, attempt, agent, model, title: `${basename(job.partDir)} ${unit} (${role}${attempt > 1 ? `, #${attempt}` : ''})`, stopAtLimit: seat === 'council' };
       if (known) return life.start({ ...want, worktree: known.worktree, brief: known.brief });
@@ -307,7 +328,8 @@ export function loop({
             const left = await git.stray(rec.worktree, task.head);
             if (left.length) {
               if (launched[task.unit]! > 1) throw new End('needs-owner', `${task.unit}, a read-only seat, left changes in its worktree: ${left.slice(0, 5).join(', ')}`);
-              task.note = `\nYour last attempt left changes in its worktree (${left.slice(0, 5).join(', ')}) and its review was discarded. You read and write nothing but your report.`;
+              (rec as Seat).discarded = left.slice(0, 5).join(', ');
+              await save();
               queue.unshift(task);
               continue;
             }
@@ -319,9 +341,12 @@ export function loop({
       const before = snaps[n];
       if (before !== 'ok') {
         const changes = await git.compare(job.repo, before!);
-        snaps[n] = 'ok';
-        await save();
+        // the start is kept while the group can go on: after a question, and until a run that ends for a change has ended
         if (changes.length) throw new End('needs-owner', `the shared git setup changed while ${tasks.map((t) => t.unit).join(', ')} ran: ${changes.join('; ')}`);
+        if (!asking) {
+          snaps[n] = 'ok';
+          await save();
+        }
       }
       if (asking) throw new Waits(asking);
     }
@@ -503,13 +528,21 @@ export function loop({
       if (!before) throw new End('failed', 'git rev-parse HEAD failed');
       await save();
       self.head = before;
-      let from: string = args.base;
-      const updated = await merge([], { update: true });
-      if (self.head !== before) {
-        from = updated.base ?? from;
-        // the merged head is gated before the review, so that the seats read what a fix of it changes
-        await merge([], { final: true });
-      }
+      await merge([], { update: true });
+      // the merged head is gated before the review, so that the seats read what a fix of it changes
+      if (self.head !== before) await merge([], { final: true });
+      // asked of git for the head the run has, so that a driver that goes on hears the same: a resolver or a fixer brings the
+      // default branch in without saying where the review then starts
+      const startAt = async () => {
+        const base = (await git.base(job.repo, self.head)) ?? (args.base as string);
+        if (base !== args.base) {
+          args.base = base;
+          await save();
+        }
+        return base;
+      };
+      let start = await startAt();
+      let from = start;
       for (;;) {
         state.step = 'review';
         const fix = await reviewPass(from);
@@ -519,7 +552,9 @@ export function loop({
         const fixer = executor(fix.unit, args.models.fixer, fix.brief, fix.head);
         await group([fixer]);
         await merge([fixer.branch!], { final: true, findings: fix.ids });
-        from = was;
+        const next = await startAt();
+        from = next === start ? was : next;
+        start = next;
       }
       const why = `the closing review passed on ${self.head.slice(0, 8)}${state.owed?.length ? `; the record cannot pass without the owner: ${state.owed.join(', ')}` : ''}`;
       // `wave close --reuse` takes only a run that says it is done
@@ -527,7 +562,9 @@ export function loop({
       const pr = await github.openPullRequest(job.branch);
       const { code, result } = await judge.step(['wave', 'close', '--phase', job.partDir, '--reuse', '--no-arm', ...(pr ? ['--pr', `${pr.number}`] : [])]);
       state.posted = true;
-      if (code !== 0) await finish('needs-owner', `the record was not posted: ${String(result.text).trim().split('\n').slice(-3).join('; ')}`);
+      // with no pull request `wave close` posts nothing and still exits 0
+      const unposted = code !== 0 ? String(result.text).trim().split('\n').slice(-3).join('; ') : pr ? '' : `no pull request of ${job.branch} is open`;
+      if (unposted) await finish('needs-owner', `the record was not posted: ${unposted}`);
       await save();
       return why;
     }
@@ -537,7 +574,7 @@ export function loop({
       await stopAll();
       const kept: unknown[] = [];
       const removed: unknown[] = [];
-      const paths = [job.repo, job.mainCheckout, ...state.worktrees.map((w) => w.path), ...all().map((w) => w.worktree)];
+      const paths = [job.repo, job.mainCheckout, job.partDir, ...state.worktrees.map((w) => w.path), ...all().map((w) => w.worktree)];
       // one that could not be released may still be writing in its worktree
       const held = new Set(all().filter((w) => w.dispatch && !w.released).map((w) => w.worktree));
       for (const record of [...state.worktrees]) {
@@ -546,7 +583,11 @@ export function loop({
           kept.push({ worktree: record.path, branch: record.branch, why: 'its worker could not be released, so it may still be using it' });
           continue;
         }
-        const got = await git.removeWorktree(host, record, job.repo);
+        // one the host does not remove stays and is named: the run has its result all the same
+        const got = await git.removeWorktree(host, record, job.repo).catch((error: unknown) => {
+          if (!(error instanceof HostError)) throw error;
+          return { removed: false, notes: [error.message] };
+        });
         if (got.removed) {
           removed.push({ worktree: record.path, branch: record.branch });
           state.worktrees.splice(state.worktrees.indexOf(record), 1);

@@ -196,6 +196,10 @@ export async function drive(home: string, folder: string, tools: () => Promise<D
   }
 }
 
+/** `apex <words>` in `repo`, apart from the driver; a step is told the file of its lock. */
+export const stepsIn = (python: string, apex: string, repo: string): Command => (words, files) =>
+  startWithFiles(python, [apex, ...words], files, { cwd: repo, ...(files.lock ? { env: { ...process.env, APEX_STEP_LOCK: files.lock } } : {}) });
+
 /** The real steps, host and GitHub, with the Apex of this version folder. */
 async function realTools(): Promise<DriverTools> {
   const python = await findPython();
@@ -203,7 +207,7 @@ async function realTools(): Promise<DriverTools> {
   const apex = join(import.meta.dirname, '../..', 'bin', 'apex');
   return {
     host: orcaHost(),
-    command: (repo) => (words, files) => startWithFiles(python, [apex, ...words], files, { cwd: repo }),
+    command: (repo) => stepsIn(python, apex, repo),
     github: (repo) => github(repo),
   };
 }
