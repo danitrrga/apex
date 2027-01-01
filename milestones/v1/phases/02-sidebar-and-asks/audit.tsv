@@ -33,3 +33,7 @@ date	kind	sha	detail	rc
 2026-12-31T19:24:57Z	stage	2da6ce5eaec969f75654dc7539a1f8d20c043a20	planning 02.8 and 02.9 are planned: the link of a folder to its project	
 2026-12-31T19:24:58Z	stage	2da6ce5eaec969f75654dc7539a1f8d20c043a20	postmortem a Gemini seat read both new plans against the code; two blockers and four more points, all taken in; the lead read the result	
 2026-12-31T19:25:09Z	stage	2da6ce5eaec969f75654dc7539a1f8d20c043a20	executing part 2 branch apex/v1-02-new-page, in its closing review; part 3 branch apex/v1-02-chat-cards	
+2027-01-01T01:13:45Z	stage	fef3647794f27fd300dc0308be7ff024f090bcb8	phase-review the plan takes in one small part, 02.10, for the owner's wish of 1 January; 02.7 is built and not reviewed yet	
+2027-01-01T01:13:49Z	stage	fef3647794f27fd300dc0308be7ff024f090bcb8	planning 02.10 is planned: the severity of a pull request as a tag, in the drawing the owner chose	
+2027-01-01T01:13:54Z	stage	fef3647794f27fd300dc0308be7ff024f090bcb8	postmortem a Gemini seat read the proposal against the code; two blockers and three more points, all taken in; then the owner chose drawing A	
+2027-01-01T01:13:58Z	stage	fef3647794f27fd300dc0308be7ff024f090bcb8	executing part 3 branch apex/v1-02-mail-titles	

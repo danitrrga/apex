@@ -71,6 +71,13 @@
       "depends_on": [],
       "tests": [{"run": "python3 tests/test_plugins.py", "measures": "what each project of a group has in its settings file", "red": "on today's code: `shows of shop = None, want [shop, till]`"}],
       "size": "small", "ui": false, "review": "blocking"
+    },
+    {
+      "id": "T10", "part": 3, "subphase": "02.10-severity", "type": "feature", "wave": 7,
+      "files": ["orca/src/reader/", "orca-ui/src/", "orca-ui/preview/", "orca/panel/", "docs/agent-guide.md"],
+      "depends_on": ["T3"],
+      "tests": [{"run": "node orca-ui/test.mjs pulls", "measures": "the severity of a pull request and the tags that decided it", "red": "on today's code: `#7 is severity undefined, want critical, decided by gate and keystone, also docs`"}],
+      "size": "small", "ui": true, "review": "blocking"
     }
   ],
   "not_built": [
@@ -84,7 +91,8 @@
   "later": [
     {"what": "The removal of `apex panel`", "why": "The factory phase measures itself with it. The lead files it as an issue for after the pull request that brings 07.1, 07.3 and 07.4 to master."},
     {"what": "Why an agent stopped, when it ended, and the price over time", "why": "The new loop of the factory phase writes them as optional fields. The page has their places."},
-    {"what": "The website's list of commands is made from texts that are not in this repository", "why": "The factory's plan found it. This phase changes two entries by hand; the lead changes the source too, or files it."}
+    {"what": "The website's list of commands is made from texts that are not in this repository", "why": "The factory's plan found it. This phase changes two entries by hand; the lead changes the source too, or files it."},
+    {"what": "The expected severity of work without a pull request, and its dashed pill on the subphases that are not done", "why": "They need the tag rules in TypeScript, which 07.8 of the factory phase brings. `02.10-severity/plan.md` has the drawing and the measured numbers."}
   ]
 }
 ---
@@ -109,6 +117,7 @@
 | 02.5 The decision page (can come at any time) | The next page that asks you something, in the new look | Look. It merges by itself |
 | 02.6 The consent window (can come at any time) | The new order, on your Linux PC | Merge one pull request. Then `plasma update` on the Linux PC, whenever you sit there |
 | 02.8 and 02.9 A folder says which project it belongs to (new, your wish of 31 December) | The same sidebar in the folder of your bot, with the phases of Plasma and Apex together | Merge two pull requests at most, one of them a line in your settings repository |
+| 02.10 Why a pull request is yours (new, your wish of 1 January) | In "Before the merge" a pill with the severity and the tags that decided it | It merges by itself |
 | 02.7 The titles of the mails, last | Readable rows above the cards | It merges by itself. Then the second and last time that Apex goes live: the same one line |
 
 So: two merges of real work, two merges of one line, a yes in Orca, a look at four things, and the Linux PC when it suits you.
@@ -150,11 +159,14 @@ Five pieces for the owner to review, in nine folders. Two of the pieces have a s
 | 02.5 | the decision page | its options as tabs, the bar at the bottom |
 | 02.6 | the consent window | a calmer order, on Linux |
 | 02.8, 02.9 | the sidebar | "The sidebar is the same wherever the owner is, also in the folder of a bot" |
+| 02.10 | the sidebar | "The severity of a pull request is a tag in "Before the merge"" |
 | 02.7 | the cards | "Orca's own message rows [...] get a title a person can read" |
 
 In commands and stage rows, "part 3" is the folder 02.3.
 
 **Added on 31 December: 02.8 and 02.9,** the link of a folder to its project, one small task in Apex and one in Plasma, because a run works in one repository. They need nothing from each other and come after 02.4 and before 02.7.
+
+**Added on 1 January: 02.10,** the severity of a pull request, one small task in Apex. The owner chose its look from two drawings. It comes after 02.7.
 
 **Order.** 02.1, 02.2, 02.3, 02.4 and 02.7 are in Apex, one after the other on one branch. 02.5 and 02.6 are in two other repositories and start beside 02.1, one at a time. While 02.2 waits for the owner's merge, the lead already builds 02.3 on top of it; only the pull request of 02.3 waits. 02.4 is built beside 02.3 since 2026-12-31, on a branch of its own from the head of 02.2, because the owner asked for the cards; the texts that both change are joined by whoever merges second.
 
@@ -183,6 +195,7 @@ In commands and stage rows, "part 3" is the folder 02.3.
 | 02.8 | `apex wave run` in Apex's worktree | `apex wave close` of its folder | by its tags |
 | 02.9 | `apex wave run` in a worktree of Plasma on `apex/v1-02-folder-link` | `apex wave close --phase <its folder> --pr <N>` there | by its tags |
 | 02.7 | `apex wave run` in Apex's worktree | the same with 02.7 | high: GitHub |
+| 02.10 | the same | the same with 02.10 | medium: GitHub |
 
 A close is always given one folder, never the phase. So no record ever covers two repositories (danitrrga/apex issue 134), and each reviewer is asked only for the criteria of that folder. The five criteria of this file are never asked of a reviewer: the lead checks them with the owner. After each merge the branch starts again from the new default branch. The severity is what the catalogue says today for the listed files; the close prints the real one.
 
