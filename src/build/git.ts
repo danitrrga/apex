@@ -1,10 +1,8 @@
 // What the loop and the driver ask of git, as one interface: the real one is the default, and a test has one in memory.
 import { resolve } from 'node:path';
-import { run } from '../system/programs.ts';
+import { git } from '../system/programs.ts';
 import { compare, snapshot, stray } from './guard.ts';
 import { makeWorktree, prepareWorktree, removeWorktree } from './worktrees.ts';
-
-const git = (cwd: string, ...args: string[]) => run('git', ['-C', cwd, ...args]);
 
 export interface Git {
   /** the commit of HEAD, or nothing when git cannot say */

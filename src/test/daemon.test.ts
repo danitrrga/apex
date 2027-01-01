@@ -25,9 +25,10 @@ import type { Host } from '../orca/host.ts';
 import { orcaHost } from '../orca/orca.ts';
 import { hold, isHeld } from '../system/locks.ts';
 import { isAlive, startWithFiles } from '../system/processes.ts';
+import { turn, unitOf } from './toys/agent.ts';
 import { ToyGitHub } from './toys/github.ts';
 import { ToyOrca } from './toys/orca.ts';
-import { git, ToySteps, withWorktrees } from './toys/steps.ts';
+import { git, gitWork, ToySteps, withWorktrees } from './toys/steps.ts';
 
 const ROLE = process.env.APEX_TEST_ROLE;
 const SELF = import.meta.filename;
@@ -46,28 +47,10 @@ function toys(dir: string, main: string, { does = {} as Record<string, 'asks'>, 
   async function act(): Promise<void> {
     for (const worker of orca.workers) {
       if (worker.state !== 'ready' || world.idle) continue;
-      const tree = worker.workspace;
-      const unit = /[\\/]([^\\/]+)-\d+\.md$/.exec(worker.brief)![1]!;
-      const run = (await git(tree, 'branch', '--show-current')).out.replace(/^apex-wt\//, '').replace(new RegExp(`-${unit}(-a\\d+)?$`), '');
-      const folder = join(tree, '.apex-agent', run, unit);
-      mkdirSync(folder, { recursive: true });
-      const report = join(folder, 'report.json');
-      let word = 'done';
-      if (/^r\d/.test(unit)) {
-        word = 'reviewed';
-        writeFileSync(report, '{}');
-      } else if (does[unit] === 'asks') {
-        delete does[unit];
-        word = 'question';
-        writeFileSync(report, JSON.stringify({ status: 'question', question: 'A or B?' }));
-      } else {
-        writeFileSync(join(tree, unit), `${unit}\n`);
-        await git(tree, 'add', unit);
-        await git(tree, 'commit', '-q', '-m', unit);
-        writeFileSync(report, JSON.stringify({ status: 'done', branch: (await git(tree, 'branch', '--show-current')).out }));
-      }
-      orca.says(worker.dispatch, `${word} ${report} commits=1`);
-      orca.settles(worker.dispatch);
+      const unit = unitOf(worker);
+      const asks = does[unit] === 'asks';
+      if (asks) delete does[unit];
+      await turn(orca, gitWork, worker, asks ? { asks: 'A or B?' } : {});
     }
   }
 

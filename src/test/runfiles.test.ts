@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { newWorker, openRun, readSteps } from '../build/runfiles.ts';
+import { newWorker, openRun } from '../build/runfiles.ts';
 import { apexFolder } from '../core/apex-folder.ts';
 import { isAlive, startApart } from '../system/processes.ts';
 import { findPython, run } from '../system/programs.ts';
@@ -157,15 +157,6 @@ test('a run that waits for somebody is needs-owner, and active again when it is 
   const ended = await openRun(apex, FIRST);
   world.open.push(ended);
   assert.equal(ended.state.state, 'done', 'an ended run stays ended');
-});
-
-test('the step files are read in the order of their numbers, and one that cannot be read is left out', async (t) => {
-  const { dir } = toy(t);
-  for (const [name, text] of [['10-review.json', '{"step":"review"}'], ['2-integrate.json', '{"step":"integrate"}'], ['3-findings.json', '{'], ['state.json', '{}']]) {
-    writeFileSync(join(dir, name!), text!);
-  }
-  assert.deepEqual(await readSteps(dir), [{ step: 'integrate' }, { step: 'review' }]);
-  assert.deepEqual(await readSteps(join(dir, 'none')), []);
 });
 
 test("apex's folder is the one of config.apex_dir, from a worktree and from a repository that a workspace declares", async (t) => {

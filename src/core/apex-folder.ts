@@ -2,19 +2,19 @@
 import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
-import { run } from '../system/programs.ts';
+import { git } from '../system/programs.ts';
 
-async function git(args: string[]): Promise<string> {
-  const ran = await run('git', args);
+async function gitOut(cwd: string, ...args: string[]): Promise<string> {
+  const ran = await git(cwd, ...args);
   return ran.code === 0 ? ran.stdout.trim() : '';
 }
 
 /** The main working tree and the common git folder of the repository `cwd` is in. */
 async function repository(cwd: string): Promise<{ main: string; common: string }> {
-  const answer = await git(['-C', cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir']);
+  const answer = await gitOut(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir');
   if (!answer) throw new Error(`not in a git repository: ${cwd}`);
   const common = resolve(answer);
-  const worktree = await git(['config', '--file', join(common, 'config'), '--get', 'core.worktree']);
+  const worktree = await gitOut(cwd, 'config', '--file', join(common, 'config'), '--get', 'core.worktree');
   if (worktree) return { main: resolve(common, worktree), common };
   if (basename(common) === '.git') return { main: dirname(common), common };
   throw new Error(`cannot find the main checkout: the git dir ${common} is not a .git folder and names no work tree`);

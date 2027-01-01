@@ -19,6 +19,7 @@ import { HostError, type Host } from '../orca/host.ts';
 import { orcaHost } from '../orca/orca.ts';
 import { hold } from '../system/locks.ts';
 import { findPython, run } from '../system/programs.ts';
+import { turn, unitOf } from './toys/agent.ts';
 import { ToyGitHub } from './toys/github.ts';
 import { MemoryGit } from './toys/git.ts';
 import { ToyOrca } from './toys/orca.ts';
@@ -69,32 +70,11 @@ async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does, real =
   const act = async () => {
     for (const worker of orca.workers) {
       if (worker.state !== 'ready') continue;
-      const tree = worker.workspace;
-
-      const id = /[\\/]([^\\/]+)-\d+\.md$/.exec(worker.brief)![1]!;
-      const unit = id as string;
-      const folder = join(tree, '.apex-agent', (await work.branch(tree)).replace(/^apex-wt\//, '').replace(new RegExp(`-${unit}(-a\\d+)?$`), ''), unit);
-      mkdirSync(folder, { recursive: true });
-      const report = join(folder, 'report.json');
-      let word = 'done';
-      if (unit.startsWith('r') && !unit.startsWith('resolve')) {
-        word = 'reviewed';
-        writeFileSync(report, '{}');
-        if (does[unit] === 'strays') {
-          delete does[unit];
-          await work.commit(tree, 'changed', 'by a seat that only reads\n');
-        }
-      } else if (does[unit] === 'asks') {
-        delete does[unit];
-        word = 'question';
-        writeFileSync(report, JSON.stringify({ status: 'question', question: 'A or B?' }));
-      } else {
-        const file = does[unit] === 'conflicts' || unit.startsWith('resolve') ? 'shared' : unit;
-        await work.commit(tree, file, `${unit}\n`);
-        writeFileSync(report, JSON.stringify({ status: 'done', branch: await work.branch(tree) }));
-      }
-      orca.says(worker.dispatch, `${word} ${report} commits=1`);
-      orca.settles(worker.dispatch);
+      const unit = unitOf(worker);
+      const how = does[unit];
+      // once: the next agent of the unit does its task
+      if (how === 'asks' || how === 'strays') delete does[unit];
+      await turn(orca, work, worker, { asks: how === 'asks' ? 'A or B?' : undefined, strays: how === 'strays', file: how === 'conflicts' ? 'shared' : undefined });
     }
   };
 

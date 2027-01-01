@@ -73,6 +73,8 @@ export interface RunOptions {
   timeoutMs?: number;
 }
 
+export const git = (cwd: string, ...args: string[]) => run('git', ['-C', cwd, ...args]);
+
 /** Runs a program to its end. A run cut by the time limit, a signal or the size limit is an error, never a short answer. */
 export async function run(program: string, args: string[], options: RunOptions = {}): Promise<Output> {
   const { input, timeoutMs = 120_000, ...where } = options;
