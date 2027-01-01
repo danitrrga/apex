@@ -122,7 +122,7 @@ test('a question is told the moment it comes, while the others go on', async () 
   const host: Host = { ...w.host, async look(agent) {
     const worker = w.orca.worker(agent);
     // the second builder is at work until the question has been told, or for long enough to see that it is not
-    if (slow && /T2-\d+\.md$/.test(worker.brief)) return { idle: false };
+    if (slow && /T2-\d+\.md$/.test(worker.brief)) return { idle: false, exited: false, waiting: false };
     return w.host.look(agent);
   } };
   let looks = 0;
