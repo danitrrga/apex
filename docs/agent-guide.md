@@ -633,7 +633,8 @@ The factory's daemon leads threads with nobody watching. A thread is one build a
 workspace of its own, up to the review record on its draft pull request. `apex daemon start` starts it in the background; it first looks
 for `git`, `gh` with its login, `gitleaks`, Python and Orca, and says what is missing (exit 1). `run` runs it in front, for a server's
 own service (exit 1 when one runs already). `stop` ends the daemon only. `status` says whether it runs and lists each thread with its
-status (`queued`, `running`, `waiting` for an answer, `stopped`, `done`, `needs-owner`, `failed`), what waits for the owner first.
+status (`queued`, `running`, `waiting` for an answer, `stopped`, `done`, `needs-owner`, `failed`), what waits for the owner first, and the
+last thing told about it: a question, a quiet agent, an agent that waits at a usage limit.
 
 Every two seconds it takes the requests and starts a driver for each thread that may move: one program for each thread, started apart, so
 that it lives on when the daemon ends. A driver ends when its thread waits for somebody or has ended. One that fails writes why on its
