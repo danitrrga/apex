@@ -184,6 +184,8 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
     const files = { stdout: join(folder, 'out', `${at}.out`), stderr: join(folder, 'out', `${at}.err`) };
     const { pid, ended } = await command(entry.words, files);
     entry.pid = pid;
+    // the two hours are of this start, not of the first one
+    entry.at = now();
     await save();
     const code = await within(entry.words, entry.at, ended, { now, sleep, meanwhile });
     const stdout = await readText(files.stdout);
