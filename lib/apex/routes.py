@@ -50,11 +50,18 @@ ROWS = [
     ("tags label", None, "tags", ["label"], "put the parcel of base...HEAD on its PR as labels, a severity only raised: --pr N [--base REF] [--phase DIR]"),
     ("tags arm", None, "tags", ["arm"], "arm GitHub's auto-merge on a PR as the owner when the review gate would let it merge, else say why not: --pr N"),
     ("tags record", None, "tags", ["record"], "check a review record, or post it on the PR: (--check FILE | --post --pr N FILE) [--head SHA] [--base REF]"),
+    ("tags judge", None, "tags", ["judge"], "for another program, in JSON: the severity and tags of paths, what patterns cover, a catalogue checked: --ask FILE"),
     # the UI walk
     ("walk start", None, "walk", ["start"], "start the app and a headless browser for a part's walk, and arm the run: --dir D --part N --round K [--repo P]"),
     ("walk stop", None, "walk", ["stop"], "close a run's browser sessions, remove its login and profiles and stop the app: --run R | --dir D"),
     ("walk browser", None, "walk", ["browser"], "drive the run's headless browser as one session, through the agent-browser verbs a walk may use: --run R SESSION VERB [ARGS...]"),
     ("walk converge", None, "walk", ["converge"], "turn the verifiers' verified-*.json of a run into fix.json (for apex wave run --fix) and contradicted.json: --run R"),
+    # the factory: threads that run with nobody watching
+    ("daemon start", None, "daemon", ["start"], "start the factory's daemon in the background, or say what is missing"),
+    ("daemon run", None, "daemon", ["run"], "run the daemon in front, for a server's own service"),
+    ("daemon stop", None, "daemon", ["stop"], "end the daemon; the drivers of the threads go on"),
+    ("daemon status", None, "daemon", ["status"], "whether the daemon runs, and each thread with its status, what waits for the owner first"),
+    ("factory build", None, "factory", ["build"], "make a thread from a plan made by hand, starting the daemon when it is off: <folder with plan.md>"),
     # a pull request
     ("pr status", None, "pr", ["status"], "one line for a PR: its state, checks passed of total, the Review gate, auto-merge and head: N"),
     ("pr wait", None, "pr", ["wait"], "wait on a PR and print that line with its outcome: exit 0 merged, 1 failed or conflicting or closed, 3 the owner's move, 124 still waiting at --timeout (1500 s), 77 no gh: N [--timeout S]"),
@@ -78,6 +85,10 @@ ROWS = [
     ("base", "wave check-base", "wave", ["check-base"], "step 0 of an agent that writes: exit 42 unless the worktree starts at the commit: <sha> [--worktree P]"),
     ("scratch new", "wave scratch", "wave", ["scratch"], "the folder an agent writes its report and its TMPDIR in: <run> <unit>"),
 ]
+
+# The names (first item of a row) of the commands that are in TypeScript: bin/apex starts src/door.mjs for them, and src/main.ts has
+# each one. Their rows keep the form of the others.
+TYPESCRIPT = {"daemon start", "daemon run", "daemon stop", "daemon status", "factory build"}
 
 # A command that is gone with no new name: the words that name it, and the one line that says where its job went. Refused like an old
 # name (exit 2, one line, `apex <words>: <text>`), so an agent that still calls it learns what to do instead.

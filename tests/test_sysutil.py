@@ -16,6 +16,7 @@ and with the private write as os.chmod(path, 0o600):
 import os
 import subprocess
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -58,6 +59,45 @@ def t_lock():
     with sysutil.lock(path, timeout=2):
         got = "taken"
     s.eq("lock: free once the holder ended", got, "taken")
+
+
+def t_hold():
+    """The lock Node shares (hold, is_held): busy is a TimeoutError, anything else that stops it is an OSError with its text, never "free"."""
+    path = os.path.join(tmp, "lock.db")
+
+    def asked(call):
+        try:
+            got = call()
+        except Exception as e:
+            return "TimeoutError" if isinstance(e, TimeoutError) else "OSError: %s" % e if isinstance(e, OSError) else repr(e)
+        if hasattr(got, "close"):
+            got.close()
+            return "taken"
+        return got
+
+    s.eq("is_held: a file that is not there is no lock", asked(lambda: sysutil.is_held(path)), None)
+    first = sysutil.hold(path, 0)
+    s.eq("hold(0): a second taker is told at once that it is busy", asked(lambda: sysutil.hold(path, 0)), "TimeoutError")
+    s.eq("hold(0.3): and after the wait", asked(lambda: sysutil.hold(path, 0.3)), "TimeoutError")
+    s.eq("is_held: held", asked(lambda: sysutil.is_held(path)), True)
+    threading.Timer(0.5, first.close).start()
+    s.eq("hold(None): waits for the holder without a limit", asked(lambda: sysutil.hold(path, None)), "taken")
+    s.eq("is_held: free once closed, and the probe does not keep it", (asked(lambda: sysutil.is_held(path)), asked(lambda: sysutil.hold(path, 0))), (False, "taken"))
+    broken = os.path.join(tmp, "broken.db")
+    with open(broken, "wb") as f:
+        f.write(b"not a database " * 100)
+    for label, call in (("hold", lambda: sysutil.hold(broken, 0)), ("is_held", lambda: sysutil.is_held(broken))):
+        got = asked(call)
+        s.ok("%s: a file that is no lock file is an OSError with SQLite's text -> %s" % (label, got), str(got).startswith("OSError: ") and "not a database" in got)
+    real = sys.modules.get("sqlite3")
+    sys.modules["sqlite3"] = None  # an import of it then raises ImportError
+    try:
+        got = asked(lambda: sysutil.hold(path, 0))
+    finally:
+        sys.modules["sqlite3"] = real
+        if real is None:
+            del sys.modules["sqlite3"]
+    s.ok("hold: a Python without sqlite3 gets one line that says so -> %s" % got, str(got).startswith("OSError: ") and "sqlite3" in got and "\n" not in got)
 
 
 def t_append():
@@ -406,7 +446,25 @@ def t_read_json():
     s.eq("read_json passes bad JSON on", got, "ValueError")
 
 
-for t in (t_lock, t_append, t_pid_alive, t_pid_gone, t_zombie_without_ps, t_group, t_private, t_read_json):
+def t_find_program():
+    """A program in the current folder (a project's own) is not found: only absolute PATH entries are searched.
+    Seen red with the current folder searched: FAIL: find_program: never from the current folder: got '<tmp>/project/planted.exe', want None"""
+    here, empty = os.path.join(tmp, "project"), os.path.join(tmp, "empty")
+    os.mkdir(here)
+    os.mkdir(empty)
+    planted = os.path.join(here, "planted" + (".exe" if sysutil.WINDOWS else ""))
+    open(planted, "w").close()
+    os.chmod(planted, 0o755)
+    before = os.getcwd()
+    os.chdir(here)
+    try:
+        s.eq("find_program: found in its PATH folder (control)", os.path.normcase(sysutil.find_program("planted", path=here) or ""), os.path.normcase(planted))
+        s.eq("find_program: never from the current folder", sysutil.find_program("planted", path=empty), None)
+    finally:
+        os.chdir(before)
+
+
+for t in (t_find_program, t_lock, t_hold, t_append, t_pid_alive, t_pid_gone, t_zombie_without_ps, t_group, t_private, t_read_json):
     try:
         t()
     except Exception as e:

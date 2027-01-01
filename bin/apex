@@ -67,6 +67,34 @@ def text_streams():
         stream.reconfigure(encoding="utf-8", errors="backslashreplace")
 
 
+def in_node(argv):
+    """A command in TypeScript: src/door.mjs run by Node's full path with apex's own arguments, input and output. Its exit code."""
+    import json
+    import subprocess
+
+    from apex import sysutil
+    src = os.path.join(os.path.dirname(LIB), "src")
+    node = sysutil.find_program("node")
+    if not node:
+        with open(os.path.join(src, "package.json"), encoding="utf-8") as f:
+            floor = json.load(f)["engines"]["node"].lstrip(">=")
+        sys.stderr.write("apex: this command needs Node %s or newer, and no node is on PATH: https://nodejs.org/\n" % floor)
+        return 1
+    command = [node, os.path.join(src, "door.mjs")] + argv
+    if os.name != "nt":
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os.execv(node, command)  # Node is this process: a signal reaches it, and its exit code is the caller's
+    child = subprocess.Popen(command)
+    while True:
+        try:
+            code = child.wait()
+            # sys.exit turns a code over 31 bits (0xC000013A, ended by Ctrl-C) into 0xFFFFFFFF; signed, it arrives whole
+            return code - (1 << 32) if code >= 1 << 31 else code
+        except KeyboardInterrupt:
+            pass  # Node has the interrupt too and ends by itself; `subprocess.call` would kill it and lose its exit code
+
+
 def main(argv):
     text_streams()
     if not argv or argv[0] in ("help", "-h", "--help"):
@@ -98,6 +126,9 @@ def main(argv):
             return 1
         except config.ConfigError:
             pass  # no repository, or a file that cannot be read: the command says that in its own words
+    words = argv[:2] if tuple(argv[:2]) in routes.table()[0] else argv[:1]
+    if " ".join(words) in routes.TYPESCRIPT:
+        return in_node(argv)
     module = importlib.import_module("apex.commands." + got[0])
     return module.main(got[1]) or 0
 

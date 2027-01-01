@@ -5,9 +5,12 @@
 any depth, root included. A glob must cover the whole path (`dir/**` also the name `dir`, see matches). Everything else, `[`, `{` and `+` among it, is literal. With
 `nocase` a glob ignores case (`**/.env` matches `.ENV`), for names a file system or a tool may spell either way.
 """
+import functools
 import re
 
 
+# Unbounded: the globs come from configuration, and a bound under their number would rebuild every one for every path.
+@functools.lru_cache(maxsize=None)
 def glob_to_regex(glob, nocase=False):
     """The compiled pattern of a glob."""
     source = []

@@ -18,6 +18,7 @@ bin/apex           the one entry point; routes a command through lib/apex/routes
 lib/apex/          the engine: routes, config, state, plan; commands/ (one file per object), core/ (the gate's
                    logic: tags, record, globs, trusted, evidence, verify, arm, ci_gate, gh), execute/ (waves: prepare, spawn, run,
                    integrate, review, close, cost)
+src/               the TypeScript, a package of its own; its tests start only through `node src/test/run.ts [name...]`
 skills/<name>/     what the owner starts: SKILL.md and the references it loads
 playbooks/         rules the skills and agents read by path: orchestrating, principles, stage-commands
 agents/<role>.md   one agent each, the neutral source; agents/render.py writes agy's and Codex's forms from it
@@ -197,7 +198,7 @@ The `project` table:
 The file is generated, so change its source and not the file. For plasma that is the project file's field (`config/projects/<name>.claude.json`
 for a `project` key) or `plugin_settings.apex` of `config/plasma.json` for any other, then `plasma sync --apply NAME` (plain `plasma
 sync` shows what would change). Not every key reads from there:
-`project.name` is the project file's `project`; `project.default_branch` is read from git. It also writes `factory.ui_bugs` and `project.factory_branch`, which nothing reads. Where no setup tool writes the file, edit
+`project.name` is the project file's `project`; `project.default_branch` is read from git. Where no setup tool writes the file, edit
 `.claude/apex.json` by hand. Either way, end a model change with `apex model <role> <size>` to show the new value is the one in force; no
 command reads the other keys back, so re-read the file.
 
@@ -544,6 +545,11 @@ exit 2 and one line `apex <old>: now 'apex <new>'`; `apex decision`, `apex state
 `apex project state`, `apex wave revert` and `apex linear` are gone and refused with the line that says where their job went (`apex linear`: issues are in the
 project's own tracker, read and written with its own tool, `gh issue` where that is GitHub).
 
+**The door to TypeScript.** A command whose name is in `routes.TYPESCRIPT` is in `src/main.ts` and not in `lib/apex/commands/`: its row
+stays as the others, and `bin/apex` finds `node` on `PATH` and starts `src/door.mjs` with the same arguments, input, output and exit
+code. Without a Node of the version `src/package.json` asks for (24.12 or newer), that command says so in one line and exits 1; every
+other command works as before. `apex daemon` and `apex factory` are the first that are there.
+
 ### apex model
 
 `apex model <role> <size>` prints the model for a role and size from `.claude/apex.json` of the main checkout, or the seed. Exit 2 on an
@@ -621,6 +627,32 @@ node orca/src/reader/main.ts --home <main checkout>... [--also <repository>]... 
 
 It prints the picture as JSON after the programs have answered; `--time` prints the time of that first reading and of a second one that
 does not wait, the picture's size and the age of each answer. Exit 2 without `--home`.
+
+### apex daemon
+
+The factory's daemon leads threads with nobody watching. A thread is one build and one review of a plan, on a branch `factory/<id>` in a
+workspace of its own, up to the review record on its draft pull request. `apex daemon start` starts it in the background; it first looks
+for `git`, `gh` with its login, `gitleaks`, Python and Orca, and says what is missing (exit 1). `run` runs it in front, for a server's
+own service (exit 1 when one runs already). `stop` ends the daemon only. `status` says whether it runs and lists each thread with its
+status (`queued`, `running`, `waiting` for an answer, `stopped`, `done`, `needs-owner`, `failed`), what waits for the owner first, and the
+last thing told about it: a question, a quiet agent, an agent that waits at a usage limit.
+
+A thread starts from `origin/<project.default_branch>` of the project's configuration, else from `origin/HEAD`, never from what is checked
+out; with neither it is `needs-owner`.
+
+Every two seconds it takes the requests and starts a driver for each thread that may move: one program for each thread, started apart, so
+that it lives on when the daemon ends. A driver ends when its thread waits for somebody or has ended. One that fails writes why on its
+thread, and another is started a minute later, then after twice as long for each failure that follows, at most an hour.
+A stop or an answer does not wait for that.
+Everything is in `~/.apex-daemon/`, or in the folder `APEX_DAEMON_HOME` names:
+`requests/`, and for each project `threads/<id>/` (`thread.json`, `events.jsonl`; kept) and `plans/<id>/` (removed when the thread is
+done or failed).
+
+### apex factory
+
+`apex factory build <folder>` makes a thread from a plan made by hand: a folder with a `plan.md`, which is copied, so the folder may go
+afterwards. It starts the daemon when it is off and prints the thread's id. Exit 0, 1 when the daemon cannot start, 2 for a usage error,
+a folder without `plan.md` or a folder outside a repository.
 
 ### apex card
 
@@ -738,6 +770,28 @@ and with no apex configuration at `origin/HEAD`.
 A `phase:v2-14` or `phase:to-place` tag is carried in the parcel and
 never changes its severity.
 
+`apex tags judge --ask FILE` answers another program (plasma's guard, the factory) with the gate's own code. FILE is JSON:
+
+```json
+{"paths": ["a/b.py"], "patterns": ["a/**"], "catalogue": {"schema": 1, "unmatched": "medium", "tags": {}}}
+```
+
+`paths` and `patterns` are required lists (each may be empty), `catalogue` is optional (without it, the default branch's, as
+`list` reads it, so only then must it run in a repository); any other key is refused. It prints one JSON object:
+
+| Key | What it holds |
+|---|---|
+| `catalogue` | the catalogue used, checked |
+| `paths` | for each path, `{"severity", "tags"}` of that path alone, the default catalogue's kept paths and `area:protected` of the built-in protected globs included |
+| `patterns` | for each pattern, the paths of the question it covers, ignoring case |
+| `owner_merges` | the severity from which the owner merges |
+| `severities` | the severities, lowest first |
+
+A path's answer does not include what depends on the project's recipe `.claude/apex.json`: its `protected_paths`, and the edits to
+what its checks run (`trusted_edits`: a `package.json`, a lock file, a file a check names), which `check` and the gate add. Exit 0
+answered; 2 a question it cannot read or a wrong catalogue, with one line that says why (the other verbs end with 1 for a wrong
+catalogue).
+
 ### apex walk
 
 The UI walk. `apex walk start --dir D --part N --round K [--repo P]` starts the app and a headless browser and arms the run; `apex walk
@@ -774,9 +828,11 @@ and so does each `apex verify --pr`.
 ### apex wave
 
 `apex wave --run R [--part-dir D]` says whether a run's gate passed (`--part-dir D --facts` says what a finished part left). `wave new
---part-dir D --branch W` only validates and checks the base, printing the part's args. `wave run` runs a
-whole part (section 6). `wave close --phase D [--pr N] [--orchestrator ID]` is the one review of a phase and its record,
-then labels, post and arm; with `--orchestrator` it moves into an `apex close <phase>` terminal and sends that chat one status,
+--part-dir D --branch W` only validates and checks the base, printing the part's args; with `--from close` (no `--fix`) it prints the
+args the close builds for its own review, for a driver that runs that review itself. `wave run` runs a
+whole part (section 6). `wave close --phase D [--pr N] [--reuse] [--no-arm] [--orchestrator ID]` is the one review of a phase and its
+record, then labels, post and arm: `--reuse` starts no agent, using a finished review of that head or exiting 1, and `--no-arm` leaves
+out the automatic merge. For a plan folder in no repository the close prints no cost block. With `--orchestrator` it moves into an `apex close <phase>` terminal and sends that chat one status,
 `<nr> is reviewed`, `the review of <nr> failed` or `the review of <nr> needs you`. `wave cost --phase D [--json]` prints what a phase cost per role for both budgets (the
 orchestrator's chat and subagents, the workers, the Gemini seats counted and never priced, the council fallbacks) in at most 8
 `cost:` lines, which `wave close` also ends with, saved in the phase's `research/cost.json`; exit 2 with no run of the phase, 77 when no

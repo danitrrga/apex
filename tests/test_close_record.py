@@ -21,6 +21,13 @@ Seen red on the code before it (python3 tests/test_close_record.py, 27 checks, 1
   FAIL: close, control: a reviewer that read one file only: exit 1 naming the other: exit 2, ''
 The control that the per-part records alone fail passes before and after, as a control must: `apex tags record --check` of a part's record prints
 `reviewer 1 (opus) did not read src/b.py` over the phase's head.
+
+For a driver that runs the review itself, `--reuse` uses a finished closing review of the head or ends with 1 and starts nobody, `--no-arm` leaves the
+automatic merge out, and `apex wave new --from close` prints the arguments the close builds for its own review. Seen red on the code before them:
+  FAIL: reuse with no finished review: exit: got (2, 'usage: apex wave close --phase D [--pr N] ...'), want (1, '')
+  FAIL: --from close: exit: got (2, "apex wave new: --from is 'close', not one of gate"), want (0, '')
+and with `--reuse` read and not used:
+  FAIL: reuse with no finished review: workers started: got 1, want 0
 """
 import json
 import os
@@ -174,8 +181,8 @@ def case_default_first():
 
 
 def case_reuse_base():
-    """`_reuse` stands a run's review for the phase only when the review began at the phase's base: its first review's `from` is compared with `base`. A run whose
-    review began later covers fewer commits than base..head, whatever its `to` says (PR 369: `base` was a parameter nothing read). Seen red before the fix:
+    """`_reuse` stands a run's review for the phase only when the review began at the phase's base: a review's `from` is compared with `base`. A run whose
+    reviews all began later covers fewer commits than base..head, whatever its `to` says (PR 369: `base` was a parameter nothing read). Seen red before the fix:
       FAIL: reuse: a review that began at another commit than the base is not reused: got ('rec', 'run-1'), want None
     and, while only the security seat was looked for:
       FAIL: reuse: a review with only the security seat is not reused for a medium parcel: got ('rec', 'run-1'), want None"""
@@ -192,10 +199,41 @@ def case_reuse_base():
                                  ("a review that began at another commit than the base is not reused", "X", None)):
             close_mod.run_mod.steps = lambda top, run, frm=frm: steps(frm)
             s.eq("reuse: " + label, close_mod._reuse("/t", "/p", "B", "H", {"severity": "medium"}, [], []), want)
+        close_mod.run_mod.steps = lambda top, run: steps("B")
+        # seen red with the state not asked: FAIL: reuse: the review of a failed run is not reused: got ('rec', 'run-1'), want None
+        st["state"] = "failed"  # it failed after its findings concluded
+        s.eq("reuse: the review of a failed run is not reused", close_mod._reuse("/t", "/p", "B", "H", {"severity": "medium"}, [], []), None)
+        st["state"] = "done"
         close_mod.run_mod.steps = lambda top, run: steps("B", ["security-reviewer"])
         s.eq("reuse: a review with only the security seat is not reused for a medium parcel", close_mod._reuse("/t", "/p", "B", "H", {"severity": "medium"}, [], ["asked"]), None)
     finally:
         close_mod.run_mod.all_states, close_mod.run_mod.steps, close_mod.record_of_run, close_mod.record.record_problems = saved
+
+
+def case_reuse_moved():
+    """The default branch came in after the first review, so a later one starts at the new base: the run stands for the phase, and core.record still owes a read of
+    every file at the head. Seen red with the first review's start compared:
+      FAIL: reuse, moved base: a later review that began at the base is reused: got None, want ('<record>', 'run-1')"""
+    from apex.execute import close as close_mod
+    st = {"run": "run-1", "state": "done", "args": {"part_dir": "/p", "from": "close"}}
+    def steps(*starts):
+        return [{"step": "review", "result": {"from": f, "to": to, "seats": [seat]}} for f, to, seat in starts] + [{"step": "findings", "result": {"next": "done"}}]
+    def rec(recheck_read):
+        return {"version": 1, "head": "H", "severity": "medium", "author": {"model": "sonnet", "session": "run:run-1"}, "findings": [], "reviewers": [
+            {"model": "opus", "session": "s1", "looked_at": ["a.py"], "read_at": "M"},
+            {"model": "opus", "session": "s2", "looked_at": recheck_read, "read_at": "H", "recheck": True}]}
+    saved = (close_mod.run_mod.all_states, close_mod.run_mod.steps, close_mod.record_of_run)
+    close_mod.run_mod.all_states = lambda top: [st]
+    try:
+        for label, first, later, read, taken in (("a later review that began at the base is reused", "A", "B", ["a.py", "b.py"], True),
+                                                 ("with no review that began at the base the run is refused", "A", "X", ["a.py", "b.py"], False),
+                                                 ("a file that nobody read at the head is still refused", "A", "B", ["a.py"], False)):
+            close_mod.run_mod.steps = lambda top, run, first=first, later=later: steps((first, "M", "reviewer"), (later, "H", "recheck"))
+            close_mod.record_of_run = lambda top, st, head, parcel, read=read: rec(read)
+            want = (rec(read), "run-1") if taken else None
+            s.eq("reuse, moved base: " + label, close_mod._reuse("/t", "/p", "B", "H", {"severity": "medium"}, ["a.py", "b.py"], []), want)
+    finally:
+        close_mod.run_mod.all_states, close_mod.run_mod.steps, close_mod.record_of_run = saved
 
 
 def case_reuse_close(wr):
@@ -300,7 +338,7 @@ def case_low(wr):
         # Red before: FAIL: --issue is refused: exit 2, nothing done, the usage line: got (0, 'Parcel: low [area:docs]: README.md is area:docs\nrecord: ...
         r = close(w, "--issue", "42")
         s.eq("--issue is refused: exit 2, nothing done, the usage line", (r.returncode, r.stdout, r.stderr),
-             (2, "", "usage: apex wave close --phase D [--pr N] [--orchestrator orca_session_id:<uuid>]\n"))
+             (2, "", "usage: apex wave close --phase D [--pr N] [--reuse] [--no-arm] [--orchestrator orca_session_id:<uuid>]\n"))
     finally:
         wr._cleanup_world(w)
 
@@ -716,6 +754,102 @@ def case_fallback_words():
             s.ok("fallback, %s, control: the planted text is in the run's state" % name, "LEAK" in json.dumps(st), "")
 
 
+def case_reuse_option(wr):
+    """A low parcel whose post-mortem asks for the security review owes one seat."""
+    w = wr.world(tasks=[wp.task("T1", 1, ["docs/a.md"])], security=True, behave={"units": {"r1-sec": {"mode": "ok", "looked_at": ["docs/a.md"]}}})
+
+    def closed(*flags):
+        before = len(w.starts())
+        r = close(w, *flags)
+        return r, len(w.starts()) - before
+    try:
+        helpers.write(w.cwd, "docs/a.md", "docs\n")
+        helpers.git(w.cwd, "add", "-A")
+        helpers.git(w.cwd, "commit", "-qm", "docs")
+        r, started = closed("--reuse")
+        s.eq("reuse with no finished review: exit", (r.returncode, r.stderr.strip()[:200] if r.returncode != 1 else ""), (1, ""))
+        s.eq("reuse with no finished review: workers started", started, 0)
+        s.ok("reuse with no finished review: the close says why", "no finished review" in r.stdout, r.stdout[-300:])
+
+        r = helpers.apex(w.cwd, "wave", "new", "--part-dir", w.part, "--branch", "phase", "--from", "close", env=w.env())
+        s.eq("--from close: exit", (r.returncode, r.stderr.strip()[:200] if r.returncode else ""), (0, ""))
+        printed = json.loads(r.stdout) if r.returncode == 0 else {}
+
+        r, started = closed()
+        s.eq("the close with its own review: exit, one seat", (r.returncode, started), (0, 1))
+        runs = [x for x in w.runs() if w.state(x)["args"].get("from") == "close"]
+        real = w.state(runs[-1])["args"] if runs else {}
+        head = helpers.git(w.cwd, "rev-parse", "HEAD").strip()
+        s.ok("--from close: the run is named as a close's at the head", str(printed.get("run")).startswith("01-alpha-close-%s-" % head[:7]), str(printed.get("run")))
+        s.ok("--from close: the base is where the branch left the default branch, not the head", printed.get("base") not in (None, head), str(printed.get("base")))
+        s.eq("--from close: the arguments are the close's own", {k: v for k, v in printed.items() if k != "run"}, {k: v for k, v in real.items() if k != "run"})
+
+        r, started = closed("--reuse")
+        s.eq("reuse with a finished review: exit, workers started", (r.returncode, started), (0, 0))
+        s.ok("reuse with a finished review: the record comes from it", "reused the closing review" in r.stdout, r.stdout[-300:])
+    finally:
+        wr._cleanup_world(w)
+
+
+# a `gh` that answers what `tags label` and `tags arm` of a low parcel ask on an open PR 7, anything else is refused
+ARMING_GH = r'''
+import json, os, sys
+a = sys.argv[1:]
+body = sys.stdin.read() if "--input" in a else ""
+open(os.environ["FAKE_GH_LOG"], "a").write(json.dumps([a, body]) + "\n")
+def out(x):
+    print(json.dumps(x)); sys.exit(0)
+if a[0] != "api":
+    sys.stderr.write("unknown command %s\n" % a[0]); sys.exit(1)
+route = [x for x in a[1:] if x == "graphql" or x.startswith("repos/")][0].split("?")[0]
+head = os.environ["FAKE_GH_HEAD"]
+if route == "graphql":
+    out({"data": {}})
+table = {"repos/{owner}/{repo}": {"default_branch": "master", "allow_auto_merge": True},
+         "repos/{owner}/{repo}/pulls/7": {"number": 7, "node_id": "PR_node7", "state": "open", "draft": False, "base": {"ref": "master", "sha": os.environ["FAKE_GH_BASE"]},
+                                          "head": {"sha": head}, "labels": []},
+         "repos/{owner}/{repo}/pulls/7/files": [{"filename": "README.md"}],
+         "repos/{owner}/{repo}/rules/branches/master": [{"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "Review gate"}]}}],
+         "repos/{owner}/{repo}/labels": [], "repos/{owner}/{repo}/issues/7/labels": [],
+         "repos/{owner}/{repo}/commits/%s/status" % head: {"statuses": []}}
+if route in table:
+    out(table[route])
+sys.stderr.write("gh: Not Found (HTTP 404): %s\n" % route); sys.exit(1)
+'''
+
+
+def case_no_arm(wr):
+    """A low parcel owes no record: the close labels the PR and arms its merge. The control without the option shows the fake sees the arming."""
+    w = wr.world(tasks=[wp.task("T1", 1, ["README.md"])])
+    try:
+        helpers.write(w.cwd, "README.md", "docs\n")
+        helpers.git(w.cwd, "add", "-A")
+        helpers.git(w.cwd, "commit", "-qm", "docs")
+        helpers.git(w.repo, "remote", "add", "origin", "https://github" + ".com/example/toy.git")
+        helpers.stub(w.bin, "gh", ARMING_GH)
+        log = os.path.join(w.dir, "gh.log")
+        env = {"FAKE_GH_LOG": log, "FAKE_GH_HEAD": helpers.git(w.cwd, "rev-parse", "HEAD").strip(),
+               "FAKE_GH_BASE": helpers.git(w.cwd, "rev-parse", "master").strip()}
+
+        def armed(*flags):
+            if os.path.exists(log):
+                os.remove(log)
+            r = close(w, "--pr", "7", *flags, **env)
+            asked = ""
+            if os.path.exists(log):  # a refused command asks GitHub nothing
+                with open(log, encoding="utf-8") as f:
+                    asked = f.read()
+            return r, "enablePullRequestAutoMerge" in asked
+
+        r, merge = armed()
+        s.eq("close --pr: exit, the merge is armed", (r.returncode, merge), (0, True)) or print(r.stdout, r.stderr)
+        r, merge = armed("--no-arm")
+        s.eq("close --pr --no-arm: exit, the merge is armed", (r.returncode, merge), (0, False))
+        s.ok("close --pr --no-arm: the close says the merge was left out", "merge: SKIP (--no-arm)" in r.stdout, r.stdout[-300:])
+    finally:
+        wr._cleanup_world(w)
+
+
 def case_text(S=s):
     tpl = open(os.path.join(ROOT, "templates", "phase", "report.md"), encoding="utf-8").read()
     body = [x for x in tpl.splitlines() if x.strip() and not x.startswith("<!--")]
@@ -753,6 +887,7 @@ if __name__ == "__main__":
     case_two_part(wr)
     case_reuse(wr)
     case_reuse_base()
+    case_reuse_moved()
     case_default_first()
     case_reuse_close(wr)
     case_reuse_seats(wr)
@@ -760,4 +895,6 @@ if __name__ == "__main__":
     case_low_asked(wr)
     case_github(wr)
     case_reuse_failed(wr)
+    case_reuse_option(wr)
+    case_no_arm(wr)
     s.done()

@@ -46,7 +46,7 @@ def main(argv):
     try:
         if option:
             if os.path.isdir(folder):  # a folder that is not there is the command's own error below
-                state.team_gate(folder, "find", str(state._owner(Path(os.path.abspath(folder)))))  # a teammate's phase takes no round from this person
+                state.team_gate(rounds.asked_from(folder), "find", str(state._owner(Path(os.path.abspath(folder)))))  # a teammate's phase takes no round from this person
             rounds.record(folder, *option)
         used, limit = rounds.status(folder)
     except (state.StateError, config.ConfigError) as e:

@@ -689,6 +689,16 @@ def case_fix_round(R, S):
     S.ok("fix-round, --why=TEXT: the motive is the text after =", any("-x merge conflict" in (row.get("detail") or "") for row in h.audit()),
          repr(h.audit()))
 
+    # the text of the file is a value, also when it reads as the option itself. Seen red:
+    #   FAIL: fix-round, --why-file that begins with --why=: exit 0 and the round spent: got (2, ''), want (0, 'rounds 1/3')
+    i = Scene()
+    motive = os.path.join(i.part, "motive.md")
+    with open(motive, "w", encoding="utf-8") as f:
+        f.write("--why=the base moved")
+    r = i.call(R, "fix-round", "--part-dir", i.part, "--why-file", motive, "--run", i.run)
+    S.eq("fix-round, --why-file that begins with --why=: exit 0 and the round spent", (r.returncode, i.rounds()), (0, "rounds 1/3"))
+    S.eq("fix-round, --why-file that begins with --why=: the motive is the text of the file", (J(r) or {}).get("why"), "--why=the base moved")
+
     g = Scene()
     r = g.call(R, "fix-round", "--part-dir", g.part, "--why", "  ")
     S.eq("fix-round, a blank reason: exit 2 and nothing written", (r.returncode, g.audit()), (2, []))
@@ -879,6 +889,13 @@ def case_update(R, S):
     before = sx.head()
     v = ok_json(S, "update in a close", sx.call(R, "integrate", "--part-dir", sx.part, "--run", sx.run, "--update"))
     S.eq("update in a close, behind with no commit of its own: merged, two parents, the default branch in", (parents(sx), exists(os.path.join(sx.cwd, "src", "other.py")), sx.head() != before), (2, True, True))
+    # the review of a close starts at the `base` of its last merge, so each one gives it. Seen red before:
+    #   FAIL: update in a close, not behind: the merge-base is given all the same: got None, want '<master sha>'
+    master = helpers.git(sx.repo, "rev-parse", "master").strip()
+    v = ok_json(S, "update in a close, not behind", sx.call(R, "integrate", "--part-dir", sx.part, "--run", sx.run, "--update"))
+    S.eq("update in a close, not behind: the merge-base is given all the same", v.get("base"), master)
+    v = ok_json(S, "branches in a close", sx.integrate(R, sx.agent("t1", [("src/new.py", "n\n", [])])))
+    S.eq("branches in a close: the merge-base is given", v.get("base"), master)
     sx.stop()
     sm = Scene()
     helpers.git(sm.repo, "remote", "add", "origin", sm.repo)
@@ -962,7 +979,9 @@ def case_cleanup(R, S):
     S.ok("cleanup: a dirty worktree is kept and says so", dirty in kept and "dirty" in kept[dirty], repr(kept))
     got = stale in kept
     S.eq("cleanup: kept a stale-locked worktree: %s" % got, (stale in removed, got), (True, False))
-    S.ok("cleanup: kept a live-locked worktree", livel in kept and "live" in kept[livel] and exists(sc.trees[livel]), repr(kept))
+    # the whole start of the reason: git's own refusal of a locked worktree names the branch, "livelock". Seen red with the live lock not asked:
+    #   FAIL: cleanup: kept a live-locked worktree: {..., 'worktree-agent-livelock': 'worktree not removed: ... cannot remove a locked working tree ...'}
+    S.ok("cleanup: kept a live-locked worktree", kept.get(livel, "").startswith("live agent (pid ") and exists(sc.trees[livel]), repr(kept))
     S.ok("cleanup: the phase branch and its worktree are never touched", exists(sc.cwd) and "phase" in helpers.git(sc.repo, "branch", "--list"))
     left = v.get("leftover") or []
     S.ok("cleanup: does not kill it", p.poll() is None)

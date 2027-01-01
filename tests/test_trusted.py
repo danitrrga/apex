@@ -48,6 +48,18 @@ s.ok("the glob must cover the whole path", not m("a.ts.bak", "*.ts") and not m("
 s.ok("matches_any is any of", globs.matches_any("a.ts", ["x/**", "*.ts"]) and not globs.matches_any("a.py", ["x/**", "*.ts"]))
 s.ok("matches_any of nothing is False", globs.matches_any("a.ts", []) is False)
 
+# A pattern is built once however many paths it judges; 600 of them, more than `re` itself keeps.
+# Red before (every call built its pattern): a second pass over the same globs builds none: got 1200, want 0
+built, compile_ = [], globs.re.compile
+many = ["dir%d/**" % i for i in range(600)]
+globs.matches_any("a.ts", many, True), globs.matches_any("a.ts", many)
+globs.re.compile = lambda *a: built.append(a) or compile_(*a)
+try:
+    globs.matches_any("b.ts", many, True), globs.matches_any("b.ts", many)
+finally:
+    globs.re.compile = compile_
+s.eq("a second pass over the same globs builds none", len(built), 0)
+
 # ---- marshal's cases, a package.json never read -----------------------------------------------------------------------
 
 RECIPE = ".claude/apex.json"

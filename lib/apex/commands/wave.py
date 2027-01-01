@@ -2,7 +2,7 @@
 apex wave [new|run|close|cost|list|merge|fix|remove|setup] ..., `apex base`, `apex scratch new`. `apex wave` alone is the summary.
 The steps keep their old names inside: in the run's files (`<n>-<step>.json`), in the `step` of a call, in this file's functions.
 
-`wave new --part-dir D --branch W [--fix F] [--from gate]` validates the part `D` from the integration checkout (the current folder, on branch `W`) and prints
+`wave new --part-dir D --branch W [--fix F] [--from gate|close]` validates the part `D` from the integration checkout (the current folder, on branch `W`) and prints
 the `args` of `execute` as one JSON object (execute/prepare.py says what it checks and what it leaves out). Exit 0, 1 when
 the base fails its own checks (a needs-owner JSON line on stdout, `rounds <used>/<cap>` on stderr, no round spent), 77 when a
 base check ran out of time and none is red (`NOT RUN: ...` on stderr, nothing on stdout, no round spent: the machine was too slow,
@@ -10,6 +10,7 @@ the base is not red; run it again), 2 for anything that must stop the run before
 written. A base that ran green is recorded as an `evidence` row of the part, and a second `wave new` on the same base and checks
 reuses it. `--from gate` is the way back
 into the checks once every task is on the phase branch (the tree's n_C7F loops to n_C7): execute/prepare.py says what it changes.
+`--from close` prints the arguments the close builds for its own review, for a driver that runs it itself (execute/close.py `new_args`).
 
 `wave run` takes the flags of `wave new` (or `--resume R`) and `--orchestrator orca_session_id:<uuid>` (the chat that started it: the run sends it each worker's question
 and escalation, a stall notice and one line at the end, and the chat answers a worker with a reply to the run's message, `orca orchestration reply --id <its id> --body-file -`,
@@ -76,14 +77,15 @@ import os
 import re
 import sys
 
-from apex import config, plan, plan_step, routes, state, textopts
+from apex import config, plan, plan_step, routes, state, sysutil, textopts
+from apex.core import rounds
 from apex.execute import base, cleanup, close, cost, facts, integrate, prepare as prep, relaunch, report, review, run as run_mod, worktree_setup
 
-PREPARE_USAGE = "usage: apex wave new --part-dir D --branch W [--fix F] [--from gate]\n"
+PREPARE_USAGE = "usage: apex wave new --part-dir D --branch W [--fix F] [--from gate|close]\n"
 RUN_USAGE = ("usage: apex wave run --part-dir D --branch W [--fix F] "
              "[--from gate] [--orchestrator orca_session_id:<uuid>]   |   apex wave run --resume R [--orchestrator orca_session_id:<uuid>]\n")
 LIST_USAGE = "usage: apex wave list [--json] [--phase D]   |   apex wave list --open\n"
-CLOSE_USAGE = "usage: apex wave close --phase D [--pr N] [--orchestrator orca_session_id:<uuid>]\n"
+CLOSE_USAGE = "usage: apex wave close --phase D [--pr N] [--reuse] [--no-arm] [--orchestrator orca_session_id:<uuid>]\n"
 COST_USAGE = "usage: apex wave cost --phase D [--json]\n"
 CHECK_USAGE = "usage: apex base <sha> [--worktree P]   (sha: 7 to 40 hex digits)\n"
 SETUP_USAGE = "usage: apex wave setup [--force]\n"
@@ -168,9 +170,20 @@ def do_prepare(argv):
 
     def say(line):
         sys.stderr.write("apex wave new: %s\n" % line)
-    code, args = prepared(parsed[0], say)
-    if code:
-        return code
+    got = parsed[0]
+    if got.get("--from") == "close":  # the close's review, for a driver that runs it itself; `wave run` takes no such start
+        if "--fix" in got:
+            sys.stderr.write(PREPARE_USAGE)
+            return 2
+        try:
+            args = close.new_args(".", got["--part-dir"], got["--branch"])
+        except (base.WaveError, config.ConfigError, state.StateError) as e:
+            say(e)
+            return 2
+    else:
+        code, args = prepared(got, say)
+        if code:
+            return code
     print(json.dumps(args))
     return 0
 
@@ -201,6 +214,7 @@ def do_run(argv):
     if orch is not None and not _ORCHESTRATOR.match(orch):
         sys.stderr.write("apex wave run: --orchestrator takes orca_session_id:<uuid> (the address of the chat that starts the run), not %r\n" % orch)
         return 2
+    lock = None
     try:
         top = base.require_top(os.getcwd())
         if "--resume" not in got:
@@ -228,7 +242,7 @@ def do_run(argv):
             if own != here:
                 raise base.WaveError("run %s works in the repository %s and the checkout %s is a worktree of %s: resume it from a worktree of %s" % (saved["run"], own, top, here, own))
         try:
-            lock = run_mod.lock_branch(top, branch)  # held to the end of the process: the branch lock decides liveness, so a stale state with a reused pid never blocks
+            lock = run_mod.lock_branch(top, branch)  # held while the run is driven: the branch lock decides liveness, so a stale state with a reused pid never blocks
         except base.WaveError:
             live = run_mod.holder(top, branch)
             if live:
@@ -251,6 +265,9 @@ def do_run(argv):
     except (base.WaveError, config.ConfigError, state.StateError) as e:
         _tell(sys.stderr, "apex wave run: %s" % e)
         return 2
+    finally:
+        if lock:
+            lock.close()
     for k in kept:
         _tell(sys.stderr, "apex wave run: kept %s: %s" % (k["worktree"], k["why"]))
     _tell(sys.stdout, line)  # as it is: `progress` would collapse its spaces
@@ -263,7 +280,7 @@ def do_close(argv):
     refusal, 3 needs-owner (the closing review found something to fix). Prints the `Parcel:` line first, then one line per step, the cost block, and with
     `--orchestrator` (the closing run steers that chat; started outside an Orca terminal it moves into one, as `wave run` does) last the line
     `close <phase> <done|failed|needs-owner>: <the step lines joined by "; ">`, which the chat reads. A live run on the checkout's branch is exit 2 at once."""
-    parsed = _parse(argv, (), ("--phase", "--pr", "--orchestrator"))
+    parsed = _parse(argv, ("--reuse", "--no-arm"), ("--phase", "--pr", "--orchestrator"))
     if parsed is None or parsed[1] or "--phase" not in parsed[0] or ("--pr" in parsed[0] and not re.fullmatch(r"[1-9][0-9]*", parsed[0]["--pr"], re.ASCII)):
         sys.stderr.write(CLOSE_USAGE)
         return 2
@@ -290,7 +307,7 @@ def do_close(argv):
                                      % (live["run"], branch, live.get("pid"), live["run"]))
             if relaunch.wanted(orch, top, {}):
                 return relaunch.run_in_terminal(top, argv, got, "close", branch)
-        code = close.close(os.getcwd(), got["--phase"], got.get("--pr"), say, emit, orch)
+        code = close.close(os.getcwd(), got["--phase"], got.get("--pr"), say, emit, orch, "--reuse" in got, "--no-arm" in got)
     except (base.WaveError, config.ConfigError, state.StateError) as e:
         _tell(sys.stderr, "apex wave close: %s" % e)
         return 2
@@ -310,6 +327,8 @@ def _phase_cost(phase_dir):
 
 def _close_cost(phase_dir):
     """The cost block after a close's own lines, saved to research/cost.json. The reader never changes the close's exit code: any failure is one NOT RUN line."""
+    if rounds.asked_from(phase_dir) is None:  # the cost is read per plan folder of the project: there is none to read for this one
+        return
     try:
         phase, c = _phase_cost(phase_dir)
         lines = cost.block(c)
@@ -480,7 +499,8 @@ def do_facts(argv):
 def do_step(step, argv):
     """integrate, fix-round, cleanup, summary, report, review and findings: parse, run, print the JSON, record it."""
     if step == "fix-round":  # the one free-text option of the steps (the others carry fixed-shape lines): `--why-file`
-        argv = textopts.expand(argv, ("why",), "apex " + routes.shown("wave", [step]))
+        # eq: the file's text stays one word until the split below, which would else take one that begins with `--why=` for the option
+        argv = textopts.expand(argv, ("why",), "apex " + routes.shown("wave", [step]), eq=True)
         if argv is None:
             return 2
         argv = [w for a in argv for w in (["--why", a[len("--why="):]] if a.startswith("--why=") else [a])]  # `--why=TEXT`, as `apex rounds --use=TEXT`
@@ -538,13 +558,17 @@ def do_step(step, argv):
                     say("report not kept: " + why)
             st = cleanup._refuse_live(top, run) or {}
             where = (st.get("args") or {}).get("checkout")  # the run's own checkout: its repo may not be this one's
-            # a run that can still be resumed: its branch's lock, held until this call returns, so no resume starts while Orca is asked and the state written
+            # a run that can still be resumed: its branch's lock, held until the worktrees are dealt with, so no resume starts while Orca is asked and the state written
             lock = run_mod.lock_branch(top, st["branch"]) if st.get("state") == "active" and st.get("branch") else None
-            hold, release_errors = cleanup.retire(top, run)
-            if hold is None:  # the run stayed active: what a resume needs stays
-                result = {"removed": [], "kept": [], "leftover": [], "scratch": []}
-            else:
-                result = cleanup.cleanup(where if where and os.path.isdir(where) else ".", run, hold=hold, keep=keep)
+            try:
+                hold, release_errors = cleanup.retire(top, run)
+                if hold is None:  # the run stayed active: what a resume needs stays
+                    result = {"removed": [], "kept": [], "leftover": [], "scratch": []}
+                else:
+                    result = cleanup.cleanup(where if where and os.path.isdir(where) else ".", run, hold=hold, keep=keep)
+            finally:
+                if lock:
+                    lock.close()
             if release_errors:
                 result["release_errors"] = release_errors
             code = 0
@@ -563,7 +587,15 @@ def do_step(step, argv):
     return code
 
 
+_HELD = []  # the locks this process holds to its end
+
+
 def main(argv):
+    # A driver names the lock of the step it starts: by it the next driver knows whether the step still runs. Taken before anything
+    # is done, and out of the environment, since what the step starts is not the step.
+    lock = os.environ.pop("APEX_STEP_LOCK", None)
+    if lock:
+        _HELD.append(sysutil.hold(lock, 10))  # a driver that asks holds it for an instant
     if argv and argv[0] == "prepare":
         return do_prepare(argv[1:])
     if argv and argv[0] == "run":

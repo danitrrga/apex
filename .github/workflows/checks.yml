@@ -37,7 +37,7 @@ jobs:
           echo "site=$site" | tee -a "$GITHUB_OUTPUT"
 
   # The website in apps/webpage: types, a build in which every page of the menu is written and every link leads somewhere, and
-  # the built docs tried in the runner's Chrome. It is the only job that installs node packages.
+  # the built docs tried in the runner's Chrome.
   site:
     name: Website
     needs: changes
@@ -118,6 +118,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: run this shard's test files
         env:
           SHARD: ${{ matrix.shard }}
@@ -178,15 +182,61 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: portability suites
         shell: bash
         run: |
           rc=0
-          for t in test_sysutil test_state test_entry test_spawn_cleanup test_harness_neutral test_worker_settings_link test_worktree_setup; do
+          for t in test_sysutil test_state test_entry test_spawn_cleanup test_harness_neutral test_worker_settings_link test_worktree_setup test_ts test_door test_lock_both; do
             echo "== tests/$t.py"
             python "tests/$t.py" || rc=1
           done
           exit $rc
+
+  # The TypeScript of src/: its types and its tests. It installs all a test may need, so a test passed over here is a failure
+  # (APEX_TS_PROOF, read by src/test/run.ts).
+  typescript:
+    name: TypeScript (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # The search for secrets (src/build/admit.ts) is tried with the real program, which no runner has. The version of
+      # ci.yml's `gitleaks` job; the sums are those of its release's checksums file.
+      - name: install gitleaks
+        shell: bash
+        env:
+          FILE: gitleaks_8.30.1_${{ matrix.os == 'windows-latest' && 'windows_x64.zip' || 'linux_x64.tar.gz' }}
+          SHA256: ${{ matrix.os == 'windows-latest' && 'd29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e' || '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb' }}
+        run: |
+          mkdir "$RUNNER_TEMP/gitleaks"
+          cd "$RUNNER_TEMP/gitleaks"
+          curl -sSfL --retry 3 -O "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$FILE"
+          echo "$SHA256  $FILE" | sha256sum -c -
+          # Git Bash on the Windows runner has no unzip, and its tar reads no zip
+          case "$FILE" in *.zip) python -I -m zipfile -e "$FILE" . ;; *) tar -xzf "$FILE" ;; esac
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/typescript/bin/tsc -p .
+      - run: node test/run.ts
+        env:
+          APEX_TS_PROOF: "1"
 
   # The documented Python floor (3.11): every module of the package imports on it.
   python_floor:

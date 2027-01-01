@@ -1,4 +1,4 @@
-"""`apex wave close --phase DIR [--pr N]`: the close of a phase (12.4 T4): one review record at the PR's head that the review gate accepts.
+"""`apex wave close --phase DIR [--pr N] [--reuse] [--no-arm]`: the close of a phase (12.4 T4): one review record at the PR's head that the review gate accepts.
 
 Every part's review was judged over its own diff, so the records of the parts alone cannot show that a reviewer read every file of the phase
 (core.record: `reviewer 1 (...) did not read <a file of the other part>`). The close computes the parcel of the whole phase (core.tags over the default branch's
@@ -12,9 +12,9 @@ merge-base to HEAD, with the tasks' tags and `ui` of the phase plan and its subp
     ends it needs-owner).
 The record is written to `<phase>/research/close-record.json`, checked by core.record, and posted with `apex tags record --post --pr N`, the PR
 labelled by `apex tags label` (a severity is only raised). With no GitHub origin, or no --pr, the post and the labels are SKIP lines and the record stays in
-the phase folder. Prints `Parcel: <severity> [<tags>]: <why>` first: the line that goes to the top of the PR body.
+the phase folder. `--reuse` starts nobody: with no finished review to reuse the close ends 1. `--no-arm` leaves the automatic merge out. Prints `Parcel: <severity> [<tags>]: <why>` first: the line that goes to the top of the PR body.
 
-`close(cwd, phase_dir, pr, say, emit, orchestrator=None)` is the exit code (the closing run steers `orchestrator`, as `wave run --orchestrator` does), each line given to `emit` as it is known (the `Parcel:` line is the first, before the closing review's own progress lines): 0 done, 1 the record does not pass (or the closing review failed), 3 needs-owner;
+`close(cwd, phase_dir, pr, say, emit, orchestrator=None, reuse=False, no_arm=False)` is the exit code (the closing run steers `orchestrator`, as `wave run --orchestrator` does), each line given to `emit` as it is known (the `Parcel:` line is the first, before the closing review's own progress lines): 0 done, 1 the record does not pass (or the closing review failed), 3 needs-owner;
 WaveError for what stops it before anything is written. Imports the standard library, apex.config, apex.plan_step, apex.core and
 execute.base, integrate, orca, prepare, review and run.
 """
@@ -176,7 +176,7 @@ def record_of_run(top, st, head, parcel):
 
 
 def _reuse(top, phase, base, head, parcel, files, asked):
-    """A record from a closing review of `phase` (`args.from == "close"`, say one finished by `apex wave run --resume`) that ended `done`, whose first review began at `base`,
+    """A record from a closing review of `phase` (`args.from == "close"`, say one finished by `apex wave run --resume`) that ended `done`, one of whose reviews began at `base` (the first one's start is older when the default branch came in after it),
     whose last review covers `head` and whose last findings concluded `done`, which seated every seat the phase owes (`asked`: review.security_asked), when it passes the gate's rules: (record, run id), else None. A run that failed or
     stopped is never reused: its findings were not all fixed. A part's own run reviews nothing (it ends at its gate), so it has no review to reuse."""
     for st in reversed(run_mod.all_states(top)):
@@ -186,7 +186,7 @@ def _reuse(top, phase, base, head, parcel, files, asked):
         steps = run_mod.steps(top, st["run"])
         reviews = [r for r in steps if r.get("step") == "review"]
         done = [r for r in steps if r.get("step") == "findings"]
-        if not reviews or reviews[0].get("result", {}).get("from") != base or reviews[-1].get("result", {}).get("to") != head or not done or (done[-1].get("result") or {}).get("next") != "done":
+        if not reviews or base not in [r.get("result", {}).get("from") for r in reviews] or reviews[-1].get("result", {}).get("to") != head or not done or (done[-1].get("result") or {}).get("next") != "done":
             continue
         if set(review.seats(parcel["severity"], bool(asked))) - {s for r in reviews for s in (r.get("result") or {}).get("seats") or []}:
             continue
@@ -196,14 +196,17 @@ def _reuse(top, phase, base, head, parcel, files, asked):
     return None
 
 
-def _fresh(top, cfg, phase, data, base, head, say, orchestrator=None):
-    """The closing review: a run of its own, driven to its end. (status, line, state of the run)."""
+def _branch(top):
     branch = out(top, "symbolic-ref", "--short", "-q", "HEAD")
     if not branch:
         raise WaveError("the checkout %s is on no branch (detached HEAD): the closing review runs on the phase branch" % top)
-    prepare.need_orca()
+    return branch
+
+
+def _review_args(top, cfg, phase, data, base, branch):
+    """The args of the closing review of `phase` over base..HEAD of `branch`; `run` is None until the caller claims its number."""
     size, tasks = data["size"]["tag"], data["tasks"]
-    args = {
+    return {
         "run": None, "cap": config.cap(cfg, "executor"), "part_dir": phase,
         "checkout": top, "branch": branch, "base": base,
         "models": {"executor": {}, "fixer": config.model(cfg, "executor", size),
@@ -212,7 +215,33 @@ def _fresh(top, cfg, phase, data, base, head, say, orchestrator=None):
         "agents": {r: config.agent(cfg, r) for r in ("executor", "reviewer", "council", "review-verifier", "security-reviewer")},
         "waves": [], "done": [], "fix": None, "from": "close",
     }
-    lock = run_mod.lock_branch(top, branch)  # held to the end of the process, as `wave run` holds it
+
+
+def new_args(cwd, part_dir, branch):
+    """`wave new --from close`: what the close would hand its own review run now, with its run folder made."""
+    prepare.need_orca()
+    top = require_top(cwd)
+    cfg = config.load(top)
+    try:
+        phase = str(plan_step.resolve(part_dir))
+    except plan_step.CannotRun as e:
+        raise WaveError(str(e))
+    on = _branch(top)
+    if on != branch:
+        raise WaveError("the checkout %s is on %s, not on %s" % (top, on, branch))
+    head = out(top, "rev-parse", "HEAD")
+    data, _ = integrate.whole_plan(phase)
+    args = _review_args(top, cfg, phase, data, _merge_base(top, cfg, head), branch)
+    args["run"] = prepare._run_id(top, phase, head, "-close")
+    return args
+
+
+def _fresh(top, cfg, phase, data, base, head, say, orchestrator=None):
+    """The closing review: a run of its own, driven to its end. (status, line, state of the run)."""
+    branch = _branch(top)
+    prepare.need_orca()
+    args = _review_args(top, cfg, phase, data, base, branch)
+    lock = run_mod.lock_branch(top, branch)  # the run lock `wave run` takes, held until this returns
     try:
         for st in run_mod.all_states(top, phase):  # under the branch lock, an `active` close run of the phase is a paused or a cut one: a second one pays its review again
             theirs = (st.get("args") or {}).get("checkout") or ""
@@ -238,7 +267,7 @@ def last_line(phase_dir, code, lines):
     return "close %s %s: %s" % (os.path.basename(os.path.normpath(phase_dir)), STATUS[code], "; ".join(lines))
 
 
-def close(cwd, phase_dir, pr, say, emit, orchestrator=None):
+def close(cwd, phase_dir, pr, say, emit, orchestrator=None, reuse=False, no_arm=False):
     """The exit code: the module's text. With an orchestrator, the one end mail (`<nr> is reviewed`, or `the review of <nr> failed` or `needs you`: run.py `short_name`; the last line as its body) goes from the close's own
     terminal after the last step; the closing run sends none of its own."""
     lines = []
@@ -246,7 +275,7 @@ def close(cwd, phase_dir, pr, say, emit, orchestrator=None):
     def keep(line):
         lines.append(line)
         emit(line)
-    code = _close(cwd, phase_dir, pr, say, keep, orchestrator)
+    code = _close(cwd, phase_dir, pr, say, keep, orchestrator, reuse, no_arm)
     if orchestrator and code in (0, 1, 3):
         term = orca.own_terminal()
         if term is None:
@@ -264,7 +293,7 @@ def close(cwd, phase_dir, pr, say, emit, orchestrator=None):
     return code
 
 
-def _close(cwd, phase_dir, pr, say, emit, orchestrator=None):
+def _close(cwd, phase_dir, pr, say, emit, orchestrator, reuse, no_arm):
     top = require_top(cwd)
     cfg = config.load(top)
     try:
@@ -285,6 +314,9 @@ def _close(cwd, phase_dir, pr, say, emit, orchestrator=None):
         shut = _reuse(top, phase, base, head, parcel, files, asked)
         if shut:
             rec, how = shut[0], "reused the closing review of run %s (it covered %s)" % (shut[1], head[:8])
+        elif reuse:
+            emit("closing review: no finished review of %s to reuse" % head[:8])
+            return 1
         else:
             status, line, st = _fresh(top, cfg, phase, data, base, head, say, orchestrator)
             if status != "done" or not st:
@@ -338,6 +370,9 @@ def _close(cwd, phase_dir, pr, say, emit, orchestrator=None):
         code = code or (1 if rc else 0)  # any failure, `NOT RUN, NOT ARMED` (exit 2) included: a close that did not post is not done
     if labels_failed:  # the labels can raise a PR to owner-merges and the arm reads them from GitHub: without them it would compute low
         emit("merge: SKIP (labels failed; not arming without the PR's labels)")
+        return code
+    if no_arm:
+        emit("merge: SKIP (--no-arm)")
         return code
     rc, text = _apex(top, "tags", "arm", "--pr", str(pr))
     for x in text.splitlines():
