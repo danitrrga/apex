@@ -226,3 +226,11 @@ test('a merged one has what the gate said at its head, and none before that is k
   const got = reader.gated(pr, line, TAGS).severity
   assert.deepEqual([got?.level, namesOf(got?.why), got?.reviewed], ['critical', ['gate'], true])
 })
+
+// Seen red with a tag of unknown floor listed as one that did not decide: `actual: [ [], [ 'core', 'docs' ] ]`.
+test('without a list of tags, a tag of unknown floor is not said to have decided nothing', () => {
+  const pr = pulls(given({ all: new Map([[shop, [listed(4)]]]) })).items.get(phase.id)![0]
+  const line = { state: 'SUCCESS', description: 'high [area:core, area:docs, surface:ui]: review record valid at abc1234', labels: [] }
+  const got = reader.gated(pr, line, {}).severity
+  assert.deepEqual([namesOf(got?.why), namesOf(got?.also)], [[], ['ui']])
+})

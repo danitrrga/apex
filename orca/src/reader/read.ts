@@ -105,9 +105,11 @@ const tagList = (memory: Memory, repo: string): TagList => kept(memory, `${repo}
   return (typeof tags === 'object' && tags !== null ? tags : {}) as TagList
 }) ?? {}
 
-function onGithub(memory: Memory, repo: string): boolean {
-  return kept(memory, `${checkout(repo)?.git}/config`, (text) => text.includes('github.com')) ?? false
-}
+const gitConfig = (memory: Memory, repo: string): string => kept(memory, `${checkout(repo)?.git}/config`, (text) => text) ?? ''
+
+/** The `owner/name` of each repository on GitHub that a remote's URL or a pull request's address names. */
+const slugs = (text: string): string[] =>
+  [...text.matchAll(/github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?(?=\s|$|\/pull\/)/g)].map((m) => m[1].toLowerCase())
 
 /** What the page shows when nothing is at work, so that it always has its head and its list; null: there is no row at all. */
 function lastAtWork(docs: Doc[], runs: Run[]): string | null {
@@ -140,7 +142,7 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
   const list = question({ source: 'orca', every: 5, ms: 5000, program: 'orca', args: ['agent', 'list', '--json'], folder: orcaFolder, parse: chatList })
 
   // Pull requests, of the homes and of each repository that holds a run of one of their items.
-  const repos = unique([...homes.map((h) => h.main), ...runs.map((r) => r.repo)]).filter((r) => onGithub(memory, r))
+  const repos = unique([...homes.map((h) => h.main), ...runs.map((r) => r.repo)]).filter((r) => gitConfig(memory, r).includes('github.com'))
   const github = repos.map((repo) => {
     const all = question({ source: 'github', every: 600, ms: 30_000, program: 'gh', args: ALL, folder: repo, parse: allList })
     const args = [...graphql(OPEN), '-F', 'owner={owner}', '-F', 'name={repo}']
@@ -193,6 +195,12 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
 
   const repoOf = new Map(github.flatMap((g) => ((g.all.value ?? []) as { url: string }[]).map((p) => [p.url, g.repo] as const)))
 
+  /** The list of tags of a pull request's repository; one that is not listed is found among the roots by its remote. */
+  function tagsOf(url: string): TagList {
+    const repo = repoOf.get(url) ?? roots.find((r) => slugs(gitConfig(memory, r)).includes(slugs(url)[0]))
+    return repo ? tags.get(repo) ?? tagList(memory, repo) : {}
+  }
+
   /** The merged ones with their severity. One question for all of an item; their addresses are its key, and it is never due again. */
   function severe(prs: Pr[]): Pr[] {
     const urls = prs.filter((p) => p.state === 'merged' && p.url.startsWith('https://github.com/')).map((p) => p.url).sort()
@@ -211,7 +219,7 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
       },
     })
     const lines = answer.value as Map<string, Gate | null> | undefined
-    return prs.map((p) => gated(p, lines?.get(p.url), tags.get(repoOf.get(p.url)!) ?? {}))
+    return prs.map((p) => gated(p, lines?.get(p.url), tagsOf(p.url)))
   }
 
   // Which items are at work is decided with the last answer that came; only the values that rest on it go away.

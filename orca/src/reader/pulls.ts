@@ -128,7 +128,7 @@ function severity(gate: Gate, list: TagList): Severity | null {
   const names = line[2].split(', ').slice(0, line[3] ? undefined : -1).filter((n) => /^(area|surface):[a-z0-9-]+$/.test(n))
   const floor = (name: string) => Math.max(rank(list[name]?.floor), rank(BUILTIN[name]))
   const why = names.filter((n) => floor(n) === rank(level))
-  const also = names.filter((n) => !why.includes(n)).sort((a, b) => floor(b) - floor(a))
+  const also = names.filter((n) => !why.includes(n) && floor(n) >= 0).sort((a, b) => floor(b) - floor(a))
   return { level, why: why.map((n) => tag(n, list)), also: also.map((n) => tag(n, list)), held, reviewed }
 }
 
