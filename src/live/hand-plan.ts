@@ -358,7 +358,7 @@ export async function handPlan(args: string[], world: World): Promise<number> {
         if (worker.chat) say(`chat of ${thread.name}: ${{ there: 'there', reopened: 'opened again', new: 'a new one' }[worker.chat]}`);
       }
       for (const agent of led.host ? await host.agents(led.host) : []) {
-        if ((await host.read(agent.id)).heard.some((text) => text.includes(ALONE))) told++;
+        if ((await host.read(agent.id)).heard.some(({ text }) => text.includes(ALONE))) told++;
       }
     }
     say(`both threads ended: ${finished ? 'yes' : 'no'}`);

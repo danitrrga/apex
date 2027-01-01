@@ -65,15 +65,17 @@ export interface Reply {
   commits?: number;
   /** the whole line: a judging step reads the other counts too */
   line: string;
+  /** of the message that holds it */
+  id: string;
 }
 
 export interface Transcript {
-  /** every reply line that the agent wrote, in order */
+  /** the reply lines that the agent wrote, in order: a host may keep only the last messages of a chat */
   replies: Reply[];
   /** the last text of the agent */
   text?: string;
   /** what it was told and what its tools answered: the lines that are not its own */
-  heard: string[];
+  heard: { id: string; text: string }[];
 }
 
 export interface Agent {

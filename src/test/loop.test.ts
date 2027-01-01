@@ -387,6 +387,33 @@ test('a question goes to the caller, and its answer to the same worker', async (
   assert.equal(w.state(got.run).qa.T1[0].a, 'B');
 });
 
+// controls: with the answer saved after it was sent, `text of the next worker after a lost answer = without the answer, want
+// with it`; with it saved at each try, `times the answer is kept = 2, want 1`
+test('an answer is kept before it is sent, and once, so a later worker is told it', async () => {
+  const w = await world({ waves: [['T1']] }, { does: { T1: 'asks' } });
+  const got = await w.driver().build(w.job());
+  assert.ok(got.kind === 'asking', JSON.stringify(got));
+  const answering = { ...w.job(), run: got.run, answer: { worker: got.worker, text: 'Take the second way.' } };
+  // a file where the folder of the messages goes: the driver fails before it sends
+  const told = join(w.apex, 'runs', got.run, 'told');
+  writeFileSync(told, '');
+  await assert.rejects(w.driver().build(answering));
+  rmSync(told);
+  const lost: Host = { ...w.host, followUp: async () => {
+    throw new HostError('down', 'the host went down');
+  } };
+  await assert.rejects(w.driver({ host: lost }).build(answering), /went down/);
+  w.stopping.now = true;
+  assert.equal((await w.driver().build({ ...w.job(), run: got.run })).kind, 'stopped');
+  w.stopping.now = false;
+  done(await w.driver().build({ ...w.job(), run: got.run }));
+  const text = readFileSync(w.orca.workers.at(-1)!.brief, 'utf8');
+  const seen = text.includes('Take the second way.') ? 'with' : 'without';
+  assert.equal(seen, 'with', `text of the next worker after a lost answer = ${seen} the answer, want with it`);
+  const kept = w.state(got.run).qa.T1.length;
+  assert.equal(kept, 1, `times the answer is kept = ${kept}, want 1`);
+});
+
 test('a stop ends the agents and the next driver goes on with new ones', async () => {
   const w = await world({ waves: [['T1']] });
   w.stopping.now = true;
@@ -484,6 +511,16 @@ test('a red base that `wave new` reports ends the thread with its `reason`', asy
   assert.equal(why, 'apex wave new exited 3: the base fails its checks', `why of a red base = ${why}, want its reason first`);
 });
 
+// control, with the limit a fault of the driver: `thread whose step hangs = running with a fault, want needs-owner`
+test('a step that does not end within two hours ends the thread for the owner, with its name', async () => {
+  const w = await world({ waves: [['T1']] });
+  const never: ToySteps['command'] = async (words, files) =>
+    words[1] === 'merge' ? { pid: 4_000_000, ended: new Promise<number>(() => {}) } : w.steps.command(words, files);
+  const got = await w.driver({ command: never }).build(w.job()).catch(() => undefined);
+  assert.equal(got?.kind, 'needs-owner', `thread whose step hangs = ${got?.kind ?? 'running with a fault'}, want needs-owner`);
+  assert.match(got?.kind === 'needs-owner' ? got.why : '', /^apex wave merge .*did not end within two hours$/);
+});
+
 test('`wave new` hears a stop, and is waited for two hours at most', async () => {
   const w = await world({ waves: [['T1']] });
   w.stopping.now = true;
@@ -491,7 +528,9 @@ test('`wave new` hears a stop, and is waited for two hours at most', async () =>
   assert.equal(w.steps.calls.length, 0, `calls made after a stop was asked = ${w.steps.calls.length}, want 0`);
   w.stopping.now = false;
   const never: ToySteps['command'] = async () => ({ pid: 4_000_000, ended: new Promise<number>(() => {}) });
-  await assert.rejects(w.driver({ command: never }).build(w.job()), /did not end within two hours/);
+  const got = await w.driver({ command: never }).build(w.job()).catch(() => undefined);
+  assert.equal(got?.kind, 'needs-owner', `thread whose \`wave new\` hangs = ${got?.kind ?? 'running with a fault'}, want needs-owner`);
+  assert.match(got?.kind === 'needs-owner' ? got.why : '', /^apex wave new .*did not end within two hours$/);
 });
 
 test('a review that was discarded stays discarded after a cut', async () => {

@@ -179,7 +179,7 @@ export function loop({
     } catch (error) {
       // there is no run yet to keep the end in
       if (error instanceof Waits) return { kind: 'stopped', run: '', why: 'stopped' };
-      if (error instanceof End) return { kind: error.status, run: '', why: withoutPaths(error.message, [job.repo, job.mainCheckout, job.partDir]) };
+      if (error instanceof End || error instanceof Refused) return { kind: error.status, run: '', why: withoutPaths(error.message, [job.repo, job.mainCheckout, job.partDir]) };
       throw error;
     }
     const state = files.state as State;
@@ -632,9 +632,12 @@ export function loop({
     if (rec?.outcome?.kind !== 'asking') return;
     const { unit } = rec;
     const q = rec.outcome.question;
-    await run.answer(job.answer!.worker, job.answer!.text);
-    ((run.state.qa ??= {})[unit] ??= []).push({ q, a: job.answer!.text });
+    const a = job.answer!.text;
+    // kept before it is sent, so that a later worker is told it also when this one never gets it
+    const kept = ((run.state.qa ??= {})[unit] ??= []);
+    if (!kept.some((old) => old.q === q && old.a === a)) kept.push({ q, a });
     await run.save();
+    await run.answer(job.answer!.worker, a);
   }
 
   return {

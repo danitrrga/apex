@@ -234,6 +234,41 @@ const CASES: [rules: number[], name: string, check: () => Promise<void>][] = [
     w.orca.says(w.dispatch(key), w.line(key, 'done', ' commits=2'));
     is(await w.life.look(key), 'done', 'reopened worker with a new line');
   }],
+  // control, with the reply lines counted: `builder that wrote 60 messages after its answer = failed, want done`
+  [[21], 'an answer is found also after Orca has dropped the line that was judged before', async () => {
+    const w = await world();
+    const key = await w.started();
+    w.writes(key, { question: 'A or B?' });
+    w.ends(key, 'question');
+    await w.life.look(key);
+    await w.life.answer(key, 'B');
+    w.orca.says(w.dispatch(key), ...Array<string>(60).fill('At work.'));
+    w.ends(key, 'done', ' commits=2');
+    await w.life.look(key);
+    later(w, 16);
+    const got = await w.life.look(key);
+    assert.equal(got.kind, 'done', `builder that wrote 60 messages after its answer = ${got.kind}, want done: ${JSON.stringify(got)}`);
+  }],
+  // control, with the sentences counted: `worker told again after 60 messages = done, want sent back`
+  [[], 'the sentence told anew counts also after Orca has dropped the one that was dealt with', async () => {
+    const w = await world();
+    const key = await w.started();
+    w.orca.asks(w.dispatch(key), 'A or B?');
+    const told = () => w.orca.worker(w.dispatch(key)).transcript.push({ role: 'user', blocks: [{ type: 'text', text: 'No one coordinates Run run_1 now' }] });
+    told();
+    w.ends(key);
+    await w.life.look(key);
+    w.writes(key, { question: 'A or B?' });
+    w.ends(key, 'question');
+    await w.life.look(key);
+    await w.life.answer(key, 'B');
+    w.orca.says(w.dispatch(key), ...Array<string>(60).fill('At work.'));
+    told();
+    w.ends(key, 'done', ' commits=2');
+    const got = await w.life.look(key);
+    const seen = got.kind === 'working' ? `sent ${got.sent}` : got.kind;
+    assert.equal(seen, 'sent back', `worker told again after 60 messages = ${seen}, want sent back`);
+  }],
   // control, with the old line taken after the wait: `worker that crashed after its answer = asking, want failed`
   [[21], 'only a line written after the follow-up answers it, also when it is the same text', async () => {
     const w = await world();

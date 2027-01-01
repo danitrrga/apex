@@ -66,8 +66,8 @@ export interface Worker extends WorkerRecord {
   send?: { subject: string; file: string; request: string };
   /** its ids before the follow-ups */
   earlier: string[];
-  /** how many reply lines it had written when it was last judged: a chat that goes on still holds them */
-  said: number;
+  /** the message whose reply line was judged last: ids and not counts, since the host drops old messages */
+  said?: string;
   outcome?: Outcome;
   /** question id to the number of the reply it got */
   replies: Record<string, string>;
@@ -78,7 +78,7 @@ export interface Worker extends WorkerRecord {
   /** where its last follow-up landed */
   chat?: Chat;
   /** what a question as result has settled: sentences heard, and questions of Orca left without a reply */
-  dealt: { heard: number; questions: string[] };
+  dealt: { heard: string[]; questions: string[] };
   /** when it was last looked at, to stand the clock */
   seen: number;
   /** waited one window more for a line */
@@ -229,17 +229,15 @@ export function workers({
     let sent: { agent: string; chat: Chat };
     try {
       const agent = cut ? await made(rec) : undefined;
-      // one that holds fewer reply lines than the worker wrote is not the chat that wrote them
+      // one that lacks the line judged last is not the chat that wrote it
       sent = agent
-        ? { agent, chat: (await host.read(agent)).replies.length < rec.said ? 'new' : 'reopened' }
+        ? { agent, chat: rec.said && !(await host.read(agent)).replies.some((reply) => reply.id === rec.said) ? 'new' : 'reopened' }
         : await host.followUp(session(), rec.dispatch!, rec.send!);
     } catch (error) {
       if (!(error instanceof HostError && error.kind === 'refused')) throw error;
       await failed(rec, `could not be sent on: ${error.message}`);
       return undefined;
     }
-    // a new chat starts with none
-    if (sent.chat === 'new') rec.said = 0;
     rec.earlier.push(rec.dispatch!);
     Object.assign(rec, { dispatch: sent.agent, chat: sent.chat, send: undefined,released: false, state: null, line: null, report: null, ask_since: null, stalled: false });
     clocks(rec);
@@ -247,21 +245,27 @@ export function workers({
     return sent.chat;
   }
 
+  /** the messages that tell it to decide alone */
+  const toldAlone = (read: Transcript) => read.heard.filter(({ text }) => text.includes(ALONE)).map(({ id }) => id);
+
   /** A result that came after the host told it to decide alone. Only one that asked there can have been told. */
   function choseAlone(rec: Worker, read: Transcript, mine: Question[] | undefined): boolean {
     if (mine && !mine.some((q) => q.asks)) return false;
     return (
-      read.heard.filter((text) => text.includes(ALONE)).length > rec.dealt.heard ||
+      toldAlone(read).some((id) => !rec.dealt.heard.includes(id)) ||
       !!mine?.some((q) => q.asks && !q.answered && !rec.dealt.questions.includes(q.id))
     );
   }
 
   /** The reply line that it wrote since it was last judged, or none. */
-  const answerOf = (rec: Worker, read: Transcript) => (read.replies.length > rec.said ? read.replies.at(-1)!.line : '');
+  const answerOf = (rec: Worker, read: Transcript) => {
+    const last = read.replies.at(-1);
+    return last && last.id !== rec.said ? last.line : '';
+  };
 
   /** The worker's turn is over, with `line` or with none. */
   async function judge(rec: Worker, read: Transcript, line: string, mine: Question[] | undefined): Promise<Outcome> {
-    rec.said = read.replies.length;
+    rec.said = read.replies.at(-1)?.id ?? rec.said;
     const asks = line.startsWith('question ');
     if (!asks && choseAlone(rec, read, mine)) {
       rec.chose = true;
@@ -280,7 +284,7 @@ export function workers({
     if (!question) return failed(rec, 'ended with a question, and its report holds none that can be read');
     rec.sentBack = false;
     rec.dealt = {
-      heard: read.heard.filter((text) => text.includes(ALONE)).length,
+      heard: toldAlone(read),
       questions: (mine ?? []).filter((q) => q.asks && !q.answered).map((q) => q.id),
     };
     rec.ask_since = seconds();
@@ -402,8 +406,8 @@ export function workers({
         const { unit, role, attempt, worktree, agent, model, title, brief, stopAtLimit = false } = want;
         rec = {
           ...newWorker({ unit, role, worktree, attempt }),
-          agent, model, title, brief, stopAtLimit, request: randomUUID(), earlier: [], said: 0, replies: {}, denied: [],
-          sentBack: false, dealt: { heard: 0, questions: [] }, seen: seconds(), looked: false, stalled: false,
+          agent, model, title, brief, stopAtLimit, request: randomUUID(), earlier: [], replies: {}, denied: [],
+          sentBack: false, dealt: { heard: [], questions: [] }, seen: seconds(), looked: false, stalled: false,
         };
         records[key] = rec;
         await save();
