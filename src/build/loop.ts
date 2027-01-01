@@ -562,7 +562,9 @@ export function loop({
       const pr = await github.openPullRequest(job.branch);
       const { code, result } = await judge.step(['wave', 'close', '--phase', job.partDir, '--reuse', '--no-arm', ...(pr ? ['--pr', `${pr.number}`] : [])]);
       state.posted = true;
-      if (code !== 0) await finish('needs-owner', `the record was not posted: ${String(result.text).trim().split('\n').slice(-3).join('; ')}`);
+      // with no pull request `wave close` posts nothing and still exits 0
+      const unposted = code !== 0 ? String(result.text).trim().split('\n').slice(-3).join('; ') : pr ? '' : `no pull request of ${job.branch} is open`;
+      if (unposted) await finish('needs-owner', `the record was not posted: ${unposted}`);
       await save();
       return why;
     }

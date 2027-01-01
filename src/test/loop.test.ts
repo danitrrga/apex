@@ -428,6 +428,15 @@ test('a default branch that a resolver brought in moves the start of the review'
   assert.equal(w.state(got.run).args.base, moved);
 });
 
+test('a thread whose pull request is not open any more waits for the owner', async () => {
+  const w = await world({ waves: [['T1']] });
+  done(await w.driver().build(w.job()));
+  w.hub.pulls[0]!.state = 'CLOSED';
+  const got = await w.driver().review(w.job());
+  assert.equal(got.kind, 'needs-owner', `thread whose pull request was closed = ${got.kind}, want needs-owner`);
+  assert.match(got.kind === 'needs-owner' ? got.why : '', /no pull request of apex\/phase is open/);
+});
+
 test('findings in place of tasks: one fixer, then the checks', async () => {
   const w = await world({ waves: [] });
   const command: ToySteps['command'] = async (words, files) => {
