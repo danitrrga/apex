@@ -119,15 +119,21 @@ export async function within<T>(words: string[], at: number, work: Promise<T>, {
   return over;
 }
 
-/** Whether the step file holds the result of a call of `words`: the values of its options are the ones of the file's arguments. */
-function sameCall(args: Json, words: string[]): boolean {
-  return words.every((word, i) => {
-    if (!word.startsWith('--') || word === '--part-dir' || word === '--run') return true;
+/**
+ * Whether the step file holds the result of a call of `words`: the values of its options are the ones of the file's arguments,
+ * and of an option `--x-file` the text of the file is the argument `x`.
+ */
+async function sameCall(args: Json, words: string[]): Promise<boolean> {
+  for (const [i, word] of words.entries()) {
+    if (!word.startsWith('--') || word === '--part-dir' || word === '--run') continue;
     const end = words.findIndex((next, n) => n > i && next.startsWith('--'));
     const values = words.slice(i + 1, end < 0 ? undefined : end);
-    const have = args[word.slice(2)];
-    return values.length ? String(have) === values.join(',') : have === true;
-  });
+    const file = word.endsWith('-file');
+    const have = args[word.slice(2, file ? -'-file'.length : undefined)];
+    const want = file ? await readText(values[0]!) : values.join(',');
+    if (!(values.length ? String(have) === want : have === true)) return false;
+  }
+  return true;
 }
 
 export function judging({ command, folder, checkout, endMerge, journal, save, meanwhile, now, sleep }: Judging) {
@@ -165,7 +171,7 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
       if (!name.endsWith(`-${step}.json`)) continue;
       try {
         const found = JSON.parse(await readText(join(folder, name)));
-        if (!found.result.lost && sameCall(found.args, entry.words)) return { code: found.exit, result: found.result };
+        if (!found.result.lost && (await sameCall(found.args, entry.words))) return { code: found.exit, result: found.result };
       } catch {
         // half written: no result
       }
@@ -190,7 +196,7 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
     }
     // `wave fix` spends its round before it writes its file
     if (entry.rounds !== undefined && (await rounds(partOf(entry.words))) === entry.rounds + 1) {
-      return { code: 0, result: { ok: true, why: entry.words[entry.words.indexOf('--why') + 1] } };
+      return { code: 0, result: { ok: true, why: await readText(entry.words[entry.words.indexOf('--why-file') + 1]!) } };
     }
     return undefined;
   }

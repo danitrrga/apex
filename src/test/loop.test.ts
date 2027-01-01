@@ -171,6 +171,31 @@ describe('with a real repository', { concurrency: true }, () => {
     assert.equal(w.steps.rounds, 0);
   });
 
+  // control, with the reason on the command line: `round for a reason that begins with a dash = exit 2, want 0`
+  test('a reason that begins with a dash reaches `wave fix` and the round is granted', async () => {
+    const w = await world({ waves: [['T1']], red: true }, { real: true });
+    const python = await findPython();
+    assert.ok(python, 'python is not installed');
+    let exit: number | undefined;
+    const command: ToySteps['command'] = async (words, files) => {
+      if (words[1] === 'fix') {
+        const ran = await run(python, [join(APEX, 'bin', 'apex'), ...words], { cwd: w.repo, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
+        writeFileSync(files.stdout, ran.stdout);
+        writeFileSync(files.stderr, ran.stderr);
+        exit = ran.code;
+        return { pid: 4_000_000, ended: Promise.resolve(ran.code) };
+      }
+      const got = await w.steps.command(words, files);
+      if (words[1] !== 'merge') return got;
+      const result = JSON.parse(readFileSync(files.stdout, 'utf8'));
+      if (result.next === 'fix') writeFileSync(files.stdout, JSON.stringify({ ...result, why: '--why=the base moved' }));
+      return got;
+    };
+    const got = await w.driver({ command }).build(w.job());
+    assert.equal(exit, 0, `round for a reason that begins with a dash = exit ${exit}, want 0`);
+    done(got);
+  });
+
   test('the worktree of a worker that cannot be released stays: it may still be running', async () => {
     const w = await world({ waves: [['T1']] }, { real: true });
     done(await w.driver().build(w.job()));

@@ -1,11 +1,12 @@
 // referent: apex lib/apex/execute/run.py (Run.execute, run_jobs, judge, executor, merge, review_pass, review, close_review,
 // fall_back, record_end, finish): the build loop, rewritten. Differs: a question goes to the caller and the run waits for it;
 // a driver that is cut runs the same path again, over what the journal and the records of the workers hold.
-import { basename, join } from 'node:path';
-import { readdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { basename, dirname, join } from 'node:path';
+import { mkdir, readdir } from 'node:fs/promises';
 import { HostError, type Host, type Session } from '../orca/host.ts';
 import type { GitHub } from '../github/github.ts';
-import { readText } from '../system/files.ts';
+import { readText, writeWhole } from '../system/files.ts';
 import { admit as search, type Admission } from './admit.ts';
 import { realGit, type Git } from './git.ts';
 import type { Snapshot } from './guard.ts';
@@ -373,7 +374,11 @@ export function loop({
     /** A round for a failure: the run ends when they are used up. */
     async function spend(why: string, mechanical = false): Promise<void> {
       const short = why.split(/\s+/).join(' ').slice(0, 400);
-      const { code, result } = await wave('fix', '--why', short, ...(mechanical ? ['--mechanical'] : []));
+      // free text goes in a file; named by its text, so that a driver that goes on asks with the same words
+      const file = join(folder, 'why', `${createHash('sha1').update(short).digest('hex').slice(0, 12)}.txt`);
+      await mkdir(dirname(file), { recursive: true });
+      await writeWhole(file, short);
+      const { code, result } = await wave('fix', '--why-file', file, ...(mechanical ? ['--mechanical'] : []));
       if (code === 0 && result.ok === true) return;
       const limit = mechanical ? 'mechanical limit exhausted' : 'rounds exhausted';
       throw new End(mechanical || args.from === 'close' ? 'needs-owner' : 'failed', `${limit} (${result.rounds}): ${short.slice(0, 200)}`);

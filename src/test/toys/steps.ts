@@ -159,10 +159,11 @@ export class ToySteps {
     } else if (verb === 'fix') {
       step = 'fix-round';
       const mechanical = words.includes('--mechanical');
-      args = { part_dir: value('--part-dir'), why: value('--why'), mechanical };
+      const why = readFileSync(value('--why-file')!, 'utf8');
+      args = { part_dir: value('--part-dir'), why, mechanical };
       const ok = mechanical || this.rounds < this.cap;
       if (ok && !mechanical) this.rounds++;
-      result = { ok, rounds: `${this.rounds}/${this.cap}`, why: value('--why') };
+      result = { ok, rounds: `${this.rounds}/${this.cap}`, why };
       code = ok ? 0 : 1;
     } else if (verb === 'report') {
       const line = value('--line')!;
