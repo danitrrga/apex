@@ -179,7 +179,7 @@ export function loop({
     } catch (error) {
       // there is no run yet to keep the end in
       if (error instanceof Waits) return { kind: 'stopped', run: '', why: 'stopped' };
-      if (error instanceof End) return { kind: error.status, run: '', why: withoutPaths(error.message, [job.repo, job.mainCheckout, job.partDir]) };
+      if (error instanceof End || error instanceof Refused) return { kind: error.status, run: '', why: withoutPaths(error.message, [job.repo, job.mainCheckout, job.partDir]) };
       throw error;
     }
     const state = files.state as State;

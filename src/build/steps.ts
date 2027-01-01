@@ -99,7 +99,8 @@ export async function once(
 /** Asks `running` until it says no, and `meanwhile` between: a command of `words` that started at `at` has two hours. */
 async function waitFor(words: string[], at: number, running: () => Promise<boolean>, now: () => number, meanwhile?: () => Promise<void>): Promise<void> {
   while (await running()) {
-    if (now() - at > LIMIT_MS) throw new Error(`apex ${words.join(' ')} did not end within two hours`);
+    // not a fault of the driver, which would try it again for ever with nobody told
+    if (now() - at > LIMIT_MS) throw new Refused(`apex ${words.join(' ')} did not end within two hours`, 'needs-owner');
     await meanwhile?.();
   }
 }
