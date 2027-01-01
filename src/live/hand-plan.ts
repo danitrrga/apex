@@ -189,11 +189,11 @@ export async function handPlan(args: string[], world: World): Promise<number> {
     }
   }
 
-  async function until(what: string, minutes: number, holds: () => Promise<boolean>): Promise<void> {
+  async function until(what: string, minutes: number, holds: () => Promise<boolean>, looks = true): Promise<void> {
     const end = now() + minutes * MINUTE;
     for (;;) {
       await world.wait();
-      await look();
+      if (looks) await look();
       if (await holds()) return;
       if (now() > end) throw new Error(`not within ${minutes} minutes: ${what}`);
       if (!cleaning && now() > latest) throw new Error(`not within ${limits.minutes} minutes in all: ${what}`);
@@ -291,8 +291,9 @@ export async function handPlan(args: string[], world: World): Promise<number> {
       return working;
     });
     say(`Now restart Orca: quit it, wait until it is gone, about 20 seconds, and open it again. ${open.name} waits for its answer.`);
-    await until('Orca gone', 30, async () => !!(await host.missing()));
-    await until('Orca back', 10, async () => !(await host.missing()));
+    // with no look between: a look waits until Orca is back, so the script would never see it gone
+    await until('Orca gone', 30, async () => !!(await host.missing()), false);
+    await until('Orca back', 10, async () => !(await host.missing()), false);
     say('Orca is back.');
     const asked = (await stateOf(open))?.question;
     if ((await stateOf(open))?.status !== 'waiting' || !asked) return;

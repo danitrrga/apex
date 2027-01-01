@@ -6,6 +6,7 @@
 //   the check for an agent that chose left out: `script with an agent that chose = exit 0, want 1`
 //   the removal only at the good end: `repositories left = 1, want 0`
 //   the terminals not looked at: `script with a tab of its own in a workspace = exit 0, want 1`
+//   a look at the terminals while Orca is down: `FAIL: not within 30 minutes: Orca gone`
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -199,12 +200,20 @@ function toys(options: Options = {}) {
     return process.pid;
   };
 
+  /** looks at a closed Orca that are left before it is back */
+  let closed = 0;
+  let waits = 0;
   const world: World = {
     gh,
     // the script's own looks, not the drivers'
     host: {
       ...host,
+      async missing() {
+        return closed && closed-- ? 'Orca is not running' : undefined;
+      },
       async terminals(workspace) {
+        // the real one answers only when Orca is back
+        closed = 0;
         const got = await host.terminals(workspace);
         listed ||= got.some(({ id }) => id === 'term_mine');
         return got;
@@ -219,6 +228,7 @@ function toys(options: Options = {}) {
     },
     begin: async () => undefined,
     async wait() {
+      waits++;
       await takeRequests(daemonHome());
       await round(daemonHome(), started, lead);
       for (const worker of orca.workers) if (worker.state === 'ready') await act(worker);
@@ -227,12 +237,13 @@ function toys(options: Options = {}) {
     async end() {
       await Promise.all(drivers);
     },
-    now: Date.now,
+    // a wait is five seconds
+    now: () => Date.now() + waits * 5000,
     say(line) {
       said.push(line);
       if (/restart Orca/i.test(line)) {
         held = false;
-        orca.fail('status', 'restarting', 'restarting');
+        closed = 2;
       }
     },
     limits: { agents: 12, minutes: 100 },
