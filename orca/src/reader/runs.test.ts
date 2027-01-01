@@ -313,6 +313,10 @@ test('a failure ends when its part has a newer run or is closed', () => {
   run('replan', { dir, started: 6400, args: { waves: waves(['T1']) } })
   const planned = readItem(redone, findRuns(homes, [shop], [redone], new Map(), memory).runs, 9000, memory).parts[0].steps[0].agents[0].state
   assert.equal(planned, 'todo', `planned again, not started = ${planned}, want todo`)
+  run('slow', { dir, started: 6100, last: 6200, args: { waves: waves(['T1']) }, workers: [worker('T1', { state: 'stopped' })] })
+  const halted = readItem(redone, findRuns(homes, [shop], [redone], new Map(), { files: new Map(), transcripts: new Map(), answers: new Map() }).runs, 9000, memory)
+  const state = halted.parts[0].steps[0].agents[0].state
+  assert.equal(state, 'todo', `planned again after a stop = ${state}, want todo`)
 })
 
 test('two parts built on one branch: a merged pull request is that of the run that had begun by its merge', () => {
