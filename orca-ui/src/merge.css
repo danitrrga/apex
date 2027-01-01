@@ -46,13 +46,13 @@
 .lv.critical { background: color-mix(in oklab, var(--fg) 88%, var(--card)); color: var(--card); }
 .why { padding: 2px 0 2px; font-size: 12.5px; line-height: 19px; color: var(--mfg); }
 .why p { margin: 4px 0 8px; text-wrap: pretty; }
-.why p b { font-weight: 600; color: var(--fg); }
+.why p b { font-weight: 500; color: var(--fg); }
 .why dl { display: grid; grid-template-columns: minmax(max-content, 62px) minmax(0, 1fr); gap: 7px 10px; margin: 0; }
 .why dl > div { display: contents; }
 .why dt em { color: var(--fg); }
 .why dd { margin: 0; text-wrap: pretty; }
 .why p.tg { align-items: center; margin: 7px 0 0; }
-.why p.tg > span { min-width: 30px; margin-right: 4px; }
+.why p.tg > span { min-width: 30px; margin-right: 4px; color: var(--dim); }
 .why p.tg em { color: var(--dim); }
 
 .pr2 { position: relative; display: grid; grid-template-columns: 14px auto minmax(0, 1fr) auto; gap: 0 8px; align-items: center;

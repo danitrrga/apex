@@ -189,7 +189,7 @@ test('the severity, the deciding tags and the others, from the line of the gate 
   assert.deepEqual(got, {
     level: 'critical',
     why: [{ name: 'gate', text: 'what decides whether a change may merge' }, { name: 'keystone', text: 'imported by most of it' }],
-    also: [{ name: 'docs', text: 'prose and pictures' }],
+    also: [{ name: 'docs', text: 'prose and pictures, reversible' }],
     held: true, reviewed: true,
   })
 })

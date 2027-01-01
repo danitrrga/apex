@@ -113,7 +113,8 @@ const rank = (level: string | undefined): number => LEVELS.indexOf(level as Seve
 
 function tag(name: string, list: TagList): Tag {
   const said = list[name]?.description
-  const short = typeof said === 'string' ? said.split(/[:,;([]/)[0].trim() : ''
+  // up to the first stop that leaves at least twenty letters: `apex's engine` alone would only say the name again
+  const short = typeof said === 'string' ? said.match(/^.{20,}?(?=[:,;([]|$)/)?.[0].trim() ?? said.trim() : ''
   return { name: name.replace(/^\w+:/, '').replaceAll('-', ' '), text: short || OWN_TEXT[name] || null }
 }
 
