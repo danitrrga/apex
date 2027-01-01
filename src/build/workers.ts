@@ -216,11 +216,24 @@ export function workers({
     await save();
   }
 
-  /** Sends the follow-up that is saved, again with the same number after a cut. */
-  async function send(rec: Worker): Promise<Chat | undefined> {
-    let sent;
+  /** The agent that a follow-up made and whose answer was lost: a newer one than the worker's in its worktree. */
+  async function made(rec: Worker): Promise<string | undefined> {
+    const newest = await find(rec);
+    return newest === rec.dispatch ? undefined : newest;
+  }
+
+  /**
+   * Sends the follow-up that is saved. After a cut the host is asked for its agent first, since it may not know the number
+   * any more; else it is sent again with that number.
+   */
+  async function send(rec: Worker, cut = false): Promise<Chat | undefined> {
+    let sent: { agent: string; chat: Chat };
     try {
-      sent = await host.followUp(session(), rec.dispatch!, rec.send!);
+      const agent = cut ? await made(rec) : undefined;
+      // one that holds fewer reply lines than the worker wrote is not the chat that wrote them
+      sent = agent
+        ? { agent, chat: (await host.read(agent)).replies.length < rec.said ? 'new' : 'reopened' }
+        : await host.followUp(session(), rec.dispatch!, rec.send!);
     } catch (error) {
       if (!(error instanceof HostError && error.kind === 'refused')) throw error;
       await failed(rec, `could not be sent on: ${error.message}`);
@@ -340,7 +353,7 @@ export function workers({
   async function look(key: string): Promise<Outcome> {
     const rec = get(key);
     if (rec.outcome) return (await release(rec)) ?? rec.outcome;
-    if (rec.send) return (await send(rec)) ? { kind: 'working' } : rec.outcome!;
+    if (rec.send) return (await send(rec, true)) ? { kind: 'working' } : rec.outcome!;
     if (!rec.dispatch) {
       await begin(rec, true);
       return rec.outcome ?? { kind: 'working' };
@@ -413,8 +426,12 @@ export function workers({
     /** Ends the agent at once. Its worktree and what it wrote stay. */
     async stop(key: string): Promise<Outcome> {
       const rec = get(key);
-      // a follow-up or a start that was not answered may have made an agent
-      if (rec.send) await send(rec);
+      // a follow-up or a start that was not answered may have made an agent: it is looked for, and nothing is sent
+      const agent = rec.send && (await made(rec));
+      if (agent) {
+        rec.earlier.push(rec.dispatch!);
+        Object.assign(rec, { dispatch: agent, released: false });
+      }
       if (!rec.dispatch && !rec.outcome) rec.dispatch = (await find(rec)) ?? null;
       return finish(rec, { kind: 'stopped' }, rec.line ?? 'failed: stopped', true);
     },
