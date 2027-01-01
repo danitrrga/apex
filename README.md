@@ -23,7 +23,7 @@ Apex has a sidebar for [Orca](https://github.com/stablyai/orca), the app its age
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="apps/webpage/public/apex/sidebar/readme-list-dark.webp">
     <source media="(prefers-color-scheme: light)" srcset="apps/webpage/public/apex/sidebar/readme-list-light.webp">
-    <img src="apps/webpage/public/apex/sidebar/readme-list-light.webp" width="360" alt="The list in the sidebar: two milestones, then the parts of one phase and the phases that are at work, open or done, with what they cost.">
+    <img src="apps/webpage/public/apex/sidebar/readme-list-light.webp" width="360" alt="The list in the sidebar: two milestones, then the parts of one phase, and the phases that are at work or open.">
   </picture>
 </p>
 

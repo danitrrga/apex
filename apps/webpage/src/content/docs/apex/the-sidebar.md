@@ -37,7 +37,7 @@ The goals, checks, findings, commits and pull requests, each once there is somet
 
 ### What happened
 
-A clock with a line for each agent of the open part, and the newest events of the phase. A part with very many agents at once has bars in place of the lines.
+A clock with the agents of the open part as lines, where agents that worked one after another share a line, and the newest events of the phase. A part with very many agents at once has bars in place of the lines.
 
 The sidebar reads again every 5 seconds. When nothing can be read it keeps the last picture and says how old it is. Everything that can be clicked can be reached with Tab and pressed with Enter or space.
 
@@ -71,7 +71,7 @@ A card comes:
 - when a pull request is yours to merge, or the pull request of one part is merged and the phase goes on;
 - when a phase is finished, or a heal is closed.
 
-Not every reply has one: a card is shown once, and again when there is something new. On a card with waves, a click on a wave opens it.
+Not every reply has one: a card is shown once, and again when there is something new. On a card with waves, a click on a finished wave opens it.
 
 ## Load it once
 
