@@ -95,6 +95,11 @@ interface Task {
   judge: (line: string, rec: Worker) => Promise<boolean>;
 }
 
+/** A seat whose review was discarded for what it left: never judged, also by a later driver. */
+type Seat = Worker & { discarded?: string };
+
+const retold = (left: string) => `\nYour last attempt left changes in its worktree (${left}) and its review was discarded. You read and write nothing but your report.`;
+
 /** `state.json` has these beside what runfiles.ts names. */
 type State = RunState & {
   qa?: Record<string, { q: string; a: string }[]>;
@@ -248,10 +253,13 @@ export function loop({
     async function launch(task: Task): Promise<string> {
       const { unit, role, seat } = task;
       let attempt = (launched[unit] ?? 0) + 1;
-      // a worker that a stop ended is not judged: the next one does its task
-      while ((state.workers[`${unit}/${attempt}`] as Worker | undefined)?.outcome?.kind === 'stopped') attempt++;
+      let known: Seat | undefined;
+      // a worker that a stop ended or whose review was discarded is not judged: the next one does its task
+      while ((known = state.workers[`${unit}/${attempt}`] as Seat | undefined) && (known.outcome?.kind === 'stopped' || known.discarded)) {
+        if (known.discarded) task.note = retold(known.discarded);
+        attempt++;
+      }
       launched[unit] = attempt;
-      const known = state.workers[`${unit}/${attempt}`] as Worker | undefined;
       const { agent, model } = seat === 'council' && state.fallback ? { agent: 'claude', model: state.fallback.model } : task;
       const want = { unit, role, attempt, agent, model, title: `${basename(job.partDir)} ${unit} (${role}${attempt > 1 ? `, #${attempt}` : ''})`, stopAtLimit: seat === 'council' };
       if (known) return life.start({ ...want, worktree: known.worktree, brief: known.brief });
@@ -320,7 +328,8 @@ export function loop({
             const left = await git.stray(rec.worktree, task.head);
             if (left.length) {
               if (launched[task.unit]! > 1) throw new End('needs-owner', `${task.unit}, a read-only seat, left changes in its worktree: ${left.slice(0, 5).join(', ')}`);
-              task.note = `\nYour last attempt left changes in its worktree (${left.slice(0, 5).join(', ')}) and its review was discarded. You read and write nothing but your report.`;
+              (rec as Seat).discarded = left.slice(0, 5).join(', ');
+              await save();
               queue.unshift(task);
               continue;
             }

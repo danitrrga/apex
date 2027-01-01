@@ -29,7 +29,7 @@ after(() => made.forEach((path) => rmSync(path, { recursive: true, force: true, 
 class Cut extends Error {}
 
 /** what the agent of a unit does, for each unit that does not commit a file of its own name and report done */
-type Does = Record<string, 'conflicts' | 'asks'>;
+type Does = Record<string, 'conflicts' | 'asks' | 'strays'>;
 
 async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does, real = false } = {}) {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'apex-loop-')));
@@ -78,6 +78,10 @@ async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does, real =
       if (unit.startsWith('r') && !unit.startsWith('resolve')) {
         word = 'reviewed';
         writeFileSync(report, '{}');
+        if (does[unit] === 'strays') {
+          delete does[unit];
+          await work.commit(tree, 'changed', 'by a seat that only reads\n');
+        }
       } else if (does[unit] === 'asks') {
         delete does[unit];
         word = 'question';
@@ -372,6 +376,24 @@ test('`wave new` hears a stop, and is waited for two hours at most', async () =>
   w.stopping.now = false;
   const never: ToySteps['command'] = async () => ({ pid: 4_000_000, ended: new Promise<number>(() => {}) });
   await assert.rejects(w.driver({ command: never }).build(w.job()), /did not end within two hours/);
+});
+
+test('a review that was discarded stays discarded after a cut', async () => {
+  const w = await world({ waves: [['T1']] }, { does: { r1: 'strays' } });
+  done(await w.driver().build(w.job()));
+  let cut = true;
+  const command: ToySteps['command'] = async (words, files) => {
+    if (cut && words[1] === 'findings') {
+      cut = false;
+      throw new Cut();
+    }
+    return w.steps.command(words, files);
+  };
+  await assert.rejects(w.driver({ command }).review(w.job()), Cut);
+  done(await w.driver({ command }).review(w.job()));
+  const call = w.steps.calls.findLast((words) => words[1] === 'findings')!;
+  const given = call.slice(call.indexOf('--report') + 1).join(' ');
+  assert.match(given, /-a2/, `reports given to wave findings after a cut = ${/-a2/.test(given) ? 'the second' : 'the discarded one'}, want the second`);
 });
 
 test('findings in place of tasks: one fixer, then the checks', async () => {
