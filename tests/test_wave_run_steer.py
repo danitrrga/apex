@@ -95,7 +95,7 @@ def case_reply_refused(root, S):
         except (OSError, ValueError, IndexError):
             return False
     wait_for(lambda: refused() or p.poll() is not None)
-    told = [x for x in sent(w, ORCH) if "answer not given" in x["subject"]]
+    told = [x for x in sent(w, ORCH) if "the answer did not arrive" in x["subject"]]
     S.ok("refused: the orchestrator is told the answer was not given -> %s" % [x["subject"] for x in told], len(told) == 1 and "the question is gone" in told[0]["body"])
     run = w.runs()[0] if w.runs() else ""
     rel = (w.state(run).get("relay") or {}) if run else {}
@@ -421,7 +421,7 @@ def case_notices_unanswered(root, S):
         r = run_of()
         S.eq("notices: an escalation of Orca's is not handled", (got(r.steer), r.st.get("forwarded")), ("OrcaError", {}))
 
-        orca_m.send_status = lambda term, to, subject, *a, **k: lost() if subject.endswith("relayed") else None  # forwarded with no id; the notice of that is lost
+        orca_m.send_status = lambda term, to, subject, *a, **k: lost() if subject.endswith("cannot be passed on") else None  # forwarded with no id; the notice of that is lost
         orca_m.peek_questions = lambda *a: [{"id": "q_1", "type": "question", "subject": "Question", "body": "", "payload": {"dispatchId": "ctx_1"}}]
         r = run_of()
         S.eq("notices: a question whose answer cannot be relayed is not yet forwarded", (got(r.steer), r.st.get("forwarded")), ("OrcaError", {}))
@@ -541,10 +541,93 @@ def case_no_message_id(root, S):
     w = ask_world({"T1": {"mode": "ask", "question": "which colour?"}}, no_ids=True)
     p = start_run(w, root, "--orchestrator", ORCH, APEX_RUN_LIMIT_S=str(60 * T))
     wait_for(lambda: any("cannot be relayed" in e for e in events(w)) or p.poll() is not None)  # written after the notice is sent
-    told = [x for x in sent(w, ORCH) if "cannot be relayed" in x["subject"]]
+    told = [x for x in sent(w, ORCH) if "cannot be passed on" in x["subject"]]
     S.ok("no id: the orchestrator is told the answer cannot be relayed -> %s" % [x["subject"] for x in told], len(told) == 1)
     S.ok("no id: the progress says so", any("cannot be relayed" in e for e in events(w)), repr(events(w)))
     kill_group(p)
+
+
+def case_titles(root, S):
+    """What the owner reads above each card: every mail of a run has a title in words, `<nr> ...`, and the numbers of the run and the worker are in its text.
+    Seen red on the code before:
+      FAIL: titles: a question: got '[p T1 dispatch:ctx_1] which colour? blue or red', want 'p asks: which colour? blue or red'"""
+    from apex.execute import orca as orca_m, run as run_mod
+    saved = {k: getattr(orca_m, k) for k in ("peek_questions", "peek_answers", "show", "send_status", "terminal_state")}
+    folder, got = helpers.mkdtemp("apex-titles-"), []
+
+    def send(term, to, subject, path, retry=True):
+        with open(path, encoding="utf-8") as f:
+            got.append((subject, f.read()))
+        return "s_%d" % len(got)
+
+    def run_of(part="p", **st):
+        r = bare_run(folder, **dict({"workers": {"T1/1": {"unit": "T1", "dispatch": "ctx_1", "released": False, "agent": "claude"}}}, **st))
+        r.save, r.note, r.part, r.args, r.top = lambda: None, lambda line: None, part, {}, folder
+        r.idle_s, r.limit = 60, lambda role: 10 ** 10
+        return r
+
+    def mailed(call):
+        del got[:]
+        call()
+        return got[0] if got else ("no mail", "")
+
+    def asked(words, part="p", kind="question", **payload):
+        orca_m.peek_questions = lambda *a: [{"id": "q_1", "type": kind, "subject": "Question", "body": words, "payload": dict({"dispatchId": "ctx_1"}, **payload)}]
+        return mailed(run_of(part).steer)
+
+    def names(what, body, *words):
+        missing = [x for x in words if x not in body]
+        S.ok("titles: %s: the mail names %s -> missing %s" % (what, ", ".join(words), missing), not missing, repr(body))
+
+    try:
+        orca_m.peek_answers, orca_m.terminal_state, orca_m.send_status = lambda *a: [], lambda h: "alive", send
+        title, body = asked("which colour?\nblue or red")
+        S.eq("titles: a question", title, "p asks: which colour? blue or red")
+        names("a question", body, "(p T1 dispatch:ctx_1)", "run r-1")
+        long = "why " * 60
+        S.eq("titles: a long question is cut at 100 letters", asked(long)[0], "p asks: " + long[:100])
+        for part, nr in (("phases/01-alpha", "Alpha"), ("phases/07-factory/07.2-issue-to-pull-request", "07.2"), ("heals/33-tidy", "33")):
+            S.eq("titles: the number or name of %s" % part, asked("which?", os.path.join(folder, *part.split("/")))[0], "%s asks: which?" % nr)
+        title, body = asked("Error: hit its usage limit.", kind="escalation", handle="h")
+        S.eq("titles: an error Orca reports", title, "p: Error: hit its usage limit.")
+        names("an error Orca reports", body, "p T1 dispatch:ctx_1")
+        S.ok("titles: the text of an error does not begin with its title", not body.startswith(("Question", "Error")), repr(body))
+
+        orca_m.send_status = lambda term, to, subject, path, retry=True: send(term, to, subject, path) and None
+        orca_m.peek_questions = lambda *a: [{"id": "q_1", "type": "question", "subject": "which?", "payload": {"dispatchId": "ctx_1"}}]
+        del got[:]
+        run_of().steer()
+        S.eq("titles: an answer that cannot be passed on", [x[0] for x in got[1:]], ["p: the answer cannot be passed on"])
+        names("an answer that cannot be passed on", got[-1][1], "T1 dispatch:ctx_1")
+
+        def refuses(*a, **k):
+            raise orca_m.OrcaRefused("orca orchestration send failed (exit 1): unavailable: no chat")
+        orca_m.send_status = refuses
+        orca_m.peek_questions = lambda *a: [{"id": "q_1", "type": "question", "subject": "Question", "body": "which colour?\nblue or red", "payload": {"dispatchId": "ctx_1"}}]
+        try:
+            run_of().steer()
+            why = "not stopped"
+        except run_mod.Stop as e:
+            why = e.reason
+        S.eq("titles: the run stopped with the question", why.partition("is unanswered: ")[2], "which colour? blue or red")
+
+        orca_m.send_status = send
+        orca_m.show = lambda d, retry=True: {"state": "running", "activity": "working", "lastActivity": "20m ago"}
+        rec = {"unit": "T1", "role": "executor", "dispatch": "ctx_1", "released": False, "started": time.time(), "idle_since": None}
+        title, body = mailed(lambda: run_of().poll(rec))
+        S.eq("titles: a quiet worker", title, "p: no sign of life for 20 min")
+        names("a quiet worker", body, "run r-1", "T1", "worker-read --dispatch ctx_1", "worker-stop --dispatch ctx_1")
+        title, body = mailed(lambda: run_of().wave_ci_uncured({"wave": 2, "jobs": ["unit-tests"], "fixer": {"unit": "fix-1"}}, {"next": "failed"}))
+        S.eq("titles: checks that stay red", title, "p: the checks of wave 2 are still red")
+        names("checks that stay red", body, "fix-1", "unit-tests")
+        for status, words in (("done", "p is built"), ("failed", "p failed"), ("needs-owner", "p needs you")):
+            st = {"workers": {}, "worktrees": [], "run": "r-1", "terminal": "term_1", "terminal_made": False}
+            title, body = mailed(lambda: run_mod.finish(run_of(), st, status, "the reason"))
+            S.eq("titles: the end of a run, %s" % status, title, words)
+            names("the end of a run, %s" % status, body, "r-1", "the reason")
+    finally:
+        for k, v in saved.items():
+            setattr(orca_m, k, v)
 
 
 def case_steer(root, S):
@@ -577,7 +660,7 @@ def case_steer(root, S):
     S.eq("a question reaches the orchestrator once -> %d sends over many ticks" % len(forwards), len(forwards), 1)
     if forwards:
         f = forwards[0]
-        S.eq("steer: the subject names the part, the unit and the dispatch, then the question on one line", f["subject"], "[%s T1 dispatch:ctx_1] which colour? blue or red" % os.path.basename(w.part))
+        S.eq("steer: the subject is the phase and the question on one line", f["subject"], "Alpha asks: which colour? blue or red")
         S.eq("steer: sent as a status message from the run's terminal", (f["type"], f["sender"]), ("status", "term_1"))
         S.ok("steer: the body has the whole question and the command that answers: a reply to it, the answer on stdin", "which colour?\nblue or red" in f["body"]
              and "orca orchestration reply --id <the id of this message> --body-file -" in f["body"] and "send --to dispatch" not in f["body"], "body %r" % f["body"])
@@ -643,8 +726,8 @@ def case_steer_resume(root, S):
     m = line_of(res)
     S.ok("steer resume: the resumed run is done", bool(m) and m.group(2) == "done", "exit %d, got %r %r" % (res.returncode, res.stdout[-300:], res.stderr[-300:]))
     S.eq("a question reaches the orchestrator once across a resume -> sends of the question", len([x for x in sent(w, ORCH) + sent(w, NEW_ORCH) if "which colour?" in x["subject"]]), 1)
-    S.eq("steer resume: the final line went to the refreshed address", [x["subject"] for x in sent(w, NEW_ORCH) if x["subject"].endswith(" done")],
-         ["[%s] run %s done" % (os.path.basename(w.part), run)])
+    S.eq("steer resume: the final line went to the refreshed address", [x["subject"] for x in sent(w, NEW_ORCH) if x["subject"].endswith(" is built")],
+         ["Alpha is built"])
     S.eq("steer resume: the refreshed address is in the saved flags", w.state(run)["flags"].get("orchestrator") if run else None, NEW_ORCH)
 
 
@@ -662,11 +745,11 @@ def case_steer_lines(root, S):
     S.ok("lines: the run is done -> %s %s" % (r.stdout[-200:], r.stderr[-200:]), bool(m) and m.group(2) == "done")
     if not m:
         return
-    run, part = m.group(1), os.path.basename(w.part)
+    run = m.group(1)
     heads = [x["result"]["head"][:8] for x in w.steps(run, "integrate")]
     got = sent(w, ORCH)
     S.eq("lines: the orchestrator got the final line, nothing else", [(x["subject"], (x["body"] or "").rstrip("\n")) for x in got],
-         [("[%s] run %s done" % (part, run), "the gate passed on %s\n\nDetails: apex wave --run %s --json" % (heads[-1], run))])
+         [("Alpha is built", "the gate passed on %s\n\nDetails: apex wave --run %s --json" % (heads[-1], run))])
     dup = [x["subject"] for x in got if (x["body"] or "").strip() == x["subject"].strip() or x["subject"] in (x["body"] or "")]
     S.ok("lines: no status mail repeats its subject in its body (Orca shows both as one duplicated card) -> %s" % dup, not dup)
     S.ok("lines: no subject is a long dump (at most 80 characters) -> %s" % [len(x["subject"]) for x in got], all(len(x["subject"]) <= 80 for x in got))
@@ -747,7 +830,7 @@ def case_stall_notice(root, S):
         p = start_run(w, root, *flags, APEX_RUN_LIMIT_S=str(60 * T))  # the suite's own limit (2 s) would end the worker before a dozen ticks
         wait_for(lambda: (w.dispatches().get("ctx_1") or {}).get("shows", 0) >= 12 or p.poll() is not None)  # a dozen ticks of 0.05 s
         alive = p.poll() is None
-        got = [x for x in sent(w, ORCH) if "no activity" in x["subject"]]
+        got = [x for x in sent(w, ORCH) if "no sign of life" in x["subject"]]
         stops = [c for c in w.calls() if c.get("dispatch") == "ctx_1" and c["argv"][1] == "worker-stop"]
         helpers.write(w.dir, "go-T1", "")
         r = finish_run(p)
@@ -756,8 +839,7 @@ def case_stall_notice(root, S):
     w, alive, got, stops, r = drive("20m ago", "--orchestrator", ORCH)
     S.eq("stall: one notice for a worker idle 20m -> %d notices over many ticks" % len(got), len(got), 1)
     if got:
-        who = "%s T1 dispatch:ctx_1" % os.path.basename(w.part)
-        S.eq("stall: the subject names the part, the unit and the dispatch, and the minutes", got[0]["subject"], "[%s] no activity for 20 min" % who)
+        S.eq("stall: the subject names the phase and the minutes", got[0]["subject"], "Alpha: no sign of life for 20 min")
         S.eq("stall: sent as a status message from the run's terminal", (got[0]["type"], got[0]["sender"]), ("status", "term_1"))
         S.ok("stall: the body says it was not stopped and how to stop it", "not stopped" in got[0]["body"] and "worker-stop --dispatch ctx_1" in got[0]["body"], "body %r" % got[0]["body"])
     S.ok("stall: the worker was still running and was not stopped by the notice", alive and not stops, "alive %r, stops %r" % (alive, stops))
@@ -765,8 +847,8 @@ def case_stall_notice(root, S):
     S.ok("stall: the run is done once the worker ends", bool(m) and m.group(2) == "done" and r.returncode == 0, "exit %d, %r" % (r.returncode, r.stdout[-200:]))
 
     # the notice only informs: a send Orca refuses is dropped, once, and the worker's run goes on (a refused wave or end status still ends it, case_steer_unreachable)
-    w, alive, got, stops, r = drive("20m ago", "--orchestrator", ORCH, status_fail="no activity")
-    tries = [c for c in w.calls() if c.get("refused") == "status_fail" and "no activity" in c["send"]["subject"]]
+    w, alive, got, stops, r = drive("20m ago", "--orchestrator", ORCH, status_fail="no sign of life")
+    tries = [c for c in w.calls() if c.get("refused") == "status_fail" and "no sign of life" in c["send"]["subject"]]
     S.eq("stall refused: the send was tried once and not again over many ticks -> %d tries" % len(tries), len(tries), 1)
     S.ok("stall refused: the run still goes on and ends done", alive and bool(line_of(r)) and line_of(r).group(2) == "done" and r.returncode == 0, "alive %r, exit %d, %r" % (alive, r.returncode, r.stdout[-200:]))
 
@@ -921,7 +1003,7 @@ def case_steer_other_terminal(root, S):
     kill_group(q)
 
 
-CASES = [case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_sender, case_sender_reopened, case_senders_asked_once, case_sender_unnamed, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_notices_unanswered, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
+CASES = [case_titles, case_limit_stop, case_worker_escalation, case_pause_open_question, case_steer, case_reply_retried, case_reply_refused, case_answer_matching, case_answer_is_a_reply, case_answer_sender, case_sender_reopened, case_senders_asked_once, case_sender_unnamed, case_answer_unknown_dispatch, case_answer_after_end, case_no_message_id, case_relay_direct, case_notices_unanswered, case_cut_after_forward, case_second_answer, case_unknown_thread, case_answers_kept, case_steer_resume, case_steer_other_terminal, case_steer_lines, case_steer_off, case_steer_unreachable, case_reply_line, case_stall_notice]
 
 if __name__ == "__main__":
     try:

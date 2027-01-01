@@ -319,11 +319,26 @@ def case_update_pushed(S):
         run_mod.integrate.update_base = saved
 
 
+def case_no_chat_of_orca(S):
+    """A test started from a chat of Orca sees none of that chat's session variable, as on GitHub (issue 142).
+    Seen red on the code before: FAIL: clean_env: no chat of Orca is taken over: got 'orca-outer', want None"""
+    before = os.environ.get("ORCA_AGENT_SESSION_ID")
+    os.environ["ORCA_AGENT_SESSION_ID"] = "orca-outer"
+    try:
+        S.eq("clean_env: no chat of Orca is taken over", helpers.clean_env().get("ORCA_AGENT_SESSION_ID"), None)
+    finally:
+        if before is None:
+            del os.environ["ORCA_AGENT_SESSION_ID"]
+        else:
+            os.environ["ORCA_AGENT_SESSION_ID"] = before
+
+
 def case_end_mail(S):
-    """The close inside a live Orca terminal with `--orchestrator` sends one status, `[<phase>] close <status>`, from its own terminal, after its last step; its body is the
+    """The close inside a live Orca terminal with `--orchestrator` sends one status, `<phase> is reviewed` or `the review of <phase> failed`, from its own terminal, after its last step; its body is the
     close's last line. The closing run's own `finish()` sends no `run <R> ...` mail, a part run still does. Two closes: one with a closing review (the toy's reviewers
     read too little for a medium parcel, so it ends failed: the mail says so) and a low parcel, which ends after the SKIP lines with no GitHub.
-    Red before: FAIL: one end mail after the arm: got ['[01-alpha] run ... done'], want ['[01-alpha] close done']"""
+    Red before: FAIL: one end mail after the arm: got ['[01-alpha] run ... done'], want ['[01-alpha] close done']
+    and while the title held the folder: FAIL: one end mail after the arm (low): the subjects: got ['[01-alpha] close done'], want ['Alpha is reviewed']"""
     docs = {"tasks": [wp.task("T1", 1, ["README.md"])], "files": {"T1": {"README.md": "docs\n"}}}
     for label, units, extra in (("reviewed", {"r1": {"mode": "ok", "findings": [FINDING]}, "fix-1": fixing(1)}, {}), ("low", {}, docs)):
         w = close_world(units=units, **extra)
@@ -338,7 +353,7 @@ def case_end_mail(S):
             last = [x for x in r.stdout.splitlines() if x.strip()][-1] if r.stdout.strip() else ""
             word = last.split(" ")[2].rstrip(":") if last.startswith("close %s " % phase) else None
             S.ok("one end mail after the arm (%s): the close ends with its last line" % label, word in ("done", "failed"), repr(last))
-            S.eq("one end mail after the arm (%s): the subjects" % label, [m["subject"] for m in got], ["[%s] close %s" % (phase, word)])
+            S.eq("one end mail after the arm (%s): the subjects" % label, [m["subject"] for m in got], [{"done": "Alpha is reviewed", "failed": "the review of Alpha failed"}.get(word)])
             S.ok("one end mail after the arm (%s): its body is the close's last line, from its own terminal" % label,
                  len(got) == 1 and got[0]["sender"] == "term_ext" and got[0]["body"].strip() == last, "%r / %r" % (got, last))
             if label == "low":
@@ -500,7 +515,7 @@ def case_check_edit(S):
 
 
 if __name__ == "__main__":
-    for case in (case_fix, case_open_finding, case_low_after_fix, case_owner_open, case_own_rounds, case_every_pass, case_retries_spent, case_ci_red, case_resolved_update_base, case_update_cut, case_update_pushed, case_end_mail, case_council_fallback,
+    for case in (case_fix, case_open_finding, case_low_after_fix, case_owner_open, case_own_rounds, case_every_pass, case_retries_spent, case_ci_red, case_resolved_update_base, case_update_cut, case_update_pushed, case_no_chat_of_orca, case_end_mail, case_council_fallback,
                  case_council_start_unsure, case_council_usage_limit, case_council_fallback_resume, case_three_part_high, case_check_edit):
         case(s)
     s.done()
