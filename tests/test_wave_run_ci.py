@@ -448,7 +448,7 @@ def case_fixer_uncured(root, S):
     if m:
         S.eq("uncured: no round spent", len(w.steps(m.group(1), "fix-round")), 0)
         S.eq("uncured: wave 1's CI is carried to the final gate", (w.state(m.group(1))["wave_ci"]["1"]["verdict"], w.state(m.group(1))["wave_ci"]["1"]["fixer"].get("branch")), ("carried", None))
-    told = [x for x in sent(w, ORCH) if "CI not cured" in x["subject"]]
+    told = [x for x in sent(w, ORCH) if "are still red" in x["subject"]]
     S.ok("uncured: the orchestrator got one status naming the wave, with the fixer's own words -> %s" % [x["subject"] for x in told],
          len(told) == 1 and "wave 1" in told[0]["subject"] and UNCURED in told[0]["body"], repr(told)[:400])
     merges = helpers.git(w.cwd, "log", "--merges", "--first-parent", "--reverse", "--format=%s").splitlines()
@@ -535,7 +535,7 @@ def case_fixer_gives_up(root, S):
         if m:
             st = w.state(m.group(1))
             S.eq("gives up (%s): no round spent, wave 1's CI carried" % label, (len(w.steps(m.group(1), "fix-round")), st["wave_ci"]["1"]["verdict"]), (0, "carried"))
-        told = [x for x in sent(w, ORCH) if "CI not cured" in x["subject"]]
+        told = [x for x in sent(w, ORCH) if "are still red" in x["subject"]]
         S.ok("gives up (%s): the orchestrator is told how it ended -> %s" % (label, [x["body"][:160] for x in told]), len(told) == 1 and words in told[0]["body"])
         if label == "question":
             spec = next((x["spec"] for x in w.starts() if x["unit"] == "fix-1"), "")
