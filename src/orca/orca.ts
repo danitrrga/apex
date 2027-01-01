@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { samePath } from '../system/files.ts';
 import { run as runProgram, type Output } from '../system/programs.ts';
-import { HostError, type Agent, type End, type Host, type Question, type Reply, type Session } from './host.ts';
+import { HostError, type Agent, type End, type Host, type Question, type Reply, type Session, type Transcript } from './host.ts';
 
 const SESSION_VARS = ['ORCA_AGENT_SESSION_ID', 'ORCA_AGENT_SESSION_SPAWN_TOKEN', 'ORCA_STRUCTURED_SESSION', 'ORCA_TERMINAL_HANDLE'];
 const CALL_MS = 120_000;
@@ -97,7 +97,7 @@ function waits(got: Json): boolean {
   return got.observation && 'agentWait' in got.observation ? !!got.observation.agentWait : true;
 }
 
-function replyOf(line: string): Reply | undefined {
+function replyOf(line: string): Omit<Reply, 'id'> | undefined {
   const whole = line.trim();
   const match = REPLY.exec(whole);
   if (!match) return undefined;
