@@ -405,6 +405,24 @@ test('a plan that `wave new` refuses ends the thread with the reason, and no ans
   await assert.rejects(w.driver({ command: answers(null, '') }).build(w.job()), /apex wave new/);
 });
 
+// controls: with exit 77 taken as a refusal, `thread after exit 77 = needs-owner, want tried again`; with the host not asked,
+// `calls of wave new with Orca gone = 1, want 0`
+test('`wave new` is tried again after a check that ran out of time, and is not asked while Orca is gone', async () => {
+  const w = await world({ waves: [['T1']] });
+  const late: ToySteps['command'] = async (_words, files) => {
+    writeFileSync(files.stdout, '');
+    writeFileSync(files.stderr, 'apex wave new: a check of the base ran out of time\n');
+    return { pid: 4_000_000, ended: Promise.resolve(77) };
+  };
+  const got = await w.driver({ command: late }).build(w.job()).catch((error: Error) => error);
+  assert.ok(got instanceof Error, `thread after exit 77 = ${'kind' in got && got.kind}, want tried again`);
+  assert.match(got.message, /exited 77/);
+  const gone: Host = { ...w.host, missing: async () => 'Orca is not running' };
+  const waits = await w.driver({ host: gone }).build(w.job()).catch((error: Error) => error);
+  assert.equal(w.steps.calls.length, 0, `calls of wave new with Orca gone = ${w.steps.calls.length}, want 0`);
+  assert.ok(waits instanceof HostError && waits.kind === 'down', String(waits));
+});
+
 test('`wave new` hears a stop, and is waited for two hours at most', async () => {
   const w = await world({ waves: [['T1']] });
   w.stopping.now = true;

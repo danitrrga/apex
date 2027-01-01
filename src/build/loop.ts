@@ -157,11 +157,13 @@ export function loop({
     if (review) words.push('--from', 'close');
     else if (job.findings) words.push('--fix', job.findings);
     if (await stopped()) throw new Waits();
-    const got = await once(command, words, join(job.apex, 'new'), (ended) => within(words, now(), ended, { now, sleep }));
+    const gone = await host.missing();
+    if (gone) throw new HostError('down', gone);
+    const got =await once(command, words, join(job.apex, 'new'), (ended) => within(words, now(), ended, { now, sleep }));
     const reason = String(got.result?.why ?? (got.stderr.trim() || got.stdout.trim())).slice(-600);
     const failed = `apex wave new exited ${got.code}: ${reason}`;
-    // it answered that it will not: the next driver would hear the same
-    if (got.code && reason) throw new End('needs-owner', failed);
+    // it answered that it will not: the next driver would hear the same. 77 is a check that ran out of time: it may not then
+    if (got.code && got.code !== 77 && reason) throw new End('needs-owner', failed);
     if (got.code !== 0 || !got.result) throw new Error(failed);
     const args = got.result as Json;
     return openRun(job.apex, { run: args.run, branch: job.branch, part_dir: job.partDir, args, flags: {} });
