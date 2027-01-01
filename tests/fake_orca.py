@@ -15,7 +15,7 @@ answers `consumer_fenced`; `start_not_found: M` makes the first M `worker-start`
 is made, after it writes the file `hung-<unit>` (holding the worktree's path) in $FAKE_ORCA_DIR: a run cut there has made the worktree and recorded no worker for it. `start_lost: [unit]` hangs
 the same way once the worker is started: only the answer is lost. `start_unsure: {unit: how}` starts the unit's first worker and does not say so: `timed out`, or `outcome_unknown` (exit 1, the `state`
 of the JSON's `result`, as in the source of Orca's CLI), or `died` (exit 1 and text that is no JSON), or a start that failed (`failed`): `left open` names a terminal in `residualResources` (1.4.311), `left nothing` none, `left unlisted` names one and `worker-list` has no such worker. `orchestration worker-list --run R --full` lists the run's dispatches newest first, each with its worktree as `resource.worktreeId`
-(`<repo-id>::<path>`; `resource` is null once released, and `projection.workspace.id` has the same form), and no worktree without `--full`; `list_fail` refuses it, `list_next` gives it a `nextCursor`,
+(`<repo-id>::<path>`; `resource` is null once released, and `projection.workspace.id` has the same form), and no worktree without `--full`; `list_fail` refuses it, `list_next` says under `page` that it goes on,
 `list_bare` leaves the worktrees out of the rows.
 Orchestrator steering (Orca 1.4.273, live probe): a worker's `worker_done` and a worker's `question` land in the run's inbox (`state.json["inbox"]`); `orchestration check
 --terminal T --run R --peek [--types a,b]` lists the unread ones of that run (only those types when `--types` is given) and never marks them read, `--peek` with `--all` is refused, a
@@ -405,8 +405,8 @@ def _dispatch(argv):
         handle = flag(argv, "--terminal")
         term = state.get("terminals", {}).get(handle)
         if term is None or not term["open"]:
-            done_log(terminal=handle, refused="terminal_not_found")
-            say(rc=1, error={"code": "terminal_not_found", "message": "no live terminal %s" % handle})
+            done_log(terminal=handle, refused="terminal_handle_stale")
+            say(rc=1, error={"code": "terminal_handle_stale", "message": "no live terminal %s" % handle})
         if argv[1] == "close":
             term["open"] = False
         done_log(terminal=handle)
@@ -420,7 +420,7 @@ def _dispatch(argv):
                              "Pass --from with your own terminal's handle ... or run the command inside a live Orca terminal with ORCA_TERMINAL_HANDLE set."})
         if sender is not None and not state.get("terminals", {}).get(sender, {}).get("open"):
             done_log(refused="sender_not_open")
-            say(rc=1, error={"code": "terminal_not_found", "message": "sender %s is not a live terminal" % sender})
+            say(rc=1, error={"code": "terminal_handle_stale", "message": "sender %s is not a live terminal" % sender})
         return sender
 
     def fenced(run, term):
@@ -538,8 +538,8 @@ def _dispatch(argv):
             done_log(refused="invalid_argument")
             say(rc=1, error={"code": "invalid_argument", "message": "--peek and --all cannot be combined"})
         if term is not None and not state.get("terminals", {}).get(term, {}).get("open"):
-            done_log(refused="terminal_not_found")
-            say(rc=1, error={"code": "terminal_not_found", "message": "no live terminal %s" % term})
+            done_log(refused="terminal_handle_stale")
+            say(rc=1, error={"code": "terminal_handle_stale", "message": "no live terminal %s" % term})
         fenced(flag(argv, "--run"), term)
         types = flag(argv, "--types")
         rows = [m for m in state.get("inbox", []) if m["run"] == flag(argv, "--run") and (("--all" in argv) or not m["handled"]) and (not types or m["type"] in types.split(","))]
@@ -667,7 +667,8 @@ def _dispatch(argv):
                 row.update(resource=None if d["released"] else {"worktreeId": wid}, projection={"workspace": {"id": wid}})
             rows.append(row)
         done_log(listed=len(rows))
-        say(dict({"workers": rows}, **({"nextCursor": "cur-2"} if behave.get("list_next") else {})))
+        more = bool(behave.get("list_next"))
+        say({"workers": rows, "page": {"limit": 100, "total": len(rows), "hasMore": more, "nextCursor": "cur-2" if more else None}})
     if argv[:2] == ["orchestration", "worker-show"]:
         d = state["dispatches"].get(flag(argv, "--dispatch"))
         if state.get("down_n", 0) < behave.get("down_shows", 0):  # Orca is restarting: the first N `worker-show` calls answer runtime_unavailable

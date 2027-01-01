@@ -376,6 +376,11 @@ def case_terminal_alive(root, S):
         ):
             payload[0] = resp
             S.eq("terminal_alive: %s" % label, not orca_mod.terminal_gone("term_1"), want)
+
+        def stale(*args):  # Orca 1.4.321, of a terminal that no longer exists
+            raise orca_mod.OrcaRefused("orca terminal show: terminal_handle_stale: terminal_handle_stale")
+        orca_mod.result = stale
+        S.eq("terminal_alive: a handle Orca calls stale is closed", orca_mod.terminal_state("term_1"), "closed")
     finally:
         orca_mod.result = real_result
 

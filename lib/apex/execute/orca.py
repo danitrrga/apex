@@ -197,14 +197,14 @@ def terminal_gone(handle):
 
 def terminal_state(handle):
     """What Orca says of the terminal, for a caller that must not take a doubt for an end: "alive"; "closed" when it says the terminal ended (`exitCause`,
-    `terminal_not_found`); "detached" when it is not connected or orphaned with no exit cause (closed, or made in the background and not yet adopted by a pane);
+    `terminal_not_found`, `terminal_handle_stale`); "detached" when it is not connected or orphaned with no exit cause (closed, or made in the background and not yet adopted by a pane);
     None when Orca did not answer (restarting, a CLI time-out). `show` answers ok even for a closed handle, with `connected: false` / `exitCause` (Orca 1.4.285) or
     `orphaned: true` without `connected` (Orca 1.4.273); a background handle not adopted by a UI pane can report `orphaned: true` while its PTY is still live
     (`connected: true`, no `exitCause`)."""
     try:
         got = result("terminal", "show", "--terminal", handle)
     except OrcaError as e:
-        return "closed" if isinstance(e, OrcaRefused) and "terminal_not_found" in str(e) else None
+        return "closed" if isinstance(e, OrcaRefused) and re.search("terminal_not_found|terminal_handle_stale", str(e)) else None
     term = got.get("terminal")
     if not isinstance(term, dict):
         return None
@@ -288,7 +288,8 @@ def worker_in(run, worktree):
     does not say its worktree (it has one only with `--full`), or a list that goes on past its page."""
     got = retrying(lambda: result("orchestration", "worker-list", "--run", run, "--full"))
     rows = got.get("workers")
-    if not isinstance(rows, list) or got.get("nextCursor"):
+    page = got.get("page") or {}  # where Orca 1.4.321 says that a list goes on
+    if not isinstance(rows, list) or got.get("nextCursor") or page.get("nextCursor") or page.get("hasMore"):
         raise OrcaRefused("orca worker-list %s" % ("has more than one page" if isinstance(rows, list) else "named no workers"))
     want, found = os.path.normcase(os.path.realpath(worktree)), None
     for row in rows:  # newest first
