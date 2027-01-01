@@ -10,7 +10,7 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { newWorker, openRun } from '../build/runfiles.ts';
-import { apexFolder } from '../core/apex-folder.ts';
+import { apexFolder, defaultBranch } from '../core/apex-folder.ts';
 import { isAlive, startApart } from '../system/processes.ts';
 import { findPython, run } from '../system/programs.ts';
 
@@ -166,7 +166,7 @@ test("apex's folder is the one of config.apex_dir, from a worktree and from a re
   const plain = await repository(world, 'plain');
   await git(world, plain, 'worktree', 'add', '-q', '-b', 'side', join(world.dir, 'side'));
   mkdirSync(join(workspace, '.claude'));
-  writeFileSync(join(workspace, '.claude', 'apex.json'), JSON.stringify({ project: { repos: { code: { path: 'code' } } } }));
+  writeFileSync(join(workspace, '.claude', 'apex.json'), JSON.stringify({ project: { default_branch: 'trunk', repos: { code: { path: 'code', default_branch: 'dev' } } } }));
   const places = [workspace, nested, plain, join(world.dir, 'side')];
   for (const cwd of places) {
     const code = 'import sys; sys.path.insert(0, sys.argv[1]); from apex import config; print(config.apex_dir(sys.argv[2]))';
@@ -176,6 +176,8 @@ test("apex's folder is the one of config.apex_dir, from a worktree and from a re
   }
   assert.equal((await apexFolder(nested)).git, join(nested, '.git'), 'the common git folder is its own repository’s');
   assert.equal((await apexFolder(join(world.dir, 'side'))).git, join(plain, '.git'));
+  const named = await Promise.all([workspace, nested, plain].map(defaultBranch));
+  assert.deepEqual(named, ['trunk', 'dev', undefined], `default branches that are configured = ${named.join(', ')}`);
   // a .git that leads nowhere, so that no repository around the temporary folder is found instead
   const none = join(world.dir, 'none');
   mkdirSync(none);

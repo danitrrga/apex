@@ -6,7 +6,7 @@ import { realGit, type Git } from '../build/git.ts';
 import { loop, type Job, type Tools } from '../build/loop.ts';
 import type { WorktreeRecord } from '../build/runfiles.ts';
 import type { Command } from '../build/steps.ts';
-import { apexFolder } from '../core/apex-folder.ts';
+import { apexFolder, defaultBranch } from '../core/apex-folder.ts';
 import { github, type GitHub } from '../github/github.ts';
 import type { Session } from '../orca/host.ts';
 import { orcaHost } from '../orca/orca.ts';
@@ -88,8 +88,20 @@ async function askedSince(apex: string, question: NonNullable<Led['question']>):
   return state.workers[question.worker]?.outcome?.since;
 }
 
-/** The workspace of the thread: its name is written down first, and looked for by that name before a second one is made. */
-async function workspace(thread: Led, host: DriverTools['host'], git: Git, save: () => Promise<void>): Promise<WorktreeRecord> {
+/** What a thread starts from: never what is checked out, which may hold commits that nobody pushed. */
+async function startOf(main: string, git: Git): Promise<string | undefined> {
+  const named = await defaultBranch(main);
+  for (const name of [...(named ? [named] : []), 'HEAD']) {
+    if (await git.resolves(main, `refs/remotes/origin/${name}`)) return `refs/remotes/origin/${name}`;
+  }
+  return undefined;
+}
+
+/**
+ * The workspace of the thread: its name is written down first, and looked for by that name before a second one is made.
+ * Nothing when there is no branch of origin to start it from.
+ */
+async function workspace(thread: Led, host: DriverTools['host'], git: Git, save: () => Promise<void>): Promise<WorktreeRecord | undefined> {
   const records = thread.tree ? [thread.tree] : [];
   const known = records[0];
   const name = `thread-${thread.id}`;
@@ -104,12 +116,13 @@ async function workspace(thread: Led, host: DriverTools['host'], git: Git, save:
     }
     records.pop();
   }
-  const remote = await git.resolves(thread.main, 'refs/remotes/origin/HEAD');
+  const base = await startOf(thread.main, git);
+  if (!base) return undefined;
   return git.makeWorktree(host, records, async () => {
     thread.tree = records[0];
     await save();
   }, {
-    repoCheckout: thread.main, name, base: remote ? 'refs/remotes/origin/HEAD' : 'HEAD',
+    repoCheckout: thread.main, name, base,
     branch: `factory/${thread.id}`, role: 'thread', unit: thread.id, attempt: 1, comment: `thread ${thread.id}`,
   });
 }
@@ -126,6 +139,11 @@ async function lead(home: string, folder: string, thread: Led, tools: DriverTool
   await save();
   const { apex } = await apexFolder(thread.main);
   const tree = await workspace(thread, tools.host, tools.git ?? realGit, save);
+  if (!tree) {
+    thread.status = 'needs-owner';
+    thread.why = 'no default branch of origin is known here: name one that origin has as `project.default_branch` in .claude/apex.json, or run `git remote set-head origin -a`';
+    return;
+  }
   const session = (thread.host = await tools.host.open(thread.host, `apex thread ${thread.id}`));
   await save();
   try {

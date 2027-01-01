@@ -20,8 +20,17 @@ async function repository(cwd: string): Promise<{ main: string; common: string }
   throw new Error(`cannot find the main checkout: the git dir ${common} is not a .git folder and names no work tree`);
 }
 
+interface Repository {
+  path: string;
+  default_branch?: string;
+}
+
+interface Configuration {
+  project?: { default_branch?: string; repos?: Record<string, Repository> };
+}
+
 /** The configuration of a project in `folder`, or undefined when it has none. */
-async function configuration(folder: string): Promise<{ project?: { repos?: Record<string, { path: string }> } } | undefined> {
+async function configuration(folder: string): Promise<Configuration | undefined> {
   try {
     return JSON.parse(await readFile(join(folder, '.claude', 'apex.json'), 'utf8'));
   } catch (error) {
@@ -30,23 +39,29 @@ async function configuration(folder: string): Promise<{ project?: { repos?: Reco
   }
 }
 
-/** The common git folder of the workspace that declares the repository at `main`, when it has no configuration of its own. */
-async function workspaceOf(main: string): Promise<string | undefined> {
+/** The folder of the workspace that declares the repository at `main`, when it has no configuration of its own, and its entry. */
+async function workspaceOf(main: string): Promise<{ folder: string; entry: Repository } | undefined> {
   if (await configuration(main)) return undefined;
   for (let here = dirname(main); ; here = dirname(here)) {
     const found = await configuration(here);
     if (found) {
-      const declared = Object.values(found.project?.repos ?? {}).some(({ path }) => {
+      const entry = Object.values(found.project?.repos ?? {}).find(({ path }) => {
         try {
           return realpathSync.native(join(here, path)) === realpathSync.native(main);
         } catch {
           return false; // a declared folder that is not there is not this repository
         }
       });
-      return declared ? (await repository(here)).common : undefined;
+      return entry && { folder: here, entry };
     }
     if (dirname(here) === here) return undefined;
   }
+}
+
+/** The default branch that the configuration names for the repository at `main`. */
+export async function defaultBranch(main: string): Promise<string | undefined> {
+  const own = await configuration(main);
+  return (own ? own.project?.default_branch : (await workspaceOf(main))?.entry.default_branch) || undefined;
 }
 
 /**
@@ -56,5 +71,6 @@ async function workspaceOf(main: string): Promise<string | undefined> {
  */
 export async function apexFolder(cwd: string): Promise<{ apex: string; git: string; main: string }> {
   const { main, common } = await repository(cwd);
-  return { apex: join((await workspaceOf(main)) ?? common, 'apex'), git: common, main };
+  const workspace = await workspaceOf(main);
+  return { apex: join(workspace ? (await repository(workspace.folder)).common : common, 'apex'), git: common, main };
 }

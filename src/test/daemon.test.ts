@@ -107,6 +107,9 @@ function tests(): void {
     writeFileSync(join(main, '.gitignore'), '.apex-agent/\n.apex/\n.claude/\n');
     await git(main, 'add', '.');
     await git(main, 'commit', '-q', '-m', 'first');
+    // as a clone has it
+    await git(main, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    await git(main, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
     const home = join(dir, 'home');
     const toy = toys(dir, main, options);
 
@@ -408,6 +411,30 @@ function tests(): void {
     assert.equal(status, 'done');
     const notes = (await readEvents(folder)).filter((event) => event.type === 'note');
     assert.match(JSON.stringify(notes.at(-1)?.payload), /no close/);
+  });
+
+  // control, with HEAD as the last base: `base of a thread in such a clone = HEAD, want refused`
+  test('a thread starts from the default branch of origin, never from what is checked out', async () => {
+    const w = await world();
+    await git(w.main, 'symbolic-ref', '--delete', 'refs/remotes/origin/HEAD');
+    await git(w.main, 'commit', '-q', '--allow-empty', '-m', 'not pushed');
+    await w.asked('t1');
+    await w.asked('t2');
+    await takeRequests(w.home);
+    await w.lead('t1');
+    const refused = await w.thread('t1');
+    const base = refused.tree ? 'HEAD' : 'refused';
+    assert.equal(base, 'refused', `base of a thread in such a clone = ${base}, want refused`);
+    assert.equal(refused.status, 'needs-owner');
+    assert.match(refused.why!, /project\.default_branch/);
+    // with the branch named in the project's configuration, origin's is taken
+    mkdirSync(join(w.main, '.claude'));
+    writeFileSync(join(w.main, '.claude', 'apex.json'), JSON.stringify({ project: { default_branch: 'main' } }));
+    await w.lead('t2');
+    const { tree } = await w.thread('t2');
+    assert.ok(tree, JSON.stringify(await w.thread('t2')));
+    const log = (await git(w.main, 'log', '--format=%s', 'factory/t2')).out;
+    assert.doesNotMatch(log, /not pushed/, 'a commit that nobody pushed is on the thread’s branch');
   });
 
   test('a driver lives on when the daemon is killed with all that it started', async () => {

@@ -160,7 +160,10 @@ function toys(options: Options = {}) {
   const lead = async (folder: string) => {
     const home = daemonHome();
     const thread = (await readThread(folder)) as unknown as { id: string; main: string };
-    if (!(await memory.resolves(thread.main, 'HEAD'))) memory.init(thread.main, 'main');
+    if (!(await memory.resolves(thread.main, 'HEAD'))) {
+      memory.init(thread.main, 'main');
+      memory.pushed('main');
+    }
     const tools = async (): Promise<DriverTools> => ({
       host: { ...host, workspaceCreate: threadTrees.workspaceCreate },
       git: memory,
