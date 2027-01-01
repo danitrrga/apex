@@ -212,7 +212,8 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
     const result = entry.words[1] === 'close' ? { text: stdout } : lastObject(stdout);
     if (code !== null && result) return { code, result };
     const said = ((await readText(files.stderr)).trim() || stdout.trim()).slice(-300);
-    if (code === null) return { said };
+    // Windows ends a killed process with 1; a refusal of `apex wave` is 2
+    if (code === null || (code === 1 && !result)) return { said };
     throw new Refused(`apex ${entry.words.slice(0, 2).join(' ')} exited ${code} with no result: ${said}`);
   }
 

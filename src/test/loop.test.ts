@@ -8,6 +8,7 @@
 //   the names of the workers left out of state.json: `apex wave list --json names 0 workers, want 3`
 //   the worktree of an unreleased worker removed: `worktrees of a worker that may still run = 0, want 1`
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -482,6 +483,27 @@ test('a step that is ended from outside is asked again, three times at most', as
   assert.equal(ended.kind, 'needs-owner', JSON.stringify(ended));
   assert.match(ended.kind === 'needs-owner' ? ended.why : '', /ended from outside 4 times.*out of memory/);
   assert.equal(asked, 4);
+});
+
+// control, with exit code 1 taken as a result's only: `thread after a killed step = failed, want done` (seen on Windows,
+// where a killed process ends with 1; elsewhere it ends with no code)
+test('a step whose process is killed is asked again', async () => {
+  const w = await world({ waves: [['T1']] });
+  let kill = true;
+  const command: ToySteps['command'] = async (words, files) => {
+    if (!kill || !words.includes('--branches')) return w.steps.command(words, files);
+    kill = false;
+    writeFileSync(files.stdout, '');
+    writeFileSync(files.stderr, '');
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+    const ended = new Promise<number | null>((done) => child.on('exit', (code) => done(code)));
+    process.kill(child.pid!);
+    // waited for here: the toy's clock would pass two hours before the process is gone
+    const code = await ended;
+    return { pid: child.pid!, ended: Promise.resolve(code) };
+  };
+  const got = await w.driver({ command }).build(w.job());
+  assert.equal(got.kind, 'done', `thread after a killed step = ${got.kind}, want done: ${JSON.stringify(got)}`);
 });
 
 test('findings in place of tasks: one fixer, then the checks', async () => {
