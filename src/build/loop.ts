@@ -574,7 +574,7 @@ export function loop({
       await stopAll();
       const kept: unknown[] = [];
       const removed: unknown[] = [];
-      const paths = [job.repo, job.mainCheckout, ...state.worktrees.map((w) => w.path), ...all().map((w) => w.worktree)];
+      const paths = [job.repo, job.mainCheckout, job.partDir, ...state.worktrees.map((w) => w.path), ...all().map((w) => w.worktree)];
       // one that could not be released may still be writing in its worktree
       const held = new Set(all().filter((w) => w.dispatch && !w.released).map((w) => w.worktree));
       for (const record of [...state.worktrees]) {

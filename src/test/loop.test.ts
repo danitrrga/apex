@@ -289,6 +289,21 @@ test('a change to the shared git setup is not forgotten when the ending of the r
   assert.equal(got.kind, 'needs-owner', `run whose ending failed once = ${got.kind}, want needs-owner`);
 });
 
+test('rule 52: the reason of an end names no folder of a plan that is kept outside the repository', async () => {
+  const w = await world({ waves: [['T1']] });
+  const partDir = join(w.dir, 'plans', '01-toy');
+  mkdirSync(partDir, { recursive: true });
+  const command: ToySteps['command'] = async (words, files) => {
+    if (words[1] !== 'merge') return w.steps.command(words, files);
+    writeFileSync(files.stdout, JSON.stringify({ ok: false, next: 'owner', why: `no plan in ${partDir}` }));
+    writeFileSync(files.stderr, '');
+    return { pid: 4_000_000, ended: Promise.resolve(1) };
+  };
+  const got = await w.driver({ command }).build(w.job(partDir));
+  assert.equal(got.kind, 'needs-owner');
+  assert.equal(got.kind === 'needs-owner' && got.why, 'no plan in 01-toy', `why = ${got.kind === 'needs-owner' && got.why}`);
+});
+
 test('a council seat that cannot run is replaced by Claude, and state.json says so', async () => {
   const w = await world({ waves: [['T1']], council: true });
   done(await w.driver().build(w.job()));
