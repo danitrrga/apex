@@ -282,7 +282,7 @@ test('a change to the shared git setup is not forgotten when the ending of the r
   const w = await world({ waves: [['T1']] });
   w.memory!.compare = async () => ['git config core.hookspath changed'];
   const remove = w.memory!.removeWorktree;
-  w.memory!.removeWorktree = async (...args) => {
+  w.memory!.removeWorktree = async () => {
     w.memory!.removeWorktree = remove;
     throw new Cut();
   };
