@@ -17,9 +17,9 @@ import { pathToFileURL } from 'node:url';
 import { daemon as daemonCommand } from '../commands/daemon.ts';
 import { factory } from '../commands/factory.ts';
 import { round, serve } from '../daemon/daemon.ts';
-import { drive, lockOf, shown, type DriverTools, type Led } from '../daemon/driver.ts';
+import { drive, lockOf, movable, shown, type DriverTools, type Led } from '../daemon/driver.ts';
 import { submit, takeRequests } from '../daemon/requests.ts';
-import { planFolder, readEvents, readThread, requestsFolder, threadFolder, writeThread } from '../daemon/store.ts';
+import { planFolder, readEvents, readThread, requestsFolder, threadFolder, writeThread, type Event } from '../daemon/store.ts';
 import { github } from '../github/github.ts';
 import type { Host } from '../orca/host.ts';
 import { orcaHost } from '../orca/orca.ts';
@@ -331,6 +331,43 @@ function tests(): void {
     const early = await startedAfter(61);
     assert.equal(early, 0, `drivers a minute after the second failure = ${early}, want 0`);
     assert.equal(await startedAfter(121), 1);
+  });
+
+  // control, with the wait looked at first: `movable with a stop during the wait = false, want true`
+  test('a stop and an answer are heard while a thread waits after a failure', () => {
+    const event = (type: string, payload = {}) => ({ type, payload }) as unknown as Event;
+    const build = event('request.build');
+    const fault = { why: 'x', at: 1000, times: 7, after: 1 };
+    const thread = (status: Led['status']) => ({
+      id: 't1', main: '', apex: '', status, runs: {}, fault,
+      question: { run: 'r', worker: 'w', who: { unit: 'T1', role: 'executor' }, question: 'q', since: 's', after: 1 },
+    }) as Led;
+    const stopped = movable(thread('running'), [build, event('request.stop')], 2000);
+    assert.equal(stopped, true, `movable with a stop during the wait = ${stopped}, want true`);
+    assert.equal(movable(thread('waiting'), [build, event('request.answer', { text: 'B' })], 2000), true, 'an answer during the wait is not heard');
+    assert.equal(movable(thread('running'), [build], 2000), false, 'a driver starts during the wait with nothing asked');
+    // one that the failed driver had seen starts no other before the wait is over
+    const seen = { ...thread('running'), fault: { ...fault, after: 2 } };
+    assert.equal(movable(seen, [build, event('request.stop')], 2000), false, 'a stop already heard starts a driver again');
+  });
+
+  // control, with the failure of the close left to the driver: `fault after a sender that cannot be closed = no close, want none`
+  test('a sender that cannot be closed at the end of a driver is told and no fault', async () => {
+    const w = await world();
+    const folder = await w.asked('t1');
+    await takeRequests(w.home);
+    const tools = w.tools('t1', w.home);
+    await drive(w.home, folder, async () => {
+      const got = await tools();
+      return { ...got, host: { ...got.host, close: async () => {
+        throw new Error('no close');
+      } } };
+    });
+    const { status, fault } = await w.thread('t1');
+    assert.equal(fault?.why, undefined, `fault after a sender that cannot be closed = ${fault?.why}, want none`);
+    assert.equal(status, 'done');
+    const notes = (await readEvents(folder)).filter((event) => event.type === 'note');
+    assert.match(JSON.stringify(notes.at(-1)?.payload), /no close/);
   });
 
   test('a driver lives on when the daemon is killed with all that it started', async () => {

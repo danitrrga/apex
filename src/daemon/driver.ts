@@ -14,7 +14,7 @@ import { readText } from '../system/files.ts';
 import { hold, isHeld, type Lock } from '../system/locks.ts';
 import { startWithFiles } from '../system/processes.ts';
 import { findPython } from '../system/programs.ts';
-import { planFolder, readEvents, readThread, writeThread, type Event } from './store.ts';
+import { planFolder, readEvents, readThread, tell, writeThread, type Event } from './store.ts';
 
 /** after a driver failed, before the next one: twice as long after each failure that follows, up to the most */
 const RETRY_MS = 60_000;
@@ -37,8 +37,8 @@ export interface Led {
   runs: { build?: string; review?: string };
   /** `after`: the events there were when it was asked */
   question?: { run: string; worker: string; who: { unit: string; role: string }; question: string; since: string; after: number };
-  /** why the last driver ended with the thread not done with, and how many in a row did */
-  fault?: { why: string; at: number; times: number };
+  /** why the last driver ended with the thread not done with, and how many in a row did; `after`: the events it began with */
+  fault?: { why: string; at: number; times: number; after: number };
 }
 
 export interface DriverTools extends Pick<Tools, 'host' | 'admit' | 'now' | 'sleep' | 'claudeHome' | 'git'> {
@@ -60,7 +60,9 @@ function answerTo(thread: Led, events: Event[]): string | undefined {
 /** Whether a driver has something to do for the thread. */
 export function movable(thread: Led, events: Event[], now = Date.now()): boolean {
   const { fault } = thread;
-  if (fault && now - fault.at < Math.min(RETRY_MS * 2 ** (fault.times - 1), RETRY_MAX_MS)) return false;
+  // a stop or an answer that the failed driver has not seen is not kept waiting
+  const heard = (e: Event) => e.type === 'request.stop' || e.type === 'request.answer';
+  if (fault && now - fault.at < Math.min(RETRY_MS * 2 ** (fault.times - 1), RETRY_MAX_MS) && !events.slice(fault.after).some(heard)) return false;
   switch (thread.status) {
     case 'queued':
     case 'running':
@@ -162,7 +164,8 @@ async function lead(home: string, folder: string, thread: Led, tools: DriverTool
       await rm(planFolder(home, thread.main, thread.id), { recursive: true, force: true, maxRetries: 10 });
     }
   } finally {
-    await tools.host.close(session);
+    // the thread is done or waits already
+    await tools.host.close(session).catch((error: Error) => tell(folder, `its sender could not be closed: ${error.message}`));
   }
 }
 
@@ -180,14 +183,15 @@ export async function drive(home: string, folder: string, tools: () => Promise<D
   }
   try {
     const thread = (await readThread(folder)) as Led | undefined;
-    if (!thread || !movable(thread, await readEvents(folder))) return 'idle';
+    const events = await readEvents(folder);
+    if (!thread || !movable(thread, events)) return 'idle';
     const times = (thread.fault?.times ?? 0) + 1;
     delete thread.fault;
     const save = () => writeThread(folder, { ...thread });
     try {
       await lead(home, folder, thread, await tools(), save);
     } catch (error) {
-      thread.fault = { why: (error as Error).message, at: Date.now(), times };
+      thread.fault = { why: (error as Error).message, at: Date.now(), times, after: events.length };
     }
     await save();
     return thread.status;
