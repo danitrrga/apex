@@ -689,6 +689,16 @@ def case_fix_round(R, S):
     S.ok("fix-round, --why=TEXT: the motive is the text after =", any("-x merge conflict" in (row.get("detail") or "") for row in h.audit()),
          repr(h.audit()))
 
+    # the text of the file is a value, also when it reads as the option itself. Seen red:
+    #   FAIL: fix-round, --why-file that begins with --why=: exit 0 and the round spent: got (2, ''), want (0, 'rounds 1/3')
+    i = Scene()
+    motive = os.path.join(i.part, "motive.md")
+    with open(motive, "w", encoding="utf-8") as f:
+        f.write("--why=the base moved")
+    r = i.call(R, "fix-round", "--part-dir", i.part, "--why-file", motive, "--run", i.run)
+    S.eq("fix-round, --why-file that begins with --why=: exit 0 and the round spent", (r.returncode, i.rounds()), (0, "rounds 1/3"))
+    S.eq("fix-round, --why-file that begins with --why=: the motive is the text of the file", (J(r) or {}).get("why"), "--why=the base moved")
+
     g = Scene()
     r = g.call(R, "fix-round", "--part-dir", g.part, "--why", "  ")
     S.eq("fix-round, a blank reason: exit 2 and nothing written", (r.returncode, g.audit()), (2, []))
