@@ -105,11 +105,13 @@ export interface Host {
   words: { finish: string; ask: string };
 
   workspaceCreate(wanted: NewWorkspace): Promise<Workspace>;
-  /** The id of the workspace that was made with `name` and is at `path`: for one whose creation was not answered. */
-  workspaceNamed(name: string, path: string): Promise<string | undefined>;
+  /** The id of the workspace at `path`, left with no terminal: for one whose creation was not answered. */
+  workspaceAt(path: string): Promise<string | undefined>;
   /** Never by force: a workspace with work in it stays. */
   workspaceRemove(id: string): Promise<{ branchDeleted: boolean }>;
   terminals(path: string): Promise<{ id: string; title: string }[]>;
+  /** Hides the project at `path` from what the person sees, and says whether there is one. */
+  hideProject(path: string): Promise<boolean>;
 
   /** The sender and the run of one thread: made, or taken up again with the same run. */
   open(session: Session | undefined, objective: string): Promise<Session>;

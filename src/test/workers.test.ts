@@ -106,6 +106,23 @@ const CASES: [rules: number[], name: string, check: () => Promise<void>][] = [
     const got = await w.life.look(key);
     assert.equal(got.kind === 'done' && got.line, line);
   }],
+  // on macOS a folder under `/var` is told as one under `/private/var`. Seen red: `start through a link = cut, want T1/1`
+  [[], 'an agent is found in its worktree also when the host names it through a link', async () => {
+    const w = await world();
+    const real = temp();
+    const link = join(temp(), 'linked');
+    symlinkSync(real, link, 'junction');
+    const life = w.driver({
+      ...w.host,
+      start: async (...args) => {
+        await w.host.start(...args);
+        throw new HostError('unsure', 'cut');
+      },
+      agents: async (session) => (await w.host.agents(session)).map((agent) => ({ ...agent, workspace: link })),
+    });
+    const got = await life.start(w.want({ worktree: real })).catch((error: Error) => error.message);
+    assert.equal(got, 'T1/1', `start through a link = ${got}, want T1/1`);
+  }],
   [[24], 'the last line is waited for when the end comes before it', async () => {
     const w = await world();
     const key = await w.started();

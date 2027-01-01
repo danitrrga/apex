@@ -499,7 +499,8 @@ def do_facts(argv):
 def do_step(step, argv):
     """integrate, fix-round, cleanup, summary, report, review and findings: parse, run, print the JSON, record it."""
     if step == "fix-round":  # the one free-text option of the steps (the others carry fixed-shape lines): `--why-file`
-        argv = textopts.expand(argv, ("why",), "apex " + routes.shown("wave", [step]))
+        # eq: the file's text stays one word until the split below, which would else take one that begins with `--why=` for the option
+        argv = textopts.expand(argv, ("why",), "apex " + routes.shown("wave", [step]), eq=True)
         if argv is None:
             return 2
         argv = [w for a in argv for w in (["--why", a[len("--why="):]] if a.startswith("--why=") else [a])]  # `--why=TEXT`, as `apex rounds --use=TEXT`

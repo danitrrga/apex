@@ -12,6 +12,7 @@ const FLAGS: Record<string, string> = {
   status: '',
   'repo list': '',
   'repo add': '--path',
+  'repo hide': '--repo',
   'worktree create': '--repo --name --base-branch --branch --setup --comment --parent-worktree --no-parent --retry-request',
   'worktree rm': '--worktree --delete-branch',
   'worktree list': '--limit',
@@ -81,6 +82,8 @@ export class ToyOrca {
   time = 0;
   calls: { args: string[]; env: NodeJS.ProcessEnv; timeoutMs: number; at: number }[] = [];
   repos: string[] = [];
+  /** projects that are hidden from the sidebar */
+  hidden = new Set<string>();
   worktrees = new Map<string, { id: string; path: string; branch: string; head: string }>();
   terminals = new Map<string, { title: string; worktree: string; open: boolean; orphaned?: boolean }>();
   /** run id to the terminal that coordinates it */
@@ -222,8 +225,16 @@ export class ToyOrca {
       case 'repo add':
         this.repos.push(flag('--path')!);
         return { repo: { path: flag('--path') } };
+      case 'repo hide': {
+        const path = this.repos[Number(flag('--repo')!.replace('id:repo', ''))];
+        if (path === undefined) throw new Refusal('repo_not_found');
+        this.hidden.add(path);
+        return { repo: { path } };
+      }
       case 'worktree create': {
-        const name = flag('--name')!;
+        // Orca gives a taken name `-2`, in the name and in the folder
+        const asked = flag('--name')!;
+        const name = [...this.worktrees.values()].some((tree) => tree.path === `/toy/workspaces/${asked}`) ? `${asked}-2` : asked;
         const repo = flag('--repo')!.replace('path:', '');
         // seen on the real one: a worktree is no repository it knows, and each new workspace has a terminal from the start
         if (!this.repos.includes(repo) || [...this.worktrees.values()].some((tree) => tree.path === repo)) throw new Refusal('repo_not_found');

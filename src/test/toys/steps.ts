@@ -1,9 +1,10 @@
 // The judging commands in memory, over a git repository or the one of git.ts: what `apex wave` prints and the step files it leaves, in the
 // form of the files of a finished run of Python. With git, a worktree of the toy Orca is a real one, so that there is work to merge.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Command } from '../../build/steps.ts';
 import type { Host } from '../../orca/host.ts';
+import type { ToyGitHub } from './github.ts';
 import { run as program } from '../../system/programs.ts';
 
 // not spawnSync: the cut cases run side by side
@@ -49,7 +50,7 @@ export function withWorktrees(host: Host, repo: string, folder: string): Host {
       if ((await git(repo, 'worktree', 'add', '-q', '-b', branch!, path, base)).code) throw new Error(`no worktree ${name}`);
       return { id: path, path, branch: branch!, head: base };
     },
-    workspaceNamed: async (name, path) => (basename(path) === name ? path : undefined),
+    workspaceAt: async (path) => (existsSync(path) ? path : undefined),
     async workspaceRemove(id) {
       await git(repo, 'worktree', 'remove', id);
       return { branchDeleted: false };
@@ -81,6 +82,8 @@ export class ToySteps {
   part: string;
   plan: Plan;
   work: Work;
+  /** where `wave merge --final` opens the pull request */
+  hub?: ToyGitHub;
 
   constructor(repo: string, apex: string, part: string, plan: Plan, work = gitWork) {
     this.work = work;
@@ -154,15 +157,23 @@ export class ToySteps {
         Object.assign(result, { ok: false, next: 'fix', why: 'checks_quick failed with exit 1', unit, brief: this.brief(run, unit) });
       }
       result.head = await head();
+      // as ci_gate.py does, when there is none for the branch
+      if (result.ok && args.final && this.hub) {
+        const branch = await this.work.branch(this.repo);
+        if (!this.hub.pulls.some((pull) => pull.headRefName === branch)) {
+          this.hub.pulls.push({ number: 5, url: 'u', state: 'OPEN', isDraft: true, headRefName: branch, headRefOid: 'x', baseRefName: 'main', isCrossRepository: false });
+        }
+      }
       if (result.ok) Object.assign(result, { next: args.final ? 'review' : 'wave', verify: { ran: !!args.final, rc: args.final ? 0 : null, line: 'ok' } });
       code = result.ok ? 0 : 1;
     } else if (verb === 'fix') {
       step = 'fix-round';
       const mechanical = words.includes('--mechanical');
-      args = { part_dir: value('--part-dir'), why: value('--why'), mechanical };
+      const why = readFileSync(value('--why-file')!, 'utf8');
+      args = { part_dir: value('--part-dir'), why, mechanical };
       const ok = mechanical || this.rounds < this.cap;
       if (ok && !mechanical) this.rounds++;
-      result = { ok, rounds: `${this.rounds}/${this.cap}`, why: value('--why') };
+      result = { ok, rounds: `${this.rounds}/${this.cap}`, why };
       code = ok ? 0 : 1;
     } else if (verb === 'report') {
       const line = value('--line')!;

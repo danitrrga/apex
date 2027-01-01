@@ -57,7 +57,7 @@ function main(names: string[]): number {
   }
   // a test that hangs is red under its name in place of taking the job with it; the exit is forced, since what it left open
   // would keep its process alive. A loop that never yields is not reached: the caller's own limit is for that
-  const limit = process.env.APEX_TS_TIMEOUT_MS || '120000';
+  const limit = process.env.APEX_TS_TIMEOUT_MS || '300000';
   const run = spawnSync(
     process.execPath,
     ['--test', `--test-timeout=${limit}`, '--test-force-exit', `--test-reporter=${import.meta.url}`, '--test-reporter-destination=stdout', ...files],

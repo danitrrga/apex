@@ -2,9 +2,9 @@
 // rewritten. Differs: a question ends the worker's turn and no agent waits for it; the caller looks, this module never loops.
 import { randomUUID } from 'node:crypto';
 import { mkdir, realpath } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { HostError, type Host, type Look, type Question, type Session, type Transcript } from '../orca/host.ts';
-import { readText, writeWhole } from '../system/files.ts';
+import { readText, samePath, writeWhole } from '../system/files.ts';
 import { newWorker, type WorkerRecord } from './runfiles.ts';
 
 const LIMIT_S: Record<string, number> = { executor: 90 * 60, reviewer: 60 * 60, 'security-reviewer': 60 * 60, 'review-verifier': 15 * 60 };
@@ -101,10 +101,9 @@ export interface Life {
   sleep?: (ms: number) => Promise<unknown>;
 }
 
-function same(a: string, b: string): boolean {
-  const whole = (path: string) => (process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path));
-  return whole(a) === whole(b);
-}
+/** Whether `real`, which has no link left in it, is the name `want`. */
+const isItself = (real: string, want: string) =>
+  process.platform === 'win32' ? real.toLowerCase() === want.toLowerCase() : real === want;
 
 export function workers({
   host, session, records, save, folder, run, permissions = 'deny', now = Date.now,
@@ -129,7 +128,7 @@ export function workers({
   async function report(rec: Worker): Promise<{ text: string; data: Record<string, unknown> } | undefined> {
     try {
       const want = join(await realpath(rec.worktree), '.apex-agent', run, rec.unit, 'report.json');
-      if (!same(await realpath(want), want)) return undefined;
+      if (!isItself(await realpath(want), want)) return undefined;
       const text = await readText(want);
       return { text, data: Object(JSON.parse(text)) };
     } catch {
@@ -179,7 +178,7 @@ export function workers({
 
   /** The agent the host has in this worktree: what a start that was not answered made. */
   async function find(rec: Worker): Promise<string | undefined> {
-    return (await host.agents(session())).find((agent) => same(agent.workspace, rec.worktree))?.id;
+    return (await host.agents(session())).find((agent) => samePath(agent.workspace, rec.worktree))?.id;
   }
 
   async function begin(rec: Worker, cut: boolean): Promise<void> {

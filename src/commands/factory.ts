@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { cp } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { apexFolder } from '../core/apex-folder.ts';
 import { submit } from '../daemon/requests.ts';
 import { daemonHome, planFolder } from '../daemon/store.ts';
@@ -23,9 +23,10 @@ export async function factory(args: string[], { cwd = process.cwd(), start = () 
   if (verb !== 'build' || !folder || rest.length) return fail(2, 'usage: apex factory build <folder with plan.md>');
   const source = resolve(cwd, folder);
   if (!existsSync(join(source, 'plan.md'))) return fail(2, `no plan.md in ${source}`);
-  const { git } = await apexFolder(cwd);
-  if (basename(git) !== '.git') return fail(2, `${cwd} is in a repository with no main checkout`);
-  const main = dirname(git);
+  // it throws outside a repository and in one with no main checkout
+  const found = await apexFolder(cwd).catch((error: Error) => error);
+  if (found instanceof Error) return fail(2, found.message);
+  const { main } = found;
   const problem = await start();
   if (problem) return fail(1, problem);
   // it names a folder and a branch; the number first, so that no two threads share the start of a name

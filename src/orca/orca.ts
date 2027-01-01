@@ -1,9 +1,8 @@
 // referent: apex lib/apex/execute/orca.py: the rules about calls to Orca, rewritten. Differs: every change to Orca carries a
 // number, so a lost answer is asked again with the same one; the sender is in the home folder.
 import { randomUUID } from 'node:crypto';
-import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { resolve } from 'node:path';
+import { samePath } from '../system/files.ts';
 import { run as runProgram, type Output } from '../system/programs.ts';
 import { HostError, type Agent, type End, type Host, type Question, type Reply, type Session } from './host.ts';
 
@@ -83,17 +82,6 @@ function find(node: unknown, key: string): string | undefined {
     if (found) return found;
   }
   return undefined;
-}
-
-function samePath(a: string, b: string): boolean {
-  const whole = (path: string) => {
-    try {
-      return realpathSync.native(path);
-    } catch {
-      return resolve(path);
-    }
-  };
-  return process.platform === 'win32' ? whole(a).toLowerCase() === whole(b).toLowerCase() : whole(a) === whole(b);
 }
 
 function uuid(request: string): string {
@@ -183,6 +171,11 @@ export function orcaHost(options: OrcaOptions = {}): Host {
     return got.terminals.map((row: Json) => ({ id: row.handle, title: row.title }));
   }
 
+  /** Orca opens a terminal in each new workspace, and no run leaves a tab behind. */
+  async function closeTerminals(path: string): Promise<void> {
+    for (const { id } of await terminals(path)) await call(['terminal', 'close', '--terminal', id], READ);
+  }
+
   async function terminalGone(handle: string): Promise<boolean> {
     try {
       const { terminal } = await call(['terminal', 'show', '--terminal', handle], READ);
@@ -247,7 +240,7 @@ export function orcaHost(options: OrcaOptions = {}): Host {
     async workspaceCreate({ repo, name, base, branch, parent, comment }) {
       await ensureRepo(repo);
       // with no number of its own: Orca takes one here only for a request it already knows. After a lost answer the caller looks
-      // for the workspace by its name.
+      // for the workspace by its path.
       const got = await call([
         'worktree', 'create', '--repo', `path:${repo}`, '--name', name, '--base-branch', base, '--setup', 'skip', '--comment', comment,
         ...(branch ? ['--branch', branch] : []),
@@ -255,16 +248,18 @@ export function orcaHost(options: OrcaOptions = {}): Host {
       ], { again: false });
       const row = got.worktree;
       if (!row?.id || !row.path) throw new HostError('unsure', 'orca worktree create named no worktree');
-      // Orca opens a terminal in each new workspace, and no run leaves a tab behind
-      for (const { id } of await terminals(row.path)) await call(['terminal', 'close', '--terminal', id], READ);
+      await closeTerminals(row.path);
       return { id: row.id, path: row.path, branch: row.branch, head: row.head };
     },
 
-    async workspaceNamed(name, path) {
+    async workspaceAt(path) {
       // of all repositories: the checkout the work is in may be a worktree, which `--repo` does not take
       const got = await call(['worktree', 'list', '--limit', String(PAGE)], READ);
       if (!Array.isArray(got.worktrees) || got.truncated) throw new HostError('unsure', 'orca worktree list did not tell all worktrees');
-      return (got.worktrees as Json[]).find((row) => row.displayName === name && samePath(String(row.path), path))?.id;
+      // not by its name: Orca gives a taken one `-2`
+      const id: string | undefined = (got.worktrees as Json[]).find((row) => samePath(String(row.path), path))?.id;
+      if (id) await closeTerminals(path);
+      return id;
     },
 
     async workspaceRemove(id) {
@@ -273,6 +268,14 @@ export function orcaHost(options: OrcaOptions = {}): Host {
     },
 
     terminals,
+
+    async hideProject(path) {
+      const { repos = [] } = await call(['repo', 'list'], READ);
+      const found = (repos as Json[]).find((repo) => samePath(String(repo.path), path));
+      // hiding one twice does no harm
+      if (found) await call(['repo', 'hide', '--repo', `id:${found.id}`], READ);
+      return !!found;
+    },
 
     async open(session, objective) {
       if (!session) {

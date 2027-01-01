@@ -61,7 +61,11 @@ function toys(options: Options = {}) {
   const host: Host = {
     ...plain,
     // the script's own trial has workspaces that git makes, from whichever clone asks
-    workspaceCreate: (wanted) => withWorktrees(plain, wanted.repo, join(dir, 'trees')).workspaceCreate(wanted),
+    // as the real host does, it makes the repository a project of Orca first
+    workspaceCreate: (wanted) => {
+      if (!orca.repos.includes(wanted.repo)) orca.repos.push(wanted.repo);
+      return withWorktrees(plain, wanted.repo, join(dir, 'trees')).workspaceCreate(wanted);
+    },
     async workspaceRemove(id) {
       removed.push(id);
       if (id.startsWith(join(dir, 'threads'))) return threadTrees.workspaceRemove(id);
@@ -254,6 +258,11 @@ test('two threads go on after a restart, the question gets its answer, and nothi
   assert.equal(w.repositories.size, 0, `repositories left = ${w.repositories.size}, want 0`);
   assert.ok(w.removed.length >= 4, `workspaces removed = ${w.removed.length}, want the two of the threads and of the harnesses`);
   assert.equal([...w.orca.terminals.values()].filter((terminal) => terminal.open).length, 0, 'a sender is open');
+  // the home folder is the one of the senders, and not the script's
+  const own = w.orca.repos.filter((path) => path !== '/toy/home');
+  assert.ok(own.length, 'the script made no project');
+  const visible = own.filter((path) => !w.orca.hidden.has(path)).length;
+  assert.equal(visible, 0, `projects of the script left visible = ${visible}, want 0`);
 });
 
 test('an agent that chose by itself fails the script', async () => {
@@ -284,6 +293,15 @@ test('what was made is removed also when the script fails', async () => {
   assert.equal(code, 1, w.text());
   assert.match(w.text(), /FAIL: the checks of the pull request of two-tasks are not green/);
   assert.equal(w.repositories.size, 0, `repositories left = ${w.repositories.size}, want 0`);
+});
+
+test('a clone that cannot be hidden is named as left behind', async () => {
+  const w = toys();
+  w.release();
+  w.orca.fail('repo hide', { code: 'internal', message: 'busy' });
+  const code = await handPlan([], w.world);
+  assert.equal(code, 1, w.text());
+  assert.match(w.text(), /FAIL: left behind: the clone in the list of projects of Orca: .*busy/);
 });
 
 test('more agents or more time than allowed ends the script, and nothing is left', async () => {

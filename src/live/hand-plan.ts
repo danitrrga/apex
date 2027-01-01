@@ -385,7 +385,7 @@ export async function handPlan(args: string[], world: World): Promise<number> {
         const led = await stateOf(thread);
         if (led && (await over(thread))) continue;
         running.push(thread);
-        await submit(home, { kind: 'stop', main: dirname(project.git), thread: thread.id });
+        await submit(home, { kind: 'stop', main: project.main, thread: thread.id });
       }
       if (running.length) {
         await until('the stop of the threads', 10, async () => (await Promise.all(running.map(over))).every(Boolean));
@@ -409,7 +409,12 @@ export async function handPlan(args: string[], world: World): Promise<number> {
     // the name is written down before the repository is made, so it is here also when making it failed half way
     const written = (await readText(join(folder, 'repository')).catch(() => '')).split('\n')[0];
     if (written) await left(`the repository ${written}`, () => deleteRepository(folder, gh));
-    if (clone) say('the clone stays in the list of projects of Orca until `plasma prune`');
+    if (clone) {
+      await left('the clone in the list of projects of Orca', async () => {
+        // `plasma prune` takes only what is hidden
+        if (await host.hideProject(clone)) say('the clone is hidden in the list of projects of Orca');
+      });
+    }
     // with something left, the folder says what and where
     if ([...failures].some((failure) => failure.startsWith('left behind'))) say(`kept for a look: ${folder}`);
     else await left(folder, () => rm(folder, { recursive: true, force: true, maxRetries: 10 }));
@@ -426,7 +431,7 @@ export async function handPlan(args: string[], world: World): Promise<number> {
     await ciGreen(await git(clone, 'rev-parse', 'HEAD'));
     await harnesses();
     project = await apexFolder(clone);
-    const main = dirname(project.git);
+    const { main } = project;
     const atWork = await ask(AT_WORK(restart), main);
     threads.push(atWork);
     if (restart) {
