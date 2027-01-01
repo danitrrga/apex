@@ -28,7 +28,7 @@ After a stop: no commit, push, merge command or later step.
 On GitHub:
 1. `git push origin <branch>` from the worktree.
 2. The pull request. Write its title (line 1) and one line of body to a new scratch file, checked as `Issues` 4 of `SKILL.md` says. The CI gate may have opened a draft (`gh pr list --head <branch> --state open --json number,isDraft,isCrossRepository`; take only one whose `isCrossRepository` is false): `gh pr edit <number> --title "$(head -n 1 <file>)"`, then `gh pr ready <number>`. None: `tail -n +2 <file> | gh pr create --base <default> --title "$(head -n 1 <file>)" --body-file -`.
-3. With `run_in_background`: `apex wave close --phase <phase folder> --pr <number> --orchestrator "orca_session_id:$ORCA_AGENT_SESSION_ID"` (no flag when the variable is unset). It mails this chat once, `[<phase>] close <status>`, and arms the pull request itself; you merge nothing by hand.
+3. With `run_in_background`: `apex wave close --phase <phase folder> --pr <number> --orchestrator "orca_session_id:$ORCA_AGENT_SESSION_ID"` (no flag when the variable is unset). It mails this chat once, `<nr> is reviewed`, `the review of <nr> failed` or `the review of <nr> needs you` (the close's last line is the text), and arms the pull request itself; you merge nothing by hand.
 
 An `origin` that is not GitHub:
 1. `apex wave close --phase <phase folder>` as above, with no `--pr`.

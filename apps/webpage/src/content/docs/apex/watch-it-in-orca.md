@@ -1,11 +1,11 @@
 ---
 title: Watch it in Orca
-description: Follow agents at work in Orca through their tabs and the Apex panel, see what is reported to you, and what a phase costs.
+description: Follow agents at work in Orca through their tabs and the sidebar, see what is reported to you, and what a phase costs.
 ---
 
-While Apex builds, several agents work in parallel, each in its own folder. You do not have to watch them: your chat notifies you whenever something needs your input. When you want to check in, Orca shows everything in two places: the tabs and the Apex panel.
+While Apex builds, several agents work in parallel, each in its own folder. You do not have to watch them: your chat notifies you whenever something needs your input. When you want to check in, Orca shows everything in two places: the tabs and the sidebar.
 
-The tabs work with no setup. The panel is an Orca plugin that you load once.
+The tabs work with no setup. The sidebar is an Orca plugin that you load once.
 
 ## The tabs
 
@@ -61,71 +61,9 @@ A reviewer has a 60-minute limit, and the verifier that sorts findings has 15 mi
 
 Open an agent's tab to see what it is doing right now. You need it when an agent prompts for a login or permission, since only you can grant those, and you grant them directly in that tab. Everything else goes through your own chat, which relays your replies.
 
-## The Apex panel
+## The sidebar
 
-The panel shows the phase for the workspace you are viewing: who is working, on what, for how long, and at what cost. A compact chip in Orca's status bar summarizes it in one line: the phase, how many agents are working, and whether something waits for you.
-
-Click the chip to open the panel.
-
-### Load it once
-
-Requires Orca 1.4.291 or later. The panel ships inside Apex's `orca` folder. Without Plasma, see [Load it without Plasma](#load-it-without-plasma) to find the folder; with Plasma, load it from your own terminal with this command:
-
-```sh
-orca plugin dev load "$HOME/.plasma/plugins/apex/orca"
-```
-
-Nothing runs yet. Orca first prints the permissions you would be granting, which are broad, so read them carefully:
-
-- **The plugin runs its own code on your computer with your account's full rights.** It can do anything your account can do, beyond what the panel displays. Approve it only if you trust Apex the way you trust any other software you install.
-- It reads your projects and workspaces, including their names, branches, folders, agent states, and terminals, and receives updates whenever those change.
-- It opens and renames workspaces, hides or restores projects in Orca's sidebar, focuses terminals, opens files in Orca, and runs Orca commands.
-- It receives notifications whenever an agent calls a tool, such as reading a file or running a command.
-
-The panel also reads pull requests through `gh` with your GitHub login. It changes nothing on GitHub.
-
-Orca prints a fingerprint identifying this plugin and its requested permissions. If you agree, run the command again with that fingerprint:
-
-```sh
-orca plugin dev load "$HOME/.plasma/plugins/apex/orca" --approve FINGERPRINT
-```
-
-After approval, future Apex updates run without asking again unless the plugin requests additional permissions, in which case it runs only after you approve it again.
-
-To unload the panel:
-
-```sh
-orca plugin dev unload local.apex-session
-```
-
-### Load it without Plasma
-
-Claude Code stores the plugin in its own folder. Ask the agent in your project to run:
-
-```sh
-apex path orca/orca-plugin.json
-```
-
-That prints the full path to a file. Strip the file name and the slash before it so the path ends in `orca`, then pass it as `FOLDER` in your own terminal:
-
-```sh
-orca plugin dev load "FOLDER"
-```
-
-Continue as above using the same folder and fingerprint. If the panel disappears after an Apex update, check the path again because the folder location may have changed.
-
-### What it shows
-
-At the top, the milestone, the phase and one word for how it stands, such as Building, Waits for you, Idle or Finished. Under it the orchestrator's line: what it is at, or where something waits for you, and since when. A click on it opens its chat.
-
-- **The phase.** How many agents are done, working, waiting or failed, the time so far and the price. A click on the price splits it by kind of work. The price is the public list price, and Gemini's work is not counted.
-- **The subphases.** One step each. Below, a map of the waves from left to right and the agents of the open one, with what each does and its last tool calls. A click on an agent opens its tab or workspace, or its report once it is done.
-- **Before the merge.** The goals, checks, findings, commits and pull requests. A click on a pull request opens it on GitHub. There are no buttons to arm or merge one.
-- **What happened.** A clock with a line for each agent, and the newest events.
-
-The name of the phase opens the list: every milestone with its phases, and the history of the heals. Everything that can be clicked can be reached with Tab and pressed with Enter or space, and Escape closes the list.
-
-The panel reads again every 5 seconds. When nothing can be read it keeps the last picture and says how old it is.
+The sidebar shows the phase of the workspace you are viewing in one place: its agents, what waits for you and what it costs. A chip in Orca's status bar sums it up and opens it. See [The sidebar in Orca](/docs/the-sidebar/) for what each part tells you and how to load it.
 
 ## When an agent stands still
 

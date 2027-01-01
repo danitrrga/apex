@@ -56,7 +56,7 @@ through it. Every poll tick it peeks the run's inbox for `question` and `escalat
 read; `state.json["forwarded"]` holds the ids already handled). An escalation of Orca's own (its word on a worker: a usage limit, a prompt a person must answer, no progress) is told to the
 orchestrator once, with no reply asked for, and the worker's limits go on; the council seat at its usage limit is stopped, so that it falls back to Claude (any other worker waits: Orca may continue it). Each new
 question, or escalation a worker sent itself, is sent once to the orchestrator as one `status` message
-whose subject is `[<part> <unit> dispatch:<D>] <the question on one line>` and whose body has the whole text and the command that answers, a reply to that message
+whose subject is `<nr> asks: <the question on one line, 100 letters>` and whose body has the part, unit, dispatch and run, the whole text and the command that answers, a reply to that message
 (`orca orchestration reply --id <its id> --body-file -`; the progress line prints it with the id). `relay` gives the reply to the worker: the run keeps
 `{<status id>: question id, dispatch, unit, question, answer}` in `state.json["relay"]`, peeks the inbox for `status` mail threaded on a status id it waits on, writes the answer to `told/`, replies with it to the worker's question from the run's terminal (`orca.reply`), which wakes the worker in its
 worktree (a stable `--retry-request` id, saved first, so a repeat replays rather than delivers twice; a reply Orca refuses for good is told to the orchestrator). Each question and its answer is kept per unit in `state.json["qa"]`, and every later attempt of the unit reads them in its prompt (`spec`).
@@ -87,7 +87,8 @@ the gate and its CI wait as `gate: ...` lines, the review and its findings), and
 set ORCA_TERMINAL_HANDLE (`sender`; left open), else one it makes in the phase worktree it runs from (never in the main checkout, which would put a tab in the owner's own workspace) and closes.
 A run with an orchestrator started outside an Orca terminal (the chat's background command) first moves itself into a new terminal of the phase worktree,
 `apex run <part>` (execute/relaunch.py), so the owner watches it there from the base check on: that terminal is its own, so it is the sender and stays open.
-Its status mail to the orchestrator has a short subject and a body that adds to it, never the same text twice.
+Its status mail to the orchestrator has a short subject in words (Orca shows it first above the card), which names the part or phase by `short_name` (`<nr>`), and a body that adds to it, never the same text twice.
+No code reads a subject: a reply finds its question by the thread of the mail.
 
 Imports the standard library, apex.config, apex.state, apex.sysutil, core.stages, core.tags, core.verify and execute.base, cleanup, guard, orca, report and spawn.
 """
@@ -179,6 +180,16 @@ def lock_branch(top, branch):
         raise WaveError("another `apex wave run` on %s is starting or running (lock %s): wait for it" % (branch, path))
     except OSError as e:
         raise WaveError("cannot take the run lock of %s: %s" % (branch, e))
+
+
+def short_name(part_dir):
+    """How the title of a mail calls `part_dir`: the number at the start of a part's folder; a phase (a folder of `phases/`) is its name in words."""
+    folder = os.path.abspath(part_dir)
+    base = os.path.basename(folder)
+    if os.path.basename(os.path.dirname(folder)) != "phases":
+        return base.split("-", 1)[0]
+    words = re.sub(r"^\d+(\.\d+)*-", "", base).replace("-", " ")
+    return words[:1].upper() + words[1:]
 
 
 def copy_report(run, folder, worktree, unit, overwrite=True, attempt=1):
@@ -568,11 +579,11 @@ class Run:
             rec = next((w for w in self.st["workers"].values() if w.get("dispatch") == dispatch), None)
             text = [x for x in (m.get("subject"), m.get("body")) if isinstance(x, str) and x.strip()]
             who = "%s %s dispatch:%s" % (os.path.basename(self.part), rec["unit"] if rec else "?", dispatch)
-            subject = "[%s] %s" % (who, " ".join((text[-1] if text else "(no text)").split())[:160])
+            nr, said = short_name(self.part), " ".join((text[-1] if text else "(no text)").split())[:100]
             question = "\n\n".join(dict.fromkeys(text))
             # a worker's own escalation names its task and dispatch and nothing else (`send --task-id --dispatch-id`); each of Orca's adds a fact (`handle`, `failureKind`, ...)
             if m["type"] == "escalation" and set(m.get("payload") or {}) - {"taskId", "dispatchId"}:  # Orca's: no reply cures it, so none is asked for or waited on
-                self.announce("escalation:%s" % m["id"], subject, question)
+                self.announce("escalation:%s" % m["id"], "%s: %s" % (nr, said), "Orca reports this on the worker %s of run %s:\n\n%s" % (who, self.run, question))
                 council = rec and not rec["released"] and rec["agent"] != "claude" and rec["unit"].endswith("-review")  # the one worker with a fallback
                 if council and (m.get("payload") or {}).get("failureKind") == "usageLimitReached":
                     try:
@@ -593,14 +604,14 @@ class Run:
             body = ("The %s of a worker of run %s (%s):\n\n%s\n\nAnswer it with a reply to this message, your answer on stdin. The run gives it to the worker, "
                     "which carries on in its worktree:\n\n    orca orchestration reply --id <the id of this message> --body-file -\n" % (m["type"], self.run, who, question))
             try:
-                sid = self.tell(subject, body)
+                sid = self.tell("%s asks: %s" % (nr, said), body)
             except orca.OrcaError as e:
                 self._check_sender()
                 if not orca.answered_no(e):
                     raise
-                raise Stop("needs-owner", "cannot reach the orchestrator %s (%s), so the %s of %s is unanswered: %s" % (self.orchestrator, e, m["type"], who, subject[len(who) + 3:][:100]))
+                raise Stop("needs-owner", "cannot reach the orchestrator %s (%s), so the %s of %s is unanswered: %s" % (self.orchestrator, e, m["type"], who, said))
             if not sid:  # before the question counts as forwarded: with no answer to this notice the run pauses, and the resume forwards it again
-                self.announce("norelay:%s" % m["id"], "[%s] answer cannot be relayed" % who,
+                self.announce("norelay:%s" % m["id"], "%s: the answer cannot be passed on" % nr,
                               "Orca named no id for the message that forwarded this %s, so the run cannot match a reply to it and the worker of %s will not get one through "
                               "the run. It waits until its question limit." % (m["type"], who))
             done[m["id"]] = dispatch
@@ -684,7 +695,7 @@ class Run:
                         self.save()
                         continue
                     self.note("the orchestrator's answer could not be given to %s (%s)" % (who, why))
-                    self.announce("refused:%s" % sid, "[%s] answer not given" % who,
+                    self.announce("refused:%s" % sid, "%s: the answer did not arrive" % short_name(self.part),
                                   "Orca refused the run's reply that carries your answer to the worker of %s (%s). The worker still waits on its question until its limit; "
                                   "the answer is kept for its next attempt." % (who, why))
                     r["refused"] = why  # after the notice: with no answer to it the run pauses, and the resume comes here again
@@ -1104,9 +1115,8 @@ class Run:
             self.stop_over(rec, state, "ran past its limit of %d s" % self.limit(rec["role"]))
         quiet = _quiet_s(info)
         if quiet is not None and quiet >= STALL_S:  # working, but Orca has seen nothing from it for STALL_S: one notice, no stop, the limit goes on
-            who = "%s %s dispatch:%s" % (os.path.basename(self.part), rec["unit"], rec["dispatch"])
             try:
-                self.announce("stall:%s" % rec["dispatch"], "[%s] no activity for %d min" % (who, quiet // 60),
+                self.announce("stall:%s" % rec["dispatch"], "%s: no sign of life for %d min" % (short_name(self.part), quiet // 60),
                               "Worker %s of run %s shows no activity for %d min (Orca's `lastActivity`) and is not stopped; its limit still runs.\n\nLook at it:\n\n"
                               "    orca orchestration worker-read --dispatch %s\n\nStop it if it is stuck (the run then judges its last line):\n\n"
                               "    orca orchestration worker-stop --dispatch %s\n" % (rec["unit"], self.run, quiet // 60, rec["dispatch"], rec["dispatch"]))
@@ -1423,9 +1433,9 @@ class Run:
         last = r.get("last") if isinstance(r.get("last"), dict) else {}
         unit = cur["fixer"]["unit"]
         self.note("wave %s CI fixer %s ended with no fix: the final gate decides" % (cur["wave"], unit))
-        self.announce("wave-ci-uncured:%s" % cur["wave"], "[%s %s] wave %s CI not cured" % (os.path.basename(self.part), unit, cur["wave"]),
-                      "The fixer of wave %s's red CI (%s) ended with no fix (%s). No round was spent and the run goes on; the final gate decides. In its words:\n\n%s\n"
-                      % (cur["wave"], ", ".join(cur.get("jobs") or []) or "?", UNCURED.get("retry" if last else r.get("next"), "it ended"), last.get("reason") or r.get("why") or "no reason given"))
+        self.announce("wave-ci-uncured:%s" % cur["wave"], "%s: the checks of wave %s are still red" % (short_name(self.part), cur["wave"]),
+                      "The fixer %s of wave %s's red CI (%s) ended with no fix (%s). No round was spent and the run goes on; the final gate decides. In its words:\n\n%s\n"
+                      % (unit, cur["wave"], ", ".join(cur.get("jobs") or []) or "?", UNCURED.get("retry" if last else r.get("next"), "it ended"), last.get("reason") or r.get("why") or "no reason given"))
 
     def wave_ci_tick(self, active):
         """From `run_jobs`, while the next wave's executors run: look at the pending verdict now and then, and on red hand back the fixer's job (queued inside the
@@ -1824,7 +1834,8 @@ def finish(r, st, status, why):
     if r.orchestrator and st.get("terminal") and r.args.get("from") != "close":  # the close sends its own end mail after the arm (close.close). Before the terminal is closed: it is the sender; the end of the run cannot be stopped, so a refusal is only recorded
         line = " ".join(str(why).split())
         try:
-            r.tell("[%s] run %s %s" % (os.path.basename(r.part), st["run"], status), "%s\n\nDetails: apex wave --run %s --json" % (line, st["run"]))
+            title = {"done": "%s is built", "failed": "%s failed", "needs-owner": "%s needs you"}[status]
+            r.tell(title % short_name(r.part), "%s\n\nDetails: apex wave --run %s --json" % (line, st["run"]))
         except (orca.OrcaError, OSError) as e:
             st["tell_error"] = str(e)
     if st.get("terminal") and not st.get("terminal_made", True):  # the terminal the run ran in is the owner's: left open
