@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Agent, Item, Lead, Part, Pr, Step } from '../../orca/src/reader/shape.ts'
 import { openPart } from './part.ts'
-import { agentName, atRest, begun, clock, mergedCount, money, orchestrator, over, severitySays, shortGoal, span, workTone } from './words.ts'
+import { agentName, atRest, begun, clock, mergedCount, money, orchestrator, over, severitySays, shortGoal, span, stepState, workTone } from './words.ts'
 
 const agent = (role: Agent['role'], state: Agent['state'] = 'done', title = 'r1-x'): Agent => ({
   id: `${role}-${title}`, title, role, harness: null, model: null, state, needs: [], started: null, ended: null, asked: null,
@@ -152,6 +152,13 @@ test('the step of a run over the whole phase has the number of the phase, and op
 test('over: the stage closed, the end set or the lead done, never a cancelled one', () => {
   assert.equal(over(item({ stage: 'premortem', ended: 9, lead: lead('done') })), true, 'a heal that ended is not over')
   assert.equal(over(item({ stage: 'cancelled', ended: 9, lead: lead('done') })), false, 'a cancelled phase is over as if it were done')
+})
+
+// seen failing before the repair: `done beside a stopped one = todo, want done`
+test('a stopped agent does not keep a part from being done', () => {
+  const of = (...states: Agent['state'][]) => stepState(part('07.2', step('build', 1, ...states.map((s, i) => agent('build', s, `T${i}`)))))
+  assert.equal(of('stopped', 'done'), 'done', `done beside a stopped one = ${of('stopped', 'done')}, want done`)
+  assert.equal(of('stopped'), 'todo', 'nothing was done')
 })
 
 // seen failing with the colour read from the word on top: `stopped in a build = n, want b`

@@ -45,7 +45,8 @@ export function stepState(part: Part): StepState {
   if (agents.some((a) => a.state === 'asking')) return 'waits'
   if (agents.some((a) => a.state === 'failed')) return 'failed'
   if (agents.some((a) => a.state === 'working')) return 'live'
-  if (agents.length ? agents.every((a) => a.state === 'done') : part.state === 'done') return 'done'
+  const rest = agents.filter((a) => a.state !== 'stopped')
+  if (rest.length ? rest.every((a) => a.state === 'done') : part.state === 'done') return 'done'
   return 'todo'
 }
 

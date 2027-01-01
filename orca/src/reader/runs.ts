@@ -136,10 +136,12 @@ const blank = (id: string, title: string, role: Agent['role']): Agent => ({
   result: null, beats: null,
 })
 
-function stateOfTry({ worker, run }: Try): Agent['state'] {
+/** `old`: its part is closed or has a newer run, so a failure is no longer one to act on. */
+function stateOfTry({ worker, run }: Try, old: boolean): Agent['state'] {
   if (worker.state === 'stopped') return 'stopped'
-  if (worker.released) return /^(done|reviewed|verdicts)(\s|$)/.test(worker.line ?? '') ? 'done' : 'failed'
-  if (run.live === false) return 'failed'
+  const failed = old ? 'stopped' : 'failed'
+  if (worker.released) return /^(done|reviewed|verdicts)(\s|$)/.test(worker.line ?? '') ? 'done' : failed
+  if (run.live === false) return failed
   return worker.asking ? 'asking' : 'working'
 }
 
@@ -159,7 +161,7 @@ function result(line: string | null | undefined): Agent['result'] {
 }
 
 /** The agents of one part: the plan's, then what its runs planned and started, each once. `runs` are oldest first. */
-function unitsOf(key: string, plan: DocPart | undefined, runs: Ran[], over: boolean): Unit[] {
+function unitsOf(key: string, plan: DocPart | undefined, runs: Ran[], closed: boolean, cancelled: boolean): Unit[] {
   const units = new Map<string, Unit>()
   const build = (unit: string, wave: number) => {
     const id = agentId(key, unit)
@@ -173,11 +175,16 @@ function unitsOf(key: string, plan: DocPart | undefined, runs: Ran[], over: bool
     }
   }
   let done: string[] = []
-  for (const { state } of runs) {
+  let planning: Ran | undefined // the newest run that planned waves
+  for (const ran of runs) {
+    const { state } = ran
     const waves = state.args?.fix ? [] : (state.args?.waves ?? [])
     for (const wave of waves) for (const task of wave.tasks ?? []) build(task.id, wave.n)
     // a fix or a close plans no wave, so it says nothing about which tasks are done
-    if (waves.length) done = state.args?.done ?? []
+    if (waves.length) {
+      done = state.args?.done ?? []
+      planning = ran
+    }
   }
   for (const ran of runs) {
     const workers = Object.values(ran.state.workers ?? {}).filter((w) => typeof w?.unit === 'string')
@@ -199,14 +206,18 @@ function unitsOf(key: string, plan: DocPart | undefined, runs: Ran[], over: bool
   for (const u of units.values()) {
     const last = u.tries.at(-1)
     if (!last) {
-      if (u.kind === 'build' && (over || done.includes(u.unit))) u.agent.state = 'done'
+      if (u.kind === 'build' && ((closed && !cancelled) || done.includes(u.unit))) u.agent.state = 'done'
       continue
     }
     const { worker } = last
-    const state = stateOfTry(last)
+    // planned again by a newer run that has not started it: still to do
+    const again = !closed && planning && planning.run.started > last.run.started && !done.includes(u.unit) &&
+      planning.state.args?.waves?.some((w) => w.tasks?.some((t) => t.id === u.unit))
+    if (again && ['failed', 'stopped'].includes(stateOfTry(last, false))) continue
+    const state = stateOfTry(last, closed || last.run !== runs.at(-1)?.run)
     Object.assign(u.agent, {
       harness: worker.agent ?? u.agent.harness, model: worker.model ?? u.agent.model, state, started: u.tries[0].run.started,
-      ended: reportOf(last)?.at ?? null, asked: state === 'asking' && worker.ask_since ? seconds(worker.ask_since) : null,
+      ended: reportOf(last)?.at ?? (worker.released ? last.run.last : null), asked: state === 'asking' && worker.ask_since ? seconds(worker.ask_since) : null,
       result: result(worker.line),
     })
   }
@@ -268,6 +279,7 @@ function counted(memory: Memory, runs: Ran[]): Built['findings'] {
   let files = 0
   let found = 0
   let fixed = 0
+  let due = 0
   for (const { folder } of runs) {
     const routes = new Map<string, string>()
     const merged = new Set<string>()
@@ -288,9 +300,11 @@ function counted(memory: Memory, runs: Ran[]): Built['findings'] {
       } else if (result.findings_check?.ok !== false && !result.locked?.length) carried.push(...ids)
     }
     found += routes.size
-    fixed += [...routes].filter(([id, route]) => route === 'fix' && merged.has(id)).length
+    const toFix = [...routes].filter(([, route]) => route === 'fix')
+    due += toFix.length
+    fixed += toFix.filter(([id]) => merged.has(id)).length
   }
-  return files ? { found, fixed } : null
+  return files ? { found, fixed, due } : null
 }
 
 /** What the closes of the whole item said of each goal, the later word over the earlier: a second pass names only what was open. */
@@ -332,7 +346,7 @@ export function readItem(doc: Doc, runs: Run[], now: Time, memory: Memory): Buil
     const state: Part['state'] = closed || plan?.stage === 'closed' ? 'done' : !here.length && early ? 'todo' : 'active'
     // what was cancelled is over too, but what never ran in it was not done
     const cancelled = doc.state === 'cancelled' || plan?.stage === 'cancelled'
-    const steps = stepsOf(unitsOf(num ?? doc.num, plan, here, state === 'done' && !cancelled))
+    const steps = stepsOf(unitsOf(num ?? doc.num, plan, here, state === 'done', cancelled))
     // a cancelled subphase is not drawn; what its agents did is still paid for
     const dropped = num !== null && doc.dropped.includes(num)
     if (!dropped) events.push(...eventsOf(num, steps))

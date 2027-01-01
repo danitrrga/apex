@@ -72,7 +72,7 @@ export function Steps({ item, open, width, onOpen, children }: Props) {
               onClick={() => { away(); onOpen(at) }} onMouseEnter={look} onMouseLeave={away} onFocus={look} onBlur={away}>
               <span className="h13">
                 <b>{short(part, item)}</b>
-                {agents.length > 0 && done === agents.length
+                {agents.length > 0 && state === 'done'
                   ? <span className="fr ok"><Check className="i" aria-hidden="true" /></span>
                   : <span className="fr">{done}<i>/{agents.length}</i></span>}
                 <Mark state={state} />

@@ -118,8 +118,8 @@ export function Merge({ item, open, set, host }: Block) {
         </Line>
       )}
       {findings && (
-        <Line label="Findings" kinds={[[findings.fixed, 'done'], [findings.found - findings.fixed, 'left']]}>
-          {findings.fixed}<i>/{findings.found} fixed</i>
+        <Line label="Findings" kinds={findings.due ? [[findings.fixed, 'done'], [findings.due - findings.fixed, 'left']] : [[findings.found, '']]}>
+          {findings.due ? <>{findings.fixed}<i>/{findings.due} fixed</i></> : <>{findings.found}<i>, none to fix</i></>}
         </Line>
       )}
       {!!commits && <Line label="Commits" kinds={[[commits, 'cm']]}>{commits}</Line>}
