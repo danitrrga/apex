@@ -16,7 +16,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { daemon as daemonCommand } from '../commands/daemon.ts';
 import { factory } from '../commands/factory.ts';
-import { round, serve } from '../daemon/daemon.ts';
+import { round, serve, type Started } from '../daemon/daemon.ts';
 import { drive, lockOf, movable, shown, type DriverTools, type Led } from '../daemon/driver.ts';
 import { submit, takeRequests } from '../daemon/requests.ts';
 import { addEvent, planFolder, readEvents, readThread, requestsFolder, threadFolder, writeThread, type Event } from '../daemon/store.ts';
@@ -194,7 +194,7 @@ function tests(): void {
       starts.push(folder);
       return process.pid;
     };
-    const started = new Map<string, number>();
+    const started: Started = new Map();
     await round(w.home, started, start);
     await round(w.home, started, start);
     assert.deepEqual(starts.sort(), folders.sort(), 'one start for each thread');
@@ -214,6 +214,21 @@ function tests(): void {
     writeFileSync(join(folders[0]!, 'thread.json'), 'not json');
     await round(w.home, new Map(), start);
     assert.deepEqual(starts.slice(2), [folders.sort()[1]]);
+  });
+
+  // control, with the number trusted for good: `drivers for a thread whose driver's number another program has = 0, want 1`
+  test('the number of a driver counts only until it can hold its lock', async () => {
+    const w = await world();
+    await w.asked('t1');
+    let starts = 0;
+    // the number of a program that lives and holds no lock of the thread
+    const start = async () => (starts++, process.pid);
+    const started: Started = new Map();
+    await round(w.home, started, start, () => 1_000);
+    await round(w.home, started, start, () => 10_000);
+    assert.equal(starts, 1, `drivers started before the first can hold its lock = ${starts}, want 1`);
+    await round(w.home, started, start, () => 12_000);
+    assert.equal(starts - 1, 1, `drivers for a thread whose driver's number another program has = ${starts - 1}, want 1`);
   });
 
   test('a driver that finds the lock of its thread held ends at once', async () => {

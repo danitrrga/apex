@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { apexFolder } from '../core/apex-folder.ts';
-import { round } from '../daemon/daemon.ts';
+import { round, type Started } from '../daemon/daemon.ts';
 import { drive, type DriverTools } from '../daemon/driver.ts';
 import { takeRequests } from '../daemon/requests.ts';
 import { daemonHome, planFolder, readThread } from '../daemon/store.ts';
@@ -153,7 +153,7 @@ function toys(options: Options = {}) {
   }
 
   const said: string[] = [];
-  const started = new Map<string, number>();
+  const started: Started = new Map();
   const steps = new Map<string, ToySteps>();
   const drivers = new Set<Promise<unknown>>();
 
