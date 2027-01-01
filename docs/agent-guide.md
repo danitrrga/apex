@@ -485,7 +485,8 @@ line that says which applies.
 runs every wave and the gate, each agent an Orca worker; it prints `run <R> <done|failed|needs-owner>: <why>` and exits 0, 1 or 3
 (before any worker: 1 a red base the part did not make; 77 a base check out of time; 2 a refusal). `--fix F`, `--from
 gate` and `--resume R` take a correction, the gate again and a cut run up. `--orchestrator orca_session_id:<uuid>` sends
-that chat each worker's question (or escalation), a stall notice and one status line at the end. Orca's own `escalation` about a worker (a usage
+that chat each worker's question (or escalation), a stall notice and one status line at the end. Each title is in words (`<nr> asks: <question>`,
+`<nr> is built`, `<nr> needs you`; `<nr>` is a part's number or a phase's name) and the numbers of the run and the worker are in the text. Orca's own `escalation` about a worker (a usage
 limit, a prompt a person must answer) is told once and asks for no reply; the council seat at its usage limit is stopped and starts on
 Claude, any other worker waits. The chat answers a worker by replying to the run's forwarded message (`orca orchestration reply --id <its id> --body-file -`; the run's progress line prints the
 id): the run hands the reply to the worker as its coordinator, and the worker carries on in its worktree. A reply sent by a worker of the run is no answer. Each question and its
@@ -832,7 +833,7 @@ args the close builds for its own review, for a driver that runs that review its
 whole part (section 6). `wave close --phase D [--pr N] [--reuse] [--no-arm] [--orchestrator ID]` is the one review of a phase and its
 record, then labels, post and arm: `--reuse` starts no agent, using a finished review of that head or exiting 1, and `--no-arm` leaves
 out the automatic merge. For a plan folder in no repository the close prints no cost block. With `--orchestrator` it moves into an `apex close <phase>` terminal and sends that chat one status,
-`[<phase>] close <done|failed|needs-owner>`. `wave cost --phase D [--json]` prints what a phase cost per role for both budgets (the
+`<nr> is reviewed`, `the review of <nr> failed` or `the review of <nr> needs you`. `wave cost --phase D [--json]` prints what a phase cost per role for both budgets (the
 orchestrator's chat and subagents, the workers, the Gemini seats counted and never priced, the council fallbacks) in at most 8
 `cost:` lines, which `wave close` also ends with, saved in the phase's `research/cost.json`; exit 2 with no run of the phase, 77 when no
 Claude token could be read. An agent's price counts only the time of its run, since a worktree's folder can be used again. `wave list` shows one line per run (`--json`: also the planned waves, the workers and the last events; `--phase D`: only the runs of the phase folder `D` and of its parts).

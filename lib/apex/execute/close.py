@@ -35,6 +35,7 @@ WITHHELD = "not fixed: its text is withheld here and kept in the run's files"
 FIXED = "fixed on this branch: its text is withheld here and kept in the run's files"
 UNIT = re.compile(r"r\d+(-review|-sec|-recheck)?\Z")
 STATUS = {0: "done", 1: "failed", 3: "needs-owner"}
+TITLE = {0: "%s is reviewed", 1: "the review of %s failed", 3: "the review of %s needs you"}  # of the end mail
 SEATS = {"": "reviewer", "-review": "council", "-sec": "security-reviewer", "-recheck": "reviewer"}
 
 
@@ -267,7 +268,7 @@ def last_line(phase_dir, code, lines):
 
 
 def close(cwd, phase_dir, pr, say, emit, orchestrator=None, reuse=False, no_arm=False):
-    """The exit code: the module's text. With an orchestrator, the one end mail (`[<phase>] close <status>`, the last line as its body) goes from the close's own
+    """The exit code: the module's text. With an orchestrator, the one end mail (`<nr> is reviewed`, or `the review of <nr> failed` or `needs you`: run.py `short_name`; the last line as its body) goes from the close's own
     terminal after the last step; the closing run sends none of its own."""
     lines = []
 
@@ -286,7 +287,7 @@ def close(cwd, phase_dir, pr, say, emit, orchestrator=None, reuse=False, no_arm=
                 os.makedirs(os.path.dirname(body), exist_ok=True)
                 with open(body, "w", encoding="utf-8", newline="\n") as f:
                     f.write(last_line(phase_dir, code, lines) + "\n")
-                orca.send_status(term, orchestrator, "[%s] close %s" % (os.path.basename(os.path.normpath(phase_dir)), STATUS[code]), body, retry=False)
+                orca.send_status(term, orchestrator, TITLE[code] % run_mod.short_name(phase_dir), body, retry=False)
             except (orca.OrcaError, OSError) as e:
                 say("the end mail to %s was not sent: %s" % (orchestrator, e))
     return code

@@ -11,7 +11,7 @@ const apex: Site = {
   menu: [
     { title: 'Get started', pages: ['what-apex-is', 'install', 'your-first-piece-of-work'] },
     { title: 'How it works', pages: ['from-idea-to-merge', 'planning-with-you', 'how-agents-build-it', 'how-reviews-work', 'what-the-gate-lets-through'] },
-    { title: 'Do it', pages: ['watch-it-in-orca', 'say-what-your-project-is-for', 'fix-something-small', 'pick-up-stopped-work', 'use-it-in-a-team', 'use-it-without-plasma'] },
+    { title: 'Do it', pages: ['the-sidebar', 'watch-it-in-orca', 'say-what-your-project-is-for', 'fix-something-small', 'pick-up-stopped-work', 'use-it-in-a-team', 'use-it-without-plasma'] },
     { title: 'Look it up', pages: ['skills', 'commands', 'settings'] },
     { title: 'Help', pages: ['when-something-breaks'] },
   ],
