@@ -1,2 +1,6 @@
 date	kind	sha	detail	rc
 2027-01-01T00:02:34Z	stage	c88b3f2619f011adb5b91920f7897d2ed6d7d88d	executing run 02.7-mail-titles-c88b3f2-1 failed: T1 ran past its limit of 5400 s and was stopped	
+2027-01-01T01:41:32Z	evidence	09ed72100ca9bd6c41b99f1e2c5104c6f627497c	{"sha": "09ed72100ca9bd6c41b99f1e2c5104c6f627497c", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-53070348687", "rc": 0}], "rc": 0}	0
+2027-01-01T01:42:36Z	stage	296db966826bbf125f31cf51e9d73125fc9bd3c1	reviewing part 1 the gate passed on 09ed7210; filed: none	
+2027-01-01T02:15:04Z	stage	296db966826bbf125f31cf51e9d73125fc9bd3c1	phase-review part 1 the close is through, high, no hold	
+2027-01-01T02:15:05Z	stage	296db966826bbf125f31cf51e9d73125fc9bd3c1	closed merged as 152; issue 142 is closed with it	
