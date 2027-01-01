@@ -347,6 +347,7 @@ export function loop({
             if (left.length) {
               if (launched[task.unit]! > 1) throw new End('needs-owner', `${task.unit}, a read-only seat, left changes in its worktree: ${left.slice(0, 5).join(', ')}`);
               (rec as Seat).discarded = left.slice(0, 5).join(', ');
+              task.note = retold((rec as Seat).discarded!);
               await save();
               queue.unshift(task);
               continue;

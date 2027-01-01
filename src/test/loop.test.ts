@@ -497,6 +497,16 @@ const reviewFrom = (w: World) => {
   return review[review.indexOf('--from') + 1];
 };
 
+// control, with the note set by a later driver only: `the second seat is told why the first review was discarded = false`
+test('the seat that replaces a discarded review is told why, in the same driver', async () => {
+  const w = await world({ waves: [['T1']] }, { does: { r1: 'strays' } });
+  await thread(w);
+  const seats = w.orca.workers.slice(1);
+  assert.equal(seats.length, 2, `seats started = ${seats.length}, want 2`);
+  const told = readFileSync(seats[1]!.brief, 'utf8').includes('its review was discarded');
+  assert.ok(told, `the second seat is told why the first review was discarded = ${told}`);
+});
+
 test('a default branch that a resolver brought in moves the start of the review', async () => {
   const w = await world({ waves: [['T1']] });
   done(await w.driver().build(w.job()));
