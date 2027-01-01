@@ -11,7 +11,7 @@ import { realGit, type Git } from './git.ts';
 import type { Snapshot } from './guard.ts';
 import { promptWriter, type Job as Text } from './prompt.ts';
 import { openRun, type RunFiles, type RunState } from './runfiles.ts';
-import { judging, once, Refused, type Command, type Entry, type Json } from './steps.ts';
+import { judging, once, Refused, within, type Command, type Entry, type Json } from './steps.ts';
 import { workers, type Worker } from './workers.ts';
 
 const POLL_MS = 5000;
@@ -149,15 +149,28 @@ export function loop({
     const words = ['wave', 'new', '--part-dir', job.partDir, '--branch', job.branch];
     if (review) words.push('--from', 'close');
     else if (job.findings) words.push('--fix', job.findings);
-    const got = await once(command, words, join(job.apex, 'new'));
-    if (got.code !== 0 || !got.result) throw new Error(`apex wave new exited ${got.code}: ${(got.stderr.trim() || got.stdout.trim()).slice(-600)}`);
+    if (await stopped()) throw new Waits();
+    const got = await once(command, words, join(job.apex, 'new'), (ended) => within(words, now(), ended, { now, sleep }));
+    const reason = String(got.result?.why ?? (got.stderr.trim() || got.stdout.trim())).slice(-600);
+    const failed = `apex wave new exited ${got.code}: ${reason}`;
+    // it answered that it will not: the next driver would hear the same
+    if (got.code && reason) throw new End('needs-owner', failed);
+    if (got.code !== 0 || !got.result) throw new Error(failed);
     const args = got.result as Json;
     return openRun(job.apex, { run: args.run, branch: job.branch, part_dir: job.partDir, args, flags: {} });
   }
 
   /** One entry over one run: what `work` returns is why it ended well. */
   async function drive(job: Job, review: boolean, work: (run: Run) => Promise<string>): Promise<Result> {
-    const files = await open(job, review);
+    let files: RunFiles;
+    try {
+      files = await open(job, review);
+    } catch (error) {
+      // there is no run yet to keep the end in
+      if (error instanceof Waits) return { kind: 'stopped', run: '', why: 'stopped' };
+      if (error instanceof End) return { kind: error.status, run: '', why: withoutPaths(error.message, [job.repo, job.mainCheckout, job.partDir]) };
+      throw error;
+    }
     const state = files.state as State;
     try {
       const id = state.run;

@@ -71,18 +71,44 @@ function lastObject(text: string): Json | undefined {
 }
 
 /** One command from its start to its end, outside the journal: what it printed and its exit code. */
-export async function once(command: Command, words: string[], folder: string): Promise<{ code: number | null; stdout: string; stderr: string; result?: Json }> {
+export async function once(
+  command: Command, words: string[], folder: string,
+  wait: (ended: Promise<number | null>) => Promise<number | null> = (ended) => ended,
+): Promise<{ code: number | null; stdout: string; stderr: string; result?: Json }> {
   await mkdir(folder, { recursive: true });
   // of its own: two threads of a repository may ask at the same moment
   const own = await mkdtemp(join(folder, 'once-'));
   try {
     const files = { stdout: join(own, 'out'), stderr: join(own, 'err') };
-    const code = await (await command(words, files)).ended;
+    const code = await wait((await command(words, files)).ended);
     const stdout = await readText(files.stdout);
     return { code, stdout, stderr: await readText(files.stderr), result: lastObject(stdout) };
   } finally {
     await rm(own, { recursive: true, force: true, maxRetries: 10 });
   }
+}
+
+/** Asks `running` until it says no, and `meanwhile` between: a command of `words` that started at `at` has two hours. */
+async function waitFor(words: string[], at: number, running: () => Promise<boolean>, now: () => number, meanwhile?: () => Promise<void>): Promise<void> {
+  while (await running()) {
+    if (now() - at > LIMIT_MS) throw new Error(`apex ${words.join(' ')} did not end within two hours`);
+    await meanwhile?.();
+  }
+}
+
+/** `work`, which is the command of `words`, waited for as `waitFor` does. */
+export async function within<T>(words: string[], at: number, work: Promise<T>, { now, sleep, meanwhile }: Pick<Judging, 'now' | 'sleep'> & { meanwhile?: () => Promise<void> }): Promise<T> {
+  let done = false;
+  const over = work.finally(() => void (done = true));
+  // one that fails after the limit has nobody left to tell
+  over.catch(() => {});
+  await waitFor(words, at, async () => {
+    await Promise.race([over, sleep(0)]);
+    if (done) return false;
+    await Promise.race([over, sleep(POLL_MS)]);
+    return !done;
+  }, now, meanwhile);
+  return over;
 }
 
 /** Whether the step file holds the result of a call of `words`: the values of its options are the ones of the file's arguments. */
@@ -152,13 +178,6 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
     return undefined;
   }
 
-  async function wait(entry: Entry, running: () => Promise<boolean>): Promise<void> {
-    while (await running()) {
-      if (now() - entry.at > LIMIT_MS) throw new Error(`apex ${entry.words.join(' ')} did not end within two hours`);
-      await meanwhile();
-    }
-  }
-
   async function ask(entry: Entry): Promise<Answer> {
     await mkdir(join(folder, 'out'), { recursive: true });
     const at = journal.indexOf(entry);
@@ -166,14 +185,7 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
     const { pid, ended } = await command(entry.words, files);
     entry.pid = pid;
     await save();
-    let code: number | null | undefined;
-    const over = ended.then((got) => void (code = got));
-    await wait(entry, async () => {
-      await Promise.race([over, sleep(0)]);
-      if (code !== undefined) return false;
-      await Promise.race([over, sleep(POLL_MS)]);
-      return code === undefined;
-    });
+    const code = await within(entry.words, entry.at, ended, { now, sleep, meanwhile });
     const stdout = await readText(files.stdout);
     // `wave close` prints lines and no JSON
     const result = entry.words[1] === 'close' ? { text: stdout } : lastObject(stdout);
@@ -181,7 +193,7 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
       const said = ((await readText(files.stderr)).trim() || stdout.trim()).slice(-300);
       throw new Refused(`apex ${entry.words.slice(0, 2).join(' ')} exited ${code} with no result: ${said}`);
     }
-    return { code: code!, result };
+    return { code, result };
   }
 
   return {
@@ -198,7 +210,7 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
       if (entry) {
         const { pid } = entry;
         // a number from before the last start of the computer is another process
-        if (pid && entry.at > now() - uptime() * 1000) await wait(entry, async () => isAlive(pid) && (await sleep(POLL_MS), true));
+        if (pid && entry.at > now() - uptime() * 1000) await waitFor(entry.words, entry.at, async () => isAlive(pid) && (await sleep(POLL_MS), true), now, meanwhile);
         answer = (await written(entry)) ?? (await putRight(entry));
       } else {
         const last = (await numbered())[0]?.n ?? 0;

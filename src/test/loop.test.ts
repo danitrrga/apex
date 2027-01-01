@@ -347,6 +347,33 @@ test('a workspace that the host refuses to remove is kept with the reason, and t
   assert.deepEqual(w.state(got!.run).result.kept.map((k: { why: string }) => k.why), ['the workspace is open']);
 });
 
+test('a plan that `wave new` refuses ends the thread with the reason, and no answer at all is a fault', async () => {
+  const w = await world({ waves: [['T1']] });
+  const answers = (code: number | null, text: string): ToySteps['command'] => async (words, files) => {
+    writeFileSync(files.stdout, '');
+    writeFileSync(files.stderr, text);
+    return { pid: 4_000_000, ended: Promise.resolve(code) };
+  };
+  let faults = 0;
+  let got: Result | undefined;
+  while (!got && faults < 3) {
+    got = await w.driver({ command: answers(2, `apex wave new: no plan in ${w.partDirs[0]}\n`) }).build(w.job()).catch(() => (faults++, undefined));
+  }
+  assert.equal(got?.kind, 'needs-owner', `thread with a refused plan = ${got?.kind ?? 'running'} with ${faults} faults, want needs-owner`);
+  assert.equal(got?.kind === 'needs-owner' && got.why, 'apex wave new exited 2: apex wave new: no plan in 01-toy');
+  await assert.rejects(w.driver({ command: answers(null, '') }).build(w.job()), /apex wave new/);
+});
+
+test('`wave new` hears a stop, and is waited for two hours at most', async () => {
+  const w = await world({ waves: [['T1']] });
+  w.stopping.now = true;
+  assert.equal((await w.driver().build(w.job())).kind, 'stopped');
+  assert.equal(w.steps.calls.length, 0, `calls made after a stop was asked = ${w.steps.calls.length}, want 0`);
+  w.stopping.now = false;
+  const never: ToySteps['command'] = async () => ({ pid: 4_000_000, ended: new Promise<number>(() => {}) });
+  await assert.rejects(w.driver({ command: never }).build(w.job()), /did not end within two hours/);
+});
+
 test('findings in place of tasks: one fixer, then the checks', async () => {
   const w = await world({ waves: [] });
   const command: ToySteps['command'] = async (words, files) => {
