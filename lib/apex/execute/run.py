@@ -950,7 +950,7 @@ class Run:
             rec.update(paused=False, state="stopped", line="failed: stopped by the run's pause and not reopened")
             self.save()
             return
-        started = rec["started"]
+        started = rec.get("started", time.time())
         self.new_dispatch(rec, new)
         rec["started"] = started  # its limit goes on from what it had left (`drive`)
         self.note("worker %s was stopped when the run paused: sent on" % rec["unit"])
