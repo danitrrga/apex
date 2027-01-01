@@ -642,6 +642,7 @@ out; with neither it is `needs-owner`.
 Every two seconds it takes the requests and starts a driver for each thread that may move: one program for each thread, started apart, so
 that it lives on when the daemon ends. A driver ends when its thread waits for somebody or has ended. One that fails writes why on its
 thread, and another is started a minute later, then after twice as long for each failure that follows, at most an hour.
+A stop or an answer does not wait for that.
 Everything is in `~/.apex-daemon/`, or in the folder `APEX_DAEMON_HOME` names:
 `requests/`, and for each project `threads/<id>/` (`thread.json`, `events.jsonl`; kept) and `plans/<id>/` (removed when the thread is
 done or failed).
