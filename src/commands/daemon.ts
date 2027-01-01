@@ -51,6 +51,9 @@ export async function startDaemon({ out = console.log, host = orcaHost() }: Opti
   return 'the daemon was started and did not come up: `apex daemon run` shows why';
 }
 
+/** One line, and no control character of what an agent wrote reaches the terminal. */
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').replace(/[\u0000-\u001f\u007f-\u009f]/g, '');
+
 async function status(out: (line: string) => void): Promise<void> {
   const home = daemonHome();
   const pid = await daemonPid(home);
@@ -63,9 +66,8 @@ async function status(out: (line: string) => void): Promise<void> {
       const state = await shown(folder, thread);
       const why = thread.fault?.why ?? (state === 'waiting' ? thread.question?.question : thread.why);
       const note = (await readEvents(folder)).findLast((event) => event.type === 'note')?.payload as { text: string } | undefined;
-      // one line for each thread, whatever an agent wrote
-      const last = note && `last: ${note.text.split(/\s+/).join(' ').slice(0, 200)}`;
-      lines.push({ waits: state === 'waiting' || state === 'needs-owner', line: [thread.id, state, why, last].filter(Boolean).join('  ') });
+      const last = note && `last: ${note.text.slice(0, 200)}`;
+      lines.push({ waits: state === 'waiting' || state === 'needs-owner', line: [thread.id, state, why, last].filter(Boolean).map((part) => oneLine(part!)).join('  ') });
     } catch (error) {
       lines.push({ waits: true, line: `${folder}  cannot be read: ${(error as Error).message}` });
     }

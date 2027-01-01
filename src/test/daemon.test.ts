@@ -19,7 +19,7 @@ import { factory } from '../commands/factory.ts';
 import { round, serve, type Started } from '../daemon/daemon.ts';
 import { drive, lockOf, movable, shown, type DriverTools, type Led } from '../daemon/driver.ts';
 import { submit, takeRequests } from '../daemon/requests.ts';
-import { addEvent, planFolder, readEvents, readThread, requestsFolder, threadFolder, writeThread, type Event } from '../daemon/store.ts';
+import { addEvent, planFolder, readEvents, readThread, requestsFolder, tell, threadFolder, writeThread, type Event } from '../daemon/store.ts';
 import { github } from '../github/github.ts';
 import type { Host } from '../orca/host.ts';
 import { orcaHost } from '../orca/orca.ts';
@@ -487,6 +487,11 @@ function tests(): void {
     const said: string[] = [];
     await daemonCommand(['status'], { out: (line) => void said.push(line) });
     assert.match(said.join('\n'), /t1  done .*usage limit/);
+    // what an agent wrote reaches the terminal as text only
+    await tell(folder, 'clear\u001b[2J the screen');
+    said.length = 0;
+    await daemonCommand(['status'], { out: (line) => void said.push(line) });
+    assert.ok(!said.join('').includes('\u001b'), `a line of status holds an escape: ${JSON.stringify(said)}`);
   });
 
   test('a driver lives on when the daemon is killed with all that it started', async () => {
