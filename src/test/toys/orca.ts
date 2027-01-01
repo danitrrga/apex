@@ -94,8 +94,10 @@ export class ToyOrca {
   /** worktrees that Orca has not discovered yet: the calls that must still fail */
   undiscovered = 0;
   pageSize = 100;
-  /** messages of one `worker-read` page */
-  readPage = 200;
+  /** messages of one `worker-read` page; the real one gives 50 at most, whatever `--limit` asks */
+  readPage = 50;
+  /** a message keeps its id in a chat that goes on, which holds the same messages */
+  private ids = new WeakMap<object, string>();
   sourceChanges = 0;
   stopUnknown = false;
   private serial = 0;
@@ -317,9 +319,14 @@ export class ToyOrca {
           this.sourceChanges--;
           throw new Refusal('source_changed', 'The worker output source changed. Start a fresh worker-read without the old cursor.');
         }
-        const from = Number(cursor ?? 0);
-        const messages = w.transcript.slice(from, from + this.readPage);
-        const next = String(from + messages.length);
+        // with no cursor it is the last 50 messages, and a cursor only goes forward from there
+        const from = Number(cursor ?? Math.max(0, w.transcript.length - 50));
+        const page = w.transcript.slice(from, from + this.readPage);
+        const next = String(from + page.length);
+        const messages = page.map((message) => {
+          if (!this.ids.has(message)) this.ids.set(message, this.id('orca:msg'));
+          return { id: this.ids.get(message)!, ...message };
+        });
         return { dispatchId: w.dispatch, source: 'transcript', transcript: { messages, nextCursor: next, limited: from + messages.length < w.transcript.length }, cursor: next };
       }
       case 'orchestration worker-list': {

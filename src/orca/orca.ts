@@ -350,17 +350,17 @@ export function orcaHost(options: OrcaOptions = {}): Host {
       }
       const replies: Reply[] = [];
       let text: string | undefined;
-      const heard: string[] = [];
+      const heard: Transcript['heard'] = [];
       for (const message of messages) {
         for (const block of message.blocks ?? []) {
-          if (block.type === 'tool-result') heard.push(String(block.output));
+          if (block.type === 'tool-result') heard.push({ id: message.id, text: String(block.output) });
           if (block.type !== 'text' || typeof block.text !== 'string' || !block.text.trim()) continue;
-          if (message.role !== 'assistant') heard.push(block.text);
+          if (message.role !== 'assistant') heard.push({ id: message.id, text: block.text });
           else {
             text = block.text;
             for (const line of block.text.split('\n')) {
               const reply = replyOf(line);
-              if (reply) replies.push(reply);
+              if (reply) replies.push({ ...reply, id: message.id });
             }
           }
         }
