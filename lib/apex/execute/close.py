@@ -176,7 +176,7 @@ def record_of_run(top, st, head, parcel):
 
 
 def _reuse(top, phase, base, head, parcel, files, asked):
-    """A record from a closing review of `phase` (`args.from == "close"`, say one finished by `apex wave run --resume`) that ended `done`, whose first review began at `base`,
+    """A record from a closing review of `phase` (`args.from == "close"`, say one finished by `apex wave run --resume`) that ended `done`, one of whose reviews began at `base` (the first one's start is older when the default branch came in after it),
     whose last review covers `head` and whose last findings concluded `done`, which seated every seat the phase owes (`asked`: review.security_asked), when it passes the gate's rules: (record, run id), else None. A run that failed or
     stopped is never reused: its findings were not all fixed. A part's own run reviews nothing (it ends at its gate), so it has no review to reuse."""
     for st in reversed(run_mod.all_states(top)):
@@ -186,7 +186,7 @@ def _reuse(top, phase, base, head, parcel, files, asked):
         steps = run_mod.steps(top, st["run"])
         reviews = [r for r in steps if r.get("step") == "review"]
         done = [r for r in steps if r.get("step") == "findings"]
-        if not reviews or reviews[0].get("result", {}).get("from") != base or reviews[-1].get("result", {}).get("to") != head or not done or (done[-1].get("result") or {}).get("next") != "done":
+        if not reviews or base not in [r.get("result", {}).get("from") for r in reviews] or reviews[-1].get("result", {}).get("to") != head or not done or (done[-1].get("result") or {}).get("next") != "done":
             continue
         if set(review.seats(parcel["severity"], bool(asked))) - {s for r in reviews for s in (r.get("result") or {}).get("seats") or []}:
             continue

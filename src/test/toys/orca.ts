@@ -96,7 +96,7 @@ export class ToyOrca {
   sourceChanges = 0;
   stopUnknown = false;
   private serial = 0;
-  private replays = new Map<string, unknown>();
+  replays = new Map<string, unknown>();
 
   now = (): number => this.time;
   sleep = async (ms: number): Promise<void> => {

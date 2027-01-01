@@ -66,8 +66,8 @@ export interface Worker extends WorkerRecord {
   send?: { subject: string; file: string; request: string };
   /** its ids before the follow-ups */
   earlier: string[];
-  /** the reply lines it wrote before a follow-up: its transcript still holds them */
-  said: string[];
+  /** how many reply lines it had written when it was last judged: a chat that goes on still holds them */
+  said: number;
   outcome?: Outcome;
   /** question id to the number of the reply it got */
   replies: Record<string, string>;
@@ -216,17 +216,31 @@ export function workers({
     await save();
   }
 
-  /** Sends the follow-up that is saved, again with the same number after a cut. */
-  async function send(rec: Worker): Promise<Chat | undefined> {
-    let sent;
+  /** The agent that a follow-up made and whose answer was lost: a newer one than the worker's in its worktree. */
+  async function made(rec: Worker): Promise<string | undefined> {
+    const newest = await find(rec);
+    return newest === rec.dispatch ? undefined : newest;
+  }
+
+  /**
+   * Sends the follow-up that is saved. After a cut the host is asked for its agent first, since it may not know the number
+   * any more; else it is sent again with that number.
+   */
+  async function send(rec: Worker, cut = false): Promise<Chat | undefined> {
+    let sent: { agent: string; chat: Chat };
     try {
-      sent = await host.followUp(session(), rec.dispatch!, rec.send!);
+      const agent = cut ? await made(rec) : undefined;
+      // one that holds fewer reply lines than the worker wrote is not the chat that wrote them
+      sent = agent
+        ? { agent, chat: (await host.read(agent)).replies.length < rec.said ? 'new' : 'reopened' }
+        : await host.followUp(session(), rec.dispatch!, rec.send!);
     } catch (error) {
       if (!(error instanceof HostError && error.kind === 'refused')) throw error;
       await failed(rec, `could not be sent on: ${error.message}`);
       return undefined;
     }
-    if (rec.line) rec.said.push(rec.line);
+    // a new chat starts with none
+    if (sent.chat === 'new') rec.said = 0;
     rec.earlier.push(rec.dispatch!);
     Object.assign(rec, { dispatch: sent.agent, chat: sent.chat, send: undefined,released: false, state: null, line: null, report: null, ask_since: null, stalled: false });
     clocks(rec);
@@ -243,8 +257,12 @@ export function workers({
     );
   }
 
+  /** The reply line that it wrote since it was last judged, or none. */
+  const answerOf = (rec: Worker, read: Transcript) => (read.replies.length > rec.said ? read.replies.at(-1)!.line : '');
+
   /** The worker's turn is over, with `line` or with none. */
   async function judge(rec: Worker, read: Transcript, line: string, mine: Question[] | undefined): Promise<Outcome> {
+    rec.said = read.replies.length;
     const asks = line.startsWith('question ');
     if (!asks && choseAlone(rec, read, mine)) {
       rec.chose = true;
@@ -314,8 +332,8 @@ export function workers({
       rec.idle_since ??= at;
       if (at - rec.idle_since >= IDLE_S) {
         const read = await host.read(rec.dispatch!);
-        const line = read.reply?.line ?? '';
-        if (rec.looked || (line && !rec.said.includes(line))) return judge(rec, read, line, mine);
+        const line = answerOf(rec, read);
+        if (rec.looked || line) return judge(rec, read, line, mine);
         rec.looked = true;
         rec.idle_since = at;
       }
@@ -335,7 +353,7 @@ export function workers({
   async function look(key: string): Promise<Outcome> {
     const rec = get(key);
     if (rec.outcome) return (await release(rec)) ?? rec.outcome;
-    if (rec.send) return (await send(rec)) ? { kind: 'working' } : rec.outcome!;
+    if (rec.send) return (await send(rec, true)) ? { kind: 'working' } : rec.outcome!;
     if (!rec.dispatch) {
       await begin(rec, true);
       return rec.outcome ?? { kind: 'working' };
@@ -351,14 +369,14 @@ export function workers({
     if (!got.end && !got.exited) return running(rec, got, mine);
     let read = await host.read(rec.dispatch);
     let whole = true;
-    if (read.reply) {
+    if (read.replies.length) {
       const before = read.text;
       await sleep(WHOLE_MS);
       read = await host.read(rec.dispatch);
       whole = read.text === before;
     }
-    const line = read.reply?.line ?? '';
-    if (!line || rec.said.includes(line) || !whole) {
+    const line = answerOf(rec, read);
+    if (!line || !whole) {
       rec.settled_since ??= seconds();
       if (seconds() - rec.settled_since < LINE_S) {
         await save();
@@ -385,7 +403,7 @@ export function workers({
         const { unit, role, attempt, worktree, agent, model, title, brief, stopAtLimit = false } = want;
         rec = {
           ...newWorker({ unit, role, worktree, attempt }),
-          agent, model, title, brief, stopAtLimit, request: randomUUID(), earlier: [], said: [], replies: {}, denied: [],
+          agent, model, title, brief, stopAtLimit, request: randomUUID(), earlier: [], said: 0, replies: {}, denied: [],
           sentBack: false, dealt: { heard: 0, questions: [] }, seen: seconds(), looked: false, stalled: false,
         };
         records[key] = rec;
@@ -408,8 +426,12 @@ export function workers({
     /** Ends the agent at once. Its worktree and what it wrote stay. */
     async stop(key: string): Promise<Outcome> {
       const rec = get(key);
-      // a follow-up or a start that was not answered may have made an agent
-      if (rec.send) await send(rec);
+      // a follow-up or a start that was not answered may have made an agent: it is looked for, and nothing is sent
+      const agent = rec.send && (await made(rec));
+      if (agent) {
+        rec.earlier.push(rec.dispatch!);
+        Object.assign(rec, { dispatch: agent, released: false });
+      }
       if (!rec.dispatch && !rec.outcome) rec.dispatch = (await find(rec)) ?? null;
       return finish(rec, { kind: 'stopped' }, rec.line ?? 'failed: stopped', true);
     },

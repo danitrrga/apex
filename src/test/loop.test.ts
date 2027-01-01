@@ -12,7 +12,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { availableParallelism, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, describe, test } from 'node:test';
-import { realGit } from '../build/git.ts';
 import { loop, type Job, type Result, type Tools } from '../build/loop.ts';
 import { github } from '../github/github.ts';
 import { HostError, type Host } from '../orca/host.ts';
@@ -222,11 +221,31 @@ describe('with a real repository', { concurrency: true }, () => {
     assert.equal(got.kind, 'done', `exit of the next merge = 2, want 0: ${JSON.stringify(got)}`);
   });
 
-  test('the start of a review is the merge-base with the default branch', async () => {
+  // control, with the start asked of git: `review from = the base on main, want the one on develop`
+  test('a review starts at the base that `wave merge` gives, with the project’s default branch', async () => {
     const w = await world({ waves: [] }, { real: true });
-    const first = (await git(w.repo, 'rev-parse', 'HEAD')).out;
-    await git(w.repo, 'commit', '-q', '--allow-empty', '-m', 'of the phase');
-    assert.equal(await realGit.base(w.repo, 'HEAD'), first);
+    const commit = async (message: string) => {
+      await git(w.repo, 'commit', '-q', '--allow-empty', '-m', message);
+      return (await git(w.repo, 'rev-parse', 'HEAD')).out;
+    };
+    const onMain = (await git(w.repo, 'rev-parse', 'HEAD')).out;
+    const onDevelop = await commit('of develop');
+    await git(w.repo, 'update-ref', 'refs/remotes/origin/main', onMain);
+    await git(w.repo, 'update-ref', 'refs/remotes/origin/develop', onDevelop);
+    await git(w.repo, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+    await commit('of the phase');
+    const python = await findPython();
+    assert.ok(python, 'python is not installed');
+    // what `wave merge` of a closing run adds to its result, by its own function
+    const asks = 'import sys; sys.path.insert(0, sys.argv[1]); from apex.execute import integrate; print(integrate.update_base(sys.argv[2], {"project": {"default_branch": "develop"}}))';
+    const command = based(w, async () => {
+      const ran = await run(python, ['-c', asks, join(APEX, 'lib'), w.repo], { env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
+      assert.equal(ran.code, 0, ran.stderr);
+      return ran.stdout.trim();
+    });
+    done(await w.driver({ command }).review(w.job()));
+    const from = reviewFrom(w);
+    assert.equal(from, onDevelop, `review from = ${from === onMain ? 'the base on main' : from}, want the one on develop`);
   });
 
   test('read by today’s commands', async () => {
@@ -404,6 +423,37 @@ test('a plan that `wave new` refuses ends the thread with the reason, and no ans
   await assert.rejects(w.driver({ command: answers(null, '') }).build(w.job()), /apex wave new/);
 });
 
+// controls: with exit 77 taken as a refusal, `thread after exit 77 = needs-owner, want tried again`; with the host not asked,
+// `calls of wave new with Orca gone = 1, want 0`
+test('`wave new` is tried again after a check that ran out of time, and is not asked while Orca is gone', async () => {
+  const w = await world({ waves: [['T1']] });
+  const late: ToySteps['command'] = async (_words, files) => {
+    writeFileSync(files.stdout, '');
+    writeFileSync(files.stderr, 'apex wave new: a check of the base ran out of time\n');
+    return { pid: 4_000_000, ended: Promise.resolve(77) };
+  };
+  const got = await w.driver({ command: late }).build(w.job()).catch((error: Error) => error);
+  assert.ok(got instanceof Error, `thread after exit 77 = ${'kind' in got && got.kind}, want tried again`);
+  assert.match(got.message, /exited 77/);
+  const gone: Host = { ...w.host, missing: async () => 'Orca is not running' };
+  const waits = await w.driver({ host: gone }).build(w.job()).catch((error: Error) => error);
+  assert.equal(w.steps.calls.length, 0, `calls of wave new with Orca gone = ${w.steps.calls.length}, want 0`);
+  assert.ok(waits instanceof HostError && waits.kind === 'down', String(waits));
+});
+
+// control, with `why` and the output only: `why of a red base = apex wave new exited 3: ..."phase_dir": "x"}, want its reason first`
+test('a red base that `wave new` reports ends the thread with its `reason`', async () => {
+  const w = await world({ waves: [['T1']] });
+  const red: ToySteps['command'] = async (_words, files) => {
+    writeFileSync(files.stdout, `tests: 3 failed\n${JSON.stringify({ status: 'needs-owner', reason: 'the base fails its checks', phase_dir: 'x' })}\n`);
+    writeFileSync(files.stderr, '');
+    return { pid: 4_000_000, ended: Promise.resolve(3) };
+  };
+  const got = await w.driver({ command: red }).build(w.job());
+  const why = got.kind === 'needs-owner' ? got.why : got.kind;
+  assert.equal(why, 'apex wave new exited 3: the base fails its checks', `why of a red base = ${why}, want its reason first`);
+});
+
 test('`wave new` hears a stop, and is waited for two hours at most', async () => {
   const w = await world({ waves: [['T1']] });
   w.stopping.now = true;
@@ -432,17 +482,41 @@ test('a review that was discarded stays discarded after a cut', async () => {
   assert.match(given, /-a2/, `reports given to wave findings after a cut = ${/-a2/.test(given) ? 'the second' : 'the discarded one'}, want the second`);
 });
 
+/** The toy steps, with the `base` that `wave merge` of a closing run gives in each result that is ok. */
+function based(w: World, base: () => Promise<string>): ToySteps['command'] {
+  return async (words, files) => {
+    const got = await w.steps.command(words, files);
+    if (words[1] === 'merge') writeFileSync(files.stdout, JSON.stringify({ ...JSON.parse(readFileSync(files.stdout, 'utf8')), base: await base() }));
+    return got;
+  };
+}
+
+const reviewFrom = (w: World) => {
+  const review = w.steps.calls.find((words) => words[1] === 'review')!;
+  return review[review.indexOf('--from') + 1];
+};
+
+// control, with the note set by a later driver only: `the second seat is told why the first review was discarded = false`
+test('the seat that replaces a discarded review is told why, in the same driver', async () => {
+  const w = await world({ waves: [['T1']] }, { does: { r1: 'strays' } });
+  await thread(w);
+  const seats = w.orca.workers.slice(1);
+  assert.equal(seats.length, 2, `seats started = ${seats.length}, want 2`);
+  const told = readFileSync(seats[1]!.brief, 'utf8').includes('its review was discarded');
+  assert.ok(told, `the second seat is told why the first review was discarded = ${told}`);
+});
+
 test('a default branch that a resolver brought in moves the start of the review', async () => {
   const w = await world({ waves: [['T1']] });
   done(await w.driver().build(w.job()));
   const start = (await w.memory!.head(w.repo))!;
   const moved = 'b'.repeat(40);
-  w.memory!.base = async (_repo, head) => (head === start ? start : moved);
   const brief = join(w.dir, 'resolve-9.md');
   writeFileSync(brief, 'resolve it\n');
   let conflict = true;
+  const resolved = based(w, async () => moved);
   const command: ToySteps['command'] = async (words, files) => {
-    if (!conflict || !words.includes('--update')) return w.steps.command(words, files);
+    if (!conflict || !words.includes('--update')) return resolved(words, files);
     conflict = false;
     writeFileSync(files.stdout, JSON.stringify({ ok: false, next: 'resolve', why: 'origin/main conflicts', unit: 'resolve-9', brief, remaining: [] }));
     writeFileSync(files.stderr, '');
@@ -450,8 +524,7 @@ test('a default branch that a resolver brought in moves the start of the review'
   };
   const got = await w.driver({ command }).review(w.job());
   done(got);
-  const review = w.steps.calls.find((words) => words[1] === 'review')!;
-  const from = review[review.indexOf('--from') + 1];
+  const from = reviewFrom(w);
   assert.equal(from, moved, `review from = ${from === start ? 'the old base' : from}, want the new merge-base`);
   assert.equal(w.state(got.run).args.base, moved);
 });
@@ -482,6 +555,24 @@ test('a step that is ended from outside is asked again, three times at most', as
   assert.equal(ended.kind, 'needs-owner', JSON.stringify(ended));
   assert.match(ended.kind === 'needs-owner' ? ended.why : '', /ended from outside 4 times.*out of memory/);
   assert.equal(asked, 4);
+});
+
+// control, with exit code 1 taken as a result's only: `thread after a killed step = failed, want done` (seen on Windows,
+// where a killed process ends with 1; elsewhere it ends with no code)
+test('a step whose process is killed is asked again', async () => {
+  const w = await world({ waves: [['T1']] });
+  let kill = true;
+  const command: ToySteps['command'] = async (words, files) => {
+    if (!kill || !words.includes('--branches')) return w.steps.command(words, files);
+    kill = false;
+    writeFileSync(files.stdout, '');
+    writeFileSync(files.stderr, '');
+    // waited for here: the toy's clock would pass two hours before the process is gone. It kills itself; `run` throws for a signal
+    const code = await run(process.execPath, ['-e', 'process.kill(process.pid)']).then((ran) => ran.code, () => null);
+    return { pid: 4_000_000, ended: Promise.resolve(code) };
+  };
+  const got = await w.driver({ command }).build(w.job());
+  assert.equal(got.kind, 'done', `thread after a killed step = ${got.kind}, want done: ${JSON.stringify(got)}`);
 });
 
 test('findings in place of tasks: one fixer, then the checks', async () => {

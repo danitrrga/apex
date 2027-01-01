@@ -230,7 +230,7 @@ const CASES: [rules: number[], name: string, check: () => Promise<void>][] = [
     await host.release(agent);
     assert.equal(orca.count('orchestration worker-stop'), 1);
   }],
-  [[31], 'the transcript is read to its end, and the last reply line wins', async () => {
+  [[31], 'the transcript is read to its end, and each reply line is given in order', async () => {
     const { orca, host, agent } = await working();
     orca.readPage = 1;
     orca.sourceChanges = 1;
@@ -238,12 +238,13 @@ const CASES: [rules: number[], name: string, check: () => Promise<void>][] = [
     orca.worker(agent).transcript.push({ role: 'user', blocks: [{ type: 'text', text: 'No one coordinates Run run_1 now' }] });
     orca.worker(agent).transcript.push({ role: 'assistant', blocks: [{ type: 'tool-call', name: 'ask', input: { q: 'mine' } }, { type: 'tool-result', output: 'what the tool said' }] });
     const read = await host.read(agent);
-    assert.deepEqual(read.reply, { word: 'question', path: '/toy/w/.apex-agent/r/T1/report.json', commits: 2,
+    assert.deepEqual(read.replies.map((r) => r.commits), [1, 2]);
+    assert.deepEqual(read.replies.at(-1), { word: 'question', path: '/toy/w/.apex-agent/r/T1/report.json', commits: 2,
       line: 'question /toy/w/.apex-agent/r/T1/report.json commits=2' });
     assert.equal(read.text, 'Now I close.');
     assert.deepEqual(read.heard, ['No one coordinates Run run_1 now', 'what the tool said']);
     orca.says(agent, 'reviewed C:\\a b\\report.json looked_at=1 findings=0');
-    assert.deepEqual((await host.read(agent)).reply, { word: 'reviewed', path: 'C:\\a b\\report.json', line: 'reviewed C:\\a b\\report.json looked_at=1 findings=0' });
+    assert.deepEqual((await host.read(agent)).replies.at(-1), { word: 'reviewed', path: 'C:\\a b\\report.json', line: 'reviewed C:\\a b\\report.json looked_at=1 findings=0' });
   }],
 ];
 

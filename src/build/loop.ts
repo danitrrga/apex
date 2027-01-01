@@ -157,11 +157,13 @@ export function loop({
     if (review) words.push('--from', 'close');
     else if (job.findings) words.push('--fix', job.findings);
     if (await stopped()) throw new Waits();
-    const got = await once(command, words, join(job.apex, 'new'), (ended) => within(words, now(), ended, { now, sleep }));
-    const reason = String(got.result?.why ?? (got.stderr.trim() || got.stdout.trim())).slice(-600);
+    const gone = await host.missing();
+    if (gone) throw new HostError('down', gone);
+    const got =await once(command, words, join(job.apex, 'new'), (ended) => within(words, now(), ended, { now, sleep }));
+    const reason = String(got.result?.reason ?? got.result?.why ??(got.stderr.trim() || got.stdout.trim())).slice(-600);
     const failed = `apex wave new exited ${got.code}: ${reason}`;
-    // it answered that it will not: the next driver would hear the same
-    if (got.code && reason) throw new End('needs-owner', failed);
+    // it answered that it will not: the next driver would hear the same. 77 is a check that ran out of time: it may not then
+    if (got.code && got.code !== 77 && reason) throw new End('needs-owner', failed);
     if (got.code !== 0 || !got.result) throw new Error(failed);
     const args = got.result as Json;
     return openRun(job.apex, { run: args.run, branch: job.branch, part_dir: job.partDir, args, flags: {} });
@@ -233,7 +235,7 @@ export function loop({
     /** how often each unit was launched on the path so far */
     const launched: Record<string, number> = {};
     let groups = 0;
-    const self = { head: args.base as string };
+    const self = { head: args.base as string, base: undefined as string | undefined };
 
     async function stopAll(): Promise<void> {
       for (const [key, rec] of Object.entries(state.workers as Record<string, Worker>)) {
@@ -345,6 +347,7 @@ export function loop({
             if (left.length) {
               if (launched[task.unit]! > 1) throw new End('needs-owner', `${task.unit}, a read-only seat, left changes in its worktree: ${left.slice(0, 5).join(', ')}`);
               (rec as Seat).discarded = left.slice(0, 5).join(', ');
+              task.note = retold((rec as Seat).discarded!);
               await save();
               queue.unshift(task);
               continue;
@@ -416,6 +419,7 @@ export function loop({
         if (!judge.known(whole)) await admitted(pending);
         const { result } = await ask(whole);
         if (result.head) self.head = result.head;
+        if (result.base) self.base = result.base;
         if (result.ok === true) return result;
         if (result.lost) throw new Error(`${result.why}: GitHub gave no answer`);
         if (result.next === 'owner') throw new End('needs-owner', result.why || 'the merge failed and says why in no field');
@@ -547,15 +551,14 @@ export function loop({
       await merge([], { update: true });
       // the merged head is gated before the review, so that the seats read what a fix of it changes
       if (self.head !== before) await merge([], { final: true });
-      // asked of git for the head the run has, so that a driver that goes on hears the same: a resolver or a fixer brings the
-      // default branch in without saying where the review then starts
+      // given by each merge of a closing run, which knows `project.default_branch`: a resolver or a fixer brings the default
+      // branch in without saying where the review then starts
       const startAt = async () => {
-        const base = (await git.base(job.repo, self.head)) ?? (args.base as string);
-        if (base !== args.base) {
-          args.base = base;
+        if (self.base && self.base !== args.base) {
+          args.base = self.base;
           await save();
         }
-        return base;
+        return args.base as string;
       };
       let start = await startAt();
       let from = start;

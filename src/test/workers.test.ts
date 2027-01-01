@@ -217,6 +217,29 @@ const CASES: [rules: number[], name: string, check: () => Promise<void>][] = [
     w.orca.says(w.dispatch(key), w.line(key, 'done', ' commits=2'));
     is(await w.life.look(key), 'done', 'reopened worker with a new line');
   }],
+  // control, with the old line taken after the wait: `worker that crashed after its answer = asking, want failed`
+  [[21], 'only a line written after the follow-up answers it, also when it is the same text', async () => {
+    const w = await world();
+    const asked = async () => {
+      const key = await w.started();
+      w.writes(key, { question: 'A or B?' });
+      w.ends(key, 'question');
+      await w.life.look(key);
+      await w.life.answer(key, 'B');
+      return key;
+    };
+    const key = await asked();
+    w.writes(key, { question: 'C or D?' });
+    w.ends(key, 'question');
+    is(await w.life.look(key), 'asking', 'worker with a second question on the same line');
+    await w.life.answer(key, 'C');
+    w.orca.settles(w.dispatch(key), 'failed');
+    await w.life.look(key);
+    later(w, 16);
+    const got = await w.life.look(key);
+    is(got, 'failed', 'worker that crashed after its answer');
+    why(got, /no reply line/);
+  }],
   [[], 'a result that came after nobody coordinates is sent back once, and then a new worker starts', async () => {
     const w = await world();
     const key = await w.started();
@@ -452,6 +475,46 @@ const CASES: [rules: number[], name: string, check: () => Promise<void>][] = [
     is(await w.driver().stop(key), 'stopped', 'stopped worker');
     const live = w.orca.workers.filter((worker) => worker.state === 'ready').length;
     assert.equal(live, 0, `live agents after the stop = ${live}, want 0`);
+  }],
+  // control, with the follow-up sent again unasked: `agents in the worktree after a restart = 2, want 1`
+  [[], 'a follow-up that Orca no longer knows by its number is not made twice', async () => {
+    for (const fresh of [false, true]) {
+      const w = await world();
+      const key = await w.started();
+      w.writes(key, { question: 'A or B?' });
+      w.ends(key, 'question');
+      await w.life.look(key);
+      const dies: Host = { ...w.host, followUp: async (...args) => {
+        await w.host.followUp(...args);
+        throw new HostError('down', 'the driver died');
+      } };
+      await assert.rejects(w.driver(dies).answer(key, 'B'), /died/);
+      w.orca.replays.clear();
+      // a session that could not be reopened holds none of the old lines
+      if (fresh) w.orca.workers.at(-1)!.transcript = [];
+      is(await w.driver().look(key), 'working', 'answered worker');
+      const live = w.orca.workers.filter((worker) => worker.state === 'ready').length;
+      assert.equal(live, 1, `agents in the worktree after a restart = ${live}, want 1`);
+      w.ends(key, 'done', ' commits=2');
+      is(await w.driver().look(key), 'done', `the agent that was taken, ${fresh ? 'a new' : 'the same'} chat`);
+    }
+  }],
+  // control, with the open follow-up sent: `agents started by a stop = 1, want 0`
+  [[], 'a stop drops a follow-up that never arrived', async () => {
+    const w = await world();
+    const key = await w.started();
+    w.writes(key, { question: 'A or B?' });
+    w.ends(key, 'question');
+    await w.life.look(key);
+    const dies: Host = { ...w.host, followUp: async () => {
+      throw new HostError('down', 'the driver died');
+    } };
+    await assert.rejects(w.driver(dies).answer(key, 'B'), /died/);
+    const before = w.orca.workers.length;
+    is(await w.driver().stop(key), 'stopped', 'stopped worker');
+    const made = w.orca.workers.length - before;
+    assert.equal(made, 0, `agents started by a stop = ${made}, want 0`);
+    assert.equal(w.record(key).send, undefined);
   }],
   [[], 'a stopped worker leaves its worktree and report, and a copy of the report', async () => {
     const w = await world();

@@ -181,8 +181,8 @@ def case_default_first():
 
 
 def case_reuse_base():
-    """`_reuse` stands a run's review for the phase only when the review began at the phase's base: its first review's `from` is compared with `base`. A run whose
-    review began later covers fewer commits than base..head, whatever its `to` says (PR 369: `base` was a parameter nothing read). Seen red before the fix:
+    """`_reuse` stands a run's review for the phase only when the review began at the phase's base: a review's `from` is compared with `base`. A run whose
+    reviews all began later covers fewer commits than base..head, whatever its `to` says (PR 369: `base` was a parameter nothing read). Seen red before the fix:
       FAIL: reuse: a review that began at another commit than the base is not reused: got ('rec', 'run-1'), want None
     and, while only the security seat was looked for:
       FAIL: reuse: a review with only the security seat is not reused for a medium parcel: got ('rec', 'run-1'), want None"""
@@ -203,6 +203,32 @@ def case_reuse_base():
         s.eq("reuse: a review with only the security seat is not reused for a medium parcel", close_mod._reuse("/t", "/p", "B", "H", {"severity": "medium"}, [], ["asked"]), None)
     finally:
         close_mod.run_mod.all_states, close_mod.run_mod.steps, close_mod.record_of_run, close_mod.record.record_problems = saved
+
+
+def case_reuse_moved():
+    """The default branch came in after the first review, so a later one starts at the new base: the run stands for the phase, and core.record still owes a read of
+    every file at the head. Seen red with the first review's start compared:
+      FAIL: reuse, moved base: a later review that began at the base is reused: got None, want ('<record>', 'run-1')"""
+    from apex.execute import close as close_mod
+    st = {"run": "run-1", "state": "done", "args": {"part_dir": "/p", "from": "close"}}
+    def steps(*starts):
+        return [{"step": "review", "result": {"from": f, "to": to, "seats": [seat]}} for f, to, seat in starts] + [{"step": "findings", "result": {"next": "done"}}]
+    def rec(recheck_read):
+        return {"version": 1, "head": "H", "severity": "medium", "author": {"model": "sonnet", "session": "run:run-1"}, "findings": [], "reviewers": [
+            {"model": "opus", "session": "s1", "looked_at": ["a.py"], "read_at": "M"},
+            {"model": "opus", "session": "s2", "looked_at": recheck_read, "read_at": "H", "recheck": True}]}
+    saved = (close_mod.run_mod.all_states, close_mod.run_mod.steps, close_mod.record_of_run)
+    close_mod.run_mod.all_states = lambda top: [st]
+    try:
+        for label, first, later, read, taken in (("a later review that began at the base is reused", "A", "B", ["a.py", "b.py"], True),
+                                                 ("with no review that began at the base the run is refused", "A", "X", ["a.py", "b.py"], False),
+                                                 ("a file that nobody read at the head is still refused", "A", "B", ["a.py"], False)):
+            close_mod.run_mod.steps = lambda top, run, first=first, later=later: steps((first, "M", "reviewer"), (later, "H", "recheck"))
+            close_mod.record_of_run = lambda top, st, head, parcel, read=read: rec(read)
+            want = (rec(read), "run-1") if taken else None
+            s.eq("reuse, moved base: " + label, close_mod._reuse("/t", "/p", "B", "H", {"severity": "medium"}, ["a.py", "b.py"], []), want)
+    finally:
+        close_mod.run_mod.all_states, close_mod.run_mod.steps, close_mod.record_of_run = saved
 
 
 def case_reuse_close(wr):
@@ -856,6 +882,7 @@ if __name__ == "__main__":
     case_two_part(wr)
     case_reuse(wr)
     case_reuse_base()
+    case_reuse_moved()
     case_default_first()
     case_reuse_close(wr)
     case_reuse_seats(wr)
