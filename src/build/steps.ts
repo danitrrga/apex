@@ -1,13 +1,16 @@
 // referent: apex lib/apex/execute/run.py (Run.step, replayed, call): the judging commands, one at a time, rewritten. Differs:
 // a step is written down before it is done, and what a cut left of it is asked of the run's files.
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
-import { uptime } from 'node:os';
 import { join } from 'node:path';
 import { readText } from '../system/files.ts';
-import { isAlive } from '../system/processes.ts';
+import { isHeld } from '../system/locks.ts';
 
-/** Starts `apex <words>` apart from the driver, what it prints in the two files; `startWithFiles` in the daemon. */
-export type Command = (words: string[], files: { stdout: string; stderr: string }) => Promise<{ pid: number; ended: Promise<number | null> }>;
+/**
+ * Starts `apex <words>` apart from the driver, what it prints in the two files; `startWithFiles` in the daemon. What is started
+ * holds `lock` from before it does anything to the end of its process.
+ */
+export type Command = (words: string[], files: { stdout: string; stderr: string; lock?: string }) => Promise<{ pid: number; ended: Promise<number | null> }>;
 
 export type Json = Record<string, any>;
 
@@ -23,7 +26,6 @@ export interface Entry {
   /** the briefs that were there before it */
   had: string[];
   at: number;
-  pid?: number;
   /** the rounds used before a `wave fix` */
   rounds?: number;
   code?: number;
@@ -33,6 +35,8 @@ export interface Entry {
 /** more than the limits that the commands have themselves */
 const LIMIT_MS = 2 * 60 * 60 * 1000;
 const POLL_MS = 1000;
+/** a step that was started has made the file of its lock by now */
+const START_MS = 10_000;
 const FILES: Record<string, string> = { merge: 'integrate', fix: 'fix-round' };
 
 export interface Judging {
@@ -165,6 +169,15 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
     return undefined;
   }
 
+  const lockFile = (entry: Entry) => join(folder, 'out', `${journal.indexOf(entry)}.lock`);
+
+  /** A step that was started goes on without its driver: its lock says whether it runs. No file yet: it may be on its way. */
+  async function outlasted(entry: Entry): Promise<void> {
+    const lock = lockFile(entry);
+    for (const since = now(); !existsSync(lock) && now() - since < START_MS;) await sleep(POLL_MS);
+    await waitFor(entry.words, entry.at, async () => isHeld(lock, 0) === true && (await sleep(POLL_MS), true), now, meanwhile);
+  }
+
   /** What a cut leaves of a step that has no result, so that it can be asked again. */
   async function putRight(entry: Entry): Promise<Answer | undefined> {
     await endMerge(checkout);
@@ -181,12 +194,13 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
   async function ask(entry: Entry): Promise<Answer> {
     await mkdir(join(folder, 'out'), { recursive: true });
     const at = journal.indexOf(entry);
-    const files = { stdout: join(folder, 'out', `${at}.out`), stderr: join(folder, 'out', `${at}.err`) };
-    const { pid, ended } = await command(entry.words, files);
-    entry.pid = pid;
-    // the two hours are of this start, not of the first one
+    const files = { stdout: join(folder, 'out', `${at}.out`), stderr: join(folder, 'out', `${at}.err`), lock: lockFile(entry) };
+    // one that an earlier try left would say that this one has ended before it began
+    await rm(files.lock, { force: true });
+    // the two hours are of this start, not of the first one; saved before it, so that a cut leaves the time
     entry.at = now();
     await save();
+    const { ended } = await command(entry.words, files);
     const code = await within(entry.words, entry.at, ended, { now, sleep, meanwhile });
     const stdout = await readText(files.stdout);
     // `wave close` prints lines and no JSON
@@ -210,9 +224,7 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
       }
       let answer: Answer | undefined;
       if (entry) {
-        const { pid } = entry;
-        // a number from before the last start of the computer is another process
-        if (pid && entry.at > now() - uptime() * 1000) await waitFor(entry.words, entry.at, async () => isAlive(pid) && (await sleep(POLL_MS), true), now, meanwhile);
+        await outlasted(entry);
         answer = (await written(entry)) ?? (await putRight(entry));
       } else {
         const last = (await numbered())[0]?.n ?? 0;

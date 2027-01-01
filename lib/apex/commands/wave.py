@@ -77,7 +77,7 @@ import os
 import re
 import sys
 
-from apex import config, plan, plan_step, routes, state, textopts
+from apex import config, plan, plan_step, routes, state, sysutil, textopts
 from apex.core import rounds
 from apex.execute import base, cleanup, close, cost, facts, integrate, prepare as prep, relaunch, report, review, run as run_mod, worktree_setup
 
@@ -586,7 +586,15 @@ def do_step(step, argv):
     return code
 
 
+_HELD = []  # the locks this process holds to its end
+
+
 def main(argv):
+    # A driver names the lock of the step it starts: by it the next driver knows whether the step still runs. Taken before anything
+    # is done, and out of the environment, since what the step starts is not the step.
+    lock = os.environ.pop("APEX_STEP_LOCK", None)
+    if lock:
+        _HELD.append(sysutil.hold(lock, 10))  # a driver that asks holds it for an instant
     if argv and argv[0] == "prepare":
         return do_prepare(argv[1:])
     if argv and argv[0] == "run":

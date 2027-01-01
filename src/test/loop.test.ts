@@ -17,6 +17,7 @@ import { loop, type Job, type Result } from '../build/loop.ts';
 import { github } from '../github/github.ts';
 import { HostError, type Host } from '../orca/host.ts';
 import { orcaHost } from '../orca/orca.ts';
+import { hold } from '../system/locks.ts';
 import { findPython, run } from '../system/programs.ts';
 import { ToyGitHub } from './toys/github.ts';
 import { MemoryGit } from './toys/git.ts';
@@ -99,11 +100,12 @@ async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does, real =
 
   const stopping = { now: false };
   /** a driver: each one is new and knows only what is on disk */
-  const driver = (over: { host?: Host; command?: ToySteps['command'] } = {}) =>
+  const driver = (over: { host?: Host; command?: ToySteps['command']; meanwhile?: () => Promise<unknown> } = {}) =>
     loop({
       host: over.host ?? host, command: over.command ?? steps.command, github: github(repo, hub.run), now: orca.now,
       sleep: async (ms) => {
         orca.time += ms;
+        await over.meanwhile?.();
         await act();
       },
       stopped: async () => stopping.now, admit: async () => ({ admitted: true, commits: 1 }), claudeHome: dir, ...(memory ? { git: memory } : {}),
@@ -515,6 +517,39 @@ describe('cut', () => {
     }
     return { w, points };
   }
+
+  test('a step that outlives its driver is waited for, not started again', async () => {
+    const w = await world({ waves: [['T1']] });
+    let atWork = 0;
+    let most = 0;
+    let cut = true;
+    let goOn: (() => Promise<void>) | undefined;
+    const command: ToySteps['command'] = async (words, files) => {
+      if (!words.includes('--branches')) return w.steps.command(words, files);
+      most = Math.max(most, ++atWork);
+      if (!cut) {
+        const got = await w.steps.command(words, files);
+        atWork--;
+        return got;
+      }
+      cut = false;
+      // the step holds its lock and works on without the driver, and ends a few looks of the next one later
+      const lock = files.lock ? await hold(files.lock, 0) : undefined;
+      let looks = 30;
+      goOn = async () => {
+        if (--looks) return;
+        goOn = undefined;
+        await w.steps.command(words, files);
+        atWork--;
+        lock?.close();
+      };
+      throw new Cut();
+    };
+    await assert.rejects(w.driver({ command }).build(w.job()), Cut);
+    const got = await w.driver({ command, meanwhile: async () => goOn?.() }).build(w.job());
+    assert.equal(most, 1, `steps at work at once = ${most}, want 1`);
+    done(got);
+  });
 
   for (const [name, parts, threadOf] of [['a thread', ['01-toy'], true], ['a part of a phase', ['01-a'], false]] as const) {
     test(`${name}: a cut at each step and each start changes no count`, async () => {
