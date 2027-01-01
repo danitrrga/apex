@@ -257,13 +257,27 @@ test('every rule that is owed has a case', () => {
 });
 
 // Seen red with a number of its own on the call, as on the real Orca: refused, retry_not_replayable
-test('a workspace whose answer was lost is made once, and is there by its name', async () => {
+test('a workspace whose answer was lost is made once, and is there by its path', async () => {
   const { orca, host } = world();
   orca.fail('worktree create', 'lost');
   const wanted = { repo: '/toy/repo', name: 'a', base: 'main', comment: 'c' };
   await assert.rejects(host.workspaceCreate(wanted), (error: HostError) => error.kind === 'unsure');
   assert.equal(orca.calls.filter((call) => commandOf(call.args) === 'worktree create').length, 1);
-  assert.equal(await host.workspaceNamed('a', '/toy/workspaces/a'), 'repo0::/toy/workspaces/a');
+  assert.equal(await host.workspaceAt('/toy/workspaces/a'), 'repo0::/toy/workspaces/a');
+});
+
+// Seen red with the name asked for too: `id of the renamed workspace = undefined`; with no terminal closed:
+// `terminals left in a workspace that was taken up again = 1, want 0`
+test('a workspace that Orca renamed and whose answer was lost is known by its path, and its terminal is closed', async () => {
+  const { orca, host } = world();
+  const wanted = { repo: '/toy/repo', name: 'a', base: 'main', comment: 'c' };
+  await host.workspaceCreate(wanted);
+  orca.fail('worktree create', 'lost');
+  await assert.rejects(host.workspaceCreate(wanted), (error: HostError) => error.kind === 'unsure');
+  const id = await host.workspaceAt('/toy/workspaces/a-2');
+  assert.equal(id, 'repo0::/toy/workspaces/a-2', `id of the renamed workspace = ${id}`);
+  const left = [...orca.terminals.values()].filter((terminal) => terminal.open && terminal.worktree === '/toy/workspaces/a-2').length;
+  assert.equal(left, 0, `terminals left in a workspace that was taken up again = ${left}, want 0`);
 });
 
 test('a workspace is made without its setup and removed without force, and its terminals are told', async () => {
@@ -279,10 +293,8 @@ test('a workspace is made without its setup and removed without force, and its t
   assert.equal(left.length, 0, `terminals left in a new workspace = ${left.length}, want 0`);
   orca.terminals.set('term_x', { title: 'a tab', worktree: made.path, open: true });
   assert.deepEqual(await host.terminals(made.path), [{ id: 'term_x', title: 'a tab' }]);
-  assert.equal(await host.workspaceNamed('b', child.path), child.id);
-  // the name alone is not enough: an earlier run may have left one of that name elsewhere
-  assert.equal(await host.workspaceNamed('b', made.path), undefined);
-  assert.equal(await host.workspaceNamed('z', child.path), undefined);
+  assert.equal(await host.workspaceAt(child.path), child.id);
+  assert.equal(await host.workspaceAt('/toy/workspaces/z'), undefined);
   assert.deepEqual(await host.workspaceRemove(child.id), { branchDeleted: false });
   assert.ok(!orca.calls.some((call) => call.args.some((word) => word.endsWith('force'))));
 });

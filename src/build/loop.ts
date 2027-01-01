@@ -284,7 +284,7 @@ export function loop({
       if (record && !record.path) {
         // cut while it was made: looked for by its name before a second one is made
         const found = await git.worktreeOf(job.repo, branch);
-        if (found) Object.assign(record, { path: found, id: (await host.workspaceNamed(name, found)) ?? null });
+        if (found) Object.assign(record, { path: found, id: (await host.workspaceAt(found)) ?? null });
         else state.worktrees.splice(state.worktrees.indexOf(record), 1);
       }
       if (!record?.path) {

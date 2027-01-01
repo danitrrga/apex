@@ -183,6 +183,11 @@ export function orcaHost(options: OrcaOptions = {}): Host {
     return got.terminals.map((row: Json) => ({ id: row.handle, title: row.title }));
   }
 
+  /** Orca opens a terminal in each new workspace, and no run leaves a tab behind. */
+  async function closeTerminals(path: string): Promise<void> {
+    for (const { id } of await terminals(path)) await call(['terminal', 'close', '--terminal', id], READ);
+  }
+
   async function terminalGone(handle: string): Promise<boolean> {
     try {
       const { terminal } = await call(['terminal', 'show', '--terminal', handle], READ);
@@ -247,7 +252,7 @@ export function orcaHost(options: OrcaOptions = {}): Host {
     async workspaceCreate({ repo, name, base, branch, parent, comment }) {
       await ensureRepo(repo);
       // with no number of its own: Orca takes one here only for a request it already knows. After a lost answer the caller looks
-      // for the workspace by its name.
+      // for the workspace by its path.
       const got = await call([
         'worktree', 'create', '--repo', `path:${repo}`, '--name', name, '--base-branch', base, '--setup', 'skip', '--comment', comment,
         ...(branch ? ['--branch', branch] : []),
@@ -255,16 +260,18 @@ export function orcaHost(options: OrcaOptions = {}): Host {
       ], { again: false });
       const row = got.worktree;
       if (!row?.id || !row.path) throw new HostError('unsure', 'orca worktree create named no worktree');
-      // Orca opens a terminal in each new workspace, and no run leaves a tab behind
-      for (const { id } of await terminals(row.path)) await call(['terminal', 'close', '--terminal', id], READ);
+      await closeTerminals(row.path);
       return { id: row.id, path: row.path, branch: row.branch, head: row.head };
     },
 
-    async workspaceNamed(name, path) {
+    async workspaceAt(path) {
       // of all repositories: the checkout the work is in may be a worktree, which `--repo` does not take
       const got = await call(['worktree', 'list', '--limit', String(PAGE)], READ);
       if (!Array.isArray(got.worktrees) || got.truncated) throw new HostError('unsure', 'orca worktree list did not tell all worktrees');
-      return (got.worktrees as Json[]).find((row) => row.displayName === name && samePath(String(row.path), path))?.id;
+      // not by its name: Orca gives a taken one `-2`
+      const id: string | undefined = (got.worktrees as Json[]).find((row) => samePath(String(row.path), path))?.id;
+      if (id) await closeTerminals(path);
+      return id;
     },
 
     async workspaceRemove(id) {

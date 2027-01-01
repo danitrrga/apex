@@ -1,7 +1,7 @@
 // The judging commands in memory, over a git repository or the one of git.ts: what `apex wave` prints and the step files it leaves, in the
 // form of the files of a finished run of Python. With git, a worktree of the toy Orca is a real one, so that there is work to merge.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Command } from '../../build/steps.ts';
 import type { Host } from '../../orca/host.ts';
 import { run as program } from '../../system/programs.ts';
@@ -49,7 +49,7 @@ export function withWorktrees(host: Host, repo: string, folder: string): Host {
       if ((await git(repo, 'worktree', 'add', '-q', '-b', branch!, path, base)).code) throw new Error(`no worktree ${name}`);
       return { id: path, path, branch: branch!, head: base };
     },
-    workspaceNamed: async (name, path) => (basename(path) === name ? path : undefined),
+    workspaceAt: async (path) => (existsSync(path) ? path : undefined),
     async workspaceRemove(id) {
       await git(repo, 'worktree', 'remove', id);
       return { branchDeleted: false };

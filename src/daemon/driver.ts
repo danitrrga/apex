@@ -112,7 +112,7 @@ async function workspace(thread: Led, host: DriverTools['host'], git: Git, save:
     const found = await git.worktreeOf(thread.main, known.branch!);
     if (found) {
       known.path = found;
-      known.id = (await host.workspaceNamed(name, found)) ?? null;
+      known.id = (await host.workspaceAt(found)) ?? null;
       await save();
       return known;
     }

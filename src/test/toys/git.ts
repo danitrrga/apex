@@ -1,7 +1,7 @@
 // Git in memory, for the tests whose point is not git: commits, branches and worktrees as plain data. A worktree is a real
 // folder, since an agent writes its report there, and nothing in it is ever a file of git.
 import { mkdirSync, realpathSync, rmSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { Git } from '../../build/git.ts';
 import type { Host } from '../../orca/host.ts';
 import type { Work } from './steps.ts';
@@ -127,8 +127,7 @@ export class MemoryGit implements Git, Work {
         this.trees.set(this.key(path), branch!);
         return { id: path, path, branch: branch!, head };
       },
-      workspaceNamed: async (name, path) =>
-        [...this.trees.keys()].includes(this.key(path)) && basename(path).toLowerCase() === name.toLowerCase() ? path : undefined,
+      workspaceAt: async (path) => (this.trees.has(this.key(path)) ? path : undefined),
       workspaceRemove: async (id) => {
         this.trees.delete(this.key(id));
         rmSync(id, { recursive: true, force: true, maxRetries: 10 });

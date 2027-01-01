@@ -223,7 +223,9 @@ export class ToyOrca {
         this.repos.push(flag('--path')!);
         return { repo: { path: flag('--path') } };
       case 'worktree create': {
-        const name = flag('--name')!;
+        // Orca gives a taken name `-2`, in the name and in the folder
+        const asked = flag('--name')!;
+        const name = [...this.worktrees.values()].some((tree) => tree.path === `/toy/workspaces/${asked}`) ? `${asked}-2` : asked;
         const repo = flag('--repo')!.replace('path:', '');
         // seen on the real one: a worktree is no repository it knows, and each new workspace has a terminal from the start
         if (!this.repos.includes(repo) || [...this.worktrees.values()].some((tree) => tree.path === repo)) throw new Refusal('repo_not_found');
