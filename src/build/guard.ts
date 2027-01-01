@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { apexFolder } from '../core/apex-folder.ts';
-import { run } from '../system/programs.ts';
+import { git } from '../system/programs.ts';
 
 export interface Snapshot {
   config: Record<string, string[]>;
@@ -15,8 +15,6 @@ export interface Snapshot {
   /** the sha of the phase branch, and of each default branch that exists */
   refs: Record<string, string>;
 }
-
-const git = (cwd: string, ...args: string[]) => run('git', ['-C', cwd, ...args]);
 
 async function gitOut(cwd: string, ...args: string[]): Promise<string> {
   const ran = await git(cwd, ...args);

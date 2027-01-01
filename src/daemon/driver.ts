@@ -6,7 +6,7 @@ import { realGit, type Git } from '../build/git.ts';
 import { loop, type Job, type Tools } from '../build/loop.ts';
 import type { WorktreeRecord } from '../build/runfiles.ts';
 import type { Command } from '../build/steps.ts';
-import { apexFolder } from '../core/apex-folder.ts';
+import { apexFolder, defaultBranch } from '../core/apex-folder.ts';
 import { github, type GitHub } from '../github/github.ts';
 import type { Session } from '../orca/host.ts';
 import { orcaHost } from '../orca/orca.ts';
@@ -14,7 +14,7 @@ import { readText } from '../system/files.ts';
 import { hold, isHeld, type Lock } from '../system/locks.ts';
 import { startWithFiles } from '../system/processes.ts';
 import { findPython } from '../system/programs.ts';
-import { planFolder, readEvents, readThread, writeThread, type Event } from './store.ts';
+import { planFolder, readEvents, readThread, tell, writeThread, type Event } from './store.ts';
 
 /** after a driver failed, before the next one: twice as long after each failure that follows, up to the most */
 const RETRY_MS = 60_000;
@@ -34,11 +34,12 @@ export interface Led {
   /** its workspace */
   tree?: WorktreeRecord;
   host?: Session;
-  runs: { build?: string; review?: string };
+  /** in the order they were made */
+  runs: { kind: 'build' | 'review'; id: string }[];
   /** `after`: the events there were when it was asked */
   question?: { run: string; worker: string; who: { unit: string; role: string }; question: string; since: string; after: number };
-  /** why the last driver ended with the thread not done with, and how many in a row did */
-  fault?: { why: string; at: number; times: number };
+  /** why the last driver ended with the thread not done with, and how many in a row did; `after`: the events it began with */
+  fault?: { why: string; at: number; times: number; after: number };
 }
 
 export interface DriverTools extends Pick<Tools, 'host' | 'admit' | 'now' | 'sleep' | 'claudeHome' | 'git'> {
@@ -53,14 +54,17 @@ const asksStop = (events: Event[]) => events.findLast((e) => e.type === 'request
 
 function answerTo(thread: Led, events: Event[]): string | undefined {
   if (!thread.question) return undefined;
-  const found = events.slice(thread.question.after).find((event) => event.type === 'request.answer');
-  return (found?.payload as { text: string } | undefined)?.text;
+  const { after, since } = thread.question;
+  const answers = events.slice(after).filter((event) => event.type === 'request.answer').map((event) => event.payload as { since: string; text: string });
+  return answers.find((answer) => answer.since === since)?.text;
 }
 
 /** Whether a driver has something to do for the thread. */
 export function movable(thread: Led, events: Event[], now = Date.now()): boolean {
   const { fault } = thread;
-  if (fault && now - fault.at < Math.min(RETRY_MS * 2 ** (fault.times - 1), RETRY_MAX_MS)) return false;
+  // a stop or an answer that the failed driver has not seen is not kept waiting
+  const heard = (e: Event) => e.type === 'request.stop' || e.type === 'request.answer';
+  if (fault && now - fault.at < Math.min(RETRY_MS * 2 ** (fault.times - 1), RETRY_MAX_MS) && !events.slice(fault.after).some(heard)) return false;
   switch (thread.status) {
     case 'queued':
     case 'running':
@@ -86,8 +90,20 @@ async function askedSince(apex: string, question: NonNullable<Led['question']>):
   return state.workers[question.worker]?.outcome?.since;
 }
 
-/** The workspace of the thread: its name is written down first, and looked for by that name before a second one is made. */
-async function workspace(thread: Led, host: DriverTools['host'], git: Git, save: () => Promise<void>): Promise<WorktreeRecord> {
+/** What a thread starts from: never what is checked out, which may hold commits that nobody pushed. */
+async function startOf(main: string, git: Git): Promise<string | undefined> {
+  const named = await defaultBranch(main);
+  for (const name of [...(named ? [named] : []), 'HEAD']) {
+    if (await git.resolves(main, `refs/remotes/origin/${name}`)) return `refs/remotes/origin/${name}`;
+  }
+  return undefined;
+}
+
+/**
+ * The workspace of the thread: its name is written down first, and looked for by that name before a second one is made.
+ * Nothing when there is no branch of origin to start it from.
+ */
+async function workspace(thread: Led, host: DriverTools['host'], git: Git, save: () => Promise<void>): Promise<WorktreeRecord | undefined> {
   const records = thread.tree ? [thread.tree] : [];
   const known = records[0];
   const name = `thread-${thread.id}`;
@@ -102,12 +118,13 @@ async function workspace(thread: Led, host: DriverTools['host'], git: Git, save:
     }
     records.pop();
   }
-  const remote = await git.resolves(thread.main, 'refs/remotes/origin/HEAD');
+  const base = await startOf(thread.main, git);
+  if (!base) return undefined;
   return git.makeWorktree(host, records, async () => {
     thread.tree = records[0];
     await save();
   }, {
-    repoCheckout: thread.main, name, base: remote ? 'refs/remotes/origin/HEAD' : 'HEAD',
+    repoCheckout: thread.main, name, base,
     branch: `factory/${thread.id}`, role: 'thread', unit: thread.id, attempt: 1, comment: `thread ${thread.id}`,
   });
 }
@@ -124,12 +141,18 @@ async function lead(home: string, folder: string, thread: Led, tools: DriverTool
   await save();
   const { apex } = await apexFolder(thread.main);
   const tree = await workspace(thread, tools.host, tools.git ?? realGit, save);
+  if (!tree) {
+    thread.status = 'needs-owner';
+    thread.why = 'no default branch of origin is known here: name one that origin has as `project.default_branch` in .claude/apex.json, or run `git remote set-head origin -a`';
+    return;
+  }
   const session = (thread.host = await tools.host.open(thread.host, `apex thread ${thread.id}`));
   await save();
   try {
     const driven = loop({
       ...tools, command: tools.command(tree.path!), github: tools.github(tree.path!),
       stopped: async () => asksStop(await readEvents(folder)),
+      told: ({ key, text }) => tell(folder, text, key),
     });
     // a driver cut right after the same worker asked again would hand it the answer to the last question
     const given = answer !== undefined && (await askedSince(apex, thread.question!)) === thread.question!.since
@@ -138,9 +161,9 @@ async function lead(home: string, folder: string, thread: Led, tools: DriverTool
     for (const entry of ['build', 'review'] as const) {
       const job: Job = {
         apex, repo: tree.path!, mainCheckout: thread.main, partDir: planFolder(home, thread.main, thread.id), branch: tree.branch!,
-        thread: true, session, run: thread.runs[entry], answer: given,
+        thread: true, session, run: thread.runs.findLast((run) => run.kind === entry)?.id, answer: given,
         began: async (id) => {
-          thread.runs[entry] = id;
+          if (!thread.runs.some((run) => run.id === id)) thread.runs.push({ kind: entry, id });
           await save();
         },
       };
@@ -162,7 +185,8 @@ async function lead(home: string, folder: string, thread: Led, tools: DriverTool
       await rm(planFolder(home, thread.main, thread.id), { recursive: true, force: true, maxRetries: 10 });
     }
   } finally {
-    await tools.host.close(session);
+    // the thread is done or waits already
+    await tools.host.close(session).catch((error: Error) => tell(folder, `its sender could not be closed: ${error.message}`));
   }
 }
 
@@ -180,14 +204,15 @@ export async function drive(home: string, folder: string, tools: () => Promise<D
   }
   try {
     const thread = (await readThread(folder)) as Led | undefined;
-    if (!thread || !movable(thread, await readEvents(folder))) return 'idle';
+    const events = await readEvents(folder);
+    if (!thread || !movable(thread, events)) return 'idle';
     const times = (thread.fault?.times ?? 0) + 1;
     delete thread.fault;
     const save = () => writeThread(folder, { ...thread });
     try {
       await lead(home, folder, thread, await tools(), save);
     } catch (error) {
-      thread.fault = { why: (error as Error).message, at: Date.now(), times };
+      thread.fault = { why: (error as Error).message, at: Date.now(), times, after: events.length };
     }
     await save();
     return thread.status;

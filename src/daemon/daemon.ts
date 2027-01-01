@@ -11,22 +11,28 @@ import { takeRequests } from './requests.ts';
 import { readEvents, readThread, threadFolders } from './store.ts';
 
 const ROUND_MS = 2_000;
+/** how long a driver that was started may be without its lock */
+const STARTING_MS = 10_000;
 
 /** Starts a driver for the thread of `folder` and gives its pid. */
 export type Start = (folder: string, thread: Led) => Promise<number>;
 
 const say = (error: unknown) => process.stderr.write(`apex daemon: ${(error as Error).message}\n`);
 
-/** One round. `started`: the driver this daemon started for each thread. */
-export async function round(home: string, started: Map<string, number>, start: Start): Promise<void> {
-  // a request that cannot be taken now holds up no thread
+/** The driver that a daemon started last for a thread. */
+export type Started = Map<string, { pid: number; at: number }>;
+
+export async function round(home: string, started: Started, start: Start, now = Date.now): Promise<void> {
+  // requests that cannot be read at all hold up no thread
   await takeRequests(home).catch(say);
   for (const folder of await threadFolders(home)) {
     try {
-      const pid = started.get(folder);
-      if ((pid && isAlive(pid)) || isHeld(lockOf(folder), 0)) continue;
+      // the lock says whether a driver leads. Before it holds it only its number does, which another program may get later
+      if (isHeld(lockOf(folder), 0)) continue;
+      const last = started.get(folder);
+      if (last && now() - last.at < STARTING_MS && isAlive(last.pid)) continue;
       const thread = (await readThread(folder)) as Led | undefined;
-      if (thread && movable(thread, await readEvents(folder))) started.set(folder, await start(folder, thread));
+      if (thread && movable(thread, await readEvents(folder))) started.set(folder, { pid: await start(folder, thread), at: now() });
     } catch (error) {
       say(error);
     }
@@ -59,7 +65,7 @@ export async function serve(home: string, { start, sleep = pause, signal }: Serv
   }
   try {
     await writeWhole(join(home, 'daemon.json'), JSON.stringify({ pid: process.pid }));
-    const started = new Map<string, number>();
+    const started: Started = new Map();
     // the driver of the thread's own version
     const real: Start = (folder, thread) => startApart(process.execPath, [join(thread.apex, 'src', 'daemon', 'driver.ts'), home, folder], { cwd: home });
     while (!signal?.aborted) {

@@ -9,8 +9,8 @@ import { join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { newWorker, openRun, readSteps } from '../build/runfiles.ts';
-import { apexFolder } from '../core/apex-folder.ts';
+import { newWorker, openRun } from '../build/runfiles.ts';
+import { apexFolder, defaultBranch } from '../core/apex-folder.ts';
 import { isAlive, startApart } from '../system/processes.ts';
 import { findPython, run } from '../system/programs.ts';
 
@@ -159,15 +159,6 @@ test('a run that waits for somebody is needs-owner, and active again when it is 
   assert.equal(ended.state.state, 'done', 'an ended run stays ended');
 });
 
-test('the step files are read in the order of their numbers, and one that cannot be read is left out', async (t) => {
-  const { dir } = toy(t);
-  for (const [name, text] of [['10-review.json', '{"step":"review"}'], ['2-integrate.json', '{"step":"integrate"}'], ['3-findings.json', '{'], ['state.json', '{}']]) {
-    writeFileSync(join(dir, name!), text!);
-  }
-  assert.deepEqual(await readSteps(dir), [{ step: 'integrate' }, { step: 'review' }]);
-  assert.deepEqual(await readSteps(join(dir, 'none')), []);
-});
-
 test("apex's folder is the one of config.apex_dir, from a worktree and from a repository that a workspace declares", async (t) => {
   const world = toy(t);
   const workspace = await repository(world, 'ws');
@@ -175,7 +166,7 @@ test("apex's folder is the one of config.apex_dir, from a worktree and from a re
   const plain = await repository(world, 'plain');
   await git(world, plain, 'worktree', 'add', '-q', '-b', 'side', join(world.dir, 'side'));
   mkdirSync(join(workspace, '.claude'));
-  writeFileSync(join(workspace, '.claude', 'apex.json'), JSON.stringify({ project: { repos: { code: { path: 'code' } } } }));
+  writeFileSync(join(workspace, '.claude', 'apex.json'), JSON.stringify({ project: { default_branch: 'trunk', repos: { code: { path: 'code', default_branch: 'dev' } } } }));
   const places = [workspace, nested, plain, join(world.dir, 'side')];
   for (const cwd of places) {
     const code = 'import sys; sys.path.insert(0, sys.argv[1]); from apex import config; print(config.apex_dir(sys.argv[2]))';
@@ -185,6 +176,8 @@ test("apex's folder is the one of config.apex_dir, from a worktree and from a re
   }
   assert.equal((await apexFolder(nested)).git, join(nested, '.git'), 'the common git folder is its own repository’s');
   assert.equal((await apexFolder(join(world.dir, 'side'))).git, join(plain, '.git'));
+  const named = await Promise.all([workspace, nested, plain].map(defaultBranch));
+  assert.deepEqual(named, ['trunk', 'dev', undefined], `default branches that are configured = ${named.join(', ')}`);
   // a .git that leads nowhere, so that no repository around the temporary folder is found instead
   const none = join(world.dir, 'none');
   mkdirSync(none);

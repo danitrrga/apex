@@ -160,7 +160,7 @@ export async function handPlan(args: string[], world: World): Promise<number> {
 
   async function runsOf(led: Led): Promise<{ workers: Record<string, Worker>; worktrees: WorktreeRecord[] }[]> {
     const { apex } = project;
-    const ids = Object.values(led.runs).filter(Boolean);
+    const ids = led.runs.map((run) => run.id);
     // a run that was just made has no state yet
     const texts = await Promise.all(ids.map((id) => readText(join(apex, 'runs', id, 'state.json')).catch(() => undefined)));
     return texts.filter((text) => text !== undefined).map((text) => JSON.parse(text!));
@@ -297,9 +297,7 @@ export async function handPlan(args: string[], world: World): Promise<number> {
     const asked = (await stateOf(open))?.question;
     if ((await stateOf(open))?.status !== 'waiting' || !asked) return;
     say(`${open.name} asked: ${asked.question}`);
-    const file = join(folder, 'answer.md');
-    await writeFile(file, `${ANSWER}\n`);
-    await submit(home, { kind: 'answer', main, thread: open.id, file });
+    await submit(home, { kind: 'answer', main, thread: open.id, since: asked.since, text: `${ANSWER}\n` });
   }
 
   /** Both ended, or one that asks what the script does not answer. */

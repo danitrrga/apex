@@ -56,6 +56,11 @@ export class MemoryGit implements Git, Work {
     this.branches.set(branch, this.add([], files));
   }
 
+  /** origin holds `branch` as it is now. */
+  pushed(branch: string): void {
+    this.branches.set(`refs/remotes/origin/${branch}`, this.branches.get(branch)!);
+  }
+
   files(repo: string): Record<string, string> {
     return this.commits.get(this.sha(repo, 'HEAD')!)!.files;
   }

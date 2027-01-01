@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { apexFolder } from '../core/apex-folder.ts';
 import { HostError, type Host } from '../orca/host.ts';
 import { appendLine, readText, writePrivate } from '../system/files.ts';
-import { run } from '../system/programs.ts';
+import { git } from '../system/programs.ts';
 import type { WorktreeRecord } from './runfiles.ts';
 
 const SETTINGS = ['.claude', 'settings.local.json'];
@@ -16,8 +16,6 @@ const REVIEW_PLUGINS = ['apex@apex', 'ponytail@ponytail'];
 const UNUSED_TOOLS = ['Agent', 'AskUserQuestion', 'ListAgents', 'ReportFindings', 'ScheduleWakeup', 'ShareOnboardingGuide', 'Workflow'];
 
 type Json = Record<string, unknown>;
-
-const git = (cwd: string, ...args: string[]) => run('git', ['-C', cwd, ...args]);
 
 async function gitOut(cwd: string, ...args: string[]): Promise<string | undefined> {
   const ran = await git(cwd, ...args);

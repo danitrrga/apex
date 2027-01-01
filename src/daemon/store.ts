@@ -2,7 +2,7 @@
 //   <home>/requests/
 //   <home>/<project>/threads/<id>/thread.json, events.jsonl   kept
 //   <home>/<project>/plans/<id>/                              removed when the thread ends
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -110,3 +110,7 @@ export async function addEvent(folder: string, event: NewEvent): Promise<boolean
     lock.close();
   }
 }
+
+/** What a person is told about a thread; `apex daemon status` shows the last one. A `key` that was told is not told again. */
+export const tell = (folder: string, text: string, key: string = randomUUID()) =>
+  addEvent(folder, { type: 'note', version: 1, source: 'apex', idempotency_key: key, payload: { text } });

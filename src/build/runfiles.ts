@@ -1,7 +1,7 @@
 // referent: apex lib/apex/execute/run.py (spawn_state, Run.record, Run.save, Run.note, lock_branch, steps) and cleanup.py
 // (lock_path): state.json and the lock of a branch in the form today's commands read, rewritten.
 import { createHash } from 'node:crypto';
-import { mkdir, readdir } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readText, writeWhole } from '../system/files.ts';
 import { hold, type Lock } from '../system/locks.ts';
@@ -129,21 +129,4 @@ export async function openRun(apex: string, first: Pick<RunState, 'run' | 'branc
     lock.close();
     throw error;
   }
-}
-
-/** The calls that the judging commands wrote into the run's folder, oldest first; a file that cannot be read is left out. */
-export async function readSteps(folder: string): Promise<Record<string, unknown>[]> {
-  const names = await readdir(folder).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return [];
-    throw error;
-  });
-  const found: Record<string, unknown>[] = [];
-  for (const name of names.filter((n) => /^\d+-/.test(n)).sort((a, b) => parseInt(a) - parseInt(b))) {
-    try {
-      found.push(JSON.parse(await readText(join(folder, name))));
-    } catch {
-      // half written or not JSON: no result
-    }
-  }
-  return found;
 }

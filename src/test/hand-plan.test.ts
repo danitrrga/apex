@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { apexFolder } from '../core/apex-folder.ts';
-import { round } from '../daemon/daemon.ts';
+import { round, type Started } from '../daemon/daemon.ts';
 import { drive, type DriverTools } from '../daemon/driver.ts';
 import { takeRequests } from '../daemon/requests.ts';
 import { daemonHome, planFolder, readThread } from '../daemon/store.ts';
@@ -22,6 +22,7 @@ import { handPlan, type World } from '../live/hand-plan.ts';
 import type { Host } from '../orca/host.ts';
 import { orcaHost } from '../orca/orca.ts';
 import type { Output } from '../system/programs.ts';
+import { turn, unitOf, type Does } from './toys/agent.ts';
 import { MemoryGit } from './toys/git.ts';
 import { ToyGitHub } from './toys/github.ts';
 import { ToyOrca, type ToyWorker } from './toys/orca.ts';
@@ -129,7 +130,7 @@ function toys(options: Options = {}) {
       orca.says(worker.dispatch, 'gh: not logged in, toy-account\ndone report.json commits=0');
       return orca.settles(worker.dispatch);
     }
-    const unit = /[\\/]([^\\/]+)-\d+\.md$/.exec(worker.brief)![1]!;
+    const unit = unitOf(worker);
     const tree = worker.workspace;
     if (options.tab && unit === 'T1' && !listed) {
       orca.terminals.set('term_mine', { title: 'mine', worktree: tree, open: true });
@@ -139,39 +140,30 @@ function toys(options: Options = {}) {
     }
     // the other thread's builders are still at work when Orca restarts
     if (unit.startsWith('T') && held) return;
-    const run = (await memory.branch(tree)).replace(/^apex-wt\//, '').replace(new RegExp(`-${unit}(-a\\d+)?$`), '');
-    const folder = join(tree, '.apex-agent', run, unit);
-    mkdirSync(folder, { recursive: true });
-    const report = join(folder, 'report.json');
-    const turn = (turns[unit] = (turns[unit] ?? 0) + 1);
-    let word = 'done';
-    if (/^r\d/.test(unit)) {
-      word = 'reviewed';
-      writeFileSync(report, '{}');
-    } else if (unit === 'B1' && !options.decides && options.told && turn === 1) {
+    const count = (turns[unit] = (turns[unit] ?? 0) + 1);
+    let does: Does = {};
+    if (unit === 'B1' && !options.decides && options.told && count === 1) {
       orca.asks(worker.dispatch, 'formal or casual?');
       worker.transcript.push({ role: 'user', blocks: [{ type: 'text', text: ALONE }] });
-      writeFileSync(report, JSON.stringify({ status: 'done' }));
-    } else if (unit === 'B1' && !options.decides && turn === (options.told ? 2 : 1)) {
-      word = 'question';
-      writeFileSync(report, JSON.stringify({ status: 'question', question: 'formal or casual?' }));
-    } else {
-      await memory.commit(tree, unit, `${unit}\n`);
-      writeFileSync(report, JSON.stringify({ status: 'done', branch: await memory.branch(tree) }));
+      does = { reports: true };
+    } else if (unit === 'B1' && !options.decides && count === (options.told ? 2 : 1)) {
+      does = { asks: 'formal or casual?' };
     }
-    orca.says(worker.dispatch, `${word} ${report} commits=1`);
-    orca.settles(worker.dispatch);
+    await turn(orca, memory, worker, does);
   }
 
   const said: string[] = [];
-  const started = new Map<string, number>();
+  const started: Started = new Map();
   const steps = new Map<string, ToySteps>();
   const drivers = new Set<Promise<unknown>>();
 
   const lead = async (folder: string) => {
     const home = daemonHome();
     const thread = (await readThread(folder)) as unknown as { id: string; main: string };
-    if (!(await memory.resolves(thread.main, 'HEAD'))) memory.init(thread.main, 'main');
+    if (!(await memory.resolves(thread.main, 'HEAD'))) {
+      memory.init(thread.main, 'main');
+      memory.pushed('main');
+    }
     const tools = async (): Promise<DriverTools> => ({
       host: { ...host, workspaceCreate: threadTrees.workspaceCreate },
       git: memory,

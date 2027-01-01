@@ -16,24 +16,25 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { daemon as daemonCommand } from '../commands/daemon.ts';
 import { factory } from '../commands/factory.ts';
-import { round, serve } from '../daemon/daemon.ts';
-import { drive, lockOf, shown, type DriverTools, type Led } from '../daemon/driver.ts';
+import { round, serve, type Started } from '../daemon/daemon.ts';
+import { drive, lockOf, movable, shown, type DriverTools, type Led } from '../daemon/driver.ts';
 import { submit, takeRequests } from '../daemon/requests.ts';
-import { planFolder, readEvents, readThread, requestsFolder, threadFolder, writeThread } from '../daemon/store.ts';
+import { addEvent, planFolder, readEvents, readThread, requestsFolder, tell, threadFolder, writeThread, type Event } from '../daemon/store.ts';
 import { github } from '../github/github.ts';
 import type { Host } from '../orca/host.ts';
 import { orcaHost } from '../orca/orca.ts';
 import { hold, isHeld } from '../system/locks.ts';
 import { isAlive, startWithFiles } from '../system/processes.ts';
+import { turn, unitOf } from './toys/agent.ts';
 import { ToyGitHub } from './toys/github.ts';
 import { ToyOrca } from './toys/orca.ts';
-import { git, ToySteps, withWorktrees } from './toys/steps.ts';
+import { git, gitWork, ToySteps, withWorktrees } from './toys/steps.ts';
 
 const ROLE = process.env.APEX_TEST_ROLE;
 const SELF = import.meta.filename;
 
 /** What a driver works with here. `does` is what the agent of a unit does in place of its task; `idle` agents never end. */
-function toys(dir: string, main: string, { does = {} as Record<string, 'asks'>, idle = false, real = false } = {}) {
+function toys(dir: string, main: string, { does = {} as Record<string, 'asks' | 'limited'>, idle = false, real = false } = {}) {
   const orca = new ToyOrca();
   const toyHost = orcaHost({ run: orca.run, now: orca.now, sleep: orca.sleep, home: '/toy/home', env: {} });
   const host = withWorktrees(toyHost, main, join(dir, 'trees'));
@@ -43,31 +44,21 @@ function toys(dir: string, main: string, { does = {} as Record<string, 'asks'>, 
   let steps: ToySteps | undefined;
   const world = { orca, host, hub, idle, steps: () => steps! };
 
+  const limits = new Map<string, number>();
   async function act(): Promise<void> {
     for (const worker of orca.workers) {
       if (worker.state !== 'ready' || world.idle) continue;
-      const tree = worker.workspace;
-      const unit = /[\\/]([^\\/]+)-\d+\.md$/.exec(worker.brief)![1]!;
-      const run = (await git(tree, 'branch', '--show-current')).out.replace(/^apex-wt\//, '').replace(new RegExp(`-${unit}(-a\\d+)?$`), '');
-      const folder = join(tree, '.apex-agent', run, unit);
-      mkdirSync(folder, { recursive: true });
-      const report = join(folder, 'report.json');
-      let word = 'done';
-      if (/^r\d/.test(unit)) {
-        word = 'reviewed';
-        writeFileSync(report, '{}');
-      } else if (does[unit] === 'asks') {
+      const unit = unitOf(worker);
+      if (does[unit] === 'limited') {
         delete does[unit];
-        word = 'question';
-        writeFileSync(report, JSON.stringify({ status: 'question', question: 'A or B?' }));
-      } else {
-        writeFileSync(join(tree, unit), `${unit}\n`);
-        await git(tree, 'add', unit);
-        await git(tree, 'commit', '-q', '-m', unit);
-        writeFileSync(report, JSON.stringify({ status: 'done', branch: (await git(tree, 'branch', '--show-current')).out }));
+        const until = orca.now() + 60_000;
+        orca.asks(worker.dispatch, 'usage limit reached', 'escalation', { continuesAt: new Date(until).toISOString() });
+        limits.set(worker.dispatch, until);
       }
-      orca.says(worker.dispatch, `${word} ${report} commits=1`);
-      orca.settles(worker.dispatch);
+      if (orca.now() < (limits.get(worker.dispatch) ?? 0)) continue;
+      const asks = does[unit] === 'asks';
+      if (asks) delete does[unit];
+      await turn(orca, gitWork, worker, asks ? { asks: 'A or B?' } : {});
     }
   }
 
@@ -124,6 +115,9 @@ function tests(): void {
     writeFileSync(join(main, '.gitignore'), '.apex-agent/\n.apex/\n.claude/\n');
     await git(main, 'add', '.');
     await git(main, 'commit', '-q', '-m', 'first');
+    // as a clone has it
+    await git(main, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    await git(main, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
     const home = join(dir, 'home');
     const toy = toys(dir, main, options);
 
@@ -152,9 +146,9 @@ function tests(): void {
   test('a request is one event, also when the daemon is cut while it takes it', async () => {
     const w = await world();
     const folder = await w.asked('t1');
-    await assert.rejects(takeRequests(w.home, async () => {
+    await takeRequests(w.home, async () => {
       throw new Error('cut');
-    }), /cut/);
+    });
     assert.equal(requests(w.home), 1, `requests after the cut = ${requests(w.home)}, want 1`);
     const name = readdirSync(requestsFolder(w.home))[0]!;
     const text = readFileSync(join(requestsFolder(w.home), name), 'utf8');
@@ -178,6 +172,31 @@ function tests(): void {
     assert.equal((await w.thread('t1')).status, 'queued');
   });
 
+  // control, with the first failure left to end the round of requests: `stop of the second thread = not taken, want taken`
+  test('a request that cannot be taken now holds up its own thread and no other', async () => {
+    const w = await world();
+    const first = await w.asked('t1');
+    const second = await w.asked('t2');
+    await takeRequests(w.home);
+    // by their names they are taken in this order
+    const put = (n: number, kind: 'stop' | 'build', thread: string) =>
+      writeFileSync(join(requestsFolder(w.home), `${n}.json`), JSON.stringify({ kind, main: w.main, thread, apex: 'x' }));
+    put(1, 'stop', 't1');
+    put(2, 'stop', 't2');
+    put(3, 'build', 't1');
+    const busy: typeof addEvent = async (folder, event) => {
+      if (folder === first && event.type === 'request.stop') throw new Error('busy');
+      return addEvent(folder, event);
+    };
+    await takeRequests(w.home, busy).catch(() => undefined);
+    const stopped = (await readEvents(second)).some((event) => event.type === 'request.stop') ? 'taken' : 'not taken';
+    assert.equal(stopped, 'taken', `stop of the second thread = ${stopped}, want taken`);
+    // a later request of the same thread would overtake the one that waits
+    assert.deepEqual(readdirSync(requestsFolder(w.home)).sort(), ['1.json', '3.json']);
+    await takeRequests(w.home);
+    assert.deepEqual((await readEvents(first)).map((event) => event.type), ['request.build', 'request.stop', 'request.build']);
+  });
+
   test('one driver for each thread, and a living one is left alone', async () => {
     const w = await world();
     const folders = [await w.asked('t1'), await w.asked('t2')];
@@ -186,7 +205,7 @@ function tests(): void {
       starts.push(folder);
       return process.pid;
     };
-    const started = new Map<string, number>();
+    const started: Started = new Map();
     await round(w.home, started, start);
     await round(w.home, started, start);
     assert.deepEqual(starts.sort(), folders.sort(), 'one start for each thread');
@@ -206,6 +225,21 @@ function tests(): void {
     writeFileSync(join(folders[0]!, 'thread.json'), 'not json');
     await round(w.home, new Map(), start);
     assert.deepEqual(starts.slice(2), [folders.sort()[1]]);
+  });
+
+  // control, with the number trusted for good: `drivers for a thread whose driver's number another program has = 0, want 1`
+  test('the number of a driver counts only until it can hold its lock', async () => {
+    const w = await world();
+    await w.asked('t1');
+    let starts = 0;
+    // the number of a program that lives and holds no lock of the thread
+    const start = async () => (starts++, process.pid);
+    const started: Started = new Map();
+    await round(w.home, started, start, () => 1_000);
+    await round(w.home, started, start, () => 10_000);
+    assert.equal(starts, 1, `drivers started before the first can hold its lock = ${starts}, want 1`);
+    await round(w.home, started, start, () => 12_000);
+    assert.equal(starts - 1, 1, `drivers for a thread whose driver's number another program has = ${starts - 1}, want 1`);
   });
 
   test('a driver that finds the lock of its thread held ends at once', async () => {
@@ -239,7 +273,8 @@ function tests(): void {
     await takeRequests(w.home);
     assert.equal(await w.lead('t1'), 'done', JSON.stringify(await w.thread('t1')));
     const thread = await w.thread('t1');
-    assert.ok(thread.runs.build && thread.runs.review);
+    const kinds = thread.runs.map((run) => run.kind);
+    assert.deepEqual(kinds, ['build', 'review'], `runs of the thread = ${JSON.stringify(thread.runs)}, want a list of a build and a review`);
     assert.equal(w.steps().count('wave', 'close'), 1);
     assert.equal((await git(thread.tree!.path!, 'branch', '--show-current')).out, 'factory/t1');
     assert.ok(existsSync(join(thread.tree!.path!, 'T1')), 'the work is not on the thread’s branch');
@@ -283,17 +318,16 @@ function tests(): void {
     await round(w.home, new Map(), async (at) => (starts.push(at), process.pid));
     assert.deepEqual(starts, [], 'a thread that waits was started');
 
-    const file = join(w.dir, 'answer.md');
-    writeFileSync(file, 'take B\n');
-    await submit(w.home, { kind: 'answer', main: w.main, thread: 't1', file });
     // a question that the worker asked since the one the answer is for gets none
     const asked = await w.thread('t1');
     await writeThread(folder, { ...asked, question: { ...asked.question!, since: 'earlier' } });
+    await submit(w.home, { kind: 'answer', main: w.main, thread: 't1', since: 'earlier', text: 'take B\n' });
     await takeRequests(w.home);
     assert.equal(await w.lead('t1'), 'waiting');
     assert.equal(w.orca.messages.length, 0, 'an answer to an older question was sent');
 
-    await submit(w.home, { kind: 'answer', main: w.main, thread: 't1', file });
+    const { since } = (await w.thread('t1')).question!;
+    await submit(w.home, { kind: 'answer', main: w.main, thread: 't1', since, text: 'take B\n' });
     w.world.idle = true;
     let led: Promise<unknown> | undefined;
     await round(w.home, new Map(), async () => ((led = w.lead('t1')), process.pid));
@@ -306,6 +340,36 @@ function tests(): void {
     assert.match(readFileSync(w.orca.messages[0]!.body, 'utf8'), /take B/);
     w.world.idle = false;
     assert.equal(await led, 'done', JSON.stringify(await w.thread('t1')));
+  });
+
+  // control, with the answer not matched to its question: `answer to the first question given to the second = sent, want put aside`
+  test('an answer to a question that is no longer the open one is put aside and told', async () => {
+    const does: Record<string, 'asks'> = { T1: 'asks' };
+    const w = await world({ does });
+    const folder = await w.asked('t1');
+    await takeRequests(w.home);
+    assert.equal(await w.lead('t1'), 'waiting');
+    const first = (await w.thread('t1')).question!.since;
+    const answer = (text: string) => submit(w.home, { kind: 'answer', main: w.main, thread: 't1', since: first, text });
+    await answer('take B');
+    await takeRequests(w.home);
+    does.T1 = 'asks';
+    assert.equal(await w.lead('t1'), 'waiting', JSON.stringify(await w.thread('t1')));
+    assert.notEqual((await w.thread('t1')).question!.since, first);
+    assert.equal(w.orca.messages.length, 1);
+
+    await answer('take A');
+    await takeRequests(w.home);
+    await w.lead('t1');
+    const got = w.orca.messages.length > 1 ? 'sent' : 'put aside';
+    assert.equal(got, 'put aside', `answer to the first question given to the second = ${got}, want put aside`);
+    assert.equal(readdirSync(requestsFolder(w.home)).filter((name) => name.endsWith('.bad')).length, 1);
+    const notes = (await readEvents(folder)).filter((event) => event.type === 'note');
+    assert.match(JSON.stringify(notes.at(-1)?.payload), /no longer the open one/);
+    // recorded while the driver wrote its next question: it is not taken for that one
+    await addEvent(folder, { type: 'request.answer', version: 1, source: 'request', idempotency_key: 'late', payload: { since: first, text: 'take A' } });
+    assert.equal(await w.lead('t1'), 'idle', 'an answer to an older question moves the thread');
+    assert.equal(w.orca.messages.length, 1);
   });
 
   test('a stop ends the agents and the thread, until it is asked to build again', async () => {
@@ -348,6 +412,86 @@ function tests(): void {
     const early = await startedAfter(61);
     assert.equal(early, 0, `drivers a minute after the second failure = ${early}, want 0`);
     assert.equal(await startedAfter(121), 1);
+  });
+
+  // control, with the wait looked at first: `movable with a stop during the wait = false, want true`
+  test('a stop and an answer are heard while a thread waits after a failure', () => {
+    const event = (type: string, payload = {}) => ({ type, payload }) as unknown as Event;
+    const build = event('request.build');
+    const fault = { why: 'x', at: 1000, times: 7, after: 1 };
+    const thread = (status: Led['status']) => ({
+      id: 't1', main: '', apex: '', status, runs: [], fault,
+      question: { run: 'r', worker: 'w', who: { unit: 'T1', role: 'executor' }, question: 'q', since: 's', after: 1 },
+    }) as Led;
+    const stopped = movable(thread('running'), [build, event('request.stop')], 2000);
+    assert.equal(stopped, true, `movable with a stop during the wait = ${stopped}, want true`);
+    assert.equal(movable(thread('waiting'), [build, event('request.answer', { since: 's', text: 'B' })], 2000), true, 'an answer during the wait is not heard');
+    assert.equal(movable(thread('running'), [build], 2000), false, 'a driver starts during the wait with nothing asked');
+    // one that the failed driver had seen starts no other before the wait is over
+    const seen = { ...thread('running'), fault: { ...fault, after: 2 } };
+    assert.equal(movable(seen, [build, event('request.stop')], 2000), false, 'a stop already heard starts a driver again');
+  });
+
+  // control, with the failure of the close left to the driver: `fault after a sender that cannot be closed = no close, want none`
+  test('a sender that cannot be closed at the end of a driver is told and no fault', async () => {
+    const w = await world();
+    const folder = await w.asked('t1');
+    await takeRequests(w.home);
+    const tools = w.tools('t1', w.home);
+    await drive(w.home, folder, async () => {
+      const got = await tools();
+      return { ...got, host: { ...got.host, close: async () => {
+        throw new Error('no close');
+      } } };
+    });
+    const { status, fault } = await w.thread('t1');
+    assert.equal(fault?.why, undefined, `fault after a sender that cannot be closed = ${fault?.why}, want none`);
+    assert.equal(status, 'done');
+    const notes = (await readEvents(folder)).filter((event) => event.type === 'note');
+    assert.match(JSON.stringify(notes.at(-1)?.payload), /no close/);
+  });
+
+  // control, with HEAD as the last base: `base of a thread in such a clone = HEAD, want refused`
+  test('a thread starts from the default branch of origin, never from what is checked out', async () => {
+    const w = await world();
+    await git(w.main, 'symbolic-ref', '--delete', 'refs/remotes/origin/HEAD');
+    await git(w.main, 'commit', '-q', '--allow-empty', '-m', 'not pushed');
+    await w.asked('t1');
+    await w.asked('t2');
+    await takeRequests(w.home);
+    await w.lead('t1');
+    const refused = await w.thread('t1');
+    const base = refused.tree ? 'HEAD' : 'refused';
+    assert.equal(base, 'refused', `base of a thread in such a clone = ${base}, want refused`);
+    assert.equal(refused.status, 'needs-owner');
+    assert.match(refused.why!, /project\.default_branch/);
+    // with the branch named in the project's configuration, origin's is taken
+    mkdirSync(join(w.main, '.claude'));
+    writeFileSync(join(w.main, '.claude', 'apex.json'), JSON.stringify({ project: { default_branch: 'main' } }));
+    await w.lead('t2');
+    const { tree } = await w.thread('t2');
+    assert.ok(tree, JSON.stringify(await w.thread('t2')));
+    const log = (await git(w.main, 'log', '--format=%s', 'factory/t2')).out;
+    assert.doesNotMatch(log, /not pushed/, 'a commit that nobody pushed is on the thread’s branch');
+  });
+
+  // control, with nothing told to the caller: `events of a thread whose builder waits at its limit = 0, want 1`
+  test('a builder that waits at its usage limit is one event of the thread, and status shows it', async () => {
+    const w = await world({ does: { T1: 'limited' } });
+    const folder = await w.asked('t1');
+    await takeRequests(w.home);
+    assert.equal(await w.lead('t1'), 'done', JSON.stringify(await w.thread('t1')));
+    const notes = (await readEvents(folder)).filter((event) => event.type === 'note');
+    assert.equal(notes.length, 1, `events of a thread whose builder waits at its limit = ${notes.length}, want 1`);
+    assert.match((notes[0]!.payload as { text: string }).text, /T1 .*usage limit/);
+    const said: string[] = [];
+    await daemonCommand(['status'], { out: (line) => void said.push(line) });
+    assert.match(said.join('\n'), /t1  done .*usage limit/);
+    // what an agent wrote reaches the terminal as text only
+    await tell(folder, 'clear\u001b[2J the screen');
+    said.length = 0;
+    await daemonCommand(['status'], { out: (line) => void said.push(line) });
+    assert.ok(!said.join('').includes('\u001b'), `a line of status holds an escape: ${JSON.stringify(said)}`);
   });
 
   test('a driver lives on when the daemon is killed with all that it started', async () => {
