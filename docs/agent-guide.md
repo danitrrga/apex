@@ -636,6 +636,9 @@ own service (exit 1 when one runs already). `stop` ends the daemon only. `status
 status (`queued`, `running`, `waiting` for an answer, `stopped`, `done`, `needs-owner`, `failed`), what waits for the owner first, and the
 last thing told about it: a question, a quiet agent, an agent that waits at a usage limit.
 
+A thread starts from `origin/<project.default_branch>` of the project's configuration, else from `origin/HEAD`, never from what is checked
+out; with neither it is `needs-owner`.
+
 Every two seconds it takes the requests and starts a driver for each thread that may move: one program for each thread, started apart, so
 that it lives on when the daemon ends. A driver ends when its thread waits for somebody or has ended. One that fails writes why on its
 thread, and another is started a minute later, then after twice as long for each failure that follows, at most an hour.
