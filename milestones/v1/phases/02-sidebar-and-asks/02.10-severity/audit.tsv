@@ -1,3 +1,6 @@
 date	kind	sha	detail	rc
 2027-01-01T02:07:27Z	evidence	bfcb72a6973c752d4aafa4a59106ba938784cb99	{"sha": "bfcb72a6973c752d4aafa4a59106ba938784cb99", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-53073142921", "rc": 0}], "rc": 0}	0
 2027-01-01T02:15:04Z	stage	296db966826bbf125f31cf51e9d73125fc9bd3c1	reviewing part 1 the gate passed on bfcb72a6; the lead compared it with the drawing and repaired three small things, head 02aa56b8; filed: #153	
+2027-01-01T02:37:22Z	evidence	ea1db7a1108fb2c15032dcc0f7a93c12c57564d8	{"sha": "ea1db7a1108fb2c15032dcc0f7a93c12c57564d8", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-53076470992", "rc": 0}], "rc": 0}	0
+2027-01-01T02:41:55Z	stage	b903c95b643edbb77330edb99b4baed94fd4b3ce	phase-review part 1 the close is through, medium, no hold; one finding repaired; filed: #155	
+2027-01-01T02:41:57Z	stage	b903c95b643edbb77330edb99b4baed94fd4b3ce	closed merged as 154; the look in the real panel comes with the next update of this PC	
