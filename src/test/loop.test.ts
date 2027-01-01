@@ -378,7 +378,7 @@ test('a workspace that the host refuses to remove is kept with the reason, and t
 
 test('a plan that `wave new` refuses ends the thread with the reason, and no answer at all is a fault', async () => {
   const w = await world({ waves: [['T1']] });
-  const answers = (code: number | null, text: string): ToySteps['command'] => async (words, files) => {
+  const answers = (code: number | null, text: string): ToySteps['command'] => async (_words, files) => {
     writeFileSync(files.stdout, '');
     writeFileSync(files.stderr, text);
     return { pid: 4_000_000, ended: Promise.resolve(code) };
