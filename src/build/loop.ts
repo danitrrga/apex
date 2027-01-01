@@ -528,13 +528,21 @@ export function loop({
       if (!before) throw new End('failed', 'git rev-parse HEAD failed');
       await save();
       self.head = before;
-      let from: string = args.base;
-      const updated = await merge([], { update: true });
-      if (self.head !== before) {
-        from = updated.base ?? from;
-        // the merged head is gated before the review, so that the seats read what a fix of it changes
-        await merge([], { final: true });
-      }
+      await merge([], { update: true });
+      // the merged head is gated before the review, so that the seats read what a fix of it changes
+      if (self.head !== before) await merge([], { final: true });
+      // asked of git for the head the run has, so that a driver that goes on hears the same: a resolver or a fixer brings the
+      // default branch in without saying where the review then starts
+      const startAt = async () => {
+        const base = (await git.base(job.repo, self.head)) ?? (args.base as string);
+        if (base !== args.base) {
+          args.base = base;
+          await save();
+        }
+        return base;
+      };
+      let start = await startAt();
+      let from = start;
       for (;;) {
         state.step = 'review';
         const fix = await reviewPass(from);
@@ -544,7 +552,9 @@ export function loop({
         const fixer = executor(fix.unit, args.models.fixer, fix.brief, fix.head);
         await group([fixer]);
         await merge([fixer.branch!], { final: true, findings: fix.ids });
-        from = was;
+        const next = await startAt();
+        from = next === start ? was : next;
+        start = next;
       }
       const why = `the closing review passed on ${self.head.slice(0, 8)}${state.owed?.length ? `; the record cannot pass without the owner: ${state.owed.join(', ')}` : ''}`;
       // `wave close --reuse` takes only a run that says it is done

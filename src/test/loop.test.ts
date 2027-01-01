@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { availableParallelism, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, describe, test } from 'node:test';
+import { realGit } from '../build/git.ts';
 import { loop, type Job, type Result } from '../build/loop.ts';
 import { github } from '../github/github.ts';
 import { HostError, type Host } from '../orca/host.ts';
@@ -208,6 +209,13 @@ describe('with a real repository', { concurrency: true }, () => {
     assert.equal(got.kind, 'done', `exit of the next merge = 2, want 0: ${JSON.stringify(got)}`);
   });
 
+  test('the start of a review is the merge-base with the default branch', async () => {
+    const w = await world({ waves: [] }, { real: true });
+    const first = (await git(w.repo, 'rev-parse', 'HEAD')).out;
+    await git(w.repo, 'commit', '-q', '--allow-empty', '-m', 'of the phase');
+    assert.equal(await realGit.base(w.repo, 'HEAD'), first);
+  });
+
   test('read by today’s commands', async () => {
     const w = await world({ waves: [['T1', 'T2', 'T3']] }, { real: true });
     const got = await w.driver().build(w.job());
@@ -394,6 +402,30 @@ test('a review that was discarded stays discarded after a cut', async () => {
   const call = w.steps.calls.findLast((words) => words[1] === 'findings')!;
   const given = call.slice(call.indexOf('--report') + 1).join(' ');
   assert.match(given, /-a2/, `reports given to wave findings after a cut = ${/-a2/.test(given) ? 'the second' : 'the discarded one'}, want the second`);
+});
+
+test('a default branch that a resolver brought in moves the start of the review', async () => {
+  const w = await world({ waves: [['T1']] });
+  done(await w.driver().build(w.job()));
+  const start = (await w.memory!.head(w.repo))!;
+  const moved = 'b'.repeat(40);
+  w.memory!.base = async (_repo, head) => (head === start ? start : moved);
+  const brief = join(w.dir, 'resolve-9.md');
+  writeFileSync(brief, 'resolve it\n');
+  let conflict = true;
+  const command: ToySteps['command'] = async (words, files) => {
+    if (!conflict || !words.includes('--update')) return w.steps.command(words, files);
+    conflict = false;
+    writeFileSync(files.stdout, JSON.stringify({ ok: false, next: 'resolve', why: 'origin/main conflicts', unit: 'resolve-9', brief, remaining: [] }));
+    writeFileSync(files.stderr, '');
+    return { pid: 4_000_000, ended: Promise.resolve(1) };
+  };
+  const got = await w.driver({ command }).review(w.job());
+  done(got);
+  const review = w.steps.calls.find((words) => words[1] === 'review')!;
+  const from = review[review.indexOf('--from') + 1];
+  assert.equal(from, moved, `review from = ${from === start ? 'the old base' : from}, want the new merge-base`);
+  assert.equal(w.state(got.run).args.base, moved);
 });
 
 test('findings in place of tasks: one fixer, then the checks', async () => {

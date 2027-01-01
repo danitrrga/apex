@@ -103,6 +103,13 @@ export class MemoryGit implements Git, Work {
     return this.sha(repo, ref) !== undefined;
   }
 
+  async base(repo: string, head: string): Promise<string | undefined> {
+    const main = this.branches.get('main');
+    if (!main) return undefined;
+    const mine = this.history(this.sha(repo, head)!);
+    return [...this.history(main)].find((sha) => mine.has(sha));
+  }
+
   async worktreeOf(_repo: string, branch: string): Promise<string | undefined> {
     return [...this.trees].find(([, checkedOut]) => checkedOut === branch)?.[0];
   }
