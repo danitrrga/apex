@@ -979,7 +979,9 @@ def case_cleanup(R, S):
     S.ok("cleanup: a dirty worktree is kept and says so", dirty in kept and "dirty" in kept[dirty], repr(kept))
     got = stale in kept
     S.eq("cleanup: kept a stale-locked worktree: %s" % got, (stale in removed, got), (True, False))
-    S.ok("cleanup: kept a live-locked worktree", livel in kept and "live" in kept[livel] and exists(sc.trees[livel]), repr(kept))
+    # the whole start of the reason: git's own refusal of a locked worktree names the branch, "livelock". Seen red with the live lock not asked:
+    #   FAIL: cleanup: kept a live-locked worktree: {..., 'worktree-agent-livelock': 'worktree not removed: ... cannot remove a locked working tree ...'}
+    S.ok("cleanup: kept a live-locked worktree", kept.get(livel, "").startswith("live agent (pid ") and exists(sc.trees[livel]), repr(kept))
     S.ok("cleanup: the phase branch and its worktree are never touched", exists(sc.cwd) and "phase" in helpers.git(sc.repo, "branch", "--list"))
     left = v.get("leftover") or []
     S.ok("cleanup: does not kill it", p.poll() is None)

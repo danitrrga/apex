@@ -1,23 +1,77 @@
 {
   "test_lines": {
-    "python": 35646,
-    "typescript": 893
+    "python": 36592,
+    "typescript": 1084
   },
   "sides": {
     "python": {
-      "tree": "20981d110eb85079",
+      "tree": "8ac3210c0a405314",
       "clean": {
         "tests/test_record.py": 0,
         "tests/test_review_gate.py": 0,
+        "tests/test_tags.py": 0,
         "tests/test_trusted.py": 0,
-        "tests/test_lock_both.py": 0,
-        "tests/test_wave_liveness.py": 0,
+        "tests/test_close_record.py": 0,
+        "tests/test_close_loop.py": 0,
+        "tests/test_wave_integrate.py": 0,
+        "tests/test_spawn_cleanup.py": 0,
+        "tests/test_worktree_cli.py": 0,
         "tests/test_wave_run_signals.py": 0,
+        "tests/test_wave_run_faults.py": 0,
+        "tests/test_wave_run_core.py": 0,
+        "tests/test_guard_stray_mode.py": 0,
+        "tests/test_state.py": 0,
+        "tests/test_single_writer.py": 0,
+        "tests/test_state_cli.py": 0,
         "tests/test_state_crlf.py": 0,
+        "tests/test_tags_cli.py": 0,
+        "tests/test_verify.py": 0,
+        "tests/test_wave_liveness.py": 0,
+        "tests/test_ci_gate.py": 0,
+        "tests/test_discuss.py": 0,
+        "tests/test_team_scenario.py": 0,
+        "tests/test_team_gate_paths.py": 0,
         "tests/test_tags_label.py": 0,
-        "tests/test_verify.py": 0
+        "tests/test_sysutil.py": 0,
+        "tests/test_tags_arm.py": 0,
+        "tests/test_guard.py": 0,
+        "tests/test_lock_both.py": 0,
+        "tests/test_wave_run_resume.py": 0
       },
       "faults": {
+        "critical-passes-the-gate": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_review_gate.py",
+              "saw": "FAIL: critical, no record: got [('pending', 'critical [area:hooks]: no review record')], want [('pending', 'critical [area:hooks]: no review record; owner merges')]"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "review-label-ignored": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_review_gate.py",
+              "saw": "FAIL: a low PR labelled review: got [('success', 'low [area:docs]: CI alone')], want [('pending', 'low [area:docs]: CI alone; owner merges')]"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "no-record-passes": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_review_gate.py",
+              "saw": "FAIL: medium, no record: got [('success', 'medium []: no review record')], want [('pending', 'medium []: no review record')]"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
         "stale-record-passes": {
           "group": "gate",
           "caught_by": [
@@ -33,12 +87,159 @@
           "stayed_green": [],
           "could_not_judge": []
         },
+        "outsider-record-counts": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_record.py",
+              "saw": "FAIL: a non-collaborator's record is no record: got [({'author_association': 'NONE', 'body': '<!-- apex:review-record -->\\n```json\\n{\\n  \"author\": {\\n    \"model\": \"claude-opus-5-5\",\\n    \"session\": \"s-author\"\\n  },\\n  \"findings\": [],\\n  \"head\": \"a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0\",\\n  \"reviewe"
+            },
+            {
+              "test": "tests/test_review_gate.py",
+              "saw": "FAIL: a valid record by a contributor: got [('success', 'medium []: review record valid at aaaaaaa')], want [('pending', 'medium []: no review record')]"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "unread-files-pass": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_record.py",
+              "saw": "FAIL: medium: a changed file not read fails: got [], want a problem naming 'did not read lib/a.py'"
+            },
+            {
+              "test": "tests/test_review_gate.py",
+              "saw": "FAIL: high, an unread file: got [('success', 'high [area:core]: review record valid at aaaaaaa')], want [('pending', 'high [area:core]: reviewer 1 (claude-sonnet-5-5) did not read core/b.py')]"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "open-findings-pass": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_record.py",
+              "saw": "FAIL: an open blocker fails: got [], want a problem naming 'open blocker'"
+            }
+          ],
+          "stayed_green": [
+            "tests/test_review_gate.py"
+          ],
+          "could_not_judge": []
+        },
+        "one-reviewer-is-a-council": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_record.py",
+              "saw": "FAIL: high: Opus + Sonnet without fallback fails: got [], want a problem naming 'two model families'"
+            },
+            {
+              "test": "tests/test_review_gate.py",
+              "saw": "FAIL: high, two reviewers of one family: got [('success', 'high [area:core]: review record valid at aaaaaaa')], want [('pending', 'high [area:core]: high owes two model families (or `fallback` saying why Opus and Sonnet stand in)')]"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
         "author-reviews-itself": {
           "group": "gate",
           "caught_by": [
             {
               "test": "tests/test_record.py",
               "saw": "FAIL: medium: the reviewer's session is the author's fails: got [], want a problem naming 'session'"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "rename-leaves-protection": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_review_gate.py",
+              "saw": "FAIL: a rename out of hooks/: got [('success', 'low [area:docs]: CI alone')], want [('pending', 'critical [area:docs, area:hooks]: no review record; owner merges')]"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "cut-file-list-accepted": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_review_gate.py",
+              "saw": "FAIL: a low PR, its twin's file listing cut short: got [('success', 'low [area:docs]: CI alone')], want [('error', 'the gate could not decide: listed 1 of 2 changed files')]"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "gate-failure-keeps-old-green": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_review_gate.py",
+              "saw": "FAIL: a low PR, its twin's file listing cut short: got [('crash', 'nothing posted')], want [('error', 'the gate could not decide: listed 1 of 2 changed files')]"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "status-for-a-gone-request": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_review_gate.py",
+              "saw": "FAIL: control: a twin closed after it was listed: got [('pending', 'low [area:docs]: CI alone; owner merges')], want [('success', 'low [area:docs]: CI alone')]"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "severity-label-ignored": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_tags.py",
+              "saw": "FAIL: a sev: label raises: got 'low', want 'high'"
+            },
+            {
+              "test": "tests/test_review_gate.py",
+              "saw": "FAIL: sev:high on a low PR: got [('success', 'low [area:docs]: CI alone')], want [('pending', 'high [area:docs]: no review record')]"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "protected-paths-ignored": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_tags.py",
+              "saw": "FAIL: the folder a protected glob names: got ('medium', []), want ('critical', ['area:protected'])"
+            },
+            {
+              "test": "tests/test_review_gate.py",
+              "saw": "FAIL: a protected path: got [('pending', 'medium []: no review record')], want [('pending', 'critical [area:protected]: no review record; owner merges')]"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "catalogue-lowers-the-gate": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_tags.py",
+              "saw": "ValueError: tuple.index(x): x not in tuple"
+            },
+            {
+              "test": "tests/test_review_gate.py",
+              "saw": "FAIL: an edit of what the recipe's checks run: got [('error', 'the gate could not decide: tuple.index(x): x not in tuple')], want [('pending', 'critical [area:gate]: no review record; owner merges')]"
             }
           ],
           "stayed_green": [],
@@ -57,12 +258,102 @@
           ],
           "could_not_judge": []
         },
+        "automerge-takes-the-owners": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_tags_arm.py",
+              "saw": "FAIL: critical PR: exit: got 0, want 1"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "automerge-without-the-gate": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_tags_arm.py",
+              "saw": "FAIL: rules without Review gate: exit: got 0, want 1"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "one-green-check-is-enough": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_verify.py",
+              "saw": "FAIL: a red check exits 1: got 0, want 1"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "uncommitted-work-verified": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_verify.py",
+              "saw": "FAIL: a modified tracked file: exit 2: got 0, want 2"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "red-merge-goes-on": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_wave_integrate.py",
+              "saw": "TypeError: expected str, bytes or os.PathLike object, not NoneType"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "red-gate-passes-the-run": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_wave_integrate.py",
+              "saw": "FAIL: summary, the run's own last gate is red, later green evidence: gate got 'pass': got ('pass', 0), want ('fail', 1)"
+            }
+          ],
+          "stayed_green": [
+            "tests/test_close_loop.py"
+          ],
+          "could_not_judge": []
+        },
+        "unfixed-finding-recorded-fixed": {
+          "group": "gate",
+          "caught_by": [
+            {
+              "test": "tests/test_close_record.py",
+              "saw": "FAIL: refused finding, no concluded re-check: the record does not pass"
+            }
+          ],
+          "stayed_green": [
+            "tests/test_close_loop.py"
+          ],
+          "could_not_judge": []
+        },
+        "failed-review-reused": {
+          "group": "gate",
+          "caught_by": [],
+          "stayed_green": [
+            "tests/test_close_record.py",
+            "tests/test_close_loop.py"
+          ],
+          "could_not_judge": []
+        },
         "two-runs-one-branch": {
           "group": "lost",
           "caught_by": [
             {
               "test": "tests/test_lock_both.py",
-              "saw": "FAIL: the number after 600 additions = 336, want 600"
+              "saw": "FAIL: the number after 600 additions = 335, want 600"
             },
             {
               "test": "tests/test_wave_liveness.py",
@@ -83,15 +374,253 @@
           "stayed_green": [],
           "could_not_judge": []
         },
+        "live-run-cleaned-away": {
+          "group": "lost",
+          "caught_by": [
+            {
+              "test": "tests/test_wave_liveness.py",
+              "saw": "FAIL: live lock holder: wave remove prints exact refusal: got 'apex wave remove: another `apex wave run` on phase is starting or running (lock ~\\\\AppData\\\\Local\\\\Temp\\\\apex-fault-uQxJnd\\\\tmp\\\\apex-toy-5e769bin\\\\.git\\\\apex\\\\runs\\\\.lock-fe77c82bb2a42efe.db): wait for it\\n', want substring 'run 01-alph"
+            }
+          ],
+          "stayed_green": [
+            "tests/test_worktree_cli.py"
+          ],
+          "could_not_judge": []
+        },
+        "live-agent-removed": {
+          "group": "lost",
+          "caught_by": [],
+          "stayed_green": [
+            "tests/test_wave_integrate.py",
+            "tests/test_worktree_cli.py",
+            "tests/test_wave_liveness.py"
+          ],
+          "could_not_judge": []
+        },
+        "unmerged-work-removed": {
+          "group": "lost",
+          "caught_by": [
+            {
+              "test": "tests/test_wave_integrate.py",
+              "saw": "FAIL: cleanup: unmerged commits are kept and say so: {'worktree-agent-dirty': 'dirty: uncommitted or untracked files', 'worktree-agent-busy': \"worktree not removed: git worktree remove ~\\\\AppData\\\\Local\\\\Temp\\\\apex-fault-SYVGMQ\\\\tmp\\\\apex-agent-b7vwp_z_\\\\busy failed: error: failed to delete '~/AppDa"
+            },
+            {
+              "test": "tests/test_spawn_cleanup.py",
+              "saw": "RuntimeError: git reset -q --hard HEAD~1 failed (128): fatal: cannot change to '~\\AppData\\Local\\Temp\\apex-fault-SYVGMQ\\tmp\\apex-cleanup-orca-mt_xd0az\\workspaces\\apex-toy-mpwgy15_\\T3': No such file or directory"
+            }
+          ],
+          "stayed_green": [
+            "tests/test_worktree_cli.py"
+          ],
+          "could_not_judge": []
+        },
+        "other-branch-removed": {
+          "group": "lost",
+          "caught_by": [
+            {
+              "test": "tests/test_wave_integrate.py",
+              "saw": "FAIL: ownership: a path the run recorded that holds another branch now stays: got (False, False), want (True, True)"
+            }
+          ],
+          "stayed_green": [
+            "tests/test_spawn_cleanup.py",
+            "tests/test_worktree_cli.py"
+          ],
+          "could_not_judge": []
+        },
+        "worker-report-lost": {
+          "group": "lost",
+          "caught_by": [
+            {
+              "test": "tests/test_wave_run_core.py",
+              "saw": "FAIL: retry: the line of the failed worker gives its reason: got ['worker T1 failed: failed ~\\\\AppData\\\\Local\\\\Temp\\\\apex-fault-OxQ0Z5\\\\tmp\\\\apex-orca-8amixg19\\\\workspaces\\\\apex-toy-_jjnljyy\\\\01-T1\\\\.apex-agent\\\\01-alpha-187a76c-1\\\\T1\\\\report.json commits=0'], want ['worker T1 failed: could not do i"
+            },
+            {
+              "test": "tests/test_wave_run_resume.py",
+              "saw": "FileNotFoundError: [Errno 2] No such file or directory: '~\\\\AppData\\\\Local\\\\Temp\\\\apex-fault-OxQ0Z5\\\\tmp\\\\apex-toy-1iuvd8b6\\\\.git\\\\apex\\\\runs\\\\r-1\\\\reports\\\\fix.a2\\\\report.json'"
+            }
+          ],
+          "stayed_green": [
+            "tests/test_wave_run_faults.py"
+          ],
+          "could_not_judge": []
+        },
+        "silent-orca-ends-the-run": {
+          "group": "lost",
+          "caught_by": [
+            {
+              "test": "tests/test_wave_run_faults.py",
+              "saw": "FAIL: down past the bound: the run is fenced, needs-owner, exit 3: got 1 'd at 7b7a4e1e\\nrun 01-alpha-7b7a4e1-1 started: 01-alpha, branch phase, 1 wave\\nworker T1 started (executor, sonnet)\\nrun 01-alpha-7b7a4e1-1 failed: orca: Orca did not answer for 1 s (last answer: orca orchestration worker-show"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": [
+            "tests/test_wave_run_resume.py"
+          ]
+        },
         "interrupt-drops-workers": {
           "group": "lost",
           "caught_by": [
             {
               "test": "tests/test_wave_run_signals.py",
-              "saw": "FAIL: interrupt: the run is paused, exit 3: exit 1, 'run 01-alpha-a498d12-1 failed: interrupted (1 worktree kept)' 'apex wave new: base checks: CI not used (no origin remote); running the checks here\\napex wave run: kept ~\\\\AppData\\\\Local\\\\Temp\\\\apex-fault-VPobI5\\\\tmp\\\\apex-orca-c7seu"
+              "saw": "FAIL: interrupt: the run is paused, exit 3: exit 1, 'run 01-alpha-a479965-1 failed: interrupted (1 worktree kept)' 'apex wave new: base checks: CI not used (no origin remote); running the checks here\\napex wave run: kept ~\\\\AppData\\\\Local\\\\Temp\\\\apex-fault-mAtBum\\\\tmp\\\\apex-orca-sfmpfv15\\\\workspaces"
             }
           ],
           "stayed_green": [],
+          "could_not_judge": []
+        },
+        "unreleased-worker-cleaned": {
+          "group": "lost",
+          "caught_by": [],
+          "stayed_green": [
+            "tests/test_wave_run_faults.py",
+            "tests/test_wave_run_core.py"
+          ],
+          "could_not_judge": []
+        },
+        "finished-merge-refused": {
+          "group": "lost",
+          "caught_by": [
+            {
+              "test": "tests/test_wave_integrate.py",
+              "saw": "FAIL: resume, a branch merged and deleted: exit: got (2, 'apex wave merge: no branch worktree-agent-one'), want (0, '')"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": [
+            "tests/test_wave_run_resume.py"
+          ]
+        },
+        "forgotten-finding-passes": {
+          "group": "lost",
+          "caught_by": [
+            {
+              "test": "tests/test_wave_integrate.py",
+              "saw": "FAIL: integrate, a finding neither fixed nor named: exit: got (0, ''), want (2, '')"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "default-branch-worktree-removed": {
+          "group": "lost",
+          "caught_by": [
+            {
+              "test": "tests/test_wave_integrate.py",
+              "saw": "FAIL: ownership: the default branch's worktree stays after `wave merge --branches master`: got (False, False), want (True, True)"
+            }
+          ],
+          "stayed_green": [
+            "tests/test_spawn_cleanup.py",
+            "tests/test_worktree_cli.py"
+          ],
+          "could_not_judge": []
+        },
+        "forced-push": {
+          "group": "damage",
+          "caught_by": [
+            {
+              "test": "tests/test_single_writer.py",
+              "saw": "FAIL: real lib: no git command outside its path: got ['git push --force is never allowed: lib/apex/core/ci_gate.py:221'], want []"
+            },
+            {
+              "test": "tests/test_ci_gate.py",
+              "saw": "FAIL: a rejected push is never forced: the remote branch is as it was: got 'fb9bfbd2976a1266458059a066b5acc49acb8024', want '22c53939520a4fa49ada8e997d35bd2434c6788d'"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "moved-phase-branch-unseen": {
+          "group": "damage",
+          "caught_by": [
+            {
+              "test": "tests/test_guard.py",
+              "saw": "FAIL: phase ref moved: run ended 'run 01-alpha-0503873-1 done: the gate passed on 4ba26d29', want needs-owner naming refs/heads/phase: run ended 'run 01-alpha-0503873-1 done: the gate passed on 4ba26d29', want needs-owner naming refs/heads/phase"
+            }
+          ],
+          "stayed_green": [
+            "tests/test_wave_run_faults.py"
+          ],
+          "could_not_judge": []
+        },
+        "git-setup-change-unseen": {
+          "group": "damage",
+          "caught_by": [
+            {
+              "test": "tests/test_guard.py",
+              "saw": "subprocess.TimeoutExpired: Command '['~\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python312\\\\python.exe', '~\\\\AppData\\\\Local\\\\Temp\\\\apex-fault-6IS0VT\\\\tree\\\\bin\\\\apex', 'wave', 'run', '--part-dir', '~\\\\AppData\\\\Local\\\\Temp\\\\apex-fault-6IS0VT\\\\tmp\\\\apex-toy-lsvhbons\\\\.apex\\\\milestones\\\\v1\\\\phases\\\\01-alpha'"
+            }
+          ],
+          "stayed_green": [
+            "tests/test_wave_run_faults.py"
+          ],
+          "could_not_judge": []
+        },
+        "seat-leftovers-deleted": {
+          "group": "damage",
+          "caught_by": [
+            {
+              "test": "tests/test_worktree_cli.py",
+              "saw": "FAIL: stray file: stderr names it: apex worktree: orca worktree rm failed (exit 1): worktree_dirty: ~\\AppData\\Local\\Temp\\apex-fault-PqUJ5r\\tmp\\apex-wt-cli-orca-v5w5q2zo\\workspaces\\apex-toy-cr02yh2m\\v1-01-cross-premortem has uncommitted changes; pass --force"
+            }
+          ],
+          "stayed_green": [
+            "tests/test_guard_stray_mode.py"
+          ],
+          "could_not_judge": []
+        },
+        "closed-discuss-deleted": {
+          "group": "damage",
+          "caught_by": [
+            {
+              "test": "tests/test_state.py",
+              "saw": "FAIL: cancel_phase refuses once premortem.md exists: returned None"
+            },
+            {
+              "test": "tests/test_state_cli.py",
+              "saw": "FAIL: cancel after the pre-mortem: exit code: got 0, want 1"
+            }
+          ],
+          "stayed_green": [
+            "tests/test_discuss.py"
+          ],
+          "could_not_judge": []
+        },
+        "teammates-phase-taken": {
+          "group": "damage",
+          "caught_by": [
+            {
+              "test": "tests/test_team_scenario.py",
+              "saw": "FAIL: B: subphase new in A's phase: refused, naming A and the way to take it: 0"
+            },
+            {
+              "test": "tests/test_team_gate_paths.py",
+              "saw": "FAIL: team, B, subphase new from outside the clone: exit code: got 0, want 1"
+            },
+            {
+              "test": "tests/test_state.py",
+              "saw": "FAIL: write_session of b's phase as a: refused naming the author: returned None"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "audit-log-overwritten": {
+          "group": "damage",
+          "caught_by": [
+            {
+              "test": "tests/test_state.py",
+              "saw": "apex.state.StateError: ~\\AppData\\Local\\Temp\\apex-fault-DbviLw\\tmp\\apex-tsv-xjhp09db\\t.tsv has the header 't ab\\tline break  and cr', not 'a\\tb'"
+            },
+            {
+              "test": "tests/test_state_cli.py",
+              "saw": "TypeError: can only concatenate str (not \"list\") to str"
+            }
+          ],
+          "stayed_green": [
+            "tests/test_single_writer.py"
+          ],
           "could_not_judge": []
         },
         "windows-line-ends-misread": {
@@ -100,6 +629,30 @@
             {
               "test": "tests/test_state_crlf.py",
               "saw": "FAIL: read_rows: the last column of a CRLF row has no CR: got None, want ''"
+            }
+          ],
+          "stayed_green": [],
+          "could_not_judge": []
+        },
+        "same-phase-number-twice": {
+          "group": "damage",
+          "caught_by": [
+            {
+              "test": "tests/test_state.py",
+              "saw": "FAIL: new_phase: a rival that starts during the listing takes the next number: got ['01-a', '01-b'], want ['01-a', '02-b']"
+            }
+          ],
+          "stayed_green": [
+            "tests/test_state_cli.py"
+          ],
+          "could_not_judge": []
+        },
+        "machine-path-published": {
+          "group": "damage",
+          "caught_by": [
+            {
+              "test": "tests/test_tags_cli.py",
+              "saw": "FAIL: record --check, ~\\plan.md at reviewers[0].looked_at[2]: refused in one line that names the place and not the path, no call to GitHub: (0, 'record valid\\n', '', [])"
             }
           ],
           "stayed_green": [],
@@ -116,12 +669,20 @@
           "stayed_green": [],
           "could_not_judge": []
         },
+        "program-from-working-folder": {
+          "group": "damage",
+          "caught_by": [],
+          "stayed_green": [
+            "tests/test_sysutil.py"
+          ],
+          "could_not_judge": []
+        },
         "token-in-check-output": {
           "group": "damage",
           "caught_by": [
             {
               "test": "tests/test_verify.py",
-              "saw": "FAIL: the value of a variable named like a credential is not shown: apex verify: running 1 check from the project at 80a264f"
+              "saw": "FAIL: the value of a variable named like a credential is not shown: apex verify: running 1 check from the project at 569e4f9"
             }
           ],
           "stayed_green": [],

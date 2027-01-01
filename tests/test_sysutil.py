@@ -446,7 +446,25 @@ def t_read_json():
     s.eq("read_json passes bad JSON on", got, "ValueError")
 
 
-for t in (t_lock, t_hold, t_append, t_pid_alive, t_pid_gone, t_zombie_without_ps, t_group, t_private, t_read_json):
+def t_find_program():
+    """A program in the current folder (a project's own) is not found: only absolute PATH entries are searched.
+    Seen red with the current folder searched: FAIL: find_program: never from the current folder: got '<tmp>/project/planted.exe', want None"""
+    here, empty = os.path.join(tmp, "project"), os.path.join(tmp, "empty")
+    os.mkdir(here)
+    os.mkdir(empty)
+    planted = os.path.join(here, "planted" + (".exe" if sysutil.WINDOWS else ""))
+    open(planted, "w").close()
+    os.chmod(planted, 0o755)
+    before = os.getcwd()
+    os.chdir(here)
+    try:
+        s.eq("find_program: found in its PATH folder (control)", os.path.normcase(sysutil.find_program("planted", path=here) or ""), os.path.normcase(planted))
+        s.eq("find_program: never from the current folder", sysutil.find_program("planted", path=empty), None)
+    finally:
+        os.chdir(before)
+
+
+for t in (t_find_program, t_lock, t_hold, t_append, t_pid_alive, t_pid_gone, t_zombie_without_ps, t_group, t_private, t_read_json):
     try:
         t()
     except Exception as e:

@@ -199,6 +199,11 @@ def case_reuse_base():
                                  ("a review that began at another commit than the base is not reused", "X", None)):
             close_mod.run_mod.steps = lambda top, run, frm=frm: steps(frm)
             s.eq("reuse: " + label, close_mod._reuse("/t", "/p", "B", "H", {"severity": "medium"}, [], []), want)
+        close_mod.run_mod.steps = lambda top, run: steps("B")
+        # seen red with the state not asked: FAIL: reuse: the review of a failed run is not reused: got ('rec', 'run-1'), want None
+        st["state"] = "failed"  # it failed after its findings concluded
+        s.eq("reuse: the review of a failed run is not reused", close_mod._reuse("/t", "/p", "B", "H", {"severity": "medium"}, [], []), None)
+        st["state"] = "done"
         close_mod.run_mod.steps = lambda top, run: steps("B", ["security-reviewer"])
         s.eq("reuse: a review with only the security seat is not reused for a medium parcel", close_mod._reuse("/t", "/p", "B", "H", {"severity": "medium"}, [], ["asked"]), None)
     finally:
