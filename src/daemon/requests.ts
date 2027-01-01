@@ -33,9 +33,7 @@ function cannot<T>(work: () => T): T {
   }
 }
 
-async function record(home: string, key: string, text: string, add: typeof addEvent): Promise<void> {
-  const request = cannot(() => JSON.parse(text) as Request);
-  const folder = cannot(() => threadFolder(home, request.main, request.thread));
+async function record(folder: string, request: Request, key: string, add: typeof addEvent): Promise<void> {
   let payload: object = {};
   if (request.kind === 'answer') {
     payload = {
@@ -52,23 +50,34 @@ async function record(home: string, key: string, text: string, add: typeof addEv
   await add(folder, { type: `request.${request.kind}`, version: 1, source: 'request', idempotency_key: key, payload });
 }
 
-/** Turns each request into an event of its thread. */
+/** Turns each request into an event of its thread. One that cannot be taken now stays, with the later ones of its thread. */
 export async function takeRequests(home: string, add = addEvent): Promise<void> {
   const folder = requestsFolder(home);
   const names = await readdir(folder).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return [] as string[];
     throw error;
   });
+  const held = new Set<string>();
   for (const name of names.filter((n) => n.endsWith('.json')).sort()) {
     const path = join(folder, name);
+    let of: string | undefined;
     try {
-      await record(home, name.slice(0, -'.json'.length), await readText(path), add);
+      const text = await readText(path);
+      const request = cannot(() => JSON.parse(text) as Request);
+      of = cannot(() => threadFolder(home, request.main, request.thread));
+      // one that overtook it would change what the owner's last word is
+      if (held.has(of)) continue;
+      await record(of, request, name.slice(0, -'.json'.length), add);
+      await rm(path);
     } catch (error) {
-      if (!(error instanceof Unusable)) throw error;
-      process.stderr.write(`apex daemon: the request ${name} is put aside: ${error.message}\n`);
-      await rename(path, `${path}.bad`);
-      continue;
+      try {
+        if (!(error instanceof Unusable)) throw error;
+        process.stderr.write(`apex daemon: the request ${name} is put aside: ${error.message}\n`);
+        await rename(path, `${path}.bad`);
+      } catch (failed) {
+        if (of) held.add(of);
+        process.stderr.write(`apex daemon: the request ${name} is not taken yet: ${(failed as Error).message}\n`);
+      }
     }
-    await rm(path);
   }
 }

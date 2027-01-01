@@ -19,7 +19,7 @@ const say = (error: unknown) => process.stderr.write(`apex daemon: ${(error as E
 
 /** One round. `started`: the driver this daemon started for each thread. */
 export async function round(home: string, started: Map<string, number>, start: Start): Promise<void> {
-  // a request that cannot be taken now holds up no thread
+  // requests that cannot be read at all hold up no thread
   await takeRequests(home).catch(say);
   for (const folder of await threadFolders(home)) {
     try {

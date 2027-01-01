@@ -19,7 +19,7 @@ import { factory } from '../commands/factory.ts';
 import { round, serve } from '../daemon/daemon.ts';
 import { drive, lockOf, movable, shown, type DriverTools, type Led } from '../daemon/driver.ts';
 import { submit, takeRequests } from '../daemon/requests.ts';
-import { planFolder, readEvents, readThread, requestsFolder, threadFolder, writeThread, type Event } from '../daemon/store.ts';
+import { addEvent, planFolder, readEvents, readThread, requestsFolder, threadFolder, writeThread, type Event } from '../daemon/store.ts';
 import { github } from '../github/github.ts';
 import type { Host } from '../orca/host.ts';
 import { orcaHost } from '../orca/orca.ts';
@@ -135,9 +135,9 @@ function tests(): void {
   test('a request is one event, also when the daemon is cut while it takes it', async () => {
     const w = await world();
     const folder = await w.asked('t1');
-    await assert.rejects(takeRequests(w.home, async () => {
+    await takeRequests(w.home, async () => {
       throw new Error('cut');
-    }), /cut/);
+    });
     assert.equal(requests(w.home), 1, `requests after the cut = ${requests(w.home)}, want 1`);
     const name = readdirSync(requestsFolder(w.home))[0]!;
     const text = readFileSync(join(requestsFolder(w.home), name), 'utf8');
@@ -159,6 +159,31 @@ function tests(): void {
     assert.equal(requests(w.home), 0);
     assert.equal(readdirSync(requestsFolder(w.home)).filter((name) => name.endsWith('.bad')).length, 2);
     assert.equal((await w.thread('t1')).status, 'queued');
+  });
+
+  // control, with the first failure left to end the round of requests: `stop of the second thread = not taken, want taken`
+  test('a request that cannot be taken now holds up its own thread and no other', async () => {
+    const w = await world();
+    const first = await w.asked('t1');
+    const second = await w.asked('t2');
+    await takeRequests(w.home);
+    // by their names they are taken in this order
+    const put = (n: number, kind: 'stop' | 'build', thread: string) =>
+      writeFileSync(join(requestsFolder(w.home), `${n}.json`), JSON.stringify({ kind, main: w.main, thread, apex: 'x' }));
+    put(1, 'stop', 't1');
+    put(2, 'stop', 't2');
+    put(3, 'build', 't1');
+    const busy: typeof addEvent = async (folder, event) => {
+      if (folder === first && event.type === 'request.stop') throw new Error('busy');
+      return addEvent(folder, event);
+    };
+    await takeRequests(w.home, busy).catch(() => undefined);
+    const stopped = (await readEvents(second)).some((event) => event.type === 'request.stop') ? 'taken' : 'not taken';
+    assert.equal(stopped, 'taken', `stop of the second thread = ${stopped}, want taken`);
+    // a later request of the same thread would overtake the one that waits
+    assert.deepEqual(readdirSync(requestsFolder(w.home)).sort(), ['1.json', '3.json']);
+    await takeRequests(w.home);
+    assert.deepEqual((await readEvents(first)).map((event) => event.type), ['request.build', 'request.stop', 'request.build']);
   });
 
   test('one driver for each thread, and a living one is left alone', async () => {
