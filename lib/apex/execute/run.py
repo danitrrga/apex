@@ -1745,7 +1745,8 @@ def drive(args, top, flags, state=None):
     if state:  # a worker keeps the time it had left: the run's clocks stand still from its last write (`run_jobs` keeps it fresh) to this resume
         away = max(0, time.time() - os.path.getmtime(os.path.join(folder, "state.json")))
         for rec in st["workers"].values():
-            rec.update({k: rec[k] + away for k in ("started", "asking", "ask_since") if rec.get(k)})
+            if rec.get("line") is None and (rec.get("paused") or not rec.get("released")):  # still open: an ended worker keeps its times
+                rec.update({k: rec[k] + away for k in ("started", "asking", "ask_since") if rec.get(k)})
     r = Run(args, top, flags, st, folder)
     r.save()
     r.note("run %s %s: %s, branch %s, %d wave%s" % (args["run"], "resumed" if state else "started", os.path.basename(args["part_dir"]), args["branch"],

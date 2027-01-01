@@ -91,6 +91,8 @@ def case_resume_time_left(root, S):
     kill_group(p)
     st, cut = w.state(run), time.time() - 5 * 3600  # cut five hours ago, the worker 1000 s into its limit
     st["workers"]["T1/1"]["started"] = cut - 1000
+    ended = dict(st["workers"]["T1/1"], unit="T0", dispatch="ctx_ended", worktree="/gone", started=cut - 3000, released=True, line="done")
+    st["workers"]["T0/1"] = ended
     helpers.write(os.path.dirname(path), "state.json", json.dumps(st))
     os.utime(path, (cut, cut))
     p = start_run(w, root, "--resume", run, APEX_RUN_LIMIT_S="3600")
@@ -101,6 +103,7 @@ def case_resume_time_left(root, S):
     S.ok("time left: the worker is not over its limit after five hours cut off", p.returncode == 0, "got %r %r" % (out[-300:], err[-300:]))
     used = time.time() - w.state(run)["workers"]["T1/1"]["started"]
     S.ok("time left: it keeps the 1000 s it had used", 1000 <= used < 1300, "used %.0f s" % used)
+    S.eq("time left: a worker that had ended keeps its own start", w.state(run)["workers"]["T0/1"]["started"], cut - 3000)
 
 
 def case_resume_unpause_time_left(root, S):
@@ -112,6 +115,30 @@ def case_resume_unpause_time_left(root, S):
     rec = {"unit": "T1", "dispatch": "ctx_1", "started": 123.0, "paused": True}
     r.unpause(rec)
     S.eq("unpause: the worker keeps its clock", (rec["dispatch"], rec["started"]), ("ctx_2", 123.0))
+
+
+def case_resume_remove_keeps_last_write(root, S):
+    """A `wave remove` that Orca does not answer leaves the run active: its rewrite of state.json does not move the run's last write, so a later resume still
+    knows when the run was cut (#132).
+    Seen red: FAIL: remove, no answer: the run's last write stands: got False, want True"""
+    from apex.execute import cleanup, orca
+    d = helpers.mkdtemp("apex-retire-")
+    st = {"state": "active", "pid": 2 ** 22 + 1, "workers": {"T1/1": {"unit": "T1", "dispatch": "ctx_1", "released": False}}}
+    path = os.path.join(d, "runs", "r-1", "state.json")
+    os.makedirs(os.path.dirname(path))
+    helpers.write(os.path.dirname(path), "state.json", json.dumps(st))
+    os.utime(path, (1000, 1000))
+
+    def silent(*a, **k):
+        raise orca.OrcaError("no answer")
+    saved = cleanup.config.apex_dir, orca.release, cleanup.sysutil.find_program
+    cleanup.config.apex_dir, orca.release, cleanup.sysutil.find_program = lambda top: d, silent, lambda name: name
+    try:
+        hold, _ = cleanup.retire(d, "r-1")
+    finally:
+        cleanup.config.apex_dir, orca.release, cleanup.sysutil.find_program = saved
+    S.eq("remove, no answer: the run stays active, marked", (hold, sysutil.read_json(path)["workers"]["T1/1"].get("paused")), (None, True))
+    S.eq("remove, no answer: the run's last write stands", os.path.getmtime(path) == 1000, True)
 
 
 def case_resume_order(root, S):
@@ -841,7 +868,7 @@ def case_resume_reads_under_lock(root, S):
     S.eq("read under the lock: the run stays ended and no worker starts", (w.state(run)["state"], units(w)), ("failed", ["T1"]))
 
 
-CASES = [case_resume_reads_under_lock, case_remove_holds_lock,case_resume_after_cut_remove,case_resume_after_remove, case_resume, case_resume_time_left, case_resume_unpause_time_left, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_dropped_report_kept, case_report_names, case_cut_attempt_kept, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
+CASES = [case_resume_reads_under_lock, case_remove_holds_lock,case_resume_after_cut_remove,case_resume_after_remove, case_resume, case_resume_time_left, case_resume_unpause_time_left, case_resume_remove_keeps_last_write, case_resume_order, case_report_kept, case_resume_retry, case_resume_retry_mirror, case_resume_cut_start, case_resume_cut_removal, case_resume_start_unsure, case_resume_cut_start_branch, case_resume_cut_start_closed, case_replay_merge_fence, case_report_contained, case_cleanup_keeps_reports, case_dropped_report_kept, case_report_names, case_cut_attempt_kept, case_lock, case_released_report_kept, case_release, case_alive, case_settings_mode, case_transcript, case_review_fix, case_discover, case_relay_resume]
 
 if __name__ == "__main__":
     try:
