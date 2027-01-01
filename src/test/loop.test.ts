@@ -423,6 +423,19 @@ test('`wave new` is tried again after a check that ran out of time, and is not a
   assert.ok(waits instanceof HostError && waits.kind === 'down', String(waits));
 });
 
+// control, with `why` and the output only: `why of a red base = apex wave new exited 3: ..."phase_dir": "x"}, want its reason first`
+test('a red base that `wave new` reports ends the thread with its `reason`', async () => {
+  const w = await world({ waves: [['T1']] });
+  const red: ToySteps['command'] = async (_words, files) => {
+    writeFileSync(files.stdout, `tests: 3 failed\n${JSON.stringify({ status: 'needs-owner', reason: 'the base fails its checks', phase_dir: 'x' })}\n`);
+    writeFileSync(files.stderr, '');
+    return { pid: 4_000_000, ended: Promise.resolve(3) };
+  };
+  const got = await w.driver({ command: red }).build(w.job());
+  const why = got.kind === 'needs-owner' ? got.why : got.kind;
+  assert.equal(why, 'apex wave new exited 3: the base fails its checks', `why of a red base = ${why}, want its reason first`);
+});
+
 test('`wave new` hears a stop, and is waited for two hours at most', async () => {
   const w = await world({ waves: [['T1']] });
   w.stopping.now = true;

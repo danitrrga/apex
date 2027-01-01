@@ -160,7 +160,7 @@ export function loop({
     const gone = await host.missing();
     if (gone) throw new HostError('down', gone);
     const got =await once(command, words, join(job.apex, 'new'), (ended) => within(words, now(), ended, { now, sleep }));
-    const reason = String(got.result?.why ?? (got.stderr.trim() || got.stdout.trim())).slice(-600);
+    const reason = String(got.result?.reason ?? got.result?.why ??(got.stderr.trim() || got.stdout.trim())).slice(-600);
     const failed = `apex wave new exited ${got.code}: ${reason}`;
     // it answered that it will not: the next driver would hear the same. 77 is a check that ran out of time: it may not then
     if (got.code && got.code !== 77 && reason) throw new End('needs-owner', failed);
