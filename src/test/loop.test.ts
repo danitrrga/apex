@@ -387,6 +387,33 @@ test('a question goes to the caller, and its answer to the same worker', async (
   assert.equal(w.state(got.run).qa.T1[0].a, 'B');
 });
 
+// controls: with the answer saved after it was sent, `text of the next worker after a lost answer = without the answer, want
+// with it`; with it saved at each try, `times the answer is kept = 2, want 1`
+test('an answer is kept before it is sent, and once, so a later worker is told it', async () => {
+  const w = await world({ waves: [['T1']] }, { does: { T1: 'asks' } });
+  const got = await w.driver().build(w.job());
+  assert.ok(got.kind === 'asking', JSON.stringify(got));
+  const answering = { ...w.job(), run: got.run, answer: { worker: got.worker, text: 'Take the second way.' } };
+  // a file where the folder of the messages goes: the driver fails before it sends
+  const told = join(w.apex, 'runs', got.run, 'told');
+  writeFileSync(told, '');
+  await assert.rejects(w.driver().build(answering));
+  rmSync(told);
+  const lost: Host = { ...w.host, followUp: async () => {
+    throw new HostError('down', 'the host went down');
+  } };
+  await assert.rejects(w.driver({ host: lost }).build(answering), /went down/);
+  w.stopping.now = true;
+  assert.equal((await w.driver().build({ ...w.job(), run: got.run })).kind, 'stopped');
+  w.stopping.now = false;
+  done(await w.driver().build({ ...w.job(), run: got.run }));
+  const text = readFileSync(w.orca.workers.at(-1)!.brief, 'utf8');
+  const seen = text.includes('Take the second way.') ? 'with' : 'without';
+  assert.equal(seen, 'with', `text of the next worker after a lost answer = ${seen} the answer, want with it`);
+  const kept = w.state(got.run).qa.T1.length;
+  assert.equal(kept, 1, `times the answer is kept = ${kept}, want 1`);
+});
+
 test('a stop ends the agents and the next driver goes on with new ones', async () => {
   const w = await world({ waves: [['T1']] });
   w.stopping.now = true;

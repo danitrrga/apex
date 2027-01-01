@@ -632,9 +632,12 @@ export function loop({
     if (rec?.outcome?.kind !== 'asking') return;
     const { unit } = rec;
     const q = rec.outcome.question;
-    await run.answer(job.answer!.worker, job.answer!.text);
-    ((run.state.qa ??= {})[unit] ??= []).push({ q, a: job.answer!.text });
+    const a = job.answer!.text;
+    // kept before it is sent, so that a later worker is told it also when this one never gets it
+    const kept = ((run.state.qa ??= {})[unit] ??= []);
+    if (!kept.some((old) => old.q === q && old.a === a)) kept.push({ q, a });
     await run.save();
+    await run.answer(job.answer!.worker, a);
   }
 
   return {
