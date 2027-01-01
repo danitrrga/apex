@@ -162,7 +162,7 @@ function itemOf(key, v) {
     },
     goals: (gate.goals ?? []).map(([text, met], i) => ({ id: `G${i + 1}`, text: free(text), met: met === null ? null : met === 'done' })),
     commits: gate.commits ?? null,
-    findings: gate.find ? { found: gate.find.length, fixed: gate.find.filter((f) => f === 'working').length } : null,
+    findings: gate.find ? { found: gate.find.length, fixed: gate.find.filter((f) => f === 'working').length, due: gate.find.length } : null,
     prs, parts,
     events: (v.ev ?? []).map((e) => eventOf(e, v, agents)),
   }

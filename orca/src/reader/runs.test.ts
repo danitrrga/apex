@@ -230,7 +230,7 @@ test('the goals are what the closing passes said last of each, and the findings 
     const words = (met: boolean | undefined) => (met === undefined ? 'not known' : met ? 'met' : 'not met')
     assert.equal(built.met[id], want, `goal ${id} = ${words(built.met[id])}, want ${words(want)}`)
   }
-  assert.deepEqual(built.findings, { found: 4, fixed: 2 })
+  assert.deepEqual(built.findings, { found: 4, fixed: 2, due: 3 })
   assert.equal(read(old).findings, null)
   assert.deepEqual(read(old).met, {})
 })
@@ -238,7 +238,7 @@ test('the goals are what the closing passes said last of each, and the findings 
 test('when an agent ended, what it brought, where it works and for how long', () => {
   const [t1, t2] = agents(built.parts, '07.1')
   assert.equal(t1.ended, 1050, 'the time of the report in the run folder, not of the path the file names')
-  assert.equal(t2.ended, null)
+  assert.equal(t2.ended, 1500, 'released without a report: when its run was written last')
   assert.deepEqual(t1.result, { commits: 3 })
   assert.equal(t1.started, 1000)
   assert.deepEqual(built.places['07.1/T1'], { worktree: `${top}/wt/T1`, repo: shop, run: 'a', report: `${a}/reports/T1/report.json` })
@@ -255,7 +255,7 @@ test('what happened: the steps that began and ended, a failure and an open quest
   assert.deepEqual(of('07.2'), ['3500 failed 07.2/T2', '3001 wave-started 1'])
   assert.ok(of('07.4').includes('4300 asked 07.4/d/r5'))
   assert.ok(of('07.1').includes('1001 wave-started 1'))
-  assert.ok(!of('07.1').some((e) => e.includes('wave-ended')), 'not every agent of a wave has a time of its end')
+  assert.ok(!of('07.4').some((e) => e.endsWith('review-ended 5')), 'one still asks: no time of its end')
   assert.deepEqual(built.events.map((e) => e.at), built.events.map((e) => e.at).sort((x, y) => y - x))
 })
 
@@ -293,6 +293,22 @@ test('a closed item shows what was built, and a part without a folder has its sl
   assert.deepEqual(read(old).parts.map((p) => [p.num, p.state]), [['03.1', 'done']])
   assert.deepEqual(agents(read(old).parts, '03.1').map((x) => [x.state, x.started, x.ended, x.result]), [['done', null, null, null]], 'planned, never had a worker')
   assert.deepEqual(read(cleanup).parts.map((p) => [p.num, p.name, p.state]), [['05', 'name of 05', 'done'], ['15', 'Fix that', 'done']])
+})
+
+// Seen red before the repair: `a failure done again = failed, want stopped`.
+test('a failure ends when its part has a newer run or is closed', () => {
+  const redone = doc('phase', '11', '.apex/milestones/v1/phases/11-redo', 'active', [])
+  const dir = `${shop}/${redone.folder}`
+  const broke = (unit: string) => worker(unit, { line: 'failed: over the time limit', state: 'failed' })
+  run('slow', { dir, started: 6100, last: 6200, args: { waves: waves(['T1']) }, workers: [broke('T1')] })
+  run('again', { dir, started: 6300, args: { fix: {} }, workers: [broke('fix')] })
+  const its = findRuns(homes, [shop], [redone], new Map(), memory).runs
+  const of = (d: Doc) => readItem(d, its, 9000, memory).parts[0].steps.flatMap((s) => s.agents)
+  const [old, newest] = of(redone)
+  assert.equal(old.state, 'stopped', `a failure done again = ${old.state}, want stopped`)
+  assert.equal(old.ended, 6200, 'released without a report: when its run was written last')
+  assert.equal(newest.state, 'failed', 'in the newest run of an open part')
+  assert.deepEqual(of({ ...redone, state: 'done' }).map((a) => a.state), ['stopped', 'stopped'])
 })
 
 test('two parts built on one branch: a merged pull request is that of the run that had begun by its merge', () => {
@@ -355,6 +371,6 @@ test('a worker\'s path that leaves no folder of the run is no report', () => {
   for (const [i, path] of written.entries()) {
     const ended = agents(got.parts, '07.1').find((x) => x.id === `07.1/T${i}`)?.ended
     const at = got.places[`07.1/T${i}`].report
-    assert.deepEqual([ended, at], [null, null], `${path} is no report: ended ${ended}, place ${at?.replace(folder, '<run>')}`)
+    assert.deepEqual([ended, at], [6500, null], `${path} is no report: ended ${ended}, place ${at?.replace(folder, '<run>')}`)
   }
 })

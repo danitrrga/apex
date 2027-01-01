@@ -27,7 +27,7 @@ export type Item = {
   id: string; project: string; kind: 'phase' | 'heal'; num: string; name: string
   stage: string | null; started: Time | null; ended: Time | null
   lead: Lead; cost: Cost; goals: Goal[]
-  commits: number | null; findings: { found: number; fixed: number } | null
+  commits: number | null; findings: { found: number; fixed: number; due: number } | null
   prs: Pr[] | null; parts: Part[]
   events: Event[] // newest first, at most 40
 }
