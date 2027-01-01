@@ -28,6 +28,8 @@ export interface Entry {
   at: number;
   /** the rounds used before a `wave fix` */
   rounds?: number;
+  /** how often it was ended from outside */
+  killed?: number;
   code?: number;
   result?: Json;
 }
@@ -37,6 +39,8 @@ const LIMIT_MS = 2 * 60 * 60 * 1000;
 const POLL_MS = 1000;
 /** a step that was started has made the file of its lock by now */
 const START_MS = 10_000;
+/** a step that is ended from outside is asked again so often */
+const AGAIN = 3;
 const FILES: Record<string, string> = { merge: 'integrate', fix: 'fix-round' };
 
 export interface Judging {
@@ -191,7 +195,8 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
     return undefined;
   }
 
-  async function ask(entry: Entry): Promise<Answer> {
+  /** `said`: it was ended from outside, with these last words */
+  async function ask(entry: Entry): Promise<Answer | { said: string }> {
     await mkdir(join(folder, 'out'), { recursive: true });
     const at = journal.indexOf(entry);
     const files = { stdout: join(folder, 'out', `${at}.out`), stderr: join(folder, 'out', `${at}.err`), lock: lockFile(entry) };
@@ -205,11 +210,25 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
     const stdout = await readText(files.stdout);
     // `wave close` prints lines and no JSON
     const result = entry.words[1] === 'close' ? { text: stdout } : lastObject(stdout);
-    if (code === null || !result) {
-      const said = ((await readText(files.stderr)).trim() || stdout.trim()).slice(-300);
-      throw new Refused(`apex ${entry.words.slice(0, 2).join(' ')} exited ${code} with no result: ${said}`);
+    if (code !== null && result) return { code, result };
+    const said = ((await readText(files.stderr)).trim() || stdout.trim()).slice(-300);
+    if (code === null) return { said };
+    throw new Refused(`apex ${entry.words.slice(0, 2).join(' ')} exited ${code} with no result: ${said}`);
+  }
+
+  /** One that was ended from outside left what a cut leaves, and is asked again like after one. */
+  async function answered(entry: Entry): Promise<Answer> {
+    for (;;) {
+      const got = await ask(entry);
+      if ('result' in got) return got;
+      entry.killed = (entry.killed ?? 0) + 1;
+      await save();
+      const left = (await written(entry)) ?? (await putRight(entry));
+      if (left) return left;
+      if (entry.killed > AGAIN) {
+        throw new Refused(`apex ${entry.words.slice(0, 2).join(' ')} was ended from outside ${entry.killed} times with no result: ${got.said}`, 'needs-owner');
+      }
     }
-    return { code, result };
   }
 
   return {
@@ -232,7 +251,7 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
         journal.push(entry);
         await save();
       }
-      answer ??= await ask(entry);
+      answer ??= await answered(entry);
       taken.add(entry);
       // GitHub gave no answer: the same call is made again
       if (answer.result.lost) journal.splice(journal.indexOf(entry), 1);
@@ -243,5 +262,11 @@ export function judging({ command, folder, checkout, endMerge, journal, save, me
   };
 }
 
-/** A command that answered with no result: nothing the loop can go on with. */
-export class Refused extends Error {}
+/** A command that gave no result: nothing the loop can go on with. */
+export class Refused extends Error {
+  status: 'needs-owner' | 'failed';
+  constructor(why: string, status: Refused['status'] = 'failed') {
+    super(why);
+    this.status = status;
+  }
+}

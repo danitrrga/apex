@@ -454,6 +454,25 @@ test('a thread whose pull request is not open any more waits for the owner', asy
   assert.match(got.kind === 'needs-owner' ? got.why : '', /no pull request of apex\/phase is open/);
 });
 
+test('a step that is ended from outside is asked again, three times at most', async () => {
+  let asked = 0;
+  const killed = (w: World, times: number): ToySteps['command'] => async (words, files) => {
+    if (!words.includes('--branches') || ++asked > times) return w.steps.command(words, files);
+    writeFileSync(files.stdout, '');
+    writeFileSync(files.stderr, 'out of memory\n');
+    return { pid: 4_000_000, ended: Promise.resolve(null) };
+  };
+  const once = await world({ waves: [['T1']] });
+  const got = await once.driver({ command: killed(once, 1) }).build(once.job());
+  assert.equal(got.kind, 'done', `thread after one killed step = ${got.kind}, want done`);
+  asked = 0;
+  const always = await world({ waves: [['T1']] });
+  const ended = await always.driver({ command: killed(always, 9) }).build(always.job());
+  assert.equal(ended.kind, 'needs-owner', JSON.stringify(ended));
+  assert.match(ended.kind === 'needs-owner' ? ended.why : '', /ended from outside 4 times.*out of memory/);
+  assert.equal(asked, 4);
+});
+
 test('findings in place of tasks: one fixer, then the checks', async () => {
   const w = await world({ waves: [] });
   const command: ToySteps['command'] = async (words, files) => {

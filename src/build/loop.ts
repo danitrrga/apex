@@ -198,7 +198,7 @@ export function loop({
         }
         const faults = error instanceof HostError && error.kind === 'refused';
         if (!(error instanceof End || error instanceof Refused || faults)) throw error;
-        await run.finish(error instanceof End ? error.status : 'failed', error.message);
+        await run.finish(error instanceof End || error instanceof Refused ? error.status : 'failed', error.message);
       }
       return ended();
     } finally {
