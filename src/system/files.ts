@@ -1,5 +1,6 @@
 // referent: apex lib/apex/sysutil.py (_retried, replace, read_json, open_append, write_private): the rules, rewritten.
 import { randomBytes } from 'node:crypto';
+import { realpathSync } from 'node:fs';
 import { chmod, mkdtemp, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -20,6 +21,20 @@ export async function retried<T>(call: () => Promise<T>, pause: (ms: number) => 
 
 export function readText(path: string): Promise<string> {
   return retried(() => readFile(path, 'utf8'));
+}
+
+/** Whether two paths are one place: a link is followed where the path is there, and Windows takes no notice of case. */
+export function samePath(a: string, b: string): boolean {
+  const whole = (path: string) => {
+    let real = resolve(path);
+    try {
+      real = realpathSync.native(real);
+    } catch {
+      // one that is not there is compared by its name
+    }
+    return process.platform === 'win32' ? real.toLowerCase() : real;
+  };
+  return whole(a) === whole(b);
 }
 
 /** `path` holds `text` whole or what it held before: written beside it, then renamed into place. */

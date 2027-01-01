@@ -1,7 +1,7 @@
 // referent: apex lib/apex/config.py (_repo, _home, apex_dir): the rules, rewritten.
-import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
+import { samePath } from '../system/files.ts';
 import { git } from '../system/programs.ts';
 
 async function gitOut(cwd: string, ...args: string[]): Promise<string> {
@@ -45,13 +45,7 @@ async function workspaceOf(main: string): Promise<{ folder: string; entry: Repos
   for (let here = dirname(main); ; here = dirname(here)) {
     const found = await configuration(here);
     if (found) {
-      const entry = Object.values(found.project?.repos ?? {}).find(({ path }) => {
-        try {
-          return realpathSync.native(join(here, path)) === realpathSync.native(main);
-        } catch {
-          return false; // a declared folder that is not there is not this repository
-        }
-      });
+      const entry = Object.values(found.project?.repos ?? {}).find(({ path }) => samePath(join(here, path), main));
       return entry && { folder: here, entry };
     }
     if (dirname(here) === here) return undefined;

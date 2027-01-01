@@ -1,9 +1,8 @@
 // referent: apex lib/apex/execute/orca.py: the rules about calls to Orca, rewritten. Differs: every change to Orca carries a
 // number, so a lost answer is asked again with the same one; the sender is in the home folder.
 import { randomUUID } from 'node:crypto';
-import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { resolve } from 'node:path';
+import { samePath } from '../system/files.ts';
 import { run as runProgram, type Output } from '../system/programs.ts';
 import { HostError, type Agent, type End, type Host, type Question, type Reply, type Session } from './host.ts';
 
@@ -83,17 +82,6 @@ function find(node: unknown, key: string): string | undefined {
     if (found) return found;
   }
   return undefined;
-}
-
-function samePath(a: string, b: string): boolean {
-  const whole = (path: string) => {
-    try {
-      return realpathSync.native(path);
-    } catch {
-      return resolve(path);
-    }
-  };
-  return process.platform === 'win32' ? whole(a).toLowerCase() === whole(b).toLowerCase() : whole(a) === whole(b);
 }
 
 function uuid(request: string): string {
