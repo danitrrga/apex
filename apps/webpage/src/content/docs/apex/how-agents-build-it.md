@@ -53,7 +53,7 @@ run 01-customer-address-b3cf56c-1 done: the gate passed on 342d70d5
 
 A *worker* is an agent of the run, and "gate" here means your tests rather than GitHub's `Review gate`. Look at the last line: `done`, `failed`, or `needs-owner` (your turn), and why.
 
-Each agent gets its own tab too, and an Orca panel shows all of them together with their cost; see [Watch it in Orca](/docs/watch-it-in-orca/).
+Each agent gets its own tab too (see [Watch it in Orca](/docs/watch-it-in-orca/)), and [the sidebar in Orca](/docs/the-sidebar/) shows all of them together with their cost.
 
 ## An agent has a question
 

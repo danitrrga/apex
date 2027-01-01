@@ -2,13 +2,30 @@
 
 <a href="https://apex.danitrrga.com"><img src="apps/webpage/public/apex/share.jpg" alt="Apex. The rules that hold the power of your agents. The platform under your coding agents." width="100%"></a>
 
-[Website](https://apex.danitrrga.com) · [Docs](https://apex.danitrrga.com/docs/) · [Install](#install) · [How it works](#how-it-works)
+[Website](https://apex.danitrrga.com) · [Docs](https://apex.danitrrga.com/docs/) · [Install](#install) · [How it works](#how-it-works) · [The sidebar](#see-your-agents-work)
 
 **Apex is an open source plugin for Claude Code, Codex and Antigravity. It takes a change from the first talk to a pull request.**
 
 Apex is for developers who already use a coding agent and want more than one small edit. Ask an agent for a bigger change and it can build something other than you meant, say it is done when it is not, and leave code nobody else read. Next day, the context is gone. With Apex, you talk first. Agents look for holes in the idea and write a plan. When you say yes, agents build and test it side by side, and other agents review it.
 
 Most agent workflows rely on prompts to steer the model. Apex puts the step order in code and lets your tests decide when work is done. It joins the best setups of other people, with the settings already chosen. You add your test commands.
+
+## See your agents work
+
+Apex has a sidebar for [Orca](https://github.com/stablyai/orca), the app its agents run in. At a glance you see which agents work and on what, where something waits for you, what it has cost and how far the work is. [What each part tells you, and how to load it](https://apex.danitrrga.com/docs/the-sidebar/). A version for T3 Code is planned.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="apps/webpage/public/apex/sidebar/readme-phase-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset="apps/webpage/public/apex/sidebar/readme-phase-light.webp">
+    <img src="apps/webpage/public/apex/sidebar/readme-phase-light.webp" width="360" alt="The sidebar on one phase: it waits for you, 6 of 10 agents are done, the price so far is $17.63, and below are the waves and what each agent of the open wave does.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="apps/webpage/public/apex/sidebar/readme-list-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset="apps/webpage/public/apex/sidebar/readme-list-light.webp">
+    <img src="apps/webpage/public/apex/sidebar/readme-list-light.webp" width="360" alt="The list in the sidebar: two milestones, then the parts of one phase, and the phases that are at work or open.">
+  </picture>
+</p>
 
 ## Install
 
@@ -121,7 +138,7 @@ The diagram below is tall and starts at the top with what you want to do. Cards 
 - **Your checks decide.** For a bug or feature, an agent writes the test, sees it fail on the old code, then writes the code. `apex verify` runs your commands on committed code and refuses while anything is uncommitted; a check that could not run does not count as passed.
 - **Fresh agents review the code.** Whoever made it does not check it: plain docs need no review, normal code gets one reviewer, and risky code gets two different models. Changes in folders named `auth/`, `payments/`, `migrations/` or `.github/` also get a security review and wait for you to merge.
 - **It stays in your project.** Your decisions in your words, the plan and the stage of the work are files in `.apex/`. When a session dies, the next one reads them and goes on.
-- **You see it in Orca.** Load the [Orca side panel](https://apex.danitrrga.com/docs/watch-it-in-orca/) once to watch the whole phase at a glance: the agents, what waits for you, the goals, the pull requests and an estimated cost.
+- **You see it in Orca.** Load [the sidebar](https://apex.danitrrga.com/docs/the-sidebar/) once, and it follows the phase of the workspace you are viewing.
 - **Plain text you can delete.** Every skill, agent and rule is plain text and code you can read and change. When models get better, delete the rules they no longer need.
 
 ## What it needs

@@ -155,7 +155,7 @@ Regardless of which agent you chat in, the agents that read, plan, build, and re
 
 ## See the agents at work
 
-Orca can display a panel showing a phase's agents, plan, pull requests, and cost. Load the panel once; see [Watch it in Orca](/docs/watch-it-in-orca/).
+Orca can display a panel showing a phase's agents, plan, pull requests, and cost. Load the panel once; see [The sidebar in Orca](/docs/the-sidebar/).
 
 ## If it does not work
 
