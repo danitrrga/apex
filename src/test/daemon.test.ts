@@ -34,7 +34,7 @@ const ROLE = process.env.APEX_TEST_ROLE;
 const SELF = import.meta.filename;
 
 /** What a driver works with here. `does` is what the agent of a unit does in place of its task; `idle` agents never end. */
-function toys(dir: string, main: string, { does = {} as Record<string, 'asks'>, idle = false, real = false } = {}) {
+function toys(dir: string, main: string, { does = {} as Record<string, 'asks' | 'limited'>, idle = false, real = false } = {}) {
   const orca = new ToyOrca();
   const toyHost = orcaHost({ run: orca.run, now: orca.now, sleep: orca.sleep, home: '/toy/home', env: {} });
   const host = withWorktrees(toyHost, main, join(dir, 'trees'));
@@ -44,10 +44,18 @@ function toys(dir: string, main: string, { does = {} as Record<string, 'asks'>, 
   let steps: ToySteps | undefined;
   const world = { orca, host, hub, idle, steps: () => steps! };
 
+  const limits = new Map<string, number>();
   async function act(): Promise<void> {
     for (const worker of orca.workers) {
       if (worker.state !== 'ready' || world.idle) continue;
       const unit = unitOf(worker);
+      if (does[unit] === 'limited') {
+        delete does[unit];
+        const until = orca.now() + 60_000;
+        orca.asks(worker.dispatch, 'usage limit reached', 'escalation', { continuesAt: new Date(until).toISOString() });
+        limits.set(worker.dispatch, until);
+      }
+      if (orca.now() < (limits.get(worker.dispatch) ?? 0)) continue;
       const asks = does[unit] === 'asks';
       if (asks) delete does[unit];
       await turn(orca, gitWork, worker, asks ? { asks: 'A or B?' } : {});
@@ -435,6 +443,20 @@ function tests(): void {
     assert.ok(tree, JSON.stringify(await w.thread('t2')));
     const log = (await git(w.main, 'log', '--format=%s', 'factory/t2')).out;
     assert.doesNotMatch(log, /not pushed/, 'a commit that nobody pushed is on the thread’s branch');
+  });
+
+  // control, with nothing told to the caller: `events of a thread whose builder waits at its limit = 0, want 1`
+  test('a builder that waits at its usage limit is one event of the thread, and status shows it', async () => {
+    const w = await world({ does: { T1: 'limited' } });
+    const folder = await w.asked('t1');
+    await takeRequests(w.home);
+    assert.equal(await w.lead('t1'), 'done', JSON.stringify(await w.thread('t1')));
+    const notes = (await readEvents(folder)).filter((event) => event.type === 'note');
+    assert.equal(notes.length, 1, `events of a thread whose builder waits at its limit = ${notes.length}, want 1`);
+    assert.match((notes[0]!.payload as { text: string }).text, /T1 .*usage limit/);
+    const said: string[] = [];
+    await daemonCommand(['status'], { out: (line) => void said.push(line) });
+    assert.match(said.join('\n'), /t1  done .*usage limit/);
   });
 
   test('a driver lives on when the daemon is killed with all that it started', async () => {

@@ -150,6 +150,7 @@ async function lead(home: string, folder: string, thread: Led, tools: DriverTool
     const driven = loop({
       ...tools, command: tools.command(tree.path!), github: tools.github(tree.path!),
       stopped: async () => asksStop(await readEvents(folder)),
+      told: ({ key, text }) => tell(folder, text, key),
     });
     // a driver cut right after the same worker asked again would hand it the answer to the last question
     const given = answer !== undefined && (await askedSince(apex, thread.question!)) === thread.question!.since

@@ -13,7 +13,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { realGit } from '../build/git.ts';
-import { loop, type Job, type Result } from '../build/loop.ts';
+import { loop, type Job, type Result, type Tools } from '../build/loop.ts';
 import { github } from '../github/github.ts';
 import { HostError, type Host } from '../orca/host.ts';
 import { orcaHost } from '../orca/orca.ts';
@@ -80,7 +80,7 @@ async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does, real =
 
   const stopping = { now: false };
   /** a driver: each one is new and knows only what is on disk */
-  const driver = (over: { host?: Host; command?: ToySteps['command']; meanwhile?: () => Promise<unknown> } = {}) =>
+  const driver = (over: { host?: Host; command?: ToySteps['command']; meanwhile?: () => Promise<unknown>; told?: Tools['told'] } = {}) =>
     loop({
       host: over.host ?? host, command: over.command ?? steps.command, github: github(repo, hub.run), now: orca.now,
       sleep: async (ms) => {
@@ -88,7 +88,7 @@ async function world(plan: Plan, { parts = ['01-toy'], does = {} as Does, real =
         await over.meanwhile?.();
         await act();
       },
-      stopped: async () => stopping.now, admit: async () => ({ admitted: true, commits: 1 }), claudeHome: dir, ...(memory ? { git: memory } : {}),
+      stopped: async () => stopping.now, told: over.told, admit: async () => ({ admitted: true, commits: 1 }), claudeHome: dir, ...(memory ? { git: memory } : {}),
     });
   const job = (part = partDirs[0]!): Job => ({
     apex, repo, mainCheckout: repo, partDir: part, branch: 'apex/phase', thread: true, session,
@@ -111,6 +111,37 @@ async function thread(w: World, part?: string): Promise<[Result, Result]> {
   done(reviewed);
   return [built, reviewed];
 }
+
+// controls: with nothing told, `questions told = 0, want 1`; with a question told at the end of its group only, `agents at work
+// when the question was told = 0, want 1`
+test('a question is told the moment it comes, while the others go on', async () => {
+  const w = await world({ waves: [['T1', 'T2']] }, { does: { T1: 'asks' } });
+  const at: number[] = [];
+  const told: string[] = [];
+  let slow = true;
+  const host: Host = { ...w.host, async look(agent) {
+    const worker = w.orca.worker(agent);
+    // the second builder is at work until the question has been told, or for long enough to see that it is not
+    if (slow && /T2-\d+\.md$/.test(worker.brief)) return { idle: false };
+    return w.host.look(agent);
+  } };
+  let looks = 0;
+  const got = await w.driver({
+    host,
+    meanwhile: async () => {
+      if (++looks > 20) slow = false;
+    },
+    told: async ({ text }) => {
+      told.push(text);
+      at.push(slow ? 1 : 0);
+      slow = false;
+    },
+  }).build(w.job());
+  assert.equal(got.kind, 'asking', JSON.stringify(got));
+  assert.equal(told.length, 1, `questions told = ${told.length}, want 1: ${told.join('; ')}`);
+  assert.match(told[0]!, /T1 .*A or B\?/);
+  assert.equal(at[0], 1, `agents at work when the question was told = ${at[0]}, want 1`);
+});
 
 // Git is the point of these. A git process is slow on Windows and each has a repository of its own, so they run side by side.
 describe('with a real repository', { concurrency: true }, () => {

@@ -30,6 +30,8 @@ export interface Tools {
   admit?: (cwd: string, base: string, head: string) => Promise<Admission>;
   claudeHome?: string;
   git?: Git;
+  /** what a person should hear while the run goes on; one `key` is one thing */
+  told?: (note: { key: string; text: string }) => Promise<unknown>;
 }
 
 export interface Job {
@@ -126,7 +128,7 @@ function withoutPaths(why: string, paths: (string | null | undefined)[]): string
 
 export function loop({
   host, command, github, now = Date.now, sleep = (ms: number) => new Promise((done) => setTimeout(done, ms)), stopped,
-  admit = search, claudeHome, git = realGit,
+  admit = search, claudeHome, git = realGit, told = async () => {},
 }: Tools) {
   /** The run that has no result yet of this part, branch and entry, which a cut before `began` left. */
   async function unfinished(job: Job, review: boolean): Promise<State | undefined> {
@@ -220,6 +222,14 @@ export function loop({
     });
     const write = promptWriter({ words: host.words, always: job.always });
     const all = () => Object.values(state.workers) as Worker[];
+    /** each limit is looked at many times and told once */
+    const heard = new Set<string>();
+    async function tell(key: string, what: string): Promise<void> {
+      if (heard.has(key)) return;
+      heard.add(key);
+      const rec = state.workers[key.split(' ')[1]!] as Worker;
+      await told({ key: `${state.run} ${key}`, text: `${rec.unit} (${rec.role}) ${what}` });
+    }
     /** how often each unit was launched on the path so far */
     const launched: Record<string, number> = {};
     let groups = 0;
@@ -313,7 +323,12 @@ export function loop({
         let moved = false;
         for (const item of [...active]) {
           const got = await life.look(item.key);
-          if (got.kind === 'working') continue;
+          if (got.kind === 'working') {
+            const { dispatch } = state.workers[item.key] as Worker;
+            if (got.quiet) await tell(`quiet ${item.key} ${dispatch}`, `has shown no activity for ${got.quiet} minutes`);
+            if (got.waits) await tell(`waits ${item.key} ${got.waits.until}`, `waits until ${got.waits.until}: ${got.waits.why}`);
+            continue;
+          }
           if (got.kind === 'stuck') throw new End('needs-owner', got.why);
           moved = true;
           active.splice(active.indexOf(item), 1);
@@ -321,6 +336,7 @@ export function loop({
           const rec = state.workers[key] as Worker;
           if (got.kind === 'asking') {
             asking ??= { kind: 'asking', worker: key, who: got.who, question: got.question, since: got.since };
+            await tell(`asks ${key} ${got.since}`, `asks: ${got.question}`);
             continue;
           }
           const line = got.kind === 'done' ? got.line : `failed: ${got.kind === 'failed' ? got.why : 'stopped'}`;

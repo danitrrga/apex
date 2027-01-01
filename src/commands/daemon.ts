@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { daemonPid, serve } from '../daemon/daemon.ts';
 import { shown, type Led } from '../daemon/driver.ts';
-import { daemonHome, readThread, threadFolders } from '../daemon/store.ts';
+import { daemonHome, readEvents, readThread, threadFolders } from '../daemon/store.ts';
 import type { Host } from '../orca/host.ts';
 import { orcaHost } from '../orca/orca.ts';
 import { startApart } from '../system/processes.ts';
@@ -62,7 +62,10 @@ async function status(out: (line: string) => void): Promise<void> {
       if (!thread) continue;
       const state = await shown(folder, thread);
       const why = thread.fault?.why ?? (state === 'waiting' ? thread.question?.question : thread.why);
-      lines.push({ waits: state === 'waiting' || state === 'needs-owner', line: [thread.id, state, why].filter(Boolean).join('  ') });
+      const note = (await readEvents(folder)).findLast((event) => event.type === 'note')?.payload as { text: string } | undefined;
+      // one line for each thread, whatever an agent wrote
+      const last = note && `last: ${note.text.split(/\s+/).join(' ').slice(0, 200)}`;
+      lines.push({ waits: state === 'waiting' || state === 'needs-owner', line: [thread.id, state, why, last].filter(Boolean).join('  ') });
     } catch (error) {
       lines.push({ waits: true, line: `${folder}  cannot be read: ${(error as Error).message}` });
     }
