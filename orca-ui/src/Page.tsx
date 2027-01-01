@@ -20,12 +20,13 @@ export type Open = {
   agent: string | null // whose last steps show
   goals: boolean
   goal: string | null // whose whole text shows
+  severity: boolean // why the pull request is whose it is
   side: 'phases' | 'heals'
   search: string
   heal: string | null // the heal whose row is open
   more: string[] // the lists that show all their rows
 }
-const CLOSED: Open = { price: false, sub: null, wave: null, agent: null, goals: false, goal: null, side: 'phases', search: '', heal: null, more: [] }
+const CLOSED: Open = { price: false, sub: null, wave: null, agent: null, goals: false, goal: null, severity: false, side: 'phases', search: '', heal: null, more: [] }
 
 /** What every block below the head gets. */
 export type Block = {

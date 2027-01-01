@@ -1,6 +1,6 @@
 // The pull requests of each phase and heal, from GitHub's answers: whose move an open one is, and which ones were merged.
-import type { Given, Pulls } from './inside.ts'
-import type { Pr, RowPr, Time } from './shape.ts'
+import type { Gate, Given, Pulls, TagList } from './inside.ts'
+import type { Pr, RowPr, Severity, Tag, Time } from './shape.ts'
 
 const GATE = 'Review gate'
 const GATE_TEXT = /^\S+ \[[^\]]*\]: ?(.*)$/
@@ -29,6 +29,16 @@ export function named(missing: string[]): string {
     const [, owner, name, number] = key.match(/^([^/]*)\/(.*)#(\d+)$/)!
     // as string literals: the names come from a line that a person wrote
     return `p${n}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequest(number: ${number}) { number title url mergedAt } }`
+  })
+  return `query { ${asked.join(' ')} }`
+}
+
+/** One request for the gate's line at the head of each: `p<n>` answers the n-th address. */
+export function gates(urls: string[]): string {
+  const asked = urls.map((url, n) => {
+    const [, owner, name, number] = url.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)$/)!
+    return `p${n}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequest(number: ${number}) { ` +
+      `labels(first: 50) { nodes { name } } commits(last: 1) { nodes { commit { status { context(name: "${GATE}") { state description } } } } } } }`
   })
   return `query { ${asked.join(' ')} }`
 }
@@ -83,8 +93,50 @@ function passed(what: string): boolean {
   return ['CI alone', 'review record valid at'].some((x) => stem.length >= (x === 'CI alone' ? 2 : 8) && x.startsWith(stem))
 }
 
+/** What the gate's words and the labels make of a pull request: whether it is for the owner, and whether its review passed. */
+function judged(gate: Gate) {
+  const text = gate.description.split(/\s+/).join(' ').trim()
+  // the gate says "owner merges" from the first minute of a critical one, so the words alone would call the owner too early
+  const held = /owner merges/i.test(text) || gate.labels.some((l) => l.toLowerCase() === 'review')
+  const said = text.match(GATE_TEXT)?.[1].replace(/; ?owner merges$/, '')
+  const reviewed = gate.state === 'SUCCESS' || (gate.state === 'PENDING' && said !== undefined && passed(said))
+  return { text, held, reviewed }
+}
+
+const LEVELS = ['low', 'medium', 'high', 'critical'] as const
+// `BUILTIN` of `lib/apex/core/tags.py`: their floor holds without the file
+const BUILTIN: Record<string, string> =
+  { 'area:gate': 'critical', 'area:hooks': 'critical', 'area:secrets': 'critical', 'area:protected': 'critical', 'surface:ui': 'medium' }
+const OWN_TEXT: Record<string, string> = { 'area:protected': 'files that every project protects', 'surface:ui': 'what a person sees' }
+
+const rank = (level: string | undefined): number => LEVELS.indexOf(level as Severity['level'])
+
+function tag(name: string, list: TagList): Tag {
+  const said = list[name]?.description
+  const short = typeof said === 'string' ? said.split(/[:,;([]/)[0].trim() : ''
+  return { name: name.replace(/^\w+:/, '').replaceAll('-', ' '), text: short || OWN_TEXT[name] || null }
+}
+
+/** The severity that the gate wrote, `<severity> [<tags>]: <what>`, and which of its tags have that floor. */
+function severity(gate: Gate, list: TagList): Severity | null {
+  const { text, held, reviewed } = judged(gate)
+  const line = text.match(/^(low|medium|high|critical) \[([^\]]*)(\]?)/)
+  if (!line) return null
+  const level = line[1] as Severity['level']
+  // a list without its end was cut in a name; today's gate writes `...` for the last ones. A `phase:` tag says no severity
+  const names = line[2].split(', ').slice(0, line[3] ? undefined : -1).filter((n) => /^(area|surface):[a-z0-9-]+$/.test(n))
+  const floor = (name: string) => Math.max(rank(list[name]?.floor), rank(BUILTIN[name]))
+  const why = names.filter((n) => floor(n) === rank(level))
+  const also = names.filter((n) => !why.includes(n)).sort((a, b) => floor(b) - floor(a))
+  return { level, why: why.map((n) => tag(n, list)), also: also.map((n) => tag(n, list)), held, reviewed }
+}
+
+/** A merged pull request with what the gate said at its head; `gate` undefined: not known yet, so the field stays away. */
+export const gated = (pr: Pr, gate: Gate | null | undefined, list: TagList): Pr =>
+  gate === undefined ? pr : { ...pr, severity: gate && severity(gate, list) }
+
 /** An open pull request as the page has it. It is the owner's by the rule of `can_merge` in `lib/apex/commands/panel.py`. */
-function openPr(node: any, part: string | null): Pr {
+function openPr(node: any, part: string | null, list: TagList): Pr {
   const rollup = node.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts
   const nodes: any[] = rollup?.nodes ?? []
   const seen = newest(nodes)
@@ -100,17 +152,16 @@ function openPr(node: any, part: string | null): Pr {
   }
   const whole = !(rollup?.totalCount > nodes.length || rollup?.pageInfo?.hasNextPage)
 
-  const text = (gate?.description ?? '').split(/\s+/).join(' ').trim()
-  // the gate says "owner merges" from the first minute of a critical one, so the words alone would call the owner too early
-  const held = /owner merges/i.test(text) || node.labels?.nodes?.some((l: any) => l.name.toLowerCase() === 'review')
-  const said = text.match(GATE_TEXT)?.[1].replace(/; ?owner merges$/, '')
-  const reviewed = gate?.state === 'SUCCESS' || (gate?.state === 'PENDING' && said !== undefined && passed(said))
+  // without a gate there are no words, and a label `review` still holds it
+  const said: Gate = { state: gate?.state ?? '', description: gate?.description ?? '', labels: (node.labels?.nodes ?? []).map((l: any) => l.name) }
+  const { held, reviewed } = judged(said)
   const green = whole && checks.total > 0 && checks.passed === checks.total
   const theirs = Boolean(!node.isDraft && held && reviewed && green && node.mergeStateStatus !== 'DIRTY')
 
   return {
     number: node.number, title: node.title, url: node.url, state: node.isDraft ? 'draft' : 'open', part,
     merged_at: null, owner_merges: theirs, since: theirs ? seconds(gate.createdAt) : null, checks: whole ? checks : null,
+    severity: severity(said, list),
   }
 }
 
@@ -121,7 +172,7 @@ const fromList = (p: any, part: string | null): Pr => mergedPr({ ...p, merged_at
 
 const order = (a: Pr, b: Pr) => (a.merged_at ?? Infinity) - (b.merged_at ?? Infinity) || a.number - b.number
 
-export function pulls({ docs, whose, open, all, repos, named }: Given): Pulls {
+export function pulls({ docs, whose, open, all, repos, named, tags }: Given): Pulls {
   const found = new Map<string, Map<string, Pr>>() // by item, by address: the first one stays
   const add = (item: string, pr: Pr) => {
     const list = found.get(item) ?? new Map<string, Pr>()
@@ -166,7 +217,7 @@ export function pulls({ docs, whose, open, all, repos, named }: Given): Pulls {
   for (const [repo, answer] of open) {
     for (const node of (answer as any)?.data?.repository?.pullRequests?.nodes ?? []) {
       const where = node.isCrossRepository ? null : whose(repo, node.headRefName)
-      if (where) add(where.item, openPr(node, where.part))
+      if (where) add(where.item, openPr(node, where.part, tags.get(repo) ?? {}))
     }
   }
   const items = new Map(docs.map((d) => [d.id, rows.get(d.id) === null || !answered(open) ? null : [...(found.get(d.id)?.values() ?? [])].sort(order)]))

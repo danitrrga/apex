@@ -1,5 +1,6 @@
 // Seen red with the name of a branch believed in every repository: `pull requests of shop:v1/phase/01 = 2, want 1`.
 // Seen red with the words of the gate alone: `critical [area:gate]: no review record; owner merges = the owner's, want not yet`.
+// Seen red before the severity was read: `#7 is severity undefined, want critical, decided by gate and keystone, also docs`.
 // Seen red with a green one that nobody armed: `#7 = the owner's, want not theirs`.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'

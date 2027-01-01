@@ -192,6 +192,8 @@ test('at rest the subphase that is open is the one worked on last, not the first
   }
 })
 
+// seen failing with the owner's move taken from the severity alone: `a medium one that waits for a look = Then it merges by itself,
+// want Then you merge it`
 test('whose move it is, by the severity of a pull request', () => {
   type Level = NonNullable<Pr['severity']>['level']
   const rows: [string, Pr['state'], Level, boolean, boolean, string, string][] = [

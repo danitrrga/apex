@@ -3,10 +3,10 @@
 import { existsSync } from 'node:fs'
 import { documents } from './documents.ts'
 import { checkout, homesOf, kept } from './inside.ts'
-import type { Chat, Doc, Input, Memory, Program, Reading, Run } from './inside.ts'
+import type { Chat, Doc, Gate, Input, Memory, Program, Reading, Run, TagList } from './inside.ts'
 import { chatOf, chats, lead, turn } from './lead.ts'
 import { money } from './money.ts'
-import { OPEN, named, pulls } from './pulls.ts'
+import { OPEN, gated, gates, named, pulls } from './pulls.ts'
 import { findRuns, readItem } from './runs.ts'
 import { SCHEMA } from './shape.ts'
 import type { Event, Item, Picture, Pr, Row, RowPr, Source, Time } from './shape.ts'
@@ -100,6 +100,11 @@ function questions(input: Input) {
 const unique = (paths: (string | undefined)[]): string[] =>
   [...new Map(paths.flatMap((p) => (p ? [[fold(p), p] as const] : []))).values()]
 
+const tagList = (memory: Memory, repo: string): TagList => kept(memory, `${repo}/.github/tags.json`, (text) => {
+  const tags: unknown = JSON.parse(text).tags
+  return (typeof tags === 'object' && tags !== null ? tags : {}) as TagList
+}) ?? {}
+
 function onGithub(memory: Memory, repo: string): boolean {
   return kept(memory, `${checkout(repo)?.git}/config`, (text) => text.includes('github.com')) ?? false
 }
@@ -152,8 +157,9 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
 
   const namedBefore = [...memory.answers.keys()].find((k) => k.startsWith('named\n'))
   const found = memory.answers.get(namedBefore ?? '')?.value as Record<string, RowPr | null> | undefined
+  const tags = new Map(repos.map((repo) => [repo, tagList(memory, repo)]))
   const given = (value: (answer: Answer, every: number) => unknown) => pulls({
-    docs, whose, repos, named: new Map(Object.entries(found ?? {})),
+    docs, whose, repos, tags, named: new Map(Object.entries(found ?? {})),
     all: new Map(github.flatMap((g) => (value(g.all, 600) ? [[g.repo, value(g.all, 600)]] : []))),
     open: new Map(github.flatMap((g) => (value(g.open, 30) ? [[g.repo, value(g.open, 30)]] : []))),
   })
@@ -183,6 +189,29 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
         return { ...found, ...Object.fromEntries(answered) }
       },
     })
+  }
+
+  const repoOf = new Map(github.flatMap((g) => ((g.all.value ?? []) as { url: string }[]).map((p) => [p.url, g.repo] as const)))
+
+  /** The merged ones with their severity. One question for all of an item; their addresses are its key, and it is never due again. */
+  function severe(prs: Pr[]): Pr[] {
+    const urls = prs.filter((p) => p.state === 'merged' && p.url.startsWith('https://github.com/')).map((p) => p.url).sort()
+    if (!urls.length) return prs
+    const answer = question({
+      source: 'github', key: ['gates', ...urls].join('\n'), every: Infinity, ms: 20_000, program: 'gh', args: graphql(gates(urls)),
+      folder: orcaFolder,
+      parse: (out) => {
+        const data = json(out)?.data
+        if (!data) return undefined
+        return new Map(urls.map((url, n): [string, Gate | null] => {
+          const pr = data[`p${n}`]?.pullRequest
+          const said = pr?.commits?.nodes?.[0]?.commit?.status?.context
+          return [url, said ? { ...said, labels: (pr.labels?.nodes ?? []).map((l: any) => l.name) } : null]
+        }))
+      },
+    })
+    const lines = answer.value as Map<string, Gate | null> | undefined
+    return prs.map((p) => gated(p, lines?.get(p.url), tags.get(repoOf.get(p.url)!) ?? {}))
   }
 
   // Which items are at work is decided with the last answer that came; only the values that rest on it go away.
@@ -235,7 +264,8 @@ function picture(input: Input): { reading: Reading; sent: Promise<void>[] } {
     })
     const commits = counts.includes(null) ? null : counts.reduce<number>((sum, n) => sum + n!, 0)
 
-    const prs: Pr[] | null = fresh.items.get(id) ?? null
+    const theirs = fresh.items.get(id)
+    const prs: Pr[] | null = theirs ? severe(theirs) : null
     const merged = (prs ?? []).filter((p) => p.state === 'merged').map((p): Event =>
       ({ at: p.merged_at!, code: 'merged', number: p.number, ...(p.part === null ? {} : { part: p.part }) }))
 

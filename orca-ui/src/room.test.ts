@@ -79,6 +79,7 @@ test('the map of the waves fits at every width, holds every wave once and never 
   }
 })
 
+// seen failing with all of them drawn: `gate, hooks, protected = 3 shown, want 2 and +1`
 test('the tags beside the pill: two short ones at 360 px, one of the longest, and the rest as a number', () => {
   // the row of the severity is 28 px narrower than its block
   const row = (page: number) => inBlock(page) - 28

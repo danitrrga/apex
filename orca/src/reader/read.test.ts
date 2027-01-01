@@ -2,6 +2,7 @@
 // Seen red with ids that leave out the project: `rows called v2/phase/07 = 1, want 2`.
 // Seen red with a program that failed taken as an empty answer: `a run whose life is not known = dead, want not known`.
 // Seen red with a reading that waits for a program: `the first picture = none, want one`.
+// Seen red with a merged pull request left without its question: `actual: [ undefined, undefined ]` for its severity and tags.
 // Seen red with the row of `orca agent list` passed on whole: `the picture holds "last words of the chat"`.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
@@ -99,9 +100,11 @@ function answer(program: Program, args: string[], at: string): string | null {
   if (line === 'gh pr list --state all --limit 1000 --json number,title,url,headRefName,state,mergedAt,isCrossRepository') {
     return JSON.stringify(listed)
   }
-  if (/^gh api graphql -f query=query \{ p0: repository\(owner: "example", name: "shop"\) \{ pullRequest\(number: 7\) \{ labels/.test(line)) {
+  // the addresses go sorted: the other repository first
+  if (/^gh api graphql -f query=query \{ p0: repository\(owner: "example", name: "other"\) \{ pullRequest\(number: 71\) \{ labels.* p1: repository\(owner: "example", name: "shop"\) \{ pullRequest\(number: 7\)/.test(line)) {
     const status = { context: { state: 'SUCCESS', description: 'critical [area:gate]: review record valid at abc1234' } }
-    return JSON.stringify({ data: { p0: { pullRequest: { labels: { nodes: [] }, commits: { nodes: [{ commit: { status } }] } } } } })
+    const at = (said: unknown) => ({ pullRequest: { labels: { nodes: [] }, commits: { nodes: [{ commit: { status: said } }] } } })
+    return JSON.stringify({ data: { p0: at(null), p1: at(status) } })
   }
   if (/^gh api graphql -f query=query \{ p0: repository\(owner: "example", name: "other"\)/.test(line)) {
     return JSON.stringify({ data: { p0: { pullRequest: { number: 71, title: 'elsewhere', url: 'https://github.com/example/other/pull/71', mergedAt: iso(3500) } } } })
