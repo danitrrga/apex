@@ -110,6 +110,8 @@ export interface Host {
   /** Never by force: a workspace with work in it stays. */
   workspaceRemove(id: string): Promise<{ branchDeleted: boolean }>;
   terminals(path: string): Promise<{ id: string; title: string }[]>;
+  /** Hides the project at `path` from what the person sees, and says whether there is one. */
+  hideProject(path: string): Promise<boolean>;
 
   /** The sender and the run of one thread: made, or taken up again with the same run. */
   open(session: Session | undefined, objective: string): Promise<Session>;

@@ -269,6 +269,14 @@ export function orcaHost(options: OrcaOptions = {}): Host {
 
     terminals,
 
+    async hideProject(path) {
+      const { repos = [] } = await call(['repo', 'list'], READ);
+      const found = (repos as Json[]).find((repo) => samePath(String(repo.path), path));
+      // hiding one twice does no harm
+      if (found) await call(['repo', 'hide', '--repo', `id:${found.id}`], READ);
+      return !!found;
+    },
+
     async open(session, objective) {
       if (!session) {
         const terminal = await newTerminal();
