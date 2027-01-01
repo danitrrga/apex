@@ -848,8 +848,6 @@ class Run:
         if rec:
             self.replay_repairs(job, rec)
             rec["idle_since"] = rec["looked"] = None  # a window is one this process saw, not one that began before a cut
-            if rec.get("paused"):
-                rec["started"] = time.time()  # its limit did not run in the pause; `poll` looks at what became of it
             return rec
         self._check_sender()
         have = {w["worktree"] for w in self.st["workers"].values()}
@@ -952,7 +950,9 @@ class Run:
             rec.update(paused=False, state="stopped", line="failed: stopped by the run's pause and not reopened")
             self.save()
             return
+        started = rec.get("started", time.time())
         self.new_dispatch(rec, new)
+        rec["started"] = started  # its limit goes on from what it had left (`drive`)
         self.note("worker %s was stopped when the run paused: sent on" % rec["unit"])
         self.save()
 
@@ -1242,6 +1242,7 @@ class Run:
                 else:
                     active.append((job, rec))
             moved = False
+            os.utime(os.path.join(self.folder, "state.json"))  # the run's last write: where a resume takes the workers' clocks up (`drive`)
             self.steer()
             if tick:
                 queue.extend(tick(active))
@@ -1741,6 +1742,11 @@ def drive(args, top, flags, state=None):
     os.makedirs(folder, exist_ok=True)
     st = state or spawn_state(args, args["branch"], flags)
     st["pid"], st["state"] = os.getpid(), "active"
+    if state:  # a worker keeps the time it had left: the run's clocks stand still from its last write (`run_jobs` keeps it fresh) to this resume
+        away = max(0, time.time() - os.path.getmtime(os.path.join(folder, "state.json")))
+        for rec in st["workers"].values():
+            if rec.get("line") is None and (rec.get("paused") or not rec.get("released")):  # still open: an ended worker keeps its times
+                rec.update({k: rec[k] + away for k in ("started", "asking", "ask_since") if rec.get(k)})
     r = Run(args, top, flags, st, folder)
     r.save()
     r.note("run %s %s: %s, branch %s, %d wave%s" % (args["run"], "resumed" if state else "started", os.path.basename(args["part_dir"]), args["branch"],

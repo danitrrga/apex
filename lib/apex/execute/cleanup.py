@@ -280,12 +280,15 @@ def retire(top, run):
     if st is None or st.get("state") != "active" or pid == os.getpid():
         return {}, []
     hold, errors, passing = {}, [], False
+    last = os.path.getmtime(path)  # a resume takes the workers' clocks up from the run's last write (`run.drive`)
 
     def write():
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8", newline="\n") as f:
             json.dump(st, f, indent=1)
             f.write("\n")
+        if st["state"] == "active":  # still resumable: this is not the run's own write
+            os.utime(tmp, (last, last))
         sysutil.replace(tmp, path)
 
     asked = [r for r in (st.get("workers") or {}).values() if isinstance(r, dict) and not r.get("released") and r.get("dispatch")]
