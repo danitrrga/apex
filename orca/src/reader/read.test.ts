@@ -319,3 +319,23 @@ test('the gate is asked once about a merged pull request, and the list of tags o
   assert.deepEqual([got?.level, got?.why], ['critical', [{ name: 'gate', text: 'what decides a merge' }]])
   assert.equal(gates, 1, `questions about the gate = ${gates}, want 1`)
 })
+
+// Seen red with the tags looked for only in the repositories that are listed: `actual: [ 'high', [], [ 'core', 'docs' ] ]`.
+test('a pull request of a repository that is not listed takes its tags from the checkout with that remote', async () => {
+  const other = `${top}/elsewhere`
+  write(`${other}/.git/HEAD`, 'ref: refs/heads/master\n')
+  write(`${other}/.git/config`, '[remote "origin"]\n\turl = https://github.com/Example/other\n')
+  json(`${other}/.github/tags.json`, { tags: { 'area:core': { floor: 'high' }, 'area:docs': { floor: 'low' } } })
+  const heal = 'shop:v2/heal/02'
+  const said: Ask = async (program, args, ...rest) => {
+    const got = await programs(program, args, ...rest)
+    if (!args.join(' ').includes('status { context')) return got
+    const { data } = JSON.parse(got.out)
+    const status = { context: { state: 'SUCCESS', description: 'high [area:core, area:docs]: review record valid at abc1234' } }
+    data.p0.pullRequest.commits.nodes[0].commit.status = status // the addresses go sorted: #71 is the first
+    return { ok: true, out: JSON.stringify({ data }) }
+  }
+  const r = await read(input({ wait: true, want: [heal], roots: [shop, blog, other], ask: said }))
+  const got = r.picture.items[heal].prs?.find((p) => p.number === 71)?.severity
+  assert.deepEqual([got?.level, got?.why.map((t) => t.name), got?.also.map((t) => t.name)], ['high', ['core'], ['docs']])
+})
