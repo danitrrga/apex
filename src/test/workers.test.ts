@@ -217,6 +217,29 @@ const CASES: [rules: number[], name: string, check: () => Promise<void>][] = [
     w.orca.says(w.dispatch(key), w.line(key, 'done', ' commits=2'));
     is(await w.life.look(key), 'done', 'reopened worker with a new line');
   }],
+  // control, with the old line taken after the wait: `worker that crashed after its answer = asking, want failed`
+  [[21], 'only a line written after the follow-up answers it, also when it is the same text', async () => {
+    const w = await world();
+    const asked = async () => {
+      const key = await w.started();
+      w.writes(key, { question: 'A or B?' });
+      w.ends(key, 'question');
+      await w.life.look(key);
+      await w.life.answer(key, 'B');
+      return key;
+    };
+    const key = await asked();
+    w.writes(key, { question: 'C or D?' });
+    w.ends(key, 'question');
+    is(await w.life.look(key), 'asking', 'worker with a second question on the same line');
+    await w.life.answer(key, 'C');
+    w.orca.settles(w.dispatch(key), 'failed');
+    await w.life.look(key);
+    later(w, 16);
+    const got = await w.life.look(key);
+    is(got, 'failed', 'worker that crashed after its answer');
+    why(got, /no reply line/);
+  }],
   [[], 'a result that came after nobody coordinates is sent back once, and then a new worker starts', async () => {
     const w = await world();
     const key = await w.started();

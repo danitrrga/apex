@@ -68,8 +68,8 @@ export interface Reply {
 }
 
 export interface Transcript {
-  /** the last reply line that the agent wrote */
-  reply?: Reply;
+  /** every reply line that the agent wrote, in order */
+  replies: Reply[];
   /** the last text of the agent */
   text?: string;
   /** what it was told and what its tools answered: the lines that are not its own */

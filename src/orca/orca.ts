@@ -345,7 +345,7 @@ export function orcaHost(options: OrcaOptions = {}): Host {
         if (!batch.length || got.transcript?.limited === false || !next || next === cursor) break;
         cursor = next;
       }
-      let reply: Reply | undefined;
+      const replies: Reply[] = [];
       let text: string | undefined;
       const heard: string[] = [];
       for (const message of messages) {
@@ -355,11 +355,14 @@ export function orcaHost(options: OrcaOptions = {}): Host {
           if (message.role !== 'assistant') heard.push(block.text);
           else {
             text = block.text;
-            for (const line of block.text.split('\n')) reply = replyOf(line) ?? reply;
+            for (const line of block.text.split('\n')) {
+              const reply = replyOf(line);
+              if (reply) replies.push(reply);
+            }
           }
         }
       }
-      return { ...(reply ? { reply } : {}), ...(text ? { text } : {}), heard };
+      return { replies, ...(text ? { text } : {}), heard };
     },
 
     async followUp(session, agent, { subject, file, request }) {
