@@ -305,7 +305,7 @@ test('two parts built on one branch: a merged pull request is that of the run th
     mergedAt: new Date(at * 1000).toISOString(), isCrossRepository: false,
   })
   const got = pulls({
-    docs: [checkout], whose, repos: [shop], named: new Map(), open: new Map([[shop, {}]]),
+    docs: [checkout], whose, repos: [shop], named: new Map(), tags: new Map(), open: new Map([[shop, {}]]),
     all: new Map([[shop, [merged(1, 7500), merged(2, 8500)]]]),
   })
   assert.deepEqual(got.items.get(checkout.id)!.map((p) => [p.number, p.part]), [[1, '07.1'], [2, '07.2']])

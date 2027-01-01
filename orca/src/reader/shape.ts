@@ -45,7 +45,11 @@ export type Pr = {
   merged_at: Time | null; owner_merges: boolean
   since: Time | null // when the gate said that the review is valid; only with owner_merges
   checks: { passed: number; failed: number; total: number } | null // only of an open one
+  severity?: Severity | null // from the line of the review gate; null: it said none; away: not known
 }
+/** `why` are the tags whose floor is the level, `also` the others. `held`: it is for the owner to merge. */
+export type Severity = { level: 'low' | 'medium' | 'high' | 'critical'; why: Tag[]; also: Tag[]; held: boolean; reviewed: boolean }
+export type Tag = { name: string; text: string | null }
 export type Part = { num: string | null; name: string | null; state: 'todo' | 'active' | 'done'; steps: Step[] }
 export type Step = { kind: 'build' | 'review' | 'fix'; n: number; agents: Agent[] }
 export type Agent = {

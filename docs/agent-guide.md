@@ -524,7 +524,7 @@ view, both fed by the reader in `orca/src/reader/` (section 7, under `apex panel
 projects under `shows` (section 3), both show those projects too, also when the folder has no documents of its own.
 The sidebar shows the whole phase at once: who is
 asked for (the orchestrator's line), the agents done and the price, the subphases, a map of the waves with the agents of the open one,
-the goals, checks, findings and pull requests before the merge, and what happened. Its name opens the list of the milestones, their
+the goals, checks, findings and pull requests before the merge (with the severity that the review gate gave the pull request and, opened, whose move it is and what the tags that decided mean), and what happened. Its name opens the list of the milestones, their
 phases and the history of the heals. It has no buttons that change anything: a click opens an agent's tab or workspace, its report once
 it is done, the orchestrator's chat or a pull request on GitHub. The worker reads every 5 s and after an event of Orca, keeps each
 agent's last tool calls from the `agent.tool.after` hook (`live.ts`), and starts apex as this checkout's `bin/apex` through Python

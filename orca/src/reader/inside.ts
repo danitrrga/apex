@@ -75,12 +75,17 @@ export type Facts = {
   asked: Time | null // the oldest open question
   prs: Pr[] | null; chats: Chat[] | null; turn: string | null; model: string | null
 }
-// T5: pulls(given): Pulls   OPEN: the text of the request   named(missing): the text of the request
+// T5: pulls(given): Pulls   OPEN: the text of the request   named(missing), gated(...), gates(urls): the text of the request
+/** A repository's `.github/tags.json`: its tags by name. */
+export type TagList = Record<string, { floor?: string; description?: string }>
+/** What the review gate said at the head of a pull request, and its labels. */
+export type Gate = { state: string; description: string; createdAt?: string; labels: string[] }
 export type Given = {
   docs: Doc[]; whose: Whose
   open: Map<string, unknown>; all: Map<string, unknown> // by repository, the JSON of its answer; no entry: no answer
   repos: string[] // those that are asked
   named: Map<string, RowPr | null> // `owner/name#7`; null: GitHub knows no such one, or it is not merged
+  tags: Map<string, TagList> // by repository, that of its main checkout
 }
 export type Pulls = { rows: Map<string, RowPr[] | null>; items: Map<string, Pr[] | null>; missing: string[] }
 

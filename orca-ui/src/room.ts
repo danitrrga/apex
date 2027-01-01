@@ -92,3 +92,16 @@ export const listed = (agents: number): { shown: number; small: boolean } => ({ 
 
 /** A fold lists its last seven waves; this many came before them. */
 export const earlier = (waves: number): number => Math.max(0, waves - 7)
+
+/**
+ * How many of the deciding tags stand beside the pill of the severity; the rest become one `+n`. `row` is the width of that row, which
+ * has the label and its gap at the left and the pill and the arrow at the right.
+ */
+export function fits(tags: string[], level: string, row: number): number {
+  const room = row - 72 - 10 - (5 * level.length + 18) - 23
+  const wide = (shown: number) =>
+    tags.slice(0, shown).reduce((sum, name) => sum + 6 * name.length + 14, 4 * (shown - 1)) + (shown < tags.length ? 30 : 0)
+  let shown = tags.length
+  while (shown > 0 && wide(shown) > room) shown--
+  return shown
+}

@@ -1,11 +1,12 @@
-// What stands before the merge: the goals, the checks, findings and commits where they are known, and the pull requests.
+// What stands before the merge: the goals, the checks, findings and commits where they are known, the severity, and the pull requests.
 import { Check, CircleCheck, GitPullRequest } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Goal, Pr } from '../../orca/src/reader/shape.ts'
 import type { Block } from './Page.tsx'
 import { openPart } from './part.ts'
 import { Icon } from './parts.tsx'
-import { begun, over, shortGoal } from './words.ts'
+import { fits, inBlock } from './room.ts'
+import { begun, over, severitySays, shortGoal } from './words.ts'
 import './merge.css'
 
 /** At most 24 ticks; with more to count they keep their shares, and a kind that is there keeps one. */
@@ -52,6 +53,46 @@ function Goals({ goals, open, set }: { goals: Goal[] } & Pick<Block, 'open' | 's
   )
 }
 
+function Severity({ pr, open, set }: { pr: Pr } & Pick<Block, 'open' | 'set'>) {
+  const row = useRef<HTMLButtonElement>(null)
+  const [width, setWidth] = useState(inBlock(340) - 28)
+  useLayoutEffect(() => {
+    const seen = new ResizeObserver(([e]) => setWidth(e.contentRect.width))
+    seen.observe(row.current!)
+    setWidth(row.current!.clientWidth)
+    return () => seen.disconnect()
+  }, [])
+
+  const { level, why, also } = pr.severity!
+  const names = why.map((t) => t.name)
+  const shown = fits(names, level, width)
+  const says = severitySays(pr)
+  return (
+    <div className={`go13 sv ${open.severity ? 'on' : ''}`}>
+      <button ref={row} className="gl1" aria-expanded={open.severity} aria-label={['Severity', level, ...names].join(', ')}
+        onClick={() => set({ severity: !open.severity })}>
+        <span>Severity</span>
+        <span className="tg">
+          {names.slice(0, shown).map((name) => <em key={name}>{name}</em>)}
+          {shown < names.length && <em>+{names.length - shown}</em>}
+        </span>
+        <b><span className={`lv ${level}`}>{level}</span><Icon name="chevron" /></b>
+      </button>
+      {open.severity && (
+        <div className="why">
+          <p>{says.done} {says.yours ? <b>{says.move}</b> : says.move}</p>
+          {why.length > 0 && (
+            <dl>
+              {why.map((t) => <div key={t.name}><dt><em>{t.name}</em></dt><dd>{t.text}</dd></div>)}
+            </dl>
+          )}
+          {also.length > 0 && <p className="tg"><span>also</span>{also.map((t) => <em key={t.name}>{t.name}</em>)}</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function Merge({ item, open, set, host }: Block) {
   const part = item.parts[openPart(item, open.sub)]
   const prs = item.prs ?? []
@@ -82,6 +123,7 @@ export function Merge({ item, open, set, host }: Block) {
         </Line>
       )}
       {!!commits && <Line label="Commits" kinds={[[commits, 'cm']]}>{commits}</Line>}
+      {shown?.severity && <Severity pr={shown} open={open} set={set} />}
       {rows.map((pr) => (
         <button key={pr.url} className={`pr2 ${pr.owner_merges ? 'yr' : ''}`} onClick={() => host.openLink(pr.url)}>
           <GitPullRequest className="i" aria-hidden="true" />

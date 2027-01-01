@@ -2,6 +2,7 @@
 // Seen red with ids that leave out the project: `rows called v2/phase/07 = 1, want 2`.
 // Seen red with a program that failed taken as an empty answer: `a run whose life is not known = dead, want not known`.
 // Seen red with a reading that waits for a program: `the first picture = none, want one`.
+// Seen red with a merged pull request left without its question: `actual: [ undefined, undefined ]` for its severity and tags.
 // Seen red with the row of `orca agent list` passed on whole: `the picture holds "last words of the chat"`.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
@@ -98,6 +99,12 @@ function answer(program: Program, args: string[], at: string): string | null {
   }
   if (line === 'gh pr list --state all --limit 1000 --json number,title,url,headRefName,state,mergedAt,isCrossRepository') {
     return JSON.stringify(listed)
+  }
+  // the addresses go sorted: the other repository first
+  if (/^gh api graphql -f query=query \{ p0: repository\(owner: "example", name: "other"\) \{ pullRequest\(number: 71\) \{ labels.* p1: repository\(owner: "example", name: "shop"\) \{ pullRequest\(number: 7\)/.test(line)) {
+    const status = { context: { state: 'SUCCESS', description: 'critical [area:gate]: review record valid at abc1234' } }
+    const at = (said: unknown) => ({ pullRequest: { labels: { nodes: [] }, commits: { nodes: [{ commit: { status: said } }] } } })
+    return JSON.stringify({ data: { p0: at(null), p1: at(status) } })
   }
   if (/^gh api graphql -f query=query \{ p0: repository\(owner: "example", name: "other"\)/.test(line)) {
     return JSON.stringify({ data: { p0: { pullRequest: { number: 71, title: 'elsewhere', url: 'https://github.com/example/other/pull/71', mergedAt: iso(3500) } } } })
@@ -294,4 +301,41 @@ test('at rest the view is the item that was at work last, not the newest open on
     const got = (await read(input({ homes: [rest, other], roots: [rest, other], at: rest, wait: true }))).picture.view
     assert.equal(got, want, `${name} = ${got}, want ${want}`)
   }
+})
+
+test('the gate is asked once about a merged pull request, and the list of tags of its repository says which decided', async () => {
+  write(`${shop}/.github/tags.json`, JSON.stringify({ tags: { 'area:gate': { floor: 'critical', description: 'what decides a merge: CI' } } }))
+  let gates = 0
+  const counting: Ask = (program, args, ...rest) => {
+    if (args.join(' ').includes('status { context')) gates++
+    return programs(program, args, ...rest)
+  }
+  const kept = memory()
+  const heal = 'shop:v2/heal/02'
+  const ask = () => read(input({ wait: true, want: [heal], memory: kept, ask: counting }))
+  await ask()
+  const later = await read(input({ wait: true, want: [heal], memory: kept, ask: counting, now: 99_000 }))
+  const got = later.picture.items[heal].prs?.find((p) => p.number === 7)?.severity
+  assert.deepEqual([got?.level, got?.why], ['critical', [{ name: 'gate', text: 'what decides a merge' }]])
+  assert.equal(gates, 1, `questions about the gate = ${gates}, want 1`)
+})
+
+// Seen red with the tags looked for only in the repositories that are listed: `actual: [ 'high', [], [ 'core', 'docs' ] ]`.
+test('a pull request of a repository that is not listed takes its tags from the checkout with that remote', async () => {
+  const other = `${top}/elsewhere`
+  write(`${other}/.git/HEAD`, 'ref: refs/heads/master\n')
+  write(`${other}/.git/config`, '[remote "origin"]\n\turl = https://github.com/Example/other\n')
+  json(`${other}/.github/tags.json`, { tags: { 'area:core': { floor: 'high' }, 'area:docs': { floor: 'low' } } })
+  const heal = 'shop:v2/heal/02'
+  const said: Ask = async (program, args, ...rest) => {
+    const got = await programs(program, args, ...rest)
+    if (!args.join(' ').includes('status { context')) return got
+    const { data } = JSON.parse(got.out)
+    const status = { context: { state: 'SUCCESS', description: 'high [area:core, area:docs]: review record valid at abc1234' } }
+    data.p0.pullRequest.commits.nodes[0].commit.status = status // the addresses go sorted: #71 is the first
+    return { ok: true, out: JSON.stringify({ data }) }
+  }
+  const r = await read(input({ wait: true, want: [heal], roots: [shop, blog, other], ask: said }))
+  const got = r.picture.items[heal].prs?.find((p) => p.number === 71)?.severity
+  assert.deepEqual([got?.level, got?.why.map((t) => t.name), got?.also.map((t) => t.name)], ['high', ['core'], ['docs']])
 })

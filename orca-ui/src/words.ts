@@ -1,5 +1,5 @@
 // Every word of the sidebar that is worked out from the picture, in one place, so that two blocks never say one thing two ways.
-import type { Agent, Item, Part, Row, Step, Time } from '../../orca/src/reader/shape.ts'
+import type { Agent, Item, Part, Pr, Row, Step, Time } from '../../orca/src/reader/shape.ts'
 import type { StepState } from './room.ts'
 
 /** The colour of a state: waiting, bad, quiet, finished, or the kind of work. */
@@ -175,4 +175,19 @@ function current(item: Item): { word: string; tone: Tone; line: string } {
   if (state === null) return says('', 'n', line ?? '')
   // between two steps; starting only before the first agent has run
   return says(ran(item) ? 'Working' : 'Starting', 'n', line ?? undefined)
+}
+
+const REVIEWS = { low: 0, medium: 1, high: 2, critical: 2 } as const
+
+/** What the opened severity says of a pull request: what was done or is needed, then whose move it is (`yours`: the owner's). */
+export function severitySays({ state, severity }: Pr): { done: string; move: string; yours: boolean } {
+  const { level, reviewed, held } = severity!
+  const reviews = REVIEWS[level]
+  const [count, noun] = reviews === 1 ? ['one', 'review'] : ['two', 'reviews']
+  if (state === 'merged') return { done: reviews && reviewed ? `Merged, after ${count} ${noun}.` : 'Merged.', move: '', yours: false }
+  const owed = reviews > 0 && !reviewed
+  const done = !reviews ? 'It needs no review.'
+    : owed ? `It needs ${count} ${noun}.` : `The ${noun} ${reviews === 1 ? 'is' : 'are'} done.`
+  const move = held ? 'You merge it.' : 'It merges by itself.'
+  return { done, move: owed ? `Then ${move.charAt(0).toLowerCase()}${move.slice(1)}` : move, yours: held }
 }
