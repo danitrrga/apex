@@ -1,10 +1,13 @@
 // Seen red with the name of a branch believed in every repository: `pull requests of shop:v1/phase/01 = 2, want 1`.
 // Seen red with the words of the gate alone: `critical [area:gate]: no review record; owner merges = the owner's, want not yet`.
+// Seen red before the severity was read: `#7 is severity undefined, want critical, decided by gate and keystone, also docs`.
 // Seen red with a green one that nobody armed: `#7 = the owner's, want not theirs`.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc, Given, Whose } from './inside.ts'
-import { named, pulls } from './pulls.ts'
+import * as reader from './pulls.ts'
+
+const { named, pulls } = reader
 
 const shop = '/r/shop'
 const other = '/r/other'
@@ -52,7 +55,7 @@ const listed = (number: number, more: Node = {}) => ({
 })
 
 const given = (more: Partial<Given> = {}): Given =>
-  ({ docs: [phase, heal], whose, open: new Map([[shop, answer()]]), all: new Map([[shop, []]]), repos: [shop], named: new Map(), ...more })
+  ({ docs: [phase, heal], whose, open: new Map([[shop, answer()]]), all: new Map([[shop, []]]), repos: [shop], named: new Map(), tags: new Map(), ...more })
 const one = (node: Node) => pulls(given({ open: new Map([[shop, answer(node)]]) })).items.get(phase.id)![0]
 
 test('a pull request belongs to the item of its branch in its repository, and none from a fork', () => {
@@ -166,4 +169,60 @@ test('a name cannot break out of the request for the named ones', () => {
   const text = named(['example/other#71', 'ex"ample/o#2'])
   assert.match(text, /p0: repository\(owner: "example", name: "other"\) \{ pullRequest\(number: 71\)/)
   assert.match(text, /p1: repository\(owner: "ex\\"ample", name: "o"\)/)
+})
+
+const TAGS = {
+  'area:gate': { floor: 'critical', description: 'what decides whether a change may merge: CI, the review gate' },
+  'area:keystone': { floor: 'critical', description: 'imported by most of it (all of it)' },
+  'area:agent-config': { floor: 'medium', description: 'what steers the agents; their settings' },
+  'area:docs': { floor: 'low', description: 'prose and pictures, reversible' },
+  'area:core': { floor: 'high' },
+}
+const severe = (description: string, state = 'PENDING', more: Node = {}) =>
+  pulls(given({ open: new Map([[shop, answer(open(7, [gate(state, description)], more))]]), tags: new Map([[shop, TAGS]]) }))
+    .items.get(phase.id)![0].severity
+const namesOf = (tags: { name: string }[] | undefined) => (tags ?? []).map((t) => t.name)
+
+test('the severity, the deciding tags and the others, from the line of the gate and the list of tags', () => {
+  const got = severe('critical [area:docs, area:gate, area:keystone, phase:v1-01]: review record valid at abc1234; owner merges')
+  assert.equal(got?.level, 'critical', `#7 is severity ${got?.level}, want critical, decided by gate and keystone, also docs`)
+  assert.deepEqual(got, {
+    level: 'critical',
+    why: [{ name: 'gate', text: 'what decides whether a change may merge' }, { name: 'keystone', text: 'imported by most of it' }],
+    also: [{ name: 'docs', text: 'prose and pictures' }],
+    held: true, reviewed: true,
+  })
+})
+
+test('the others go by their floor, and the tags of Apex have theirs without the list', () => {
+  const got = severe('critical [area:agent-config, area:core, area:docs, area:hooks, area:protected, area:secrets, surface:ui]: no review record')
+  assert.deepEqual(namesOf(got?.why), ['hooks', 'protected', 'secrets'])
+  assert.deepEqual(namesOf(got?.also), ['core', 'agent config', 'ui', 'docs'])
+  assert.deepEqual(got?.why.map((t) => t.text), [null, 'files that every project protects', null])
+  assert.equal(got?.also[2].text, 'what a person sees')
+  assert.deepEqual([got?.held, got?.reviewed], [false, false])
+  // a label raised it: no tag has that floor
+  assert.deepEqual(severe('high [area:docs]: CI alone')?.why, [])
+  assert.equal(severe('medium [area:docs]: no review record', 'PENDING', { labels: { nodes: [{ name: 'review' }] } })?.held, true)
+})
+
+test('of a list that was cut, the names that are whole are taken', () => {
+  const old = severe('critical [area:gate, area:keystone, area:do...')
+  assert.deepEqual([old?.level, namesOf(old?.why), namesOf(old?.also)], ['critical', ['gate', 'keystone'], []])
+  const today = severe('critical [area:gate, area:docs, ...]: review record...; owner merges')
+  assert.deepEqual([namesOf(today?.why), namesOf(today?.also)], [['gate'], ['docs']])
+})
+
+test('where the gate said nothing there is no severity', () => {
+  assert.equal(one(open(7, [])).severity, null)
+  assert.equal(severe('waiting for CI'), null)
+})
+
+test('a merged one has what the gate said at its head, and none before that is known', () => {
+  const pr = pulls(given({ all: new Map([[shop, [listed(4)]]]) })).items.get(phase.id)![0]
+  assert.equal(reader.gated(pr, undefined, TAGS).severity, undefined)
+  assert.equal(reader.gated(pr, null, TAGS).severity, null)
+  const line = { state: 'SUCCESS', description: 'critical [area:gate]: review record valid at abc1234', labels: [] }
+  const got = reader.gated(pr, line, TAGS).severity
+  assert.deepEqual([got?.level, namesOf(got?.why), got?.reviewed], ['critical', ['gate'], true])
 })
